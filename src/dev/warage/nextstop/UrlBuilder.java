@@ -107,6 +107,31 @@ public final class UrlBuilder {
     return base;
   }
 
+  /**
+   * v0.0.7: iPhone 단축어 자동화 URL 도우미의 미리 알림 선택지(7개).
+   * [없음, 1정거장 전, 2정거장 전, 3정거장 전, 3분 전, 5분 전, 10분 전].
+   */
+  public static final int[] PRE_OPTION_STOPS = {0, 1, 2, 3, 0, 0, 0};
+  public static final int[] PRE_OPTION_MINUTES = {0, 0, 0, 0, 3, 5, 10};
+
+  /** 선택지 이름(없음 · 1정거장 전 · 3분 전 …). 범위 밖이면 "없음". */
+  public static String preOptionLabel(int index) {
+    if (index < 0 || index >= PRE_OPTION_STOPS.length) return "없음";
+    int s = PRE_OPTION_STOPS[index];
+    int m = PRE_OPTION_MINUTES[index];
+    if (s > 0) return s + "정거장 전";
+    if (m > 0) return m + "분 전";
+    return "없음";
+  }
+
+  /** 선택지 번호로 완성된 웹훅 URL을 만든다(라벨·미리 알림 포함). 범위 밖이면 "없음"과 같다. */
+  public static String triggerUrlForOption(
+      String host, int port, String token, String label, int optionIndex) {
+    int i = (optionIndex >= 0 && optionIndex < PRE_OPTION_STOPS.length) ? optionIndex : 0;
+    return triggerUrlWithPre(
+        host, port, token, label, PRE_OPTION_STOPS[i], PRE_OPTION_MINUTES[i]);
+  }
+
   /** 연결 확인용 URL. */
   public static String pingUrl(String host, int port) {
     return "http://" + hostForUrl(host) + ":" + port + "/ping";

@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * NextStop v0.0.6 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
+ * NextStop v0.0.7 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
  * 노선 데이터·노선별 속도·환승 안내, 버스 노선 CRUD/검색/역방향 감사, 카운트다운 상태 기계,
  * HTTP 트리거 서버(16 연결 포화 503·MessageDigest.isEqual), 미디어 일시정지/GPS 로직,
  * 무채색 배경·대비 상수, Glass/아이콘/업데이트 규칙, RideBook·ClockText·BusRoute.reversed·
@@ -91,6 +91,7 @@ public final class NextStopTest {
     v004Audit();
     v005Audit();
     v006Audit();
+    v007Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -551,7 +552,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.0.6", ping.response.body.contains("\"version\":\"0.0.6\""));
+    ok("ping body reports version 0.0.7", ping.response.body.contains("\"version\":\"0.0.7\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -832,8 +833,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.0.6 / versionCode 6",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.6\"") && manifest.contains("android:versionCode=\"6\""));
+    ok("package is dev.warage.nextstop / versionName 0.0.7 / versionCode 7",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.7\"") && manifest.contains("android:versionCode=\"7\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -868,8 +869,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.0.6", "0.0.6", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.0.6", "NextStop/0.0.6", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.0.7", "0.0.7", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.0.7", "NextStop/0.0.7", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -3333,6 +3334,383 @@ public final class NextStopTest {
     ok("CHANGELOG has v0.0.6 section before v0.0.5", read("CHANGELOG.md").indexOf("## v0.0.6 —") < read("CHANGELOG.md").indexOf("## v0.0.5 —"));
     String rel606 = read("docs/releases/v0.0.6.md");
     ok("docs/releases/v0.0.6.md names versionCode 6 and the backup codec", rel606.contains("versionCode 6") && rel606.contains("BackupCodec"));
+  }
+
+  // ---------------------------------------------------------------- Y. v0.0.7 — shortcut URL helper + leak audit + deep audit
+
+  private static void v007Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+    System.out.println("== v0.0.7 Shortcut URL helper (pre options, complete webhook URL, quick labels)");
+    eq("7 pre-alert options", 7, UrlBuilder.PRE_OPTION_STOPS.length);
+    eq("option 0 label", "없음", UrlBuilder.preOptionLabel(0));
+    eq("option 1 label", "1정거장 전", UrlBuilder.preOptionLabel(1));
+    eq("option 2 label", "2정거장 전", UrlBuilder.preOptionLabel(2));
+    eq("option 3 label", "3정거장 전", UrlBuilder.preOptionLabel(3));
+    eq("option 4 label", "3분 전", UrlBuilder.preOptionLabel(4));
+    eq("option 5 label", "5분 전", UrlBuilder.preOptionLabel(5));
+    eq("option 6 label", "10분 전", UrlBuilder.preOptionLabel(6));
+    eq("out-of-range option label falls back to 없음", "없음", UrlBuilder.preOptionLabel(-1));
+    eq("out-of-range option label falls back to 없음 (high)", "없음", UrlBuilder.preOptionLabel(99));
+    String baseUrl = UrlBuilder.triggerUrlForOption("192.168.0.5", 8765, token, "노포역", 0);
+    ok("option 0 keeps the bare trigger URL", baseUrl.endsWith("label=" + UrlBuilder.encode("노포역")) && !baseUrl.contains("pre=") && !baseUrl.contains("preMin="));
+    ok("option 1 adds &pre=1", UrlBuilder.triggerUrlForOption("h", 1, token, "x", 1).endsWith("&pre=1"));
+    ok("option 3 adds &pre=3", UrlBuilder.triggerUrlForOption("h", 1, token, "x", 3).endsWith("&pre=3"));
+    ok("option 4 adds &preMin=3", UrlBuilder.triggerUrlForOption("h", 1, token, "x", 4).endsWith("&preMin=3"));
+    ok("option 5 adds &preMin=5", UrlBuilder.triggerUrlForOption("h", 1, token, "x", 5).endsWith("&preMin=5"));
+    ok("option 6 adds &preMin=10", UrlBuilder.triggerUrlForOption("h", 1, token, "x", 6).endsWith("&preMin=10"));
+    eq("out-of-range option equals option 0", UrlBuilder.triggerUrlForOption("h", 1, token, "x", 0), UrlBuilder.triggerUrlForOption("h", 1, token, "x", 42));
+    String koreanUrl = UrlBuilder.triggerUrlForOption("192.168.0.5", 8765, token, "노포역 & 양산", 2);
+    Map<String, String> kq = UrlBuilder.parseQuery(koreanUrl.substring(koreanUrl.indexOf('?') + 1));
+    eq("shortcut URL token roundtrip", token, kq.get("token"));
+    eq("shortcut URL Korean/& label roundtrip", "노포역 & 양산", kq.get("label"));
+    eq("shortcut URL pre roundtrip", "2", kq.get("pre"));
+    ok("IPv6 shortcut URL brackets the host", UrlBuilder.triggerUrlForOption("::1", 8765, token, "x", 4).startsWith("http://[::1]:8765/alight?token="));
+    String main707 = read("src/dev/warage/nextstop/MainActivity.java");
+    ok("address card has the shortcut URL helper with pre chips",
+        main707.contains("단축어 URL 도우미") && main707.contains("for (int i = 0; i < UrlBuilder.PRE_OPTION_STOPS.length; i++)")
+            && main707.contains("choiceChip(UrlBuilder.preOptionLabel(i), i == shortcutPreOption"));
+    ok("URL rows build the complete webhook URL with the chosen pre option",
+        main707.contains("UrlBuilder.triggerUrlForOption(host, port, token, triggerLabel, shortcutPreOption)"));
+    ok("quick label picks use recent/pinned rides then saved bus routes",
+        main707.contains("shortcutLabelPicks()") && main707.contains("for (RideBook.Ride r : quick) addLabelPick(out, r.to);")
+            && main707.contains("for (BusRoute r : routeStore().all()) addLabelPick(out, r.targetStop);"));
+    ok("live summary preview reflects label + pre choice",
+        main707.contains("shortcutSummaryView.setText(\"라벨: \" + triggerLabel + \" · 미리 알림: \" + UrlBuilder.preOptionLabel(shortcutPreOption))"));
+    ok("pre choice survives activity recreation",
+        main707.contains("out.putInt(\"shortcutPreOption\", shortcutPreOption);")
+            && main707.contains("shortcutPreOption = state.getInt(\"shortcutPreOption\", 0);"));
+    ok("360dp: pre chips live in a horizontal scroll row",
+        main707.contains("card.addView(scrollRow(preRow), new LinearLayout.LayoutParams(-1, -2));")
+            && NarrowLayout.cardContentWidthDp(360) >= 280f);
+    ok("pre chips reuse the contrast-tested choiceChip component", main707.contains("preRow.addView(choiceChip("));
+
+    System.out.println("== v0.0.7 MainActivity leak / thread-safety audit (source contracts)");
+    ok("activeDialog field and presentDialog helper exist",
+        main707.contains("private Dialog activeDialog;") && main707.contains("private void presentDialog(final Dialog dialog)"));
+    eq("all 4 dialogs open through presentDialog", 4, count(main707, "presentDialog(dialog);"));
+    eq("only the helper itself calls dialog.show()", 1, count(main707, "dialog.show();"));
+    ok("opening a dialog dismisses the previous one",
+        main707.contains("if (activeDialog != null && activeDialog != dialog)") && main707.contains("activeDialog.dismiss();"));
+    ok("dismiss listener clears activeDialog",
+        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) activeDialog = null;\n    });"));
+    ok("onDestroy dismisses the dialog and removes every pending handler callback",
+        main707.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
+    ok("delayed renders use alive-guarded postRender (no raw postDelayed(this::render))",
+        main707.contains("private void postRender(long delayMs)") && main707.contains("main.postDelayed(() -> {\n      if (alive()) render();\n    }, delayMs);")
+            && !main707.contains("main.postDelayed(this::render,"));
+    ok("dialog button callbacks bail out when the activity is gone",
+        main707.contains("dialog.dismiss();\n      if (!alive()) return;\n      if (onPositive != null) onPositive.run();"));
+    ok("probe worker result is posted through the main handler with an alive guard",
+        main707.contains("main.post(() -> {\n        if (alive()) toast(msg);\n      });") && !main707.contains("runOnUiThread("));
+    ok("route form enforces the same field caps as backup restore",
+        main707.contains("routeLengthProblem(routeNoText, routeTypeText, b, t, stopList, fareText, noteText)")
+            && main707.contains("BackupCodec.MAX_NOTE") && main707.contains("BackupCodec.MAX_STOPS"));
+
+    String service707 = read("src/dev/warage/nextstop/NextStopService.java");
+    ok("service sets a destroyed flag in onDestroy", service707.contains("private volatile boolean destroyed;") && service707.contains("destroyed = true;"));
+    ok("late server callbacks are ignored after destroy/restart",
+        service707.contains("if (destroyed || h == null) return;")
+            && service707.contains("if (destroyed || handler == null || server != self[0]) return;"));
+    ok("server field is assigned before start() closes the callback race",
+        service707.indexOf("self[0] = s;") >= 0 && service707.indexOf("server = s;") < service707.indexOf("boundPort = s.start();"));
+    ok("onDestroy clears the handler reference", service707.contains("Handler h = handler;\n    if (h != null) h.removeCallbacksAndMessages(null);\n    handler = null;"));
+
+    System.out.println("== v0.0.7 AppUpdater: chunk-boundary-safe HTML tag scanner + JSON depth limit");
+    String html = "<html><head><link rel=\"canonical\" href=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.7\"></head></html>";
+    byte[] htmlBytes = html.getBytes(StandardCharsets.UTF_8);
+    boolean allChunks = true;
+    int[] chunkSizes = {1, 2, 3, 4, 5, 7, 11, 13, 64, 1024};
+    for (int chunk : chunkSizes) {
+      String got = readHtmlTagSafe(new ChunkedInputStream(htmlBytes, new int[] {chunk}), 10000);
+      if (!"v0.0.7".equals(got)) {
+        allChunks = false;
+        System.out.println("    chunk " + chunk + " got " + got);
+      }
+    }
+    ok("readHtmlTag finds the tag for every chunk size 1..1024", allChunks);
+    boolean everySplit = true;
+    for (int cut = 1; cut < htmlBytes.length; cut++) {
+      String got = readHtmlTagSafe(new ChunkedInputStream(htmlBytes, new int[] {cut, htmlBytes.length - cut, 1}), htmlBytes.length + 10);
+      if (!"v0.0.7".equals(got)) {
+        everySplit = false;
+        System.out.println("    split at " + cut + " got " + got);
+      }
+    }
+    ok("readHtmlTag survives a chunk split at every byte boundary of the page", everySplit);
+    ok("readHtmlTag reads a relative href followed by a quote",
+        "v0.0.7".equals(readHtmlTagSafe(new ChunkedInputStream("<a href=\"/releases/tag/v0.0.7\">x</a>".getBytes(StandardCharsets.UTF_8), new int[] {1}), 1000)));
+    ok("readHtmlTag stops the tag at a / delimiter",
+        "v0.0.7".equals(readHtmlTagSafe(new ChunkedInputStream("/releases/tag/v0.0.7/".getBytes(StandardCharsets.UTF_8), new int[] {2}), 1000)));
+    ok("readHtmlTag skips an empty tag and finds the next valid one",
+        "v0.0.8".equals(readHtmlTagSafe(new ChunkedInputStream("/releases/tag/\"\"/releases/tag/v0.0.8\"".getBytes(StandardCharsets.UTF_8), new int[] {1}), 1000)));
+    ok("readHtmlTag skips an overlong tag and finds the next valid one",
+        "v0.0.9".equals(readHtmlTagSafe(new ChunkedInputStream(("/releases/tag/" + repeat("a", 80) + " /releases/tag/v0.0.9").getBytes(StandardCharsets.UTF_8), new int[] {3}), 1000)));
+    ok("readHtmlTag handles an overlapping /releases/releases/tag/ prefix",
+        "v1.0.0".equals(readHtmlTagSafe(new ChunkedInputStream("/releases/releases/tag/v1.0.0".getBytes(StandardCharsets.UTF_8), new int[] {1}), 1000)));
+    ok("readHtmlTag returns null when the tag lies beyond maxBytes", readHtmlTagSafe(new ChunkedInputStream(htmlBytes, new int[] {1}), 10) == null);
+    ok("readHtmlTag returns null for an empty input", readHtmlTagSafe(new ChunkedInputStream(new byte[0], new int[] {1}), 100) == null);
+    ok("parseReleaseJson rejects 500-deep arrays without StackOverflowError", AppUpdater.parseReleaseJson(repeat("[", 500) + repeat("]", 500)) == null);
+    ok("parseReleaseJson rejects 100-deep objects without StackOverflowError", AppUpdater.parseReleaseJson(repeat("{\"a\":", 100) + "1" + repeat("}", 100)) == null);
+    ok("parseReleaseJson still parses a normal release",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.0.7\",\"name\":\"NextStop v0.0.7\",\"assets\":[],\"prerelease\":false,\"draft\":false}") != null);
+    HttpServer chunkStub = null;
+    try {
+      chunkStub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      chunkStub.createContext("/chunked", ex -> {
+        ex.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
+        ex.sendResponseHeaders(200, 0);
+        OutputStream os = ex.getResponseBody();
+        byte[] body = html.getBytes(StandardCharsets.UTF_8);
+        int cut = body.length / 2;
+        os.write(body, 0, cut);
+        os.flush();
+        os.write(body, cut, body.length - cut);
+        os.flush();
+        os.close();
+      });
+      chunkStub.start();
+      String tag = AppUpdater.fetchLatestTag("http://127.0.0.1:" + chunkStub.getAddress().getPort() + "/chunked");
+      eq("fetchLatestTag reads the tag from a chunked 200 HTML response", "v0.0.7", tag);
+    } catch (Exception e) {
+      ok("v0.0.7 chunked fetchLatestTag stub exception: " + e, false);
+    } finally {
+      if (chunkStub != null) chunkStub.stop(0);
+    }
+
+    System.out.println("== v0.0.7 TriggerServer: oversized request line body, HEAD, ports, utf8Line U+FFFD, concurrent /alight");
+    expectStartFails("port 70000", 70000, token);
+    expectStartFails("port -1", -1, token);
+    expectStartFails("port 65536", 65536, token);
+    String withReplacement = "서\uFFFD면";
+    String rawWithReplacement = new String(withReplacement.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1);
+    eq("utf8Line decodes valid UTF-8 that contains U+FFFD", withReplacement, TriggerServer.utf8Line(rawWithReplacement));
+    final List<String> alightLabels = new CopyOnWriteArrayList<>();
+    TriggerServer s707 = new TriggerServer(0, token, (l, s, r) -> alightLabels.add(l));
+    try {
+      int port = s707.start();
+      String bigGet = raw(port, "GET /" + repeat("a", TriggerServer.MAX_HEADER_BYTES + 100) + " HTTP/1.1\r\nHost: x\r\n\r\n");
+      ok("oversized request line GET → 431 WITH JSON body", bigGet.startsWith("HTTP/1.1 431") && bigGet.contains("header_too_large"));
+      String bigHead = raw(port, "HEAD /" + repeat("a", TriggerServer.MAX_HEADER_BYTES + 100) + " HTTP/1.1\r\nHost: x\r\n\r\n");
+      int bigHeadSep = bigHead.indexOf("\r\n\r\n");
+      ok("oversized request line HEAD → 431 with no body", bigHead.startsWith("HTTP/1.1 431") && bigHeadSep > 0 && bigHead.length() == bigHeadSep + 4);
+      StringBuilder bigHdrGet = new StringBuilder("GET /ping HTTP/1.1\r\nHost: x\r\nX-Pad: ");
+      for (int i = 0; i < 5000; i++) bigHdrGet.append("🚇");
+      bigHdrGet.append("\r\n\r\n");
+      String hdrGetResp = raw(port, bigHdrGet.toString());
+      ok("oversized header GET → 431 with JSON body", hdrGetResp.startsWith("HTTP/1.1 431") && hdrGetResp.contains("header_too_large"));
+      String hdrHeadResp = raw(port, "HEAD" + bigHdrGet.substring(3));
+      int hdrHeadSep = hdrHeadResp.indexOf("\r\n\r\n");
+      ok("oversized header HEAD → 431 with no body", hdrHeadResp.startsWith("HTTP/1.1 431") && hdrHeadSep > 0 && hdrHeadResp.length() == hdrHeadSep + 4);
+      final int N = 14;
+      final java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+      final List<String> responses = new CopyOnWriteArrayList<>();
+      List<Thread> clients = new ArrayList<>();
+      for (int i = 0; i < N; i++) {
+        final int idx = i;
+        Thread t = new Thread(() -> {
+          try {
+            gate.await();
+          } catch (InterruptedException ignored) {
+          }
+          responses.add(raw(port, "GET /alight?token=" + token + "&label=" + UrlBuilder.encode("하차-" + idx) + " HTTP/1.1\r\nHost: x\r\n\r\n"));
+        });
+        t.start();
+        clients.add(t);
+      }
+      gate.countDown();
+      for (Thread t : clients) t.join(5000);
+      int okResponses = 0;
+      for (String r : responses) if (r.startsWith("HTTP/1.1 200")) okResponses++;
+      eq("14 concurrent /alight requests all answered 200", N, okResponses);
+      eq("14 concurrent /alight requests triggered 14 callbacks", N, alightLabels.size());
+      Set<String> uniqueLabels = new HashSet<>(alightLabels);
+      eq("concurrent /alight callbacks kept all 14 unique labels", N, uniqueLabels.size());
+      eq("server still answers /ping after concurrent /alight", 200, TriggerServer.probe("127.0.0.1", port, 1500));
+    } catch (Exception e) {
+      ok("v0.0.7 TriggerServer live exception: " + e, false);
+    } finally {
+      s707.stop();
+    }
+
+    System.out.println("== v0.0.7 BackupCodec: 2MB cap keeps max-size own export restorable + skip accounting");
+    eq("MAX_CHARS raised to 2MB", 2 * 1024 * 1024, BackupCodec.MAX_CHARS);
+    eq("limitLabel says 2MB", "2MB", BackupCodec.limitLabel());
+    StringBuilder stop80 = new StringBuilder();
+    for (int k = 0; k < 80; k++) stop80.append('가');
+    List<String> stops60 = new ArrayList<>();
+    for (int k = 0; k < 60; k++) stops60.add(stop80.toString());
+    StringBuilder note500 = new StringBuilder();
+    for (int k = 0; k < 500; k++) note500.append('나');
+    List<BusRoute> maxRoutes = new ArrayList<>();
+    for (int i = 0; i < RouteStore.MAX_ROUTES; i++) {
+      maxRoutes.add(new BusRoute("u-max-" + i, "부산", String.valueOf(1000 + i), "간선", "승차정류장" + i, "하차정류장" + i, stops60, 30, 1, "카드 1,600원", note500.toString(), false));
+    }
+    String maxJson = BackupCodec.exportJson(maxRoutes, new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 42L);
+    ok("max-size own export exceeds the old 256KB cap", maxJson.length() > 256 * 1024);
+    ok("max-size own export fits MAX_CHARS", maxJson.length() <= BackupCodec.MAX_CHARS);
+    BackupCodec.Result maxParsed = BackupCodec.parse(maxJson);
+    ok("max-size own export parses (was too_large at 256KB)", maxParsed.ok && maxParsed.parsed != null && maxParsed.parsed.routes.size() == RouteStore.MAX_ROUTES);
+    RouteStore maxTarget = new RouteStore(new MapStorage());
+    RideBook maxRides = new RideBook(new MapStorage());
+    BackupCodec.Result maxApplied = BackupCodec.apply(maxParsed.parsed, BackupCodec.Mode.OVERWRITE, maxTarget, maxRides);
+    ok("max-size overwrite restores all 100 routes", maxApplied.ok && maxTarget.size() == RouteStore.MAX_ROUTES && maxApplied.routesSkipped == 0);
+    BusRoute firstMax = maxTarget.all().get(0);
+    eq("restored route keeps the 500-char note", 500, firstMax.note.codePointCount(0, firstMax.note.length()));
+    eq("restored route keeps 60 key stops", 60, firstMax.keyStops.size());
+    eq("restored key stop keeps 80 chars", 80, firstMax.keyStops.get(0).codePointCount(0, firstMax.keyStops.get(0).length()));
+    String maxJson2 = BackupCodec.exportJson(maxTarget, maxRides, 42L);
+    eq("max-size export → overwrite → export is byte-identical", maxJson, maxJson2);
+    StringBuilder emoji80 = new StringBuilder();
+    for (int k = 0; k < 80; k++) emoji80.append("🚇");
+    List<String> emojiStops = new ArrayList<>();
+    for (int k = 0; k < 60; k++) emojiStops.add(emoji80.toString());
+    List<BusRoute> emojiRoutes = new ArrayList<>();
+    for (int i = 0; i < 10; i++) emojiRoutes.add(new BusRoute("e-" + i, "부산", "E" + i, "간선", "승차" + i, "하차" + i, emojiStops, 10, 0, "", "메모🚇", false));
+    String emojiJson = BackupCodec.exportJson(emojiRoutes, new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 1L);
+    BackupCodec.Result emojiParsed = BackupCodec.parse(emojiJson);
+    ok("emoji-heavy own export parses with well-formed UTF-16",
+        emojiParsed.ok && emojiParsed.parsed.routes.size() == 10 && wellFormedUtf16(emojiJson) && emojiParsed.parsed.routes.get(0).keyStops.get(0).equals(emoji80.toString()));
+    String dupRouteBackup = "{\"app\":\"NextStop\",\"schema\":1,\"routes\":["
+        + "{\"region\":\"부산\",\"routeNo\":\"31\",\"boardingStop\":\"A\",\"targetStop\":\"B\"},"
+        + "{\"region\":\"부산\",\"routeNo\":\"31\",\"boardingStop\":\"A\",\"targetStop\":\"B\"},"
+        + "{\"region\":\"부산\",\"routeNo\":\"32\",\"boardingStop\":\"A\",\"targetStop\":\"B\"}],\"rides\":[],\"aliases\":[]}";
+    BackupCodec.Result dupRouteParsed = BackupCodec.parse(dupRouteBackup);
+    RouteStore dupStore = new RouteStore(new MapStorage());
+    BackupCodec.Result dupApplied = BackupCodec.apply(dupRouteParsed.parsed, BackupCodec.Mode.OVERWRITE, dupStore, new RideBook(new MapStorage()));
+    eq("overwrite keeps 2 unique routes out of 3", 2, dupStore.size());
+    ok("overwrite reports the skipped duplicate route",
+        dupApplied.routesSkipped == 1 && dupApplied.message.contains("건너뜀") && dupApplied.message.contains("노선 1"));
+
+    System.out.println("== v0.0.7 RideBook: import accounting at caps + duplicate merge counts");
+    MetroData.Line line1 = MetroData.line("1");
+    String sa = line1.stations[0].name, sb = line1.stations[1].name, sc = line1.stations[2].name;
+    String sd = line1.stations[3].name, se = line1.stations[4].name, sf = line1.stations[5].name, sg = line1.stations[6].name;
+    MapStorage rideCapMem = new MapStorage();
+    RideBook rideCap = new RideBook(rideCapMem);
+    rideCap.record("1", sa, sb, 100L);
+    rideCap.record("1", sb, sc, 200L);
+    rideCap.record("1", sc, sd, 300L);
+    rideCap.record("1", sd, se, 400L);
+    eq("ride book filled to 4 recent", 4, rideCap.size());
+    ok("importRide older than all 4 recents is rejected (trimmed away, was counted as imported)",
+        !rideCap.importRide("1", se, sf, false, 1L));
+    eq("4 recents unchanged after the dropped import", 4, rideCap.size());
+    ok("importRide newer than the oldest recent is kept", rideCap.importRide("1", se, sf, false, 999L));
+    eq("book still 4 recent after the newer import", 4, rideCap.size());
+    ok("oldest recent was evicted", rideCap.find("1", sa, sb) == null && rideCap.find("1", se, sf) != null);
+    String oldRideBackup = "{\"app\":\"NextStop\",\"schema\":1,\"rides\":[{\"lineId\":\"1\",\"from\":\"" + sa + "\",\"to\":\"" + sb + "\",\"pinned\":false,\"lastAt\":50}],\"aliases\":[]}";
+    BackupCodec.Result oldRideParsed = BackupCodec.parse(oldRideBackup);
+    BackupCodec.Result oldRideMerged = BackupCodec.apply(oldRideParsed.parsed, BackupCodec.Mode.MERGE, new RouteStore(new MapStorage()), rideCap);
+    eq("merge of a ride pushed out by the cap reports 0 imported", 0, oldRideMerged.ridesImported);
+    ok("merge message reports the skipped ride", oldRideMerged.message.contains("건너뜀") && oldRideMerged.message.contains("구간 1"));
+    String dupRideBackup = "{\"app\":\"NextStop\",\"schema\":1,\"rides\":["
+        + "{\"lineId\":\"1\",\"from\":\"" + sf + "\",\"to\":\"" + sg + "\",\"pinned\":false,\"lastAt\":10},"
+        + "{\"lineId\":\"1\",\"from\":\"" + sf + "\",\"to\":\"" + sg + "\",\"pinned\":true,\"lastAt\":20}],"
+        + "\"aliases\":[{\"lineId\":\"1\",\"from\":\"" + sf + "\",\"to\":\"" + sg + "\",\"alias\":\"첫별칭\"},"
+        + "{\"lineId\":\"1\",\"from\":\"" + sf + "\",\"to\":\"" + sg + "\",\"alias\":\"끝별칭\"}]}";
+    BackupCodec.Result dupRideParsed = BackupCodec.parse(dupRideBackup);
+    RideBook dupRideBook = new RideBook(new MapStorage());
+    BackupCodec.Result dupRideApplied = BackupCodec.apply(dupRideParsed.parsed, BackupCodec.Mode.OVERWRITE, new RouteStore(new MapStorage()), dupRideBook);
+    eq("duplicate ride entries count once as imported", 1, dupRideApplied.ridesImported);
+    eq("duplicate rides merged pinned OR + max lastAt", true, dupRideBook.isPinned("1", sf, sg) && dupRideBook.find("1", sf, sg).lastAt == 20L);
+    eq("duplicate alias entries count once as imported", 1, dupRideApplied.aliasesImported);
+    eq("later duplicate alias wins", "끝별칭", dupRideBook.alias("1", sf, sg));
+    MapStorage aliasCapMem = new MapStorage();
+    RideBook aliasCap = new RideBook(aliasCapMem);
+    for (int i = 0; i < RideBook.MAX_ALIASES; i++) {
+      aliasCap.setAlias("1", line1.stations[i].name, line1.stations[i + 1].name, "별칭" + i);
+    }
+    eq("alias store full at 16", 16, aliasCap.aliasCount());
+    ok("importAlias on a full store keeps the new alias at the newest end",
+        aliasCap.importAlias("1", line1.stations[16].name, line1.stations[17].name, "새별칭"));
+    eq("oldest alias evicted by importAlias", "", aliasCap.alias("1", line1.stations[0].name, line1.stations[1].name));
+    eq("new alias kept", "새별칭", aliasCap.alias("1", line1.stations[16].name, line1.stations[17].name));
+    eq("alias count stays at 16", 16, aliasCap.aliasCount());
+
+    System.out.println("== v0.0.7 docs: 6-language README parity + CHANGELOG/release notes");
+    String[] files707 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    Pattern link707 = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
+    for (String f : files707) {
+      String s = read(f);
+      eq(f + " keeps 7 H2 sections (v0.0.7 parity)", 7, count(s, "\n## "));
+      ok(f + " mentions v0.0.7", s.contains("0.0.7"));
+      ok(f + " links release notes v0.0.7", s.contains("(docs/releases/v0.0.7.md)"));
+      ok(f + " keeps the v0.0.6 release-notes link", s.contains("(docs/releases/v0.0.6.md)"));
+      ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
+      ok(f + " states the 2MB backup cap", s.contains("2MB"));
+      boolean localOk = true;
+      Matcher m = link707.matcher(s);
+      while (m.find()) {
+        String target = m.group(1);
+        if (target.startsWith("http")) continue;
+        if (!new File(target).isFile()) localOk = false;
+      }
+      ok(f + " local markdown links resolve", localOk);
+    }
+    ok("all 6 READMEs describe the shortcut URL helper in their language",
+        read("README.md").contains("단축어 URL 도우미") && read("README.en.md").contains("Shortcut URL helper")
+            && read("README.zh-CN.md").contains("快捷指令 URL 助手") && read("README.zh-TW.md").contains("捷徑 URL 助手")
+            && read("README.ja.md").contains("ショートカット URL ヘルパー") && read("README.th.md").contains("ตัวช่วย URL ของ Shortcuts"));
+    ok("CHANGELOG has v0.0.7 section before v0.0.6",
+        read("CHANGELOG.md").indexOf("## v0.0.7 —") >= 0 && read("CHANGELOG.md").indexOf("## v0.0.7 —") < read("CHANGELOG.md").indexOf("## v0.0.6 —"));
+    String rel707 = read("docs/releases/v0.0.7.md");
+    ok("docs/releases/v0.0.7.md names versionCode 7 and the v0.0.7 work",
+        rel707.contains("versionCode 7") && rel707.contains("단축어 URL 도우미") && rel707.contains("readHtmlTag"));
+  }
+
+  private static String readHtmlTagSafe(InputStream in, int maxBytes) {
+    try {
+      return AppUpdater.readHtmlTag(in, maxBytes);
+    } catch (IOException e) {
+      return "ERROR " + e.getMessage();
+    }
+  }
+
+  private static void expectStartFails(String name, int port, String token) {
+    TriggerServer s = new TriggerServer(port, token, null);
+    try {
+      s.start();
+      ok("TriggerServer " + name + " is rejected", false);
+    } catch (IOException expected) {
+      ok("TriggerServer " + name + " is rejected with IOException", expected.getMessage() != null && expected.getMessage().contains("invalid port"));
+    }
+  }
+
+  /** v0.0.7: read()가 정해진 크기(들)로만 돌려주는 테스트용 InputStream — 청크 경계를 만든다. */
+  private static final class ChunkedInputStream extends InputStream {
+    private final byte[] data;
+    private final int[] sizes;
+    private int pos;
+    private int chunkLeft;
+    private int chunkIndex;
+
+    ChunkedInputStream(byte[] data, int[] sizes) {
+      this.data = data;
+      this.sizes = sizes;
+    }
+
+    @Override
+    public int read() {
+      byte[] one = new byte[1];
+      int n = read(one, 0, 1);
+      return n < 0 ? -1 : (one[0] & 0xff);
+    }
+
+    @Override
+    public int read(byte[] b, int off, int len) {
+      if (len == 0) return 0;
+      if (pos >= data.length) return -1;
+      if (chunkLeft == 0) {
+        int idx = Math.min(chunkIndex, sizes.length - 1);
+        chunkLeft = Math.max(1, sizes[idx]);
+        chunkIndex++;
+      }
+      int n = Math.min(Math.min(len, chunkLeft), data.length - pos);
+      System.arraycopy(data, pos, b, off, n);
+      pos += n;
+      chunkLeft -= n;
+      return n;
+    }
   }
 
   private static boolean routeNoIn(RouteStore store, String routeNo) {

@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,7 +47,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.6";
+  public static final String VERSION = "0.0.7";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -467,8 +469,11 @@ public final class AppUpdater {
 
   /** Minimal recursive-descent JSON reader (objects → LinkedHashMap, arrays → ArrayList). */
   private static final class JsonParser {
+    /** v0.0.7: 깊게 중첩된 응답(예: [[[[… 2MB)이 스택을 넘치게 하지 않도록 깊이를 제한한다. */
+    private static final int MAX_DEPTH = 64;
     private final String s;
     private int i;
+    private int depth;
 
     JsonParser(String s) {
       this.s = s;
@@ -513,11 +518,13 @@ public final class AppUpdater {
     }
 
     private Map<String, Object> object() {
+      if (++depth > MAX_DEPTH) throw new IllegalArgumentException("JSON nested too deep");
       Map<String, Object> map = new LinkedHashMap<>();
       i++; // {
       ws();
       if (i < s.length() && s.charAt(i) == '}') {
         i++;
+        depth--;
         return map;
       }
       while (true) {
@@ -533,17 +540,22 @@ public final class AppUpdater {
         ws();
         if (i >= s.length()) throw new IllegalArgumentException("unterminated object");
         char c = s.charAt(i++);
-        if (c == '}') return map;
+        if (c == '}') {
+          depth--;
+          return map;
+        }
         if (c != ',') throw new IllegalArgumentException("expected , or } at " + (i - 1));
       }
     }
 
     private List<Object> array() {
+      if (++depth > MAX_DEPTH) throw new IllegalArgumentException("JSON nested too deep");
       List<Object> list = new ArrayList<>();
       i++; // [
       ws();
       if (i < s.length() && s.charAt(i) == ']') {
         i++;
+        depth--;
         return list;
       }
       while (true) {
@@ -551,7 +563,10 @@ public final class AppUpdater {
         ws();
         if (i >= s.length()) throw new IllegalArgumentException("unterminated array");
         char c = s.charAt(i++);
-        if (c == ']') return list;
+        if (c == ']') {
+          depth--;
+          return list;
+        }
         if (c != ',') throw new IllegalArgumentException("expected , or ] at " + (i - 1));
       }
     }
@@ -1041,18 +1056,96 @@ public final class AppUpdater {
       }
       if (code == HttpURLConnection.HTTP_OK) {
         // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
-        String body = readText(c.getInputStream());
-        int i = body.indexOf("/releases/tag/");
-        if (i >= 0) {
-          String t = tagFromReleaseLocation("https://github.com" + body.substring(i));
-          if (t != null) return t;
-        }
+        // v0.0.7: read the body with a byte-incremental scanner (readHtmlTag) so the tag is found
+        // even when the marker or tag is split across arbitrary 1..N-byte read chunks, and without
+        // buffering the whole (possibly multi-megabyte) page in memory.
+        String htmlTag = readHtmlTag(c.getInputStream(), HTML_SCAN_MAX_BYTES);
+        if (htmlTag != null) return htmlTag;
         throw new IOException("latest release tag not found in page");
       }
       throw new IOException("redirect HTTP " + code);
     } finally {
       if (c != null) c.disconnect();
     }
+  }
+
+  /** v0.0.7: HTML 릴리스 페이지에서 태그를 찾을 때 읽는 최대 바이트 수. */
+  public static final int HTML_SCAN_MAX_BYTES = 2 * 1024 * 1024;
+  private static final byte[] RELEASE_TAG_MARKER =
+      "/releases/tag/".getBytes(Charset.forName("US-ASCII"));
+  private static final int[] RELEASE_TAG_FAILURE = buildFailure(RELEASE_TAG_MARKER);
+
+  /** KMP 실패 함수: 마커가 겹쳐 나타나도(/releases/releases/tag/…) 건너뛰지 않게 한다. */
+  private static int[] buildFailure(byte[] pat) {
+    int[] f = new int[pat.length];
+    int k = 0;
+    for (int i = 1; i < pat.length; i++) {
+      while (k > 0 && pat[i] != pat[k]) k = f[k - 1];
+      if (pat[i] == pat[k]) k++;
+      f[i] = k;
+    }
+    return f;
+  }
+
+  /**
+   * v0.0.7: github.com 릴리스 HTML 본문에서 첫 {@code /releases/tag/<tag>}를 <b>바이트 증분 스캐너</b>로
+   * 읽는다. {@link InputStream#read(byte[])}가 1바이트씩 돌려주든 N바이트씩 돌려주든 마커와 태그
+   * 문자가 청크 경계에서 잘리지 않는다. 페이지 전체를 메모리에 올리지 않고 태그를 찾는 즉시 멈춘다.
+   * {@code maxBytes}를 넘겨 찾지 못하면 null.
+   */
+  static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
+    if (in == null || maxBytes <= 0) return null;
+    final int m = RELEASE_TAG_MARKER.length;
+    int matched = 0;
+    StringBuilder tag = null;
+    long total = 0L;
+    byte[] buf = new byte[8 * 1024];
+    while (true) {
+      int n = in.read(buf);
+      if (n < 0) break;
+      for (int k = 0; k < n; k++) {
+        if (total >= maxBytes) return null;
+        total++;
+        byte b = buf[k];
+        if (tag != null) {
+          if (b >= 0 && isReleaseTagByte(b)) {
+            if (tag.length() < 64) {
+              tag.append((char) b);
+            } else {
+              // 64자를 넘는 태그는 잘못된 링크로 보고 다음 마커를 계속 찾는다.
+              tag = null;
+              matched = 0;
+            }
+          } else {
+            String candidate = tag.length() == 0 ? null : tag.toString();
+            if (candidate != null) return candidate;
+            tag = null;
+            matched = b == RELEASE_TAG_MARKER[0] ? 1 : 0;
+          }
+          continue;
+        }
+        while (matched > 0 && b != RELEASE_TAG_MARKER[matched]) {
+          matched = RELEASE_TAG_FAILURE[matched - 1];
+        }
+        if (b == RELEASE_TAG_MARKER[matched]) matched++;
+        if (matched == m) {
+          matched = 0;
+          tag = new StringBuilder();
+        }
+      }
+    }
+    if (tag != null && tag.length() > 0) return tag.toString();
+    return null;
+  }
+
+  private static boolean isReleaseTagByte(byte b) {
+    return (b >= 'a' && b <= 'z')
+        || (b >= 'A' && b <= 'Z')
+        || (b >= '0' && b <= '9')
+        || b == '.'
+        || b == '_'
+        || b == '-'
+        || b == '+';
   }
 
   /** Downloads a URL into memory (redirects followed, timeout, size cap). Never throws. */

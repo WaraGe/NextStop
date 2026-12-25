@@ -4,10 +4,12 @@ package dev.warage.nextstop;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * v0.0.6: 사용자 데이터(내 노선 · 최근 탑승/즐겨찾기 구간 · 구간 별칭)를 하나의 JSON 문자열로 내보내고,
@@ -34,8 +36,22 @@ public final class BackupCodec {
 
   public static final String APP_NAME = "NextStop";
   public static final int SCHEMA_VERSION = 1;
-  /** 붙여넣기 복원 입력의 최대 길이(문자 수, BOM 포함). */
-  public static final int MAX_CHARS = 256 * 1024;
+  /**
+   * 붙여넣기 복원 입력의 최대 길이(문자 수, BOM 포함).
+   *
+   * <p>v0.0.6은 256KB였는데, 앱 상한을 꽉 채운 합법적인 자기 백업(노선 100개 × 경유지 60개 × 80자 +
+   * 메모 500자 = 약 57만 자)이 자기 export인데도 "너무 큽니다"로 거절됐다(왕복 무결성 결함).
+   * v0.0.7: 2MB로 올려, 상한 안의 노선·정류장 데이터를 채운 백업도 항상 다시 복원할 수 있다.
+   */
+  public static final int MAX_CHARS = 2 * 1024 * 1024;
+
+  /** 화면·안내 문구용 상한 표기("2MB" / "256KB"). */
+  public static String limitLabel() {
+    if (MAX_CHARS >= 1024 * 1024 && MAX_CHARS % (1024 * 1024) == 0) {
+      return (MAX_CHARS / (1024 * 1024)) + "MB";
+    }
+    return (MAX_CHARS / 1024) + "KB";
+  }
 
   public static final int MAX_ID = 64;
   public static final int MAX_ROUTE_NO = 40;
@@ -584,13 +600,24 @@ public final class BackupCodec {
     int aliasesImported = 0;
     int aliasesSkipped = 0;
     if (m == Mode.OVERWRITE) rideBook.clearAll();
+    // v0.0.7: 같은 구간·별칭이 백업 안에 여러 번 나오면 "반영 개수"를 중복으로 세지 않고,
+    // 상한 밖으로 밀려 사라진 항목은 건너뜀으로 센다.
+    Set<String> appliedRides = new HashSet<>();
     for (RideBook.Ride r : parsed.rides) {
-      if (rideBook.importRide(r.lineId, r.from, r.to, r.pinned, r.lastAt)) ridesImported++;
-      else ridesSkipped++;
+      if (rideBook.importRide(r.lineId, r.from, r.to, r.pinned, r.lastAt)) {
+        if (appliedRides.add(r.key())) ridesImported++;
+      } else {
+        ridesSkipped++;
+      }
     }
+    Set<String> appliedAliases = new HashSet<>();
     for (RideBook.AliasEntry a : parsed.aliases) {
-      if (rideBook.importAlias(a.lineId, a.from, a.to, a.alias)) aliasesImported++;
-      else aliasesSkipped++;
+      if (rideBook.importAlias(a.lineId, a.from, a.to, a.alias)) {
+        String key = new RideBook.Ride(a.lineId, a.from, a.to, false, 0L).key();
+        if (appliedAliases.add(key)) aliasesImported++;
+      } else {
+        aliasesSkipped++;
+      }
     }
 
     StringBuilder msg = new StringBuilder();
@@ -598,10 +625,19 @@ public final class BackupCodec {
       msg.append("덮어쓰기 복원 완료 — 노선 ").append(routesAdded)
           .append("개 · 구간 ").append(ridesImported)
           .append("개 · 별칭 ").append(aliasesImported).append("개");
+      // v0.0.7: 덮어쓰기에서도 백업 안의 중복·상한 초과로 버린 항목 수를 안내한다(조용히 사라지지 않게).
+      if (routesSkipped + ridesSkipped + aliasesSkipped > 0) {
+        msg.append(" · 건너뜀(중복·한도 초과): 노선 ").append(routesSkipped)
+            .append(", 구간 ").append(ridesSkipped)
+            .append(", 별칭 ").append(aliasesSkipped);
+      }
     } else {
       msg.append("합치기 복원 완료 — 노선 ").append(routesAdded).append("개 추가");
       if (routesSkipped > 0) msg.append("(중복·한도 초과 ").append(routesSkipped).append("개 건너뜀)");
       msg.append(" · 구간 ").append(ridesImported).append("개 반영 · 별칭 ").append(aliasesImported).append("개 반영");
+      if (ridesSkipped + aliasesSkipped > 0) {
+        msg.append(" (건너뜀: 구간 ").append(ridesSkipped).append(", 별칭 ").append(aliasesSkipped).append(")");
+      }
     }
     int parseSkipped = parsed.skippedTotal();
     if (parseSkipped > 0) {

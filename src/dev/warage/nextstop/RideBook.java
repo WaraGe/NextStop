@@ -539,7 +539,8 @@ public final class RideBook {
     }
     trim();
     persist();
-    return true;
+    // v0.0.7: 상한(최근 4·고정 4) 밖으로 밀려 trim에서 사라진 구간을 "반영"으로 세지 않는다.
+    return find(candidate.lineId, candidate.from, candidate.to) != null;
   }
 
   /** v0.0.6: 백업에서 읽은 별칭을 반영한다. 유효하지 않거나 빈 별칭이면 false. */
@@ -549,7 +550,8 @@ public final class RideBook {
     String clean = sanitizeAlias(alias);
     if (clean.isEmpty()) return false;
     setAlias(candidate.lineId, candidate.from, candidate.to, clean);
-    return true;
+    // v0.0.7: 상한(16개) 밖으로 밀려 바로 지워진 별칭까지 반영됐다고 세지 않는다.
+    return clean.equals(alias(candidate.lineId, candidate.from, candidate.to));
   }
 
   /** 마지막으로 백업된 비정상 원문이 있는지(테스트·진단용). */

@@ -1,5 +1,39 @@
 # NextStop — Changelog
 
+## v0.0.7 — 2026-12-26
+
+`versionCode 7` · `versionName 0.0.7` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 새 기능 — iPhone 단축어 자동화 URL 도우미 (`UrlBuilder`, `MainActivity`)
+- 연동·설정의 `ADDRESS · TOKEN` 카드에 **단축어 URL 도우미** 추가: 최근·즐겨찾기 구간 또는 저장한 버스 노선의 **하차 지점 빠른 선택** 칩(최대 8개)과 **미리 알림 선택지**(`없음 · 1정거장 전 · 2정거장 전 · 3정거장 전 · 3분 전 · 5분 전 · 10분 전`)를 고르면, 주소별 URL 행이 `&pre=` / `&preMin=`까지 포함한 **완성된 웹훅 URL**을 미리 보여 주고 [URL 복사]로 같은 URL을 복사한다. 라벨·미리 알림 선택은 화면 재생성 뒤에도 유지되고, 요약 캡션(`라벨: … · 미리 알림: …`)이 입력·선택을 따라간다.
+- 순수 Java `UrlBuilder.PRE_OPTION_STOPS/MINUTES` · `preOptionLabel(int)` · `triggerUrlForOption(host, port, token, label, option)`로 선택지·URL 규칙을 단위 테스트한다(범위 밖 선택지는 "없음"과 같음, IPv6 대괄호·한글/`&` 라벨은 기존 인코더 그대로).
+
+### 심층 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`MainActivity` 다이얼로그 누수·겹침**: 다이얼로그 4개가 각자 `dialog.show()`로 열려 이전 다이얼로그를 닫지 않고 `onDestroy`에서도 정리하지 않았다 → `presentDialog(Dialog)` 하나로 모아 새 다이얼로그를 열 때 이전 것을 닫고(`activeDialog`), dismiss 리스너로 참조를 지우며, `onDestroy`의 `dismissActiveDialog()`로 창 누수(WindowLeaked)를 막았다. 버튼 콜백은 `alive()` 가드 뒤에만 실행한다.
+- **`MainActivity` 지연 렌더 콜백 누수**: 10곳의 `main.postDelayed(this::render, …)`가 `onDestroy`에서 제거되지 않아 파괴된 Activity를 붙잡았다 → `alive()` 가드가 있는 `postRender(long)`로 통일하고 `onDestroy`에서 `main.removeCallbacksAndMessages(null)`로 전부 제거. 연결 테스트 작업 스레드 결과도 `runOnUiThread` 대신 `main.post` + `alive()` 가드로 올린다.
+- **`NextStopService` 늦은 서버 콜백**: 서버 연결 스레드가 `stopAsync`/재시작/`onDestroy` 뒤에 콜백을 부르면 파괴된 서비스에서 알림이 울릴 수 있었다 → `destroyed` 플래그와 `server != self[0]` 검사, `handler` null 검사로 가드하고 `server` 필드를 `start()` 전에 지정해 시작 직후 콜백 경합도 닫았다.
+- **`AppUpdater` HTML 태그 청크 경계**: 200 HTML 릴리스 페이지를 `readText`로 통째로 읽고 `indexOf`하던 경로를 **바이트 증분 스캐너 `readHtmlTag(InputStream, maxBytes)`**로 교체했다. 1바이트부터 N바이트까지 임의 청크에서 마커(`/releases/tag/`)와 태그가 잘리지 않으며(페이지의 모든 바이트 경계 분할 전수 테스트), 빈 태그·64자 초과 태그는 건너뛰고 겹치는 `/releases/releases/tag/…` 접두도 KMP 실패 함수로 놓치지 않는다. 페이지 전체를 메모리에 올리지 않고 태그를 찾는 즉시 멈춘다. `parseReleaseJson`의 JSON 파서에는 중첩 깊이 64 제한을 추가해 깊은 `[[[…` 응답이 `StackOverflowError`를 내지 않게 했다.
+- **`BackupCodec` 자기 백업이 자기 상한에 막힘**: 앱 상한을 꽉 채운 합법적인 내보내기(노선 100개 × 경유지 60개 × 80자 + 메모 500자 = 약 567,349자)가 256KB 상한 때문에 자기 export인데도 `too_large`로 거절됐다 → `MAX_CHARS`를 **2MB**로 올리고 `limitLabel()`("2MB")을 화면 문구에 사용했다. 최대 크기 export → parse → 덮어쓰기 → 재내보내기가 **바이트 단위로 동일**함을 회귀 테스트로 고정했다.
+- **백업 안 중복·상한 초과 보고**: `BackupCodec.apply`가 같은 구간·별칭 항목을 중복으로 세어 반영 개수를 부풀리고, 덮어쓰기에서 건너뛴 항목을 안내하지 않았다 → 적용한 고유 구간·별칭 키만 세고, 덮어쓰기·합치기 메시지에 건너뜀(중복·한도 초과) 개수를 표시한다.
+- **`RideBook.importRide` 상한 밖으로 밀려 사라진 구간을 반영으로 셈**: 최근 4개가 가득 찬 상태에서 더 오래된 구간을 가져오면 `trim()`이 바로 지우는데도 `true`를 돌려줬다 → trim 뒤 실제로 남아 있는지 확인해 반환한다. `importAlias`도 저장된 값이 일치할 때만 `true`.
+- **`TriggerServer` 긴 요청 줄 431 응답 본문 누락**: 요청 줄이 16KB를 넘을 때 `writeResponse(..., false)`로 GET 응답에서도 본문을 빼 `Content-Length`와 본문이 어긋났다 → 요청 줄이 `HEAD `인지 먼저 보고 HEAD만 본문을 생략한다(GET은 `header_too_large` JSON 본문 포함).
+- **`TriggerServer` 잘못된 포트 소켓 누수**: `new TriggerServer(70000 또는 -1, …).start()`가 `InetSocketAddress` 생성 중 `IllegalArgumentException`으로 빠져나가며 `ServerSocket`을 닫지 않았다 → `start()` 첫머리에서 `IOException("invalid port …")`로 거절.
+- **`TriggerServer.utf8Line` U+FFFD 오판**: 디코딩 결과에 `\uFFFD`가 있으면 원문 바이트로 되돌리던 코드 때문에, **정상 UTF-8이 실제 U+FFFD를 담은** 요청 줄·헤더가 깨진 글자로 남았다 → 엄격한 `CharsetDecoder`(REPORT)로 바꿔 유효한 UTF-8은 그대로, 잘못된 바이트만 원문 유지.
+- **노선 입력이 백업 필드 상한과 불일치**: 내 노선 폼은 메모·경유지 길이 제한이 없어 저장하면 자기 백업 복원의 상한(메모 500·경유 60×80·요금 120·노선번호 40·유형 30)과 어긋났다 → 폼 저장 시 같은 상한으로 검증하고 사유를 보여 준다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `TriggerServer`: 14개 동시 `/alight` 전부 200 + 콜백 14개(라벨 전부 보존), 동시 요청 뒤 `/ping` 정상; 요청 줄 초과 GET/HEAD·헤더 초과 GET/HEAD의 431 본문 유무; 포트 70000/-1/65536 거절; 정상 UTF-8 U+FFFD 디코딩.
+- `AppUpdater`: 청크 크기 1·2·3·4·5·7·11·13·64·1024와 **모든 바이트 경계 분할**, 상대 href·`/` 구분자·빈 태그·80자 초과 태그·겹치는 접두·maxBytes 초과·빈 입력, 청크 전송 200 HTML에서 `fetchLatestTag` 태그 추출, 깊이 500/100 중첩 JSON 거절.
+- `BackupCodec`/`RideBook`: 최대 크기(100노선×60경유지×80자+메모 500) 왕복 바이트 동일, 이모지 경유지 UTF-16 정상, 덮어쓰기 중복 노선 건너뜀 보고, 상한 밖 구간 `importRide` 거절·합치기 메시지, 중복 구간/별칭 1개로 집계·고정 OR·최대 시각·마지막 별칭, 별칭 16개 상한 유지.
+- `MainActivity`·`NextStopService` 소스 계약: 다이얼로그 4곳 모두 `presentDialog`, `dialog.show()` 1곳(헬퍼 내부), `activeDialog` dismiss 리스너, `onDestroy` 정리, `postRender` alive 가드, 서버 콜백 `destroyed`/현재 서버 검사, `server = s`가 `start()`보다 먼저.
+- 360dp: 미리 알림 칩 7개는 가로 스크롤 행이라 폭 예산을 넘지 않고 기존 `choiceChip` 색 대비를 그대로 쓴다. 6개 언어 README 구조(H2 7개)·로컬 링크·v0.0.7/v0.0.6 링크·2MB·도우미 문구 일치.
+
+### 테스트
+- `sh tests/run-tests.sh`: **1571 체크** (v0.0.6 1429 + v0.0.7 142).
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.0.7.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.6 — 2026-12-26
 
 `versionCode 6` · `versionName 0.0.6` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).

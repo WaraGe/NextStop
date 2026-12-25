@@ -14,6 +14,10 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -115,6 +119,11 @@ public final class TriggerServer {
   /** 서버를 시작하고 실제 포트를 돌려준다. 이미 실행 중이면 현재 포트. */
   public synchronized int start() throws IOException {
     if (isRunning()) return boundPort;
+    // v0.0.7: 잘못된 포트(음수·65535 초과)는 InetSocketAddress 생성 중 IllegalArgumentException으로
+    // 새 ServerSocket을 닫지 못한 채 빠져나갔다. 여기서 IOException으로 거절해 소켓을 만들지 않는다.
+    if (requestedPort < 0 || requestedPort > 65535) {
+      throw new IOException("invalid port " + requestedPort);
+    }
     // v0.0.4: 직전 stopAsync가 닫은 연결이 아직 포트를 잡고 있는 순간이 있어(CLOSE_WAIT/FIN_WAIT)
     // 같은 포트로의 재바인딩이 간헐적으로 BindException으로 실패했었다(토큰·포트 변경 재시작 경로).
     // 지정 포트일 때만 짧게 몇 번 재시도한다(진짜 다른 앱이 쓰는 포트면 120ms 뒤 같은 오류).
@@ -285,8 +294,11 @@ public final class TriggerServer {
       String rawRequestLine = readLine(in, MAX_HEADER_BYTES);
       if (rawRequestLine == null || rawRequestLine.isEmpty()) return;
       if (rawRequestLine.length() > MAX_HEADER_BYTES) {
+        // v0.0.7: 요청 줄이 너무 길 때 HEAD만 본문을 생략하고, GET에는 431 JSON 본문을 보낸다
+        // (Content-Length는 본문 길이인데 GET 응답에서 본문을 빼던 결함).
+        boolean headLine = rawRequestLine.regionMatches(true, 0, "HEAD ", 0, 5);
         writeResponse(socket.getOutputStream(), new Response(431, "Request Header Fields Too Large",
-            "{\"ok\":false,\"error\":\"header_too_large\"}"), false);
+            "{\"ok\":false,\"error\":\"header_too_large\"}"), !headLine);
         return;
       }
       // v0.0.6: readLine은 바이트를 1:1 문자로 읽는다. 비ASCII 바이트(예: 인코딩 없이 보낸 한글 label)는
@@ -402,7 +414,11 @@ public final class TriggerServer {
     }
   }
 
-  /** readLine이 1:1로 읽은 바이트 문자를 UTF-8로 다시 푼다. 전부 ASCII면 그대로, 유효한 UTF-8이 아니면 원문 유지. */
+  /**
+   * readLine이 1:1로 읽은 바이트 문자를 UTF-8로 다시 푼다. 전부 ASCII면 그대로, 유효한 UTF-8이 아니면 원문 유지.
+   * v0.0.7: 디코딩 결과에 U+FFFD가 있다는 이유로 원문으로 되돌리던 것을, 엄격한 UTF-8 디코더(REPORT)로
+   * 바꿨다. 정상 UTF-8이 실제 U+FFFD(U+FFFD = EF BF BD)를 담고 있어도 이제 깨진 글자로 취급하지 않는다.
+   */
   static String utf8Line(String raw) {
     if (raw == null) return null;
     boolean ascii = true;
@@ -414,11 +430,14 @@ public final class TriggerServer {
     }
     if (ascii) return raw;
     try {
-      String decoded = new String(raw.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
-      if (decoded.indexOf('\uFFFD') >= 0) return raw; // UTF-8이 아니면 예전처럼 바이트 그대로
-      return decoded;
-    } catch (RuntimeException e) {
-      return raw;
+      CharsetDecoder decoder =
+          StandardCharsets.UTF_8
+              .newDecoder()
+              .onMalformedInput(CodingErrorAction.REPORT)
+              .onUnmappableCharacter(CodingErrorAction.REPORT);
+      return decoder.decode(ByteBuffer.wrap(raw.getBytes(StandardCharsets.ISO_8859_1))).toString();
+    } catch (CharacterCodingException | RuntimeException e) {
+      return raw; // 유효한 UTF-8이 아니면 예전처럼 바이트 그대로
     }
   }
 

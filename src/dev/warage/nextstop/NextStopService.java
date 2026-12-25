@@ -86,6 +86,8 @@ public final class NextStopService extends Service {
   private boolean tickerScheduled;
   /** v0.0.5: 마지막 onStartCommand의 startId. stopSelf(startId)에 써서 도착 직후 새 출발을 끄지 않는다. */
   private int lastStartId = -1;
+  /** v0.0.7: onDestroy 뒤 서버 스레드가 늦게 부른 콜백이 파괴된 서비스에서 알림을 울리지 않게 한다. */
+  private volatile boolean destroyed;
 
   // ---------------------------------------------------------------- static UI helpers
 
@@ -360,13 +362,16 @@ public final class NextStopService extends Service {
 
   @Override
   public void onDestroy() {
+    destroyed = true;
     trip = null;
     tripLabel = "";
     tripWhenText = "";
     tripTotalMs = 0L;
     stopServerInternal();
     stopGps();
-    if (handler != null) handler.removeCallbacksAndMessages(null);
+    Handler h = handler;
+    if (h != null) h.removeCallbacksAndMessages(null);
+    handler = null;
     tickerScheduled = false;
     running = false;
     broadcastState();
@@ -453,15 +458,25 @@ public final class NextStopService extends Service {
     }
     // 포트·토큰이 바뀐 재시작이면 옛 서버를 먼저 내린다(메인 스레드를 막지 않는 stopAsync).
     if (current != null) stopServerInternal();
+    // v0.0.7: 서버 콜백 가드. stopAsync/재시작/onDestroy 뒤에 연결 스레드가 늦게 콜백을 불러도
+    // (1) 이 서버 인스턴스가 아직 현재 서버인지, (2) 서비스가 파괴되지 않았는지, (3) 핸들러가 있는지
+    // 확인한 뒤에만 메인 스레드로 넘겨 하차 알림을 울린다.
+    final TriggerServer[] self = new TriggerServer[1];
     TriggerServer s = new TriggerServer(port, token, (label, source, remote) -> {
       // 서버 스레드 → 메인 스레드: 하차 알림 실행
+      Handler h = handler;
+      if (destroyed || h == null) return;
       final String fLabel = label;
       final String fSource = source;
-      handler.post(() -> AlightRunner.fire(NextStopService.this, fLabel, fSource));
+      h.post(() -> {
+        if (destroyed || handler == null || server != self[0]) return;
+        AlightRunner.fire(NextStopService.this, fLabel, fSource);
+      });
     });
+    self[0] = s;
+    server = s;
     try {
       boundPort = s.start();
-      server = s;
       serverOn = true;
       serverError = "";
     } catch (Exception e) {

@@ -180,3 +180,20 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
   WCAG 대비 추가 13쌍, 360dp 백업 카드·복원 다이얼로그 폭 계산.
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `zipalign -c 4`, `apksigner verify --verbose`,
   `aapt dump badging`. 실제 기기·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.5와 같은 한계).
+
+## 12. v0.0.7 감사·개선 확인 (2026-12-26)
+
+- 새 기능(단축어 URL 도우미)은 외부 데이터가 필요 없고 기존 `UrlBuilder` 인코딩·`ADDRESS · TOKEN` 주소 목록·저장 노선/구간만 사용했다.
+  미리 알림 선택지는 기존 서버의 `pre`(1~9)·`preMin`(1~60) 규칙 안(1~3정거장·3/5/10분)에서만 고른다.
+- v0.0.7 감사에서 재현한 결함: `MainActivity` 다이얼로그 4곳이 겹쳐 열리고 onDestroy에서 정리하지 않음(창 누수),
+  지연 렌더 10곳이 onDestroy 뒤에도 Activity를 붙잡음, `NextStopService`의 늦은 서버 콜백이 파괴된 서비스에서 울릴 수 있음,
+  `AppUpdater` 200 HTML 태그 폴백이 페이지 전체 버퍼링·`indexOf`에 의존하고 JSON 깊이 제한 없음,
+  `BackupCodec` 256KB 상한이 상한을 꽉 채운 자기 export(약 567,349자)를 `too_large`로 거절하는 왕복 무결성 결함,
+  덮어쓰기·중복 항목의 건너뜀/반영 개수 부정확, `RideBook.importRide`가 trim에서 사라진 구간을 반영으로 셈,
+  `TriggerServer` 긴 요청 줄 GET 431 응답 본문 누락, 잘못된 포트에서 ServerSocket 누수, `utf8Line`이 정상 UTF-8의 U+FFFD를 오판,
+  노선 입력 폼이 백업 필드 상한과 불일치.
+- 함께 확인한 경계: 14개 동시 `/alight`(전부 200·콜백 14개), 431 GET/HEAD 본문, 포트 70000/-1/65536 거절,
+  `readHtmlTag` 모든 바이트 경계 분할·치우침·maxBytes, JSON 깊이 500/100, 최대 크기 백업 왕복 바이트 동일·이모지 UTF-16,
+  덮어쓰기 중복 건너뜀 보고, 별칭 16개 상한, 360dp 가로 스크롤 칩 행·기존 `choiceChip` 대비 재사용, 6개 언어 README 구조/링크/2MB/도우미 문구.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `zipalign -c 4`, `apksigner verify --verbose`,
+  `aapt dump badging`. 실제 기기·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.6과 같은 한계).

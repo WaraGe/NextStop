@@ -133,6 +133,16 @@ public final class MainActivity extends Activity {
   private String updateNotice;
   private boolean updateNoticeError;
 
+  // v0.0.7: iPhone 단축어 URL 도우미 — 미리 알림 선택지 인덱스(UrlBuilder.PRE_OPTION_*).
+  private int shortcutPreOption;
+  private TextView shortcutSummaryView;
+
+  /**
+   * v0.0.7: 지금 떠 있는 다이얼로그 한 개. 새 다이얼로그를 열 때 이전 것을 닫아 겹침·중복을 막고,
+   * onDestroy에서 닫아 창 누수(WindowLeaked)를 막는다.
+   */
+  private Dialog activeDialog;
+
   private final Handler main = new Handler(Looper.getMainLooper());
   private FrameLayout frame;
   private ScrollView scroll;
@@ -184,6 +194,8 @@ public final class MainActivity extends Activity {
       updateNoticeError = state.getBoolean("updateNoticeError", false);
       backupNotice = state.getString("backupNotice");
       backupNoticeError = state.getBoolean("backupNoticeError", false);
+      shortcutPreOption = state.getInt("shortcutPreOption", 0);
+      if (shortcutPreOption < 0 || shortcutPreOption >= UrlBuilder.PRE_OPTION_STOPS.length) shortcutPreOption = 0;
       pendingScrollY = state.getInt("scrollY", 0);
     }
     iconChoice = LauncherIcons.selected(this);
@@ -231,6 +243,7 @@ public final class MainActivity extends Activity {
     out.putBoolean("updateNoticeError", updateNoticeError);
     out.putString("backupNotice", backupNotice);
     out.putBoolean("backupNoticeError", backupNoticeError);
+    out.putInt("shortcutPreOption", shortcutPreOption);
     out.putInt("scrollY", currentScrollY());
   }
 
@@ -261,8 +274,11 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    // v0.0.7: 떠 있는 다이얼로그와 대기 중인 지연 렌더·틱 콜백을 모두 정리한다.
+    // (전에는 tripTick만 지워, 남은 postDelayed(this::render, …)가 파괴된 Activity를 붙잡았다.)
+    dismissActiveDialog();
+    main.removeCallbacksAndMessages(null);
     super.onDestroy();
-    main.removeCallbacks(tripTick);
   }
 
   @Override
@@ -398,6 +414,41 @@ public final class MainActivity extends Activity {
 
   private boolean alive() {
     return !isDestroyed() && !isFinishing();
+  }
+
+  /** v0.0.7: 지연 렌더는 파괴·종료된 화면에서 돌지 않는다. */
+  private void postRender(long delayMs) {
+    main.postDelayed(() -> {
+      if (alive()) render();
+    }, delayMs);
+  }
+
+  /** v0.0.7: 다이얼로그는 한 번에 하나만 — 새로 열 때 이전 것을 닫고, 닫히면 참조를 지운다. */
+  private void presentDialog(final Dialog dialog) {
+    if (dialog == null || !alive()) return;
+    if (activeDialog != null && activeDialog != dialog) {
+      try {
+        activeDialog.dismiss();
+      } catch (RuntimeException ignored) {
+      }
+    }
+    activeDialog = dialog;
+    dialog.setOnDismissListener(d -> {
+      if (activeDialog == d) activeDialog = null;
+    });
+    dialog.show();
+  }
+
+  /** v0.0.7: onDestroy에서 열려 있는 다이얼로그를 닫아 창 누수를 막는다. */
+  private void dismissActiveDialog() {
+    Dialog d = activeDialog;
+    activeDialog = null;
+    if (d != null) {
+      try {
+        d.dismiss();
+      } catch (RuntimeException ignored) {
+      }
+    }
   }
 
   private void styleSystemBars() {
@@ -610,6 +661,7 @@ public final class MainActivity extends Activity {
     apiKeyEdit = null;
     urlRowBox = null;
     urlRowRefs.clear();
+    shortcutSummaryView = null;
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -900,7 +952,7 @@ public final class MainActivity extends Activity {
       Button adj = smallButton(label, false, () -> {
         NextStopService.adjustTrip(this, delta);
         toast(delta > 0 ? Math.abs(delta) + "분 늦춰 도착 시각을 연장했습니다" : Math.abs(delta) + "분 앞당겨 도착 시각을 줄였습니다");
-        main.postDelayed(this::render, 200);
+        postRender(200);
       });
       adj.setContentDescription(delta > 0 ? Math.abs(delta) + "분 지연 보정" : Math.abs(delta) + "분 조기 도착 보정");
       if (k > 0) {
@@ -924,17 +976,17 @@ public final class MainActivity extends Activity {
     if (NextStopService.tripPaused()) {
       Views.primaryButton(btns, "재개", () -> {
         NextStopService.resumeTrip(this);
-        main.postDelayed(this::render, 200);
+        postRender(200);
       });
     } else {
       Views.primaryButton(btns, "일시정지", () -> {
         NextStopService.pauseTrip(this);
-        main.postDelayed(this::render, 200);
+        postRender(200);
       });
     }
     Views.dangerButton(btns, "알림 취소", () -> {
       NextStopService.cancelTrip(this);
-      main.postDelayed(this::render, 200);
+      postRender(200);
     });
   }
 
@@ -1130,7 +1182,7 @@ public final class MainActivity extends Activity {
       int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
       w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
     }
-    dialog.show();
+    presentDialog(dialog);
   }
 
   /** 구간을 선택한 상태로 만들고 하차 카운트다운을 시작한다. 최근 탑승에도 기록한다. */
@@ -1146,7 +1198,7 @@ public final class MainActivity extends Activity {
     rideBook().record(line.id, line.stations[from].name, line.stations[to].name, System.currentTimeMillis());
     requestNotifPermissionIfNeeded();
     toast("하차 카운트다운을 시작했습니다");
-    main.postDelayed(this::render, 250);
+    postRender(250);
   }
 
   private void buildLineChips(LinearLayout page) {
@@ -1546,8 +1598,8 @@ public final class MainActivity extends Activity {
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "백업 복사", this::doBackupCopy);
     Views.button(btns, "붙여넣기 복원", this::showBackupRestoreDialog);
-    Views.caption(card, "복사한 JSON은 클립보드·메모에 보관하세요. 최대 " + (BackupCodec.MAX_CHARS / 1024)
-        + "KB · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
+    Views.caption(card, "복사한 JSON은 클립보드·메모에 보관하세요. 최대 " + BackupCodec.limitLabel()
+        + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
         + " · 복원은 [합치기] 또는 [덮어쓰기]를 고릅니다.");
   }
 
@@ -1617,7 +1669,7 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(8), 0, 0);
     box.addView(input, ilp);
-    Views.caption(box, "최대 " + (BackupCodec.MAX_CHARS / 1024) + "KB · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
+    Views.caption(box, "최대 " + BackupCodec.limitLabel() + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
         + ". 합치기는 기존 데이터에 더하고(중복 노선 건너뜀), 덮어쓰기는 지금 데이터를 지우고 백업 내용으로 바꿉니다.");
 
     final TextView error = new TextView(this);
@@ -1639,7 +1691,7 @@ public final class MainActivity extends Activity {
       int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
       w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
     }
-    dialog.show();
+    presentDialog(dialog);
   }
 
   /** 입력된 JSON을 검증(상세 오류는 다이얼로그 안에 표시)하고, 통과하면 복원 방식을 확인받는다. */
@@ -1813,7 +1865,7 @@ public final class MainActivity extends Activity {
     NextStopService.startTrip(this, label, r.estMinutes, stops, mode, value);
     requestNotifPermissionIfNeeded();
     toast("출발 · " + r.durationText() + " 카운트다운을 시작했습니다");
-    main.postDelayed(this::render, 250);
+    postRender(250);
   }
 
   /** 노선 추가/수정 다이얼로그(불투명 Liquid Glass). existing == null이면 새 노선. */
@@ -1914,10 +1966,21 @@ public final class MainActivity extends Activity {
       } catch (NumberFormatException ignored) {
       }
       List<String> stopList = splitStops(stops.getText().toString());
+      String routeNoText = routeNo.getText().toString().trim();
+      String routeTypeText = routeType.getText().toString().trim();
+      String fareText = fare.getText().toString().trim();
+      String noteText = note.getText().toString().trim();
+      // v0.0.7: 백업 복원 코덱과 같은 길이 상한 — 내 데이터가 자기 JSON 백업으로 항상 왕복하게 한다.
+      String lengthProblem = routeLengthProblem(routeNoText, routeTypeText, b, t, stopList, fareText, noteText);
+      if (lengthProblem != null) {
+        error.setText(lengthProblem);
+        error.setVisibility(View.VISIBLE);
+        return;
+      }
       BusRoute route = new BusRoute(
-          existing == null ? "" : existing.id, region[0], routeNo.getText().toString().trim(),
-          routeType.getText().toString().trim(), b, t, stopList, m, 0,
-          fare.getText().toString().trim(), note.getText().toString().trim(), false);
+          existing == null ? "" : existing.id, region[0], routeNoText,
+          routeTypeText, b, t, stopList, m, 0,
+          fareText, noteText, false);
       boolean ok;
       if (existing == null) ok = routeStore().add(route) != null;
       else ok = routeStore().update(route) != null;
@@ -1942,7 +2005,29 @@ public final class MainActivity extends Activity {
       int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.86);
       w.setLayout(Math.max(1, width), height);
     }
-    dialog.show();
+    presentDialog(dialog);
+  }
+
+  /** v0.0.7: 노선 입력이 BackupCodec의 필드 상한(노선번호 40·유형 30·정류장 80·경유 60개·요금 120·메모 500)을 넘으면 사유. */
+  private static String routeLengthProblem(
+      String routeNo, String routeType, String boarding, String target,
+      List<String> stops, String fare, String note) {
+    if (codePoints(routeNo) > BackupCodec.MAX_ROUTE_NO) return "노선 번호는 " + BackupCodec.MAX_ROUTE_NO + "자까지 저장할 수 있습니다.";
+    if (codePoints(routeType) > BackupCodec.MAX_ROUTE_TYPE) return "노선 유형은 " + BackupCodec.MAX_ROUTE_TYPE + "자까지 저장할 수 있습니다.";
+    if (codePoints(boarding) > BackupCodec.MAX_STOP || codePoints(target) > BackupCodec.MAX_STOP) {
+      return "정류장 이름은 " + BackupCodec.MAX_STOP + "자까지 저장할 수 있습니다.";
+    }
+    if (stops.size() > BackupCodec.MAX_STOPS) return "경유 정류장은 " + BackupCodec.MAX_STOPS + "개까지 저장할 수 있습니다.";
+    for (String st : stops) {
+      if (codePoints(st) > BackupCodec.MAX_STOP) return "정류장 이름은 " + BackupCodec.MAX_STOP + "자까지 저장할 수 있습니다.";
+    }
+    if (codePoints(fare) > BackupCodec.MAX_FARE) return "요금 안내는 " + BackupCodec.MAX_FARE + "자까지 저장할 수 있습니다.";
+    if (codePoints(note) > BackupCodec.MAX_NOTE) return "메모는 " + BackupCodec.MAX_NOTE + "자까지 저장할 수 있습니다.";
+    return null;
+  }
+
+  private static int codePoints(String s) {
+    return s == null ? 0 : s.codePointCount(0, s.length());
   }
 
   private LinearLayout.LayoutParams formLp(int top) {
@@ -2085,8 +2170,8 @@ public final class MainActivity extends Activity {
     } else {
       NextStopService.stopServer(this);
     }
-    main.postDelayed(this::render, 300);
-    main.postDelayed(this::render, 900);
+    postRender(300);
+    postRender(900);
   }
 
   private void onSavePort() {
@@ -2104,7 +2189,7 @@ public final class MainActivity extends Activity {
     }
     toast("포트를 " + p + "로 저장했습니다");
     render();
-    if (wasOn) main.postDelayed(this::render, 350);
+    if (wasOn) postRender(350);
   }
 
   private void buildAddressCard(LinearLayout page) {
@@ -2132,6 +2217,38 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(-1, -2);
     lrp.setMargins(0, 0, 0, dp(10));
     card.addView(labelRow, lrp);
+
+    // v0.0.7: iPhone 단축어 자동화 URL 도우미 — 하차 지점 빠른 선택 + 미리 알림 선택으로 완성된 웹훅
+    // URL(…&pre=1 또는 …&preMin=3)을 미리 보고 [URL 복사]로 복사한다.
+    TextView sh = Views.heading(card, "단축어 URL 도우미");
+    sh.setPadding(0, 0, 0, dp(2));
+    Views.caption(card, "최근·즐겨찾기 구간이나 저장한 버스 노선의 하차 지점을 누르면 라벨이 채워집니다. 미리 알림을 고르면 아래 [URL 복사]가 &pre= / &preMin=까지 포함한 완성 URL을 담습니다.");
+    List<String> labelPicks = shortcutLabelPicks();
+    if (!labelPicks.isEmpty()) {
+      LinearLayout pickRow = chipRow();
+      for (String pick : labelPicks) {
+        final String value = pick;
+        pickRow.addView(choiceChip(value, value.equals(triggerLabel), () -> {
+          triggerLabel = value;
+          render();
+        }));
+      }
+      LinearLayout.LayoutParams prlp = new LinearLayout.LayoutParams(-1, -2);
+      prlp.setMargins(0, dp(4), 0, dp(2));
+      card.addView(scrollRow(pickRow), prlp);
+    }
+    TextView preHl = Views.heading(card, "미리 알림 포함");
+    preHl.setPadding(0, dp(6), 0, dp(2));
+    LinearLayout preRow = chipRow();
+    for (int i = 0; i < UrlBuilder.PRE_OPTION_STOPS.length; i++) {
+      final int idx = i;
+      preRow.addView(choiceChip(UrlBuilder.preOptionLabel(i), i == shortcutPreOption, () -> {
+        shortcutPreOption = idx;
+        render();
+      }));
+    }
+    card.addView(scrollRow(preRow), new LinearLayout.LayoutParams(-1, -2));
+    shortcutSummaryView = Views.caption(card, "라벨: " + triggerLabel + " · 미리 알림: " + UrlBuilder.preOptionLabel(shortcutPreOption));
 
     final List<String> addrs = localAddresses();
     boolean lan = false;
@@ -2171,9 +2288,26 @@ public final class MainActivity extends Activity {
       }
       toast("토큰을 새로 만들었습니다 — 단축어 URL도 다시 복사하세요");
       render();
-      if (wasOn) main.postDelayed(this::render, 350);
+      if (wasOn) postRender(350);
     });
     Views.caption(card, "토큰은 이 기기에만 저장되는 무작위 32자리 값입니다. 주소를 아는 다른 기기라도 토큰이 없으면 401로 거절합니다.");
+  }
+
+  /** v0.0.7: 단축어 URL 도우미의 빠른 하차 지점(최근·즐겨찾기 구간의 하차역 → 저장 노선의 하차 정류장). */
+  private List<String> shortcutLabelPicks() {
+    List<String> out = new ArrayList<>();
+    List<RideBook.Ride> quick = rideBook().quickList();
+    if (quick.isEmpty()) quick = RideBook.presets();
+    for (RideBook.Ride r : quick) addLabelPick(out, r.to);
+    for (BusRoute r : routeStore().all()) addLabelPick(out, r.targetStop);
+    return out;
+  }
+
+  private static void addLabelPick(List<String> out, String name) {
+    if (out.size() >= 8 || name == null) return;
+    String s = name.trim();
+    if (s.isEmpty() || s.length() > 60 || out.contains(s)) return;
+    out.add(s);
   }
 
   private LinearLayout urlRowBox;
@@ -2181,13 +2315,16 @@ public final class MainActivity extends Activity {
 
   private void refreshUrlRows() {
     if (urlRowBox == null) return;
+    if (shortcutSummaryView != null) {
+      shortcutSummaryView.setText("라벨: " + triggerLabel + " · 미리 알림: " + UrlBuilder.preOptionLabel(shortcutPreOption));
+    }
     urlRowBox.removeAllViews();
     urlRowRefs.clear();
     String token = NextStopService.ensureToken(this);
     int port = NextStopService.portOf(this);
     List<String> addrs = localAddresses();
     for (String host : addrs) {
-      final String url = UrlBuilder.triggerUrl(host, port, token, triggerLabel);
+      final String url = UrlBuilder.triggerUrlForOption(host, port, token, triggerLabel, shortcutPreOption);
       LinearLayout row = new LinearLayout(this);
       row.setOrientation(LinearLayout.HORIZONTAL);
       row.setGravity(Gravity.CENTER_VERTICAL);
@@ -2210,6 +2347,7 @@ public final class MainActivity extends Activity {
         copyToClipboard(url);
         toast("트리거 URL을 복사했습니다");
       });
+      b.setContentDescription(host + " 트리거 URL 복사 · " + UrlBuilder.preOptionLabel(shortcutPreOption));
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
       bp.setMargins(dp(8), 0, 0, 0);
       row.addView(b, bp);
@@ -2270,7 +2408,7 @@ public final class MainActivity extends Activity {
       } else {
         msg = "서버 응답 정상 (200 OK · 포트 " + port + ") · " + joinHosts(okHosts);
       }
-      runOnUiThread(() -> {
+      main.post(() -> {
         if (alive()) toast(msg);
       });
     }, "NextStopPing").start();
@@ -2973,12 +3111,14 @@ public final class MainActivity extends Activity {
     if (twoButtons) {
       Views.button(row, negativeLabel, () -> {
         dialog.dismiss();
+        if (!alive()) return;
         if (onNegative != null) onNegative.run();
         if (alive()) render();
       });
     }
     Views.primaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
       dialog.dismiss();
+      if (!alive()) return;
       if (onPositive != null) onPositive.run();
     });
 
@@ -2989,7 +3129,7 @@ public final class MainActivity extends Activity {
       int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
       w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
     }
-    dialog.show();
+    presentDialog(dialog);
   }
 
   // ---------------------------------------------------------------- addresses
