@@ -43,6 +43,8 @@ public final class RideBook {
   public static final String BACKUP_KEY = "rides_v1_backup";
   /** v0.0.4: 구간 별칭 저장 키(줄당 lineId|from|to|alias 4필드). */
   public static final String ALIAS_KEY = "rides_v1_alias";
+  /** v0.0.5: 해석할 수 없는 별칭 원문을 덮어쓰기 전에 보관하는 백업 키. */
+  public static final String ALIAS_BACKUP_KEY = "rides_v1_alias_backup";
   public static final int MAX_RECENT = 4;
   public static final int MAX_PINNED = 4;
   /** 별칭 최대 글자 수(코드 포인트 기준). */
@@ -168,6 +170,7 @@ public final class RideBook {
     } catch (RuntimeException ignored) {
     }
     if (raw == null || raw.isEmpty()) return;
+    int parsed = 0;
     for (String line : decodeLines(raw)) {
       String s = line == null ? "" : line.trim();
       if (s.isEmpty()) continue;
@@ -181,22 +184,63 @@ public final class RideBook {
         Ride candidate = new Ride(lineId, from, to, false, 0L);
         if (!candidate.valid() || alias.isEmpty()) continue;
         aliases.put(candidate.key(), alias);
+        parsed++;
+      } catch (RuntimeException ignored) {
+      }
+    }
+    if (parsed == 0 && !raw.trim().isEmpty()) {
+      // v0.0.5: 알 수 있는 별칭이 하나도 없는 원문은 덮어쓰기 전에 백업해 둔다(구간 기록의 rides_v1_backup과 같은 규칙).
+      try {
+        if (storage != null) storage.put(ALIAS_BACKUP_KEY, raw);
       } catch (RuntimeException ignored) {
       }
     }
   }
 
-  /** 별칭을 공백·줄바꿈 정리 후 최대 {@link #MAX_ALIAS}코드 포인트로 다듬는다. 없으면 "". */
+  /** 마지막으로 백업된 손상 별칭 원문(진단·테스트용). 없으면 null. */
+  public String aliasBackupRaw() {
+    try {
+      return storage == null ? null : storage.get(ALIAS_BACKUP_KEY);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /**
+   * 별칭을 공백·줄바꿈 정리 후 최대 {@link #MAX_ALIAS}코드 포인트로 다듬는다. 없으면 "".
+   * v0.0.5: 앞뒤 공백을 먼저 자른 뒤 길이를 제한하고(예전에는 " 출근길…"의 앞 공백이 16글자
+   * 예산을 먹었다), 짝이 없는 서로게이트는 버려 UTF-8 저장이 깨지지 않게 한다.
+   */
   public static String sanitizeAlias(String raw) {
     if (raw == null) return "";
-    StringBuilder sb = new StringBuilder();
-    int count = 0;
+    StringBuilder full = new StringBuilder();
     for (int i = 0; i < raw.length(); ) {
-      int cp = raw.codePointAt(i);
-      i += Character.charCount(cp);
+      char ch = raw.charAt(i);
+      if (Character.isHighSurrogate(ch)) {
+        if (i + 1 < raw.length() && Character.isLowSurrogate(raw.charAt(i + 1))) {
+          full.append(ch).append(raw.charAt(i + 1));
+          i += 2;
+          continue;
+        }
+        i++;
+        continue;
+      }
+      if (Character.isLowSurrogate(ch)) {
+        i++;
+        continue;
+      }
+      int cp = ch;
+      i++;
       if (cp == '\n' || cp == '\r' || cp == '\t') cp = ' ';
       if (Character.isISOControl(cp)) continue;
-      if (count >= MAX_ALIAS) break;
+      full.append((char) cp);
+    }
+    String trimmed = full.toString().trim();
+    StringBuilder sb = new StringBuilder();
+    int count = 0;
+    for (int i = 0; i < trimmed.length() && count < MAX_ALIAS; ) {
+      int cp = trimmed.codePointAt(i);
+      i += Character.charCount(cp);
       sb.appendCodePoint(cp);
       count++;
     }
@@ -221,13 +265,16 @@ public final class RideBook {
     if (clean.isEmpty()) {
       aliases.remove(candidate.key());
     } else {
-      if (!aliases.containsKey(candidate.key()) && aliases.size() >= MAX_ALIASES) {
+      boolean existed = aliases.remove(candidate.key()) != null;
+      if (!existed && aliases.size() >= MAX_ALIASES) {
         Iterator<String> it = aliases.keySet().iterator();
         if (it.hasNext()) {
           it.next();
           it.remove();
         }
       }
+      // v0.0.5: 수정한 별칭은 LinkedHashMap 끝으로 옮겨 "가장 최근에 손댄 별칭"으로 센다.
+      // 예전에는 오래된 항목을 고쳐도 순서가 그대로여서 상한을 넘을 때 먼저 지워졌다.
       aliases.put(candidate.key(), clean);
     }
     persistAliases();

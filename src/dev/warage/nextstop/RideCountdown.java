@@ -28,6 +28,9 @@ public final class RideCountdown {
   private final int preValue;
   private final int totalStops;
 
+  /** v0.0.5: 한 번의 출발 지연/조기 도착 보정 상한(밀리초). */
+  public static final long MAX_ADJUST_MS = 60L * 60000L;
+
   private boolean started;
   private boolean running;
   private boolean cancelled;
@@ -35,6 +38,8 @@ public final class RideCountdown {
   private boolean preFired;
   private long startedAt;
   private long accumulatedMs;
+  /** v0.0.5: 지금까지 적용한 출발 지연(+)/조기 도착(-) 보정 합(ms). totalMs(원래 구간 예상)는 그대로 둔다. */
+  private long adjustMs;
 
   public RideCountdown(long totalMs, int mode, int preValue, int totalStops) {
     this.totalMs = Math.max(1000L, totalMs);
@@ -51,6 +56,35 @@ public final class RideCountdown {
     preFired = false;
     startedAt = now;
     accumulatedMs = 0L;
+    adjustMs = 0L;
+  }
+
+  /**
+   * v0.0.5: 출발 지연(+)/조기 도착(-)에 맞춰 남은 시간을 실시간으로 미세 조정한다.
+   *
+   * <p>원래 구간 예상 시간({@link #totalMs()})은 바꾸지 않고 남은 시간에만 보정을 더한다. 그래서
+   * 남은 정거장 수·진행률도 보정에 따라 자연스럽게 줄거나(최대 전체 정거장 수로 제한) 늘어난다.
+   * 남은 시간은 0 아래로 내려가지 않으며, 0이 되면 다음 {@link #tick(long)}에서 도착으로 판정된다.
+   * 일시정지 중에도 보정할 수 있고 재개하면 보정된 남은 시간부터 이어서 센다. 시작 전·취소·도착 뒤에는
+   * 아무것도 바꾸지 않는다. 반환값은 실제로 적용된 보정(ms, 음수 가능)이다.
+   *
+   * @param now   현재 단조 시계(ms)
+   * @param deltaMs 음수면 단축(조기 도착), 양수면 연장(지연). 호출당 ±{@link #MAX_ADJUST_MS}
+   */
+  public long adjust(long now, long deltaMs) {
+    if (!started || cancelled || alighted) return 0L;
+    if (deltaMs == 0L) return 0L;
+    long d = Math.max(-MAX_ADJUST_MS, Math.min(MAX_ADJUST_MS, deltaMs));
+    long remaining = remainingMs(now);
+    // 누적 보정도 ±MAX_ADJUST_MS 안에서만 유지한다.
+    long minDelta = -MAX_ADJUST_MS - adjustMs;
+    long maxDelta = MAX_ADJUST_MS - adjustMs;
+    d = Math.max(minDelta, Math.min(maxDelta, d));
+    // 남은 시간이 0 아래로 내려가지 않게 줄이는 보정만 제한한다.
+    if (d < 0L && -d > remaining) d = -remaining;
+    if (d == 0L) return 0L;
+    adjustMs += d;
+    return d;
   }
 
   public void pause(long now) {
@@ -91,7 +125,7 @@ public final class RideCountdown {
   public long remainingMs(long now) {
     if (cancelled || alighted) return 0L;
     if (!started) return totalMs;
-    long rem = totalMs - elapsedMs(now);
+    long rem = totalMs - elapsedMs(now) + adjustMs;
     return Math.max(0L, rem);
   }
 

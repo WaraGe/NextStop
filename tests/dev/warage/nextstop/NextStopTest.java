@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * NextStop v0.0.4 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
+ * NextStop v0.0.5 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
  * 노선 데이터·노선별 속도·환승 안내, 버스 노선 CRUD/검색/역방향 감사, 카운트다운 상태 기계,
  * HTTP 트리거 서버(16 연결 포화 503·MessageDigest.isEqual), 미디어 일시정지/GPS 로직,
  * 무채색 배경·대비 상수, Glass/아이콘/업데이트 규칙, RideBook·ClockText·BusRoute.reversed·
@@ -89,6 +89,7 @@ public final class NextStopTest {
     contrastAndDocsV003();
     v004Core();
     v004Audit();
+    v005Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -549,7 +550,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.0.4", ping.response.body.contains("\"version\":\"0.0.4\""));
+    ok("ping body reports version 0.0.5", ping.response.body.contains("\"version\":\"0.0.5\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -830,8 +831,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.0.4 / versionCode 4",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.4\"") && manifest.contains("android:versionCode=\"4\""));
+    ok("package is dev.warage.nextstop / versionName 0.0.5 / versionCode 5",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.5\"") && manifest.contains("android:versionCode=\"5\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -866,8 +867,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.0.4", "0.0.4", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.0.4", "NextStop/0.0.4", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.0.5", "0.0.5", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.0.5", "NextStop/0.0.5", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1360,7 +1361,7 @@ public final class NextStopTest {
     ok("bind failure is recorded and surfaced", service.contains("serverError = \"포트 \"") && main.contains("NextStopService.serverError()") && main.contains("시작 실패"));
     ok("port save restarts in place via restartServer", main.contains("NextStopService.restartServer(this);") && count(main, "NextStopService.restartServer(this);") == 2);
     ok("old stop + delayed start race pattern removed", !main.contains("postDelayed(() -> NextStopService.startServer"));
-    ok("TriggerServer exposes non-blocking stopAsync", trigger.contains("public synchronized void stopAsync()") && trigger.contains("stopAsync();\n    if (t != null"));
+    ok("TriggerServer exposes non-blocking stopAsync", trigger.contains("public synchronized void stopAsync()") && trigger.contains("t = thread;\n      stopAsync();") && trigger.contains("t.join(1500L);"));
     ok("TriggerServer handles connections off the accept thread", trigger.contains("NextStopTriggerConn") && trigger.contains("MAX_CONNECTIONS"));
 
     System.out.println("== v0.0.2 audit: MediaPause confirm-after-key fallback");
@@ -1463,7 +1464,7 @@ public final class NextStopTest {
         if (!s.contains("(" + target + ")")) linksAll = false;
       }
       ok(f + " links to all five other languages", linksAll);
-      ok(f + " mentions v0.0.4", s.contains("0.0.4"));
+      ok(f + " mentions v0.0.5", s.contains("0.0.5"));
       ok(f + " is not just an English copy", !s.startsWith("# NextStop\n\n**" + "한국어"));
     }
     ok("English README leads with English", read("README.en.md").contains("**English**"));
@@ -1475,7 +1476,9 @@ public final class NextStopTest {
         ko.contains("빠른 시작") && read("README.en.md").contains("Quick start")
             && read("README.zh-CN.md").contains("快速开始") && read("README.zh-TW.md").contains("快速開始")
             && read("README.ja.md").contains("クイックスタート") && read("README.th.md").contains("เริ่มต้นเร็ว"));
-    ok("CHANGELOG has v0.0.4, v0.0.3 and v0.0.2 sections", read("CHANGELOG.md").contains("## v0.0.4 —") && read("CHANGELOG.md").contains("## v0.0.3 —") && read("CHANGELOG.md").contains("## v0.0.2 —"));
+    ok("CHANGELOG has v0.0.5, v0.0.4, v0.0.3 and v0.0.2 sections", read("CHANGELOG.md").contains("## v0.0.5 —") && read("CHANGELOG.md").contains("## v0.0.4 —") && read("CHANGELOG.md").contains("## v0.0.3 —") && read("CHANGELOG.md").contains("## v0.0.2 —"));
+    String rel5 = read("docs/releases/v0.0.5.md");
+    ok("docs/releases/v0.0.5.md exists and names versionCode 5", rel5.contains("0.0.5") && rel5.contains("versionCode 5"));
     String rel = read("docs/releases/v0.0.4.md");
     ok("docs/releases/v0.0.4.md exists and names versionCode 4", rel.contains("0.0.4") && rel.contains("versionCode 4"));
     ok("docs/releases/v0.0.3.md still exists and names versionCode 3", read("docs/releases/v0.0.3.md").contains("versionCode 3"));
@@ -1626,7 +1629,7 @@ public final class NextStopTest {
     ok("constantTimeEquals null safe both ways", !TriggerServer.constantTimeEquals(token, null) && !TriggerServer.constantTimeEquals(null, token));
     String trig = read("src/dev/warage/nextstop/TriggerServer.java");
     ok("token comparison uses MessageDigest.isEqual", trig.contains("MessageDigest.isEqual("));
-    ok("overflow sends 503 JSON instead of silent close", trig.contains("rejectBusy(socket)") && trig.contains("too_many_connections") && trig.contains("503"));
+    ok("overflow sends 503 JSON instead of silent close", trig.contains("rejectBusy(conn)") && trig.contains("too_many_connections") && trig.contains("503"));
     ok("respond path still uses constantTimeEquals", trig.contains("if (!constantTimeEquals(token, supplied))"));
   }
 
@@ -1892,7 +1895,7 @@ public final class NextStopTest {
       String s = read(f);
       int h2 = count(s, "\n## ");
       eq(f + " has 7 H2 sections (parity)", 7, h2);
-      ok(f + " links release notes v0.0.4", s.contains("(docs/releases/v0.0.4.md)"));
+      ok(f + " links release notes v0.0.5", s.contains("(docs/releases/v0.0.5.md)"));
       boolean localLinksOk = true;
       Matcher m = link.matcher(s);
       while (m.find()) {
@@ -2404,6 +2407,365 @@ public final class NextStopTest {
     eq("three dialogs are opaque Liquid Glass", 3, count(main, "box.setBackground(LiquidGlassDrawable.dialog(this))"));
     ok("trigger server header token wired in handleConnection",
         read("src/dev/warage/nextstop/TriggerServer.java").contains("respond(parts[0], parts[1], body, contentType, token, headers)"));
+  }
+
+  // ---------------------------------------------------------------- W. v0.0.5 — micro adjustment + deep audit
+
+  private static boolean wellFormedUtf16(String s) {
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 >= s.length() || !Character.isLowSurrogate(s.charAt(i + 1))) return false;
+        i++;
+      } else if (Character.isLowSurrogate(c)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static int liveThreads(String name) {
+    int n = 0;
+    for (Thread t : Thread.getAllStackTraces().keySet()) {
+      if (t.isAlive() && name.equals(t.getName())) n++;
+    }
+    return n;
+  }
+
+  private static String rawPartial(int port, String request, boolean halfClose) {
+    try (Socket s = new Socket()) {
+      s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+      s.setSoTimeout(6000);
+      OutputStream out = s.getOutputStream();
+      out.write(request.getBytes(StandardCharsets.UTF_8));
+      out.flush();
+      if (halfClose) s.shutdownOutput();
+      InputStream in = s.getInputStream();
+      ByteArrayOutputStream buf = new ByteArrayOutputStream();
+      byte[] b = new byte[1024];
+      int n;
+      while ((n = in.read(b)) >= 0) buf.write(b, 0, n);
+      return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return "ERROR " + e.getMessage();
+    }
+  }
+
+  private static void v005Audit() {
+    System.out.println("== v0.0.5 RideCountdown.adjust (±1/±2 min real-time correction)");
+    long min = 60000L;
+    RideCountdown a1 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    eq("adjust before start → no-op", 0L, a1.adjust(0L, 2 * min));
+    a1.start(0L);
+    eq("adjust +1min applies +60000", min, a1.adjust(2 * min, min));
+    eq("remaining extended to 9min (10 - 2 + 1)", 9 * min, a1.remainingMs(2 * min));
+    eq("original totalMs unchanged", 10 * min, a1.totalMs());
+    eq("remainingStops grows with extension (9/10 of 5 → ceil 4.5 = 5)", 5, a1.remainingStops(2 * min));
+    eq("adjust +2min again", 2 * min, a1.adjust(2 * min, 2 * min));
+    eq("remaining 11min after two extensions", 11 * min, a1.remainingMs(2 * min));
+    eq("adjust -2min", -2 * min, a1.adjust(4 * min, -2 * min));
+    eq("remaining 7min (10 - 4 + 1)", 7 * min, a1.remainingMs(4 * min));
+    ok("remainingStops shrinks on shortening", a1.remainingStops(4 * min) <= 4);
+    long cut = a1.adjust(4 * min, -RideCountdown.MAX_ADJUST_MS);
+    ok("negative adjustment cannot take remaining below zero", a1.remainingMs(4 * min) >= 0L && cut <= 0L);
+    ok("not alighted by adjust alone (tick decides)", !a1.isAlighted());
+    eq("tick with zero remaining → ALIGHT", RideCountdown.Event.ALIGHT, a1.tick(4 * min));
+    eq("adjust after alight → no-op", 0L, a1.adjust(5 * min, min));
+
+    RideCountdown a2 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    a2.start(0L);
+    a2.adjust(3 * min, 2 * min); // 9 min remaining
+    a2.pause(3 * min);
+    eq("adjust while paused +1min", min, a2.adjust(50 * min, min));
+    eq("paused remaining stays frozen (10min total - 3 elapsed + 3 adjust)", 10 * min, a2.remainingMs(60 * min));
+    a2.resume(60 * min);
+    eq("after resume remaining continues from adjusted value", 10 * min, a2.remainingMs(60 * min));
+    eq("resumed tick with 3min left (2 stops) → NONE", RideCountdown.Event.NONE, a2.tick(67 * min));
+    eq("resumed tick when 1 stop left (2min) → PRE_ALERT", RideCountdown.Event.PRE_ALERT, a2.tick(68 * min));
+    eq("then ALIGHT when adjusted remaining reaches 0 (73min)", RideCountdown.Event.ALIGHT, a2.tick(73 * min));
+
+    RideCountdown a3 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    a3.start(0L);
+    eq("shorten by 2min (remaining 4min → 2min, 1 stop left)", -2 * min, a3.adjust(6 * min, -2 * min));
+    eq("next tick emits PRE_ALERT", RideCountdown.Event.PRE_ALERT, a3.tick(6 * min));
+    eq("shorten further to 0", -2 * min, a3.adjust(6 * min, -2 * min));
+    eq("then next tick emits ALIGHT", RideCountdown.Event.ALIGHT, a3.tick(6 * min));
+
+    RideCountdown a4 = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 1, 0);
+    a4.start(0L);
+    long applied = 0L;
+    for (int i = 0; i < 50; i++) applied += a4.adjust(0L, 2 * min);
+    eq("cumulative adjustment capped at MAX_ADJUST_MS", RideCountdown.MAX_ADJUST_MS, applied);
+    ok("remaining capped by adjust bound", a4.remainingMs(0L) == 10 * min + RideCountdown.MAX_ADJUST_MS);
+    a4.cancel();
+    eq("adjust after cancel → no-op", 0L, a4.adjust(0L, min));
+    RideCountdown a5 = new RideCountdown(90 * min, RideCountdown.MODE_MINUTES, 1, 0);
+    a5.start(0L);
+    eq("single adjust call clamped to MAX_ADJUST_MS", RideCountdown.MAX_ADJUST_MS, a5.adjust(0L, 99 * min));
+
+    System.out.println("== v0.0.5 service wiring: adjust action, stale stopSelf guard, null-intent path");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    ok("service exposes ACTION_TRIP_ADJUST + adjustTrip guarded by trip==null",
+        service.contains("ACTION_TRIP_ADJUST") && service.contains("public static void adjustTrip(Context c, int deltaMinutes) {\n    if (trip == null) return;"));
+    ok("adjustTrip does not wake service without an active trip", main.contains("NextStopService.adjustTrip(this, delta)"));
+    ok("service handles adjust with ±30 clamp and monotonic clock",
+        service.contains("ACTION_TRIP_ADJUST.equals(action)") && service.contains("trip.adjust(SystemClock.elapsedRealtime(), d * 60000L)"));
+    ok("stopSelf uses lastStartId (arrival→immediate restart race)",
+        service.contains("lastStartId = startId;") && service.contains("stopSelf(lastStartId)"));
+    ok("onStartCommand handles a null intent without crashing",
+        service.contains("String action = intent == null ? null : intent.getAction();")
+            && service.contains("if (serverWanted(this) && !serverOn) startServerInternal();"));
+    ok("active card has -2/-1/+1/+2 min buttons in a horizontal scroll row",
+        main.contains("final int[] deltas = {-2, -1, 1, 2};") && main.contains("scrollRow(adjustRow)")
+            && main.contains("\"−\"") && main.contains("\"+\""));
+    ok("360dp card content fits 4 × 56dp adjust buttons + 3 × 6dp gaps",
+        NarrowLayout.cardContentWidthDp(360) >= 4 * 56f + 3 * 6f);
+    ok("connection test runs off the main thread (NetworkOnMainThreadException fix)",
+        count(main, "TriggerServer.probe(") == 1 && main.contains("new Thread(() -> {")
+            && main.contains("probeHostsAsync(localAddresses(), NextStopService.portOf(this))") && !main.contains("final int code = TriggerServer.probe"));
+    ok("each address row has a per-host test button", main.contains("smallButton(\"테스트\", false, () -> probeHostsAsync(Collections.singletonList(host), port))") );
+    ok("route add UI distinguishes full store", main.contains("routeStore().isFull()") && main.contains("RouteStore.MAX_ROUTES"));
+
+    System.out.println("== v0.0.5 TriggerServer: strict Content-Length / 408 / token header / emoji label / accept threads");
+    final String token = "0123456789abcdef0123456789abcdef";
+    Map<String, String> mixed = new HashMap<>();
+    mixed.put("X-NextStop-Token", "  " + token + "  ");
+    eq("mixed-case header map key authorizes", 200, TriggerServer.respond("GET", "/alight?label=x", "", "", token, mixed).response.status);
+    Map<String, String> tabBearer = new HashMap<>();
+    tabBearer.put("AUTHORIZATION", "BEARER\t" + token);
+    eq("AUTHORIZATION with tab after bearer authorizes", 200, TriggerServer.respond("GET", "/alight?label=x", "", "", token, tabBearer).response.status);
+    Map<String, String> noSchemeSpace = new HashMap<>();
+    noSchemeSpace.put("authorization", "Bearer" + token);
+    eq("Bearer without separator is not accepted", 401, TriggerServer.respond("GET", "/alight", "", "", token, noSchemeSpace).response.status);
+    TriggerServer.Result emojiLabel = TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode(repeat("🚇", 70)), "", "", token);
+    String el = emojiLabel.triggerLabel;
+    eq("emoji label truncated to 60 code points", 60, el.codePointCount(0, el.length()));
+    ok("emoji label truncation keeps valid UTF-16 (no lone surrogate)", wellFormedUtf16(el));
+    ok("emoji label JSON body well-formed", wellFormedUtf16(emojiLabel.response.body) && emojiLabel.response.body.contains("🚇"));
+    TriggerServer.Result ctrlLabel = TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode("a\u0000b\u0007c\td"), "", "", token);
+    eq("control chars stripped from label", "abcd", ctrlLabel.triggerLabel);
+
+    final List<String> liveLabels = new CopyOnWriteArrayList<>();
+    TriggerServer srv = new TriggerServer(0, token, (l, s, remote) -> liveLabels.add(l));
+    try {
+      int port = srv.start();
+      String badCl = raw(port, "POST /alight HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: abc\r\n\r\ntoken=" + token);
+      ok("non-numeric Content-Length → 400 bad_request", badCl.startsWith("HTTP/1.1 400") && badCl.contains("bad_request"));
+      String negCl = raw(port, "POST /alight HTTP/1.1\r\nHost: x\r\nContent-Length: -5\r\n\r\n");
+      ok("negative Content-Length → 400", negCl.startsWith("HTTP/1.1 400"));
+      String hugeCl = raw(port, "POST /alight HTTP/1.1\r\nHost: x\r\nContent-Length: 999999999999999999999\r\n\r\n");
+      ok("overflowing Content-Length → 413 body_too_large", hugeCl.startsWith("HTTP/1.1 413") && hugeCl.contains("body_too_large"));
+      String bigCl = raw(port, "POST /alight HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n" + repeat("a", 5000));
+      ok("oversized body Content-Length → 413", bigCl.startsWith("HTTP/1.1 413"));
+      String trunc = rawPartial(port, "POST /alight HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 50\r\n\r\ntoken=" + token, true);
+      ok("truncated body (short of Content-Length) → 400", trunc.startsWith("HTTP/1.1 400"));
+      String slow = rawPartial(port, "GET /ping HTTP/1.1\r\nHost: x\r\n", false);
+      ok("slow/incomplete header times out with 408", slow.startsWith("HTTP/1.1 408") && slow.contains("timeout"));
+      Thread.sleep(150);
+      eq("rejected requests never triggered callbacks", 0, liveLabels.size());
+      eq("server still answers /ping after bad requests", 200, TriggerServer.probe("127.0.0.1", port, 1500));
+    } catch (Exception e) {
+      ok("v0.0.5 TriggerServer live exception: " + e, false);
+    } finally {
+      srv.stop();
+    }
+
+    TriggerServer cyc = new TriggerServer(0, token, null);
+    try {
+      for (int i = 0; i < 4; i++) {
+        cyc.start();
+        cyc.stopAsync();
+      }
+      long deadline = System.currentTimeMillis() + 1000L;
+      while (liveThreads("NextStopTriggerServer") > 0 && System.currentTimeMillis() < deadline) Thread.sleep(20L);
+      eq("old accept threads exit after stop/start cycles (no lingering accept loop)", 0, liveThreads("NextStopTriggerServer"));
+      cyc.start();
+      eq("exactly one accept thread after restart", 1, liveThreads("NextStopTriggerServer"));
+      final int finalPort = cyc.port();
+      final java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+      final List<String> statuses = new CopyOnWriteArrayList<>();
+      List<Thread> clients = new ArrayList<>();
+      for (int i = 0; i < 24; i++) {
+        Thread t = new Thread(() -> {
+          try {
+            gate.await();
+          } catch (InterruptedException ignored) {
+          }
+          statuses.add(raw(finalPort, "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        });
+        t.start();
+        clients.add(t);
+      }
+      gate.countDown();
+      for (Thread t : clients) t.join(6000L);
+      int okc = 0, busy = 0, other = 0;
+      for (String st : statuses) {
+        if (st.startsWith("HTTP/1.1 200")) okc++;
+        else if (st.startsWith("HTTP/1.1 503")) busy++;
+        else other++;
+      }
+      eq("24 concurrent /ping: all answered 200 or 503 (no hang/error)", 24, statuses.size());
+      eq("24 concurrent /ping: no unexpected responses", 0, other);
+      ok("24 concurrent /ping: at least one 200 answered (" + okc + " ok / " + busy + " busy)", okc >= 1);
+    } catch (Exception e) {
+      ok("v0.0.5 accept-thread/concurrency exception: " + e, false);
+    } finally {
+      cyc.stop();
+    }
+
+    System.out.println("== v0.0.5 UrlBuilder IPv6 / AlightSettings strict port parsing");
+    eq("hostForUrl IPv4 unchanged", "192.168.0.5", UrlBuilder.hostForUrl("192.168.0.5"));
+    eq("hostForUrl brackets IPv6", "[2001:db8::1]", UrlBuilder.hostForUrl("2001:db8::1"));
+    eq("hostForUrl brackets and escapes link-local zone", "[fe80::1%25wlan0]", UrlBuilder.hostForUrl("fe80::1%wlan0"));
+    eq("hostForUrl keeps existing brackets", "[::1]", UrlBuilder.hostForUrl("[::1]"));
+    ok("triggerUrl uses bracketed IPv6 host", UrlBuilder.triggerUrl("::1", 8765, token, "x").startsWith("http://[::1]:8765/alight?token="));
+    eq("pingUrl IPv6", "http://[2001:db8::1]:8765/ping", UrlBuilder.pingUrl("2001:db8::1", 8765));
+    eq("pingUrl IPv4 unchanged", "http://127.0.0.1:8765/ping", UrlBuilder.pingUrl("127.0.0.1", 8765));
+    eq("probeHost strips brackets", "::1", TriggerServer.probeHost("[::1]"));
+    eq("probeHost restores zone %", "fe80::1%wlan0", TriggerServer.probeHost("[fe80::1%25wlan0]"));
+    eq("parsePort rejects leading plus", null, AlightSettings.parsePort("+8765"));
+    eq("parsePort rejects full-width digits", null, AlightSettings.parsePort("８７６５"));
+    eq("parsePort rejects Arabic-Indic digits", null, AlightSettings.parsePort("٨٧٦٥"));
+    eq("parsePort rejects sign/minus", null, AlightSettings.parsePort("-1"));
+    eq("parsePort still accepts plain number", Integer.valueOf(8765), AlightSettings.parsePort("8765"));
+    eq("parsePort still trims", Integer.valueOf(1024), AlightSettings.parsePort(" 1024 "));
+
+    System.out.println("== v0.0.5 RideBook alias hygiene + backup + recency; RouteStore max count");
+    eq("leading spaces do not consume 16-char budget", 16, RideBook.sanitizeAlias("    " + repeat("가", 16)).length());
+    eq("unpaired high surrogate stripped", "ab", RideBook.sanitizeAlias("a\uD83Db"));
+    eq("unpaired low surrogate stripped", "ab", RideBook.sanitizeAlias("a\uDE00b"));
+    eq("valid emoji pair kept", "a🚇b", RideBook.sanitizeAlias("a🚇b"));
+    MapStorage injectMem = new MapStorage();
+    RideBook injectBook = new RideBook(injectMem);
+    injectBook.record("1", "서면", "노포", 100L);
+    injectBook.setAlias("1", "서면", "노포", "a|b\nc");
+    String aliasRaw = injectMem.get(RideBook.ALIAS_KEY);
+    ok("alias with pipe/newline stays one 4-field line", aliasRaw != null && aliasRaw.split("\n").length == 1 && aliasRaw.split("\\|", -1).length == 4);
+    eq("injected alias round-trips sanitized", "a|b c", new RideBook(injectMem).alias("1", "서면", "노포"));
+    MapStorage emojiMem = new MapStorage();
+    RideBook emojiBook = new RideBook(emojiMem);
+    emojiBook.setAlias("1", "서면", "노포", "🚇출근🚇");
+    eq("emoji alias persists through percent-encoded store", "🚇출근🚇", new RideBook(emojiMem).alias("1", "서면", "노포"));
+    ok("stored emoji alias line is 4 fields and well-formed", emojiMem.get(RideBook.ALIAS_KEY).split("\\|", -1).length == 4
+        && wellFormedUtf16(emojiMem.get(RideBook.ALIAS_KEY)));
+
+    MapStorage badAliasMem = new MapStorage();
+    String badAliasRaw = "not-a-line\n1|only|three\n";
+    badAliasMem.put(RideBook.ALIAS_KEY, badAliasRaw);
+    RideBook badAlias = new RideBook(badAliasMem);
+    eq("all-corrupt alias store loads none", "", badAlias.alias("1", "서면", "노포"));
+    eq("all-corrupt alias raw backed up", badAliasRaw, badAlias.aliasBackupRaw());
+    badAlias.setAlias("1", "서면", "노포", "새별칭");
+    eq("alias backup kept after rewrite", badAliasRaw, badAliasMem.get(RideBook.ALIAS_BACKUP_KEY));
+    MapStorage mixedAliasMem = new MapStorage();
+    mixedAliasMem.put(RideBook.ALIAS_KEY, "bad\n1|%EC%84%9C%EB%A9%B4|%EB%85%B8%ED%8F%AC|%EC%B6%9C%EA%B7%BC%EA%B8%B8");
+    eq("partial corrupt alias store has no backup", null, new RideBook(mixedAliasMem).aliasBackupRaw());
+
+    MapStorage recencyMem = new MapStorage();
+    RideBook recency = new RideBook(recencyMem);
+    MetroData.Line line1 = MetroData.line("1");
+    for (int i = 0; i < RideBook.MAX_ALIASES; i++) {
+      recency.setAlias("1", line1.stations[i].name, line1.stations[i + 1].name, "별칭" + i);
+    }
+    recency.setAlias("1", line1.stations[0].name, line1.stations[1].name, "새이름");
+    recency.setAlias("1", line1.stations[16].name, line1.stations[17].name, "별칭16");
+    RideBook recencyReopen = new RideBook(recencyMem);
+    eq("edited alias is refreshed (not the first evicted)", "새이름", recencyReopen.alias("1", line1.stations[0].name, line1.stations[1].name));
+    eq("the actually oldest untouched alias is evicted", "", recencyReopen.alias("1", line1.stations[1].name, line1.stations[2].name));
+    eq("17th alias kept", "별칭16", recencyReopen.alias("1", line1.stations[16].name, line1.stations[17].name));
+
+    eq("RouteStore.MAX_ROUTES is 100", 100, RouteStore.MAX_ROUTES);
+    MapStorage capStoreMem = new MapStorage();
+    RouteStore capStore = new RouteStore(capStoreMem);
+    int addedCount = 0;
+    for (int i = 0; i < RouteStore.MAX_ROUTES; i++) {
+      BusRoute r = new BusRoute("", "부산", String.valueOf(100 + i), "간선", "승차" + i, "하차" + i, null, 10, 0, "", "", false);
+      if (capStore.add(r) != null) addedCount++;
+    }
+    eq("100 routes accepted up to MAX_ROUTES", 100, addedCount);
+    ok("store full at MAX_ROUTES", capStore.isFull());
+    eq("101st route rejected at cap", null, capStore.add(new BusRoute("", "부산", "9999", "간선", "a", "b", null, 10, 0, "", "", false)));
+    eq("persisted store reopens with 100 routes", 100, new RouteStore(capStoreMem).size());
+    String updateId = capStore.all().get(0).id;
+    BusRoute upd = new BusRoute(updateId, capStore.all().get(0).region, capStore.all().get(0).routeNo, capStore.all().get(0).routeType,
+        capStore.all().get(0).boardingStop, capStore.all().get(0).targetStop, null, 12, 0, "", "고침", false);
+    ok("update existing still works at cap", capStore.update(upd) != null && "고침".equals(capStore.find(updateId).note));
+    ok("delete frees a slot for add", capStore.delete(updateId) && !capStore.isFull()
+        && capStore.add(new BusRoute("", "부산", "9999", "간선", "a", "b", null, 10, 0, "", "", false)) != null);
+    MapStorage overloaded = new MapStorage();
+    List<BusRoute> many = new ArrayList<>();
+    for (int i = 0; i < 120; i++) {
+      many.add(new BusRoute("u-" + i, "부산", String.valueOf(200 + i), "간선", "s" + i, "t" + i, null, 10, 0, "", "", false));
+    }
+    overloaded.put(RouteStore.KEY, RouteCodec.encode(many));
+    eq("overloaded 120-line store loads only MAX_ROUTES", RouteStore.MAX_ROUTES, new RouteStore(overloaded).size());
+
+    System.out.println("== v0.0.5 AppUpdater: emoji-safe summary, draft rejection, no-cache header");
+    String emojiSummary = AppUpdater.summarizeBody(repeat("🚇", 20), 10);
+    ok("summarizeBody emoji boundary stays well-formed UTF-16", wellFormedUtf16(emojiSummary));
+    ok("summarizeBody emoji cut has ellipsis and stays within budget", emojiSummary.endsWith("…") && emojiSummary.length() <= 10);
+    String draftJson = "{\"tag_name\":\"v0.0.9\",\"draft\":true,\"prerelease\":false,\"assets\":[]}";
+    AppUpdater.ReleaseInfo draftInfo = AppUpdater.parseReleaseJson(draftJson);
+    ok("draft flag parsed", draftInfo != null && draftInfo.draft && draftInfo.version.equals("0.0.9"));
+    HttpServer stub = null;
+    try {
+      stub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      final String[] seenCache = new String[1];
+      stub.createContext("/apiDraft", ex -> {
+        byte[] b = draftJson.getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(200, b.length);
+        ex.getResponseBody().write(b);
+        ex.close();
+      });
+      stub.createContext("/apiNoCache", ex -> {
+        seenCache[0] = ex.getRequestHeaders().getFirst("Cache-Control");
+        String json = "{\"tag_name\":\"v0.0.5\",\"name\":\"NextStop v0.0.5\",\"body\":\"n\",\"assets\":[]}";
+        byte[] b = json.getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(200, b.length);
+        ex.getResponseBody().write(b);
+        ex.close();
+      });
+      stub.createContext("/latest302", ex -> {
+        ex.getResponseHeaders().add("Location", "https://github.com/WaraGe/NextStop/releases/tag/v0.0.5");
+        ex.sendResponseHeaders(302, -1);
+        ex.close();
+      });
+      stub.start();
+      String base = "http://127.0.0.1:" + stub.getAddress().getPort();
+      AppUpdater.CheckResult draftRes = AppUpdater.fetchLatestFromUrls(base + "/apiDraft", base + "/latest302");
+      ok("draft API release rejected and fallback tag used", draftRes.ok && draftRes.release != null && draftRes.release.version.equals("0.0.5")
+          && !draftRes.release.version.equals("0.0.9"));
+      AppUpdater.CheckResult cacheRes = AppUpdater.fetchLatestFromUrls(base + "/apiNoCache", base + "/latest302");
+      ok("update API request sends Cache-Control: no-cache", cacheRes.ok && "no-cache".equals(seenCache[0]));
+    } catch (Exception e) {
+      ok("v0.0.5 AppUpdater stub exception: " + e, false);
+    } finally {
+      if (stub != null) stub.stop(0);
+    }
+
+    System.out.println("== v0.0.5 docs: 6-language README parity for v0.0.5");
+    String[] files = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    Pattern link = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
+    for (String f : files) {
+      String s = read(f);
+      eq(f + " has 7 H2 sections (v0.0.5 parity)", 7, count(s, "\n## "));
+      ok(f + " links release notes v0.0.5", s.contains("(docs/releases/v0.0.5.md)"));
+      ok(f + " no longer links v0.0.4 as current", !s.contains("(docs/releases/v0.0.4.md)"));
+      boolean localLinksOk = true;
+      Matcher m = link.matcher(s);
+      while (m.find()) {
+        String target = m.group(1);
+        if (target.startsWith("http")) continue;
+        if (!new File(target).isFile()) localLinksOk = false;
+      }
+      ok(f + " local markdown links resolve", localLinksOk);
+    }
+    ok("all 6 READMEs describe the countdown adjustment in their language",
+        read("README.md").contains("±1분") && read("README.en.md").contains("±1 min")
+            && read("README.zh-CN.md").contains("±1 分钟") && read("README.zh-TW.md").contains("±1 分鐘")
+            && read("README.ja.md").contains("±1分") && read("README.th.md").contains("±1 นาที"));
+    ok("CHANGELOG has v0.0.5 section before v0.0.4", read("CHANGELOG.md").indexOf("## v0.0.5 —") < read("CHANGELOG.md").indexOf("## v0.0.4 —"));
   }
 
   private static String sha256(String s) {

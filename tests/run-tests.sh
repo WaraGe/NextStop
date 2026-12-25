@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# NextStop v0.0.4 — desktop JVM unit tests (pure-Java core, no Android imports).
+# NextStop v0.0.5 — desktop JVM unit tests (pure-Java core, no Android imports).
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

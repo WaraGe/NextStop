@@ -50,11 +50,19 @@ public final class AlightSettings {
     return v ? "1" : "0";
   }
 
-  /** 포트 문자열을 정규화한다. 범위 밖이거나 숫자가 아니면 null. */
+  /**
+   * 포트 문자열을 정규화한다. 범위 밖이거나 숫자가 아니면 null.
+   * v0.0.5: 0~9 ASCII 숫자만 받는다. 예전에는 Integer.parseInt가 받아 주던 "+8765"와 전각·아랍어
+   * 숫자("８７６５")까지 포트로 통과했다.
+   */
   public static Integer parsePort(String raw) {
     if (raw == null) return null;
     String s = raw.trim();
-    if (s.isEmpty()) return null;
+    if (s.isEmpty() || s.length() > 5) return null;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return null;
+    }
     try {
       int p = Integer.parseInt(s);
       if (p < MIN_PORT || p > MAX_PORT) return null;

@@ -3,19 +3,19 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.0.4 リリースノート](docs/releases/v0.0.4.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.0.5 リリースノート](docs/releases/v0.0.5.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.0.4**（`versionCode 4`）。
+現在のバージョン：**v0.0.5**（`versionCode 5`）。
 
-> **v0.0.4 — 到着時の振動パターン · 区間ニックネーム · 精密監査修正**
-> - **到着振動パターン**：連携・設定 → ALERT の「도착 진동 패턴」2×2 選択欄で **기본/標準**（振動2回、これまでと同じ波形）· **강하게/強め**（0.5秒×3回）· **길게/長め**（0.9秒×1回）· **짧게/短め**（0.2秒×1回）を選択。`vibrate_pattern` に保存され、降車時点の振動だけに適用。事前アラートの短い振動はそのまま。
-> - **区間ニックネーム**：**クイックスタート**の最近の乗車・★お気に入り・プリセット行に **[✎ 별칭]** ボタン — 例：`출근길`（通勤）。ニックネームがタイトルになり、下のメタ情報に元の区間（西面 → 老圃 など）が残ります。専用キー `rides_v1_alias`（1行4フィールド）に別保存するので既存の5フィールド乗車記録と完全互換。最大16文字（絵文字はコードポイント1）・最大16件、空にすると削除。
-> - **監査修正（再現 + 回帰テスト）**：一時停止中に事前アラート・降車イベントが出ていた `RideCountdown`、`MediaPause` の状態残り・フォーカス漏れ、**TriggerServer の同一ポート再起動 BindException**（`stopAsync` が処理中の接続も閉じ、`start()` が短く再試行）、HTTP ヘッダートークン（`X-NextStop-Token` · `Authorization: Bearer`）、`pre`/`preMin` の数値検証、値の異なる重複 `Content-Length` は 400、`RouteStore` の id 衝突、`RouteCodec` はちょうど12フィールドのみ、`AppUpdater` のプレリリース識別子を数値比較、途中停留所のない市外バス（老圃→石渓・梁山→海雲台）は出発直後の事前アラートをやめて分単位に代替、進行中のカウントダウンがないときにサービスを起こさない、時計が戻っても最近の時刻を維持、ライト/ダークの非テキストコントラストを 3:1 に強化。
+> **v0.0.5 — カウントダウン ±1分/±2分 微調整 · Webhook 接続テスト強化 · 精密監査修正**
+> - **カウントダウン微調整**：進行中の**降車カウントダウン**カードに **[−2分] [−1分] [+1分] [+2分]** ボタン — 出発が遅れたら延長、早く着いたら短縮。残り時間・到着予定 HH:MM・残り駅数・進捗バーがすぐ反映され、一時停止中も調整可能（累計 ±60分、サービス1回 ±30分、残り時間は0未満にならない）。
+> - **Webhook 接続テスト**：連携・設定 → TRIGGER の各アドレス行に **[テスト]** ボタン、ガイドカードに **[全アドレス接続テスト]** — 各アドレス:ポートへ実際に `/ping` を送り `200 OK` のアドレスを表示します。以前はクリックハンドラ（メインスレッド）でソケットを開き、Android の `NetworkOnMainThreadException` が -1 に吸収されて**実機では常に「応答なし」**になっていた不具合も、ワーカースレッドでの確認に修正しました。
+> - **精密監査修正（再現 + 回帰テスト）**：`NextStopService` は到着直後の停止が新しい出発まで消さないよう `stopSelf(lastStartId)` に；`TriggerServer` 不正な `Content-Length` 400・切れた本文 400・遅いヘッダー 408・再起動後の古い accept スレッド残留除去・トークンヘッダーの大文字小文字/タブ・絵文字ラベルを60コードポイントで安全に切る；`UrlBuilder` IPv6 の角括弧/ゾーンID；`AlightSettings.parsePort` ASCII 数字のみ；`RideBook` ニックネーム先頭空白・孤立サロゲート整理、破損ニックネームのバックアップ（`rides_v1_alias_backup`）、編集したニックネームを最新に更新；`RouteStore` 最大100件；`AppUpdater` 下書きリリース拒否・`Cache-Control: no-cache`・絵文字境界の要約。
 > - **6言語 README**（韓国語優先 · English · 简体中文 · 繁體中文 · 日本語 · ไทย）。署名キーと権限8個は v0.0.1 と同じです。
 
 ## タブ構成
@@ -48,7 +48,7 @@ Webhook を呼び出せます。
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1027 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1155 チェック）
 ```
 
 署名（APK Signature Scheme v3 のみ、minSdk 28）：
@@ -58,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.4.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.0.5.apk nextstop-unsigned.apk
 ```
 
 リリース用 keystore はリポジトリ外の `/workspace/nextstop-keystore/` にあります（`*.jks`・`keystore.env` はコミットしない）。
@@ -77,7 +77,7 @@ src/dev/warage/nextstop/
   MetroData.java           釜山/梁山の都市鉄道路線・駅・路線別速度・乗換案内（gen_metro.py 生成）
   BusData.java             釜山/梁山/市外の厳選バス路線 + 検索（v0.0.3）
   BusRoute/RouteCodec/RouteStore.java  モデル（逆方向コピー）、パーセントエンコード、破損復旧ストア
-  RideBook.java            最近の乗車 · ★お気に入り · 通勤プリセット · 区間ニックネーム（v0.0.2、v0.0.3/v0.0.4 強化）
+  RideBook.java            最近の乗車 · ★お気に入り · 通勤プリセット · 区間ニックネーム（v0.0.2、v0.0.3/v0.0.4/v0.0.5 強化）
   VibrationChoice.java     到着振動パターン4種（標準・強め・長め・短め）— 純 Java（v0.0.4）
   ClockText.java           到着予定時刻 HH:MM（v0.0.2）
   RideCountdown.java       カウントダウン状態機械（事前アラート / 降車 / 一時停止 / 取消、一時停止中はイベントなし）
@@ -90,7 +90,7 @@ res/                       values(-night) 色/スタイル、ベクターアイ�
 tests/                     NextStopTest.java + run-tests.sh
 tools/                     make_icons.py（5種アイコン）、gen_metro.py + data/stations.json
 docs/SOURCES.md            データ出典、確認日、既知の制限
-docs/BENCHMARK.md          降車アラートアプリのベンチマークと採用した改善（v0.0.4）
+docs/BENCHMARK.md          降車アラートアプリのベンチマークと採用した改善（v0.0.5）
 docs/releases/             バージョン別リリースノート
 ```
 
@@ -98,7 +98,7 @@ docs/releases/             バージョン別リリースノート
 
 地下鉄の駅リストは各路線の韓国語版 Wikipedia の駅一覧表から取得し、梁山線・2号線梁山中央の開通状況（2026-12-31）は 2026-12-11〜24 日に報じられた釜山交通公社・釜山市の発表に従いました。予想時間は公開された全線所要時間を路線別平均速度に換算した近似値（1号線 0.52 · 2号線 0.51 · 3号線 0.50 · 4号線 0.52 · 東海線 0.84 · 釜山–金海軽電鉄 0.60 · 梁山線 0.50 km/分）で、乗換・待ち時間は含みません。乗換案内は駅表の接続路線を対称確認したもので、梁山線老圃・梁山中央の改札を通らずに乗換は釜山交通公社 2026-12-24 発表に基づきます。バス・市外バスの例は 2026-12-26 に公開資料で確認し、出典は [docs/SOURCES.md](docs/SOURCES.md) にあります。時刻表や運賃は変わるため、乗車前に運行事業者の公式情報を確認してください。
 
-v0.0.4 で実機確認していないもの：到着振動パターン4種の実際のモーターの体感差、ニックネーム編集ダイアログと2×2振動選択の 360dp 画面、実際の iPhone ショートカットが HTTP ヘッダーでトークンを送るリクエスト（URL リクエストのヘッダー設定）、TriggerServer の同一ポート再起動・ヘッダートークン・重複 Content-Length（デスクトップ JVM 実ソケットのみ）、OPPO Pad Mini（OPD2515）や他の端末でのインストール・実行、実際の iPhone ショートカットオートメーションがサーバーを呼び出すこと、公共データポータルのリアルタイム到着 API（キー保存フックのみ）、**通知音オフの無音チャンネルが実機で本当に無音のまま振動・ポップアップだけになるか**、バス検索欄・乗換案内・360dp 横スクロール・コントラスト調整の実機表示（静的・JVM・ソケットテストのみ）。
+v0.0.5 で実機確認していないもの：OPPO Pad Mini（OPD2515）や他端末でのインストール・実行、**±1分/±2分ボタン → カウントダウン・到着予定時刻・振動・アラート**、実機でワーカースレッドの `/ping` 接続テストが 200 OK を受けてトーストを出すこと（メインスレッドネットワーク例外の修正経路）、実際の iPhone ショートカットがサーバーを呼ぶことと同一 Wi‑Fi/ホットスポットでの LAN アドレス別 [テスト]、360dp 狭幅・大きな文字・ダーク/ライトでの ± ボタン横スクロール行・ニックネームダイアログ・振動選択欄（静的幅計算とソース契約テストのみ）、実際の動画アプリでのメディア一時停止・無音チャンネル・振動の体感、公共データポータルのリアルタイム到着 API（キー保存フックのみ）。
 
 ## ライセンス
 

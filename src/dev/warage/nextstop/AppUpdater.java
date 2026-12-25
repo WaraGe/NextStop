@@ -45,7 +45,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.4";
+  public static final String VERSION = "0.0.5";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -942,7 +942,10 @@ public final class AppUpdater {
     }
     String out = sb.toString();
     if (maxChars > 0 && out.length() > maxChars) {
-      out = out.substring(0, Math.max(0, maxChars - 1)).trim() + "…";
+      // v0.0.5: 잘라질 경계가 이모지(서로게이트 쌍) 한가운데면 쌍 전체를 버리고 자른다.
+      int cut = Math.max(0, maxChars - 1);
+      if (cut > 0 && cut < out.length() && Character.isHighSurrogate(out.charAt(cut - 1))) cut--;
+      out = out.substring(0, cut).trim() + "…";
     }
     return out;
   }
@@ -991,6 +994,8 @@ public final class AppUpdater {
       conn.setRequestProperty("User-Agent", USER_AGENT);
       conn.setRequestProperty("Accept", "application/vnd.github+json");
       conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+      conn.setRequestProperty("Cache-Control", "no-cache");
+      conn.setUseCaches(false);
       conn.setInstanceFollowRedirects(true);
       int code = conn.getResponseCode();
       if (code != HttpURLConnection.HTTP_OK) {
@@ -999,6 +1004,7 @@ public final class AppUpdater {
       String body = readText(conn.getInputStream());
       ReleaseInfo info = parseReleaseJson(body);
       if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
+      if (info.draft) return CheckResult.error("draft release");
       return CheckResult.ok(info);
     } catch (Exception e) {
       String msg = e.getMessage();
@@ -1021,6 +1027,8 @@ public final class AppUpdater {
       c.setRequestMethod("GET");
       c.setInstanceFollowRedirects(false);
       c.setRequestProperty("User-Agent", USER_AGENT);
+      c.setRequestProperty("Cache-Control", "no-cache");
+      c.setUseCaches(false);
       int code = c.getResponseCode();
       String location = c.getHeaderField("Location");
       if (location == null) location = c.getHeaderField("location");
@@ -1056,6 +1064,8 @@ public final class AppUpdater {
         conn.setReadTimeout(DOWNLOAD_TIMEOUT_MS);
         conn.setRequestMethod("GET");
         conn.setRequestProperty("User-Agent", USER_AGENT);
+        conn.setRequestProperty("Cache-Control", "no-cache");
+        conn.setUseCaches(false);
         conn.setInstanceFollowRedirects(false);
         int code = conn.getResponseCode();
         if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {

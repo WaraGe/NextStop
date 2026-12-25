@@ -159,3 +159,9 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
 - The nickname dialog and 2×2 vibration grid rendered at 360 dp / large font / dark & light (static width math + source
   contract tests only). TriggerServer header tokens, conflicting duplicate Content-Length and same-port restart were verified
   only with live desktop JVM sockets.
+
+## 10. v0.0.5 감사·개선 확인 (2026-12-26)
+
+- 새 기능은 외부 데이터 추가 없이 기존 공개 자료(v0.0.1~v0.0.4)와 앱 내부 계약만 사용했다. 카운트다운 ±1분/±2분은 사용자가 직접 입력하는 보정이며 자동 지연 감지는 하지 않는다.
+- v0.0.5 감사에서 재현한 결함: `NextStopService` 도착 직후 `stopSelf()`가 새 `TRIP_START`까지 끄는 경합, `TriggerServer` 재시작 뒤 옛 accept 스레드가 새 `ServerSocket`에서 함께 도는 경합, `Content-Length` 비숫자/음수/넘침을 0으로 삼키던 파싱, 짧은 본문 400 누락, 느린 헤더 타임아웃 무응답, `respond()` 헤더 맵 대소문자, 이모지 라벨 자르기가 서로게이트를 깨뜨림, IPv6 URL 대괄호 누락, `parsePort`가 `+8765`·전각 숫자를 통과, 별칭 앞 공백이 16글자 예산을 먹음·짝 없는 서로게이트, 별칭 손상 시 백업 없음, 수정한 별칭이 상한 정리에서 먼저 지워짐, `RouteStore` 무제한, `summarizeBody` 이모지 경계, draft 응답 수용, 업데이트 요청 캐시 헤더 없음, **메인 스레드 `TriggerServer.probe()`가 실기기에서 항상 -1(NetworkOnMainThreadException)**.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `apksigner verify --verbose`, `zipalign -c 4`, `aapt dump badging`. 실제 기기·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.4와 같은 한계).

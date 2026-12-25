@@ -22,6 +22,8 @@ public final class RouteStore {
   public static final String KEY = "routes_v1";
   /** v0.0.2: 해석할 수 없는 저장 원문을 덮어쓰기 전에 보관하는 백업 키. */
   public static final String BACKUP_KEY = "routes_v1_backup";
+  /** v0.0.5: 저장 노선 최대 개수(손상·복제된 저장소로 UI가 무한히 커지지 않게). */
+  public static final int MAX_ROUTES = 100;
 
   private final Storage storage;
   private final List<BusRoute> routes = new ArrayList<>();
@@ -51,6 +53,7 @@ public final class RouteStore {
     }
     Set<String> ids = new HashSet<>();
     for (BusRoute r : RouteCodec.decode(raw)) {
+      if (routes.size() >= MAX_ROUTES) break;
       if (r == null || r.id.isEmpty() || !ids.add(r.id)) continue;
       boolean duplicate = false;
       for (BusRoute kept : routes) {
@@ -113,12 +116,18 @@ public final class RouteStore {
    */
   public BusRoute add(BusRoute route) {
     if (route == null) return null;
+    if (routes.size() >= MAX_ROUTES) return null;
     for (BusRoute b : routes) if (b.sameRouteAs(route)) return null;
     String id = route.id == null || route.id.isEmpty() || find(route.id) != null ? newId() : route.id;
     BusRoute created = route.withId(id);
     routes.add(created);
     persist();
     return created;
+  }
+
+  /** v0.0.5: 저장 노선이 최대 개수에 닿았는지. */
+  public boolean isFull() {
+    return routes.size() >= MAX_ROUTES;
   }
 
   /** 대표 노선을 내 노선에 복사(이미 있으면 null). */

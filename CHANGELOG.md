@@ -1,5 +1,43 @@
 # NextStop — Changelog
 
+## v0.0.5 — 2026-12-26
+
+`versionCode 5` · `versionName 0.0.5` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 새 기능 1 — 카운트다운 ±1분/±2분 실시간 미세 조정 (`RideCountdown.adjust`, `NextStopService`, `MainActivity`)
+- 진행 중 **하차 카운트다운** 카드에 **[−2분] [−1분] [+1분] [+2분]** 버튼(가로 스크롤 행 — 360dp에서도 잘리지 않음). 출발이 지연되면 연장, 조기 도착하면 단축한다.
+- 남은 시간·도착 예정 HH:MM·남은 정거장 수·진행률이 곧바로 보정된다. 일시정지 중에도 조정할 수 있고 재개하면 보정된 남은 시간부터 이어서 센다.
+- 순수 Java 상태 기계 `RideCountdown.adjust(now, deltaMs)`: 원래 구간 예상 `totalMs()`는 유지하고 남은 시간에만 누적 보정(±60분 상한, 서비스 호출당 ±30분, 남은 시간은 0 아래로 가지 않음). 0이 되면 다음 틱에서 도착 판정 — 취소·도착 뒤에는 무시.
+- 서비스 `ACTION_TRIP_ADJUST` · `adjustTrip(Context, int)`는 진행 중 카운트다운이 없으면 서비스를 깨우지 않는다(정적 `trip == null` 가드, v0.0.4 규칙 유지).
+
+### 새 기능 2 — 웹훅 연결 테스트 강화 (주소별 `[테스트]` · 모든 주소 테스트, 백그라운드 스레드)
+- 연동·설정 → `ADDRESS · TOKEN`의 **주소 행마다 [테스트] 버튼**을 추가해 그 주소:포트로 `/ping`을 실제로 보내 `200 OK`를 확인한다. `SHORTCUTS GUIDE` 버튼은 **[모든 주소 연결 테스트]**(LAN + 127.0.0.1)로 바꿔 성공한 주소를 나열한다.
+- **실기기 결함 수정**: 이전에는 버튼 클릭 핸들러(메인 스레드)에서 `TriggerServer.probe()`를 바로 호출했다. Android(targetSdk 11+)는 메인 스레드 소켓 연결을 `NetworkOnMainThreadException`으로 막고 `probe()`가 그 `RuntimeException`을 -1로 바꾸므로 **실기기에서 연결 테스트가 항상 “응답 없음”으로 나오던** 문제를 작업 스레드(`probeHostsAsync`)에서 확인하고 결과만 UI 스레드로 알리도록 고쳤다.
+
+### 심층 감사에서 고친 버그 (재현 + 회귀 테스트)
+- **NextStopService 도착 직후 연속 재시작 경합**: 도착(ALIGHT) 틱이 부른 `stopSelf()`가 곧바로 들어온 새 `TRIP_START`까지 꺼 버려 `onDestroy()`가 새 카운트다운을 지울 수 있던 경합 → `lastStartId`를 기록해 `stopSelf(lastStartId)`로만 정지한다. 같은 틱·`onStartCommand`는 매번 마지막 startId를 갱신한다.
+- **TriggerServer 옛 accept 스레드 잔존**: `stopAsync()` 뒤 `start()`로 재시작하면 예전 accept 스레드가 필드의 새 `ServerSocket`을 다시 읽어 새 소켓에서 함께 `accept()`하던 경합 → accept 스레드가 자신의 `ServerSocket` 인스턴스에 묶이고 `serverSocket == ss`일 때만 돈다.
+- **TriggerServer 중지·수락 등록 경합**: `accept()` 뒤 `connections` 등록과 `stopAsync()`가 다른 잠금으로 움직여 중지 직후 연결이 남을 수 있던 것을 같은 잠금(`synchronized(this)`)으로 막았다.
+- **TriggerServer 손상 `Content-Length`**: `abc`·`-5`·30자리 넘침이 조용히 0으로 처리되던 것을 ASCII 숫자만 허용(아니면 400 `bad_request`), 본문 상한 초과·자릿수 넘침은 413 `body_too_large`로 고쳤다. `Content-Length`보다 짧은 잘린 본문도 400이다.
+- **TriggerServer 느린 헤더 타임아웃**: 소켓 타임아웃(3초) 시 말없이 끊던 것을 `408 Request Timeout` JSON 응답으로 바꿨다.
+- **TriggerServer 토큰 헤더**: `respond()`에 직접 넘기는 헤더 맵도 이름 대소문자·앞뒤 공백을 무시하고, `Authorization`의 `Bearer` 뒤 공백·탭 여러 개를 허용한다(구분자 없는 `Bearer<토큰>`은 거절).
+- **TriggerServer 라벨 정리**: 60글자 자르기가 이모지(서로게이트 쌍) 한가운데를 자를 수 있던 것을 코드 포인트 단위로 바꾸고, 줄바꿈 외 제어 문자(탭·NUL 등)를 제거한다.
+- **UrlBuilder IPv6 주소**: `hostForUrl()`이 콜론 포함 IPv6 리터럴을 `[ ]`로 감싸고 링크 로컬 영역 ID의 `%`를 `%25`로 바꾼다. `triggerUrl`·`pingUrl`·`TriggerServer.probe`가 같이 쓴다. IPv4 URL은 그대로다.
+- **AlightSettings.parsePort**: `Integer.parseInt`가 통과시키던 `+8765`·전각 숫자(`８７６５`)·아랍어 숫자까지 포트로 받던 것을 0~9 ASCII 숫자(최대 5자)만 허용으로 고쳤다.
+- **RideBook 별칭 정리**: 앞뒤 공백을 먼저 자른 뒤 16코드 포인트를 채워 앞 공백이 글자 예산을 먹지 않고, 짝 없는 서로게이트를 버려 저장 UTF-8이 깨지지 않는다. `|`·줄바꿈 주입은 퍼센트 인코딩으로 4필드 한 줄 안에 머문다(테스트로 고정).
+- **RideBook 별칭 손상 백업**: `rides_v1_alias`가 비어 있지 않은데 해석할 수 있는 별칭이 하나도 없으면 원문을 `rides_v1_alias_backup`에 보관한다(구간 기록의 `rides_v1_backup`과 같은 규칙, `aliasBackupRaw()`).
+- **RideBook 별칭 상한 갱신**: 오래된 별칭을 수정해도 LinkedHashMap 순서가 그대로여서 상한(16개)을 넘을 때 먼저 지워지던 것을, 수정한 별칭을 끝으로 옮겨 “가장 최근에 손댄 별칭”으로 세게 했다.
+- **RouteStore 최대 개수 경계**: 저장 노선을 100개(`MAX_ROUTES`)로 제한한다. 101번째 `add()`는 null, `isFull()` 제공, 100개가 넘는 저장소는 읽을 때 앞 100개만 유지한다. UI는 “이미 저장된 노선”과 “최대 100개”를 구분해 안내한다.
+- **AppUpdater 이모지 경계 요약**: `summarizeBody()`가 잘라낼 경계가 서로게이트 쌍 한가운데면 쌍을 버리고 `…`를 붙인다.
+- **AppUpdater 초안(draft) 릴리스 거부**: `/releases/latest` 응답에 `draft: true`가 오면 API 결과를 받아들이지 않고 웹 태그 폴백으로 넘어간다.
+- **AppUpdater HTTP 캐시 방지**: 릴리스 확인·태그 폴백·APK 다운로드 요청에 `Cache-Control: no-cache`와 `setUseCaches(false)`를 넣어 중간 캐시가 옛 “최신” 응답을 돌려주지 않게 했다.
+
+### 테스트
+- `sh tests/run-tests.sh`: **1155 체크** (v0.0.4 1027 + v0.0.5 추가). `RideCountdown.adjust` 전 구간(연장·단축·일시정지·취소/도착 후 무시·상한·미리 알림 전환), 실소켓 Content-Length 400/413·잘린 본문 400·느린 헤더 408·24 동시 `/ping`·재시작 accept 스레드 1개, IPv6 URL·엄격 포트, 별칭 주입/백업/상한/이모지, RouteStore 100개 경계, AppUpdater 초안 거부·no-cache·이모지 요약, 6개 언어 README 구조·로컬 링크·v0.0.5 링크 포함.
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.0.5.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.4 — 2026-12-26
 
 `versionCode 4` · `versionName 0.0.4` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).

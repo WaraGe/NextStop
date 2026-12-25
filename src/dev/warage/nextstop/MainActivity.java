@@ -878,6 +878,32 @@ public final class MainActivity extends Activity {
     plp.setMargins(0, 0, 0, dp(10));
     card.addView(tripProgress, plp);
 
+    // v0.0.5: 출발 지연 / 조기 도착에 맞춰 남은 시간을 ±1분 / ±2분 실시간 미세 조정. 가로 스크롤 안에 두어 360dp에서도 잘리지 않는다.
+    Views.caption(card, "출발이 늦어지거나 일찍 오면 남은 시간을 조정하세요(±1분 · ±2분).");
+    LinearLayout adjustRow = new LinearLayout(this);
+    adjustRow.setOrientation(LinearLayout.HORIZONTAL);
+    adjustRow.setGravity(Gravity.CENTER_VERTICAL);
+    adjustRow.setPadding(0, dp(4), dp(4), 0);
+    card.addView(scrollRow(adjustRow), new LinearLayout.LayoutParams(-1, -2));
+    final int[] deltas = {-2, -1, 1, 2};
+    for (int k = 0; k < deltas.length; k++) {
+      final int delta = deltas[k];
+      String label = (delta > 0 ? "+" : "−") + Math.abs(delta) + "분";
+      Button adj = smallButton(label, false, () -> {
+        NextStopService.adjustTrip(this, delta);
+        toast(delta > 0 ? Math.abs(delta) + "분 늦춰 도착 시각을 연장했습니다" : Math.abs(delta) + "분 앞당겨 도착 시각을 줄였습니다");
+        main.postDelayed(this::render, 200);
+      });
+      adj.setContentDescription(delta > 0 ? Math.abs(delta) + "분 지연 보정" : Math.abs(delta) + "분 조기 도착 보정");
+      if (k > 0) {
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+        alp.setMargins(dp(6), 0, 0, 0);
+        adjustRow.addView(adj, alp);
+      } else {
+        adjustRow.addView(adj);
+      }
+    }
+
     if (NextStopService.tripPaused()) {
       Views.callout(card, Views.Tone.WARNING, "일시정지됨", "재개를 누르면 남은 시간부터 이어서 셉니다.");
     }
@@ -1525,12 +1551,19 @@ public final class MainActivity extends Activity {
         render();
       });
     } else {
-      Views.button(btns, "내 노선에 추가", () -> {
-        BusRoute added = routeStore().addFromCurated(r);
-        toast(added == null ? "이미 저장된 노선입니다" : "내 노선에 추가했습니다");
-        render();
-      });
+      Views.button(btns, "내 노선에 추가", () -> addCuratedRoute(r));
     }
+  }
+
+  /** v0.0.5: 대표 노선을 내 노선에 추가한다. 최대 개수에 닿았으면 이유를 분명히 알린다. */
+  private void addCuratedRoute(BusRoute r) {
+    if (routeStore().isFull()) {
+      toast("저장 노선은 최대 " + RouteStore.MAX_ROUTES + "개까지입니다");
+      return;
+    }
+    BusRoute added = routeStore().addFromCurated(r);
+    toast(added == null ? "이미 저장된 노선입니다" : "내 노선에 추가했습니다");
+    render();
   }
 
   private String joinStops(List<String> stops) {
@@ -1604,11 +1637,7 @@ public final class MainActivity extends Activity {
     Views.caption(card, r.note);
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "출발", () -> startBusTrip(r));
-    Views.button(btns, "내 노선에 추가", () -> {
-      BusRoute added = routeStore().addFromCurated(r);
-      toast(added == null ? "이미 저장된 노선입니다" : "내 노선에 추가했습니다");
-      render();
-    });
+    Views.button(btns, "내 노선에 추가", () -> addCuratedRoute(r));
   }
 
   private void startBusTrip(BusRoute r) {
@@ -1734,7 +1763,10 @@ public final class MainActivity extends Activity {
       if (existing == null) ok = routeStore().add(route) != null;
       else ok = routeStore().update(route) != null;
       if (!ok) {
-        error.setText("같은 노선(지역·번호·승차·하차)이 이미 저장되어 있습니다.");
+        boolean full = existing == null && routeStore().isFull();
+        error.setText(full
+            ? "저장 노선은 최대 " + RouteStore.MAX_ROUTES + "개까지입니다. 필요 없는 노선을 지운 뒤 다시 시도하세요."
+            : "같은 노선(지역·번호·승차·하차)이 이미 저장되어 있습니다.");
         error.setVisibility(View.VISIBLE);
         return;
       }
@@ -2009,6 +2041,12 @@ public final class MainActivity extends Activity {
       tv.setSingleLine(true);
       tv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
       row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+      // v0.0.5: 이 주소로 /ping을 실제로 보내 확인한다(백그라운드 스레드 — 메인 스레드 네트워크 금지 회피).
+      Button ping = smallButton("테스트", false, () -> probeHostsAsync(Collections.singletonList(host), port));
+      ping.setContentDescription(host + " 트리거 서버 연결 테스트");
+      LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
+      pp.setMargins(dp(8), 0, 0, 0);
+      row.addView(ping, pp);
       Button b = smallButton("URL 복사", true, () -> {
         copyToClipboard(url);
         toast("트리거 URL을 복사했습니다");
@@ -2046,13 +2084,46 @@ public final class MainActivity extends Activity {
         "iPhone과 이 기기가 같은 Wi-Fi 또는 iPhone 핫스팟에 연결되어 있어야 합니다. OPPO Pad Mini(OPD2515)는 GPS가 없어서 iPhone 위치 트리거가 더 확실합니다.");
     callout.setLayoutParams(clp);
     LinearLayout btns = Views.actions(card);
-    Button test = Views.primaryButton(btns, "연결 테스트 (127.0.0.1)", () -> {
-      int port = NextStopService.portOf(this);
-      final int code = TriggerServer.probe("127.0.0.1", port, 800);
-      if (code == 200) toast("서버 응답 정상 (200 OK · 포트 " + port + ")");
-      else toast("서버 응답 없음 — [단축어 트리거 서버 켜기]를 먼저 켜세요");
+    Button test = Views.primaryButton(btns, "모든 주소 연결 테스트", () -> {
+      probeHostsAsync(localAddresses(), NextStopService.portOf(this));
     });
-    test.setContentDescription("로컬 트리거 서버 연결 테스트");
+    test.setContentDescription("로컬 트리거 서버 연결 테스트 (모든 주소)");
+  }
+
+  /**
+   * v0.0.5: /ping 연결 테스트를 백그라운드 스레드에서 보낸다.
+   *
+   * <p>v0.0.4까지는 버튼 클릭 핸들러(메인 스레드)에서 {@link TriggerServer#probe}를 바로 불렀다.
+   * Android(targetSdk 11+)는 메인 스레드의 소켓 연결을 NetworkOnMainThreadException으로 막고,
+   * probe는 그 RuntimeException을 -1로 바꾸므로 <b>실기기에서는 연결 테스트가 항상 "응답 없음"으로
+   * 나오는 결함</b>이 있었다. 이제 각 주소를 작업 스레드에서 차례로 확인하고 결과만 UI 스레드로 알린다.
+   */
+  private void probeHostsAsync(final List<String> hosts, final int port) {
+    final List<String> targets = new ArrayList<>(hosts == null ? Collections.<String>emptyList() : hosts);
+    new Thread(() -> {
+      final List<String> okHosts = new ArrayList<>();
+      for (String h : targets) {
+        if (TriggerServer.probe(h, port, 800) == 200) okHosts.add(h);
+      }
+      final String msg;
+      if (okHosts.isEmpty()) {
+        msg = "서버 응답 없음 — [단축어 트리거 서버 켜기]를 먼저 켜세요" + (port > 0 ? " (포트 " + port + ")" : "");
+      } else {
+        msg = "서버 응답 정상 (200 OK · 포트 " + port + ") · " + joinHosts(okHosts);
+      }
+      runOnUiThread(() -> {
+        if (alive()) toast(msg);
+      });
+    }, "NextStopPing").start();
+  }
+
+  private static String joinHosts(List<String> hosts) {
+    StringBuilder sb = new StringBuilder();
+    for (String h : hosts) {
+      if (sb.length() > 0) sb.append(", ");
+      sb.append(h);
+    }
+    return sb.toString();
   }
 
   // ---- ALERT

@@ -77,9 +77,24 @@ public final class UrlBuilder {
     return out;
   }
 
+  /**
+   * v0.0.5: URL의 호스트 부분을 정리한다. IPv6 리터럴(콜론 포함)은 [ ]로 감싸고, 링크 로컬 주소의
+   * 영역 ID의 '%'는 URL에서 '%25'로 쓴다. 이미 [ ]로 감쌌으면 그대로 둔다.
+   */
+  public static String hostForUrl(String host) {
+    if (host == null) return "";
+    String h = host.trim();
+    if (h.isEmpty()) return "";
+    if (h.startsWith("[") && h.endsWith("]")) return h;
+    if (h.indexOf(':') >= 0) {
+      return "[" + h.replace("%", "%25") + "]";
+    }
+    return h;
+  }
+
   /** iPhone 단축어에 넣는 하차 트리거 URL: http://host:port/alight?token=…&label=… */
   public static String triggerUrl(String host, int port, String token, String label) {
-    return "http://" + host + ":" + port + "/alight?token=" + encode(token == null ? "" : token)
+    return "http://" + hostForUrl(host) + ":" + port + "/alight?token=" + encode(token == null ? "" : token)
         + "&label=" + encode(label == null || label.isEmpty() ? "하차 지점" : label);
   }
 
@@ -94,7 +109,7 @@ public final class UrlBuilder {
 
   /** 연결 확인용 URL. */
   public static String pingUrl(String host, int port) {
-    return "http://" + host + ":" + port + "/ping";
+    return "http://" + hostForUrl(host) + ":" + port + "/ping";
   }
 
   /** 토큰이 URL에 안전한지(16자 이상, 영문·숫자·-·_). */

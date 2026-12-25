@@ -145,7 +145,10 @@ public final class TriggerServer {
       serverSocket = ss;
       boundPort = ss.getLocalPort();
       running.set(true);
-      Thread t = new Thread(this::acceptLoop, "NextStopTriggerServer");
+      // v0.0.5: accept 스레드는 이 ServerSocket 인스턴스에 묶는다. 예전에는 스레드가 필드의 새
+      // serverSocket을 다시 읽어, stopAsync 뒤 start()로 재시작하면 옛 스레드가 새 소켓에서 함께
+      // accept()하는 경합이 있었다.
+      Thread t = new Thread(() -> acceptLoop(ss), "NextStopTriggerServer");
       t.setDaemon(true);
       thread = t;
       t.start();
@@ -161,9 +164,14 @@ public final class TriggerServer {
    * 맡긴 호출(테스트 등)은 이 버전을 쓰고, Android 서비스의 메인 스레드는 기다리지 않는
    * {@link #stopAsync()}를 쓴다(메인 스레드 ANR 방지).
    */
-  public synchronized void stop() {
-    Thread t = thread;
-    stopAsync();
+  public void stop() {
+    Thread t;
+    synchronized (this) {
+      t = thread;
+      stopAsync();
+    }
+    // v0.0.5: join은 잠금 밖에서 한다. accept 스레드가 새 연결을 synchronized(this)로 등록하려는
+    // 순간 stop()이 잠금을 쥔 채 join하면 1.5초를 헛되이 기다렸다.
     if (t != null && t != Thread.currentThread()) {
       try {
         t.join(1500L);
@@ -201,27 +209,39 @@ public final class TriggerServer {
     boundPort = -1;
   }
 
-  private void acceptLoop() {
-    while (running.get()) {
-      ServerSocket ss = serverSocket;
-      if (ss == null || ss.isClosed()) break;
+  private void acceptLoop(ServerSocket ss) {
+    while (running.get() && serverSocket == ss && !ss.isClosed()) {
       Socket socket = null;
       try {
         socket = ss.accept();
       } catch (IOException e) {
-        if (!running.get()) break;
+        if (!running.get() || serverSocket != ss) break;
         continue;
       }
       // v0.0.2: 연결마다 데몬 스레드로 처리한다. 예전에는 accept 스레드가 요청 하나를 끝까지
       // 읽느라(느린 클라이언트는 최대 3초) 그동안 다른 단말의 /ping·/alight 요청을 받지 못했다.
-      if (activeConnections.get() >= MAX_CONNECTIONS) {
-        // v0.0.3: 연결을 그냥 끊지 않고 503 JSON으로 거절한다(단축어가 실패 원인을 알 수 있게).
-        rejectBusy(socket);
+      final Socket conn = socket;
+      boolean accepted;
+      synchronized (this) {
+        // v0.0.5: stopAsync와 같은 잠금으로 등록·중지 경합을 막는다. 중지 뒤에는 새 연결을 남기지 않는다.
+        accepted = running.get() && serverSocket == ss && activeConnections.get() < MAX_CONNECTIONS;
+        if (accepted) {
+          connections.add(conn);
+          activeConnections.incrementAndGet();
+        }
+      }
+      if (!accepted) {
+        if (running.get() && serverSocket == ss) {
+          // v0.0.3: 연결을 그냥 끊지 않고 503 JSON으로 거절한다(단축어가 실패 원인을 알 수 있게).
+          rejectBusy(conn);
+        } else {
+          try {
+            conn.close();
+          } catch (IOException ignored) {
+          }
+        }
         continue;
       }
-      final Socket conn = socket;
-      connections.add(conn);
-      activeConnections.incrementAndGet();
       Thread handler = new Thread(() -> {
         try {
           handleConnection(conn);
@@ -270,6 +290,7 @@ public final class TriggerServer {
       }
       int headerBytes = requestLine.length();
       int contentLength = 0;
+      boolean contentLengthTooLarge = false;
       String contentType = "";
       Map<String, String> headers = new LinkedHashMap<>();
       while (true) {
@@ -298,30 +319,48 @@ public final class TriggerServer {
           }
           headers.put(name, value);
           if (name.equals("content-length")) {
-            try {
-              contentLength = Integer.parseInt(value);
-            } catch (NumberFormatException ignored) {
-              contentLength = 0;
+            // v0.0.5: Content-Length는 0~9 ASCII 숫자만 허용한다. 예전에는 "abc"·"-5"·거대한 숫자가
+            // 조용히 0으로 바뀌어 본문이 무시됐다(깨진 요청을 정상 요청처럼 처리).
+            if (!isAsciiDigits(value)) {
+              writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
+                  "{\"ok\":false,\"error\":\"bad_request\"}"));
+              return;
             }
-            if (contentLength < 0) contentLength = 0;
+            long parsed;
+            try {
+              parsed = Long.parseLong(value);
+            } catch (NumberFormatException overflow) {
+              parsed = (long) MAX_BODY_BYTES + 1L;
+            }
+            if (parsed > (long) MAX_BODY_BYTES) {
+              contentLengthTooLarge = true;
+            } else {
+              contentLength = (int) parsed;
+            }
           } else if (name.equals("content-type")) {
             contentType = value.toLowerCase(Locale.ROOT);
           }
         }
       }
       String body = "";
+      if (contentLengthTooLarge || contentLength > MAX_BODY_BYTES) {
+        writeResponse(socket.getOutputStream(), new Response(413, "Payload Too Large",
+            "{\"ok\":false,\"error\":\"body_too_large\"}"));
+        return;
+      }
       if (contentLength > 0) {
-        if (contentLength > MAX_BODY_BYTES) {
-          writeResponse(socket.getOutputStream(), new Response(413, "Payload Too Large",
-              "{\"ok\":false,\"error\":\"body_too_large\"}"));
-          return;
-        }
         byte[] buf = new byte[contentLength];
         int read = 0;
         while (read < contentLength) {
           int n = in.read(buf, read, contentLength - read);
           if (n < 0) break;
           read += n;
+        }
+        if (read < contentLength) {
+          // v0.0.5: Content-Length보다 짧은 본문(잘린 요청)은 400으로 거절한다.
+          writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
+              "{\"ok\":false,\"error\":\"bad_request\"}"));
+          return;
         }
         body = new String(buf, 0, read, StandardCharsets.UTF_8);
       }
@@ -339,7 +378,13 @@ public final class TriggerServer {
         } catch (RuntimeException ignored) {
         }
       }
-    } catch (SocketTimeoutException ignored) {
+    } catch (SocketTimeoutException timedOut) {
+      // v0.0.5: 느린 클라이언트가 요청 줄/헤더를 3초 안에 끝내지 못하면 말없이 끊지 않고 408을 보낸다.
+      try {
+        writeResponse(socket.getOutputStream(), new Response(408, "Request Timeout",
+            "{\"ok\":false,\"error\":\"timeout\"}"));
+      } catch (IOException | RuntimeException ignored) {
+      }
     } catch (IOException ignored) {
     } finally {
       try {
@@ -449,20 +494,50 @@ public final class TriggerServer {
     return new Result(new Response(200, "OK", json), label, source);
   }
 
-  /** v0.0.4: 쿼리·본문에 토큰이 없을 때 HTTP 헤더에서 토큰을 찾는다. */
+  /**
+   * v0.0.4: 쿼리·본문에 토큰이 없을 때 HTTP 헤더에서 토큰을 찾는다.
+   * v0.0.5: 헤더 이름은 대소문자를 가리지 않고(직접 만든 맵도 허용), Authorization의 스킴 뒤에는
+   * 공백·탭을 여러 개 써도 Bearer로 인정한다.
+   */
   private static String headerToken(Map<String, String> headers) {
     if (headers == null || headers.isEmpty()) return null;
-    String direct = headers.get("x-nextstop-token");
-    if (direct != null && !direct.trim().isEmpty()) return direct.trim();
-    String auth = headers.get("authorization");
+    String direct = headerValue(headers, "x-nextstop-token");
+    if (direct != null && !direct.isEmpty()) return direct;
+    String auth = headerValue(headers, "authorization");
     if (auth != null) {
       String a = auth.trim();
-      if (a.length() > 7 && a.regionMatches(true, 0, "Bearer ", 0, 7)) {
-        String t = a.substring(7).trim();
-        if (!t.isEmpty()) return t;
+      if (a.length() > 6 && a.regionMatches(true, 0, "Bearer", 0, 6)) {
+        char c = a.charAt(6);
+        if (c == ' ' || c == '\t') {
+          String t = a.substring(6).trim();
+          if (!t.isEmpty()) return t;
+        }
       }
     }
     return null;
+  }
+
+  /** 헤더 맵에서 이름을 대소문자·앞뒤 공백 무시로 찾아 값을 trim해 돌려준다. */
+  private static String headerValue(Map<String, String> headers, String lowerName) {
+    for (Map.Entry<String, String> e : headers.entrySet()) {
+      String k = e.getKey();
+      if (k == null || e.getValue() == null) continue;
+      if (k.trim().toLowerCase(Locale.ROOT).equals(lowerName)) {
+        String v = e.getValue().trim();
+        if (!v.isEmpty()) return v;
+      }
+    }
+    return null;
+  }
+
+  /** 비어 있지 않은 0~9 ASCII 숫자 문자열인지. */
+  private static boolean isAsciiDigits(String s) {
+    if (s == null || s.isEmpty() || s.length() > 30) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
   }
 
   /** 0~9 ASCII 숫자로만 된 짧은 정수이고 lo~hi 범위일 때만 돌려준다. 아니면 null. */
@@ -482,10 +557,26 @@ public final class TriggerServer {
     }
   }
 
+  /**
+   * v0.0.5: 알림 문구에 쓸 label을 정리한다. 줄바꿈은 공백, 그 밖의 제어 문자는 제거하고,
+   * 최대 60글자(코드 포인트 기준 — 이모지를 잘라 서로게이트가 깨지지 않게)로 자른다.
+   */
   private static String sanitizeLabel(String label) {
-    String s = label.replace('\n', ' ').replace('\r', ' ').trim();
-    if (s.length() > 60) s = s.substring(0, 60);
-    return s;
+    String raw = label == null ? "" : label;
+    StringBuilder sb = new StringBuilder(raw.length());
+    int count = 0;
+    for (int i = 0; i < raw.length(); ) {
+      int cp = raw.codePointAt(i);
+      i += Character.charCount(cp);
+      if (cp == '\n' || cp == '\r') cp = ' ';
+      if (cp < 0x20 || cp == 0x7f) continue;
+      if (Character.isSurrogate((char) cp) && cp <= 0xFFFF) continue; // 짝 없는 서로게이트
+      if (count >= 60) break;
+      sb.appendCodePoint(cp);
+      count++;
+    }
+    String s = sb.toString().trim();
+    return s.isEmpty() ? "하차 지점" : s;
   }
 
   /**
@@ -516,13 +607,21 @@ public final class TriggerServer {
     return sb.toString();
   }
 
+  /** v0.0.5: URL용으로 감싼 [IPv6] / %25 영역 ID를 InetSocketAddress가 읽는 형태로 되돌린다. */
+  static String probeHost(String host) {
+    if (host == null) return null;
+    String h = host.trim();
+    if (h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length() - 1);
+    return h.replace("%25", "%");
+  }
+
   /** 표시용 간단한 HTTP GET (연결 테스트). 응답 코드를 돌려주고 실패하면 -1. */
   public static int probe(String host, int port, int timeoutMs) {
     try (Socket s = new Socket()) {
-      s.connect(new InetSocketAddress(host, port), timeoutMs);
+      s.connect(new InetSocketAddress(probeHost(host), port), timeoutMs);
       s.setSoTimeout(timeoutMs);
       OutputStream out = s.getOutputStream();
-      String req = "GET /ping HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n";
+      String req = "GET /ping HTTP/1.1\r\nHost: " + UrlBuilder.hostForUrl(host) + "\r\nConnection: close\r\n\r\n";
       out.write(req.getBytes(StandardCharsets.ISO_8859_1));
       out.flush();
       BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));

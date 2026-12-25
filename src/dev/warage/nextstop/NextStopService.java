@@ -44,6 +44,8 @@ public final class NextStopService extends Service {
   public static final String ACTION_TRIP_PAUSE = "dev.warage.nextstop.action.TRIP_PAUSE";
   public static final String ACTION_TRIP_RESUME = "dev.warage.nextstop.action.TRIP_RESUME";
   public static final String ACTION_TRIP_CANCEL = "dev.warage.nextstop.action.TRIP_CANCEL";
+  /** v0.0.5: 진행 중인 카운트다운을 ±1분/±2분 미세 조정(출발 지연·조기 도착 보정). */
+  public static final String ACTION_TRIP_ADJUST = "dev.warage.nextstop.action.TRIP_ADJUST";
   public static final String ACTION_GPS_SYNC = "dev.warage.nextstop.action.GPS_SYNC";
   public static final String ACTION_SYNC = "dev.warage.nextstop.action.SYNC";
 
@@ -56,6 +58,8 @@ public final class NextStopService extends Service {
   public static final String EXTRA_STOPS = "stops";
   public static final String EXTRA_PRE_MODE = "pre_mode";
   public static final String EXTRA_PRE_VALUE = "pre_value";
+  /** v0.0.5: 카운트다운 보정량(분, 양수=지연 연장 / 음수=조기 도착 단축). */
+  public static final String EXTRA_ADJUST_MINUTES = "adjust_minutes";
 
   public static final String BROADCAST_STATE = "dev.warage.nextstop.STATE_CHANGED";
   public static final String BROADCAST_ALIGHT = "dev.warage.nextstop.ALIGHT";
@@ -80,6 +84,8 @@ public final class NextStopService extends Service {
   private LocationManager locationManager;
   private LocationListener locationListener;
   private boolean tickerScheduled;
+  /** v0.0.5: 마지막 onStartCommand의 startId. stopSelf(startId)에 써서 도착 직후 새 출발을 끄지 않는다. */
+  private int lastStartId = -1;
 
   // ---------------------------------------------------------------- static UI helpers
 
@@ -258,6 +264,19 @@ public final class NextStopService extends Service {
     launch(c, new Intent(ACTION_TRIP_CANCEL));
   }
 
+  /**
+   * v0.0.5: 진행 중인 카운트다운의 남은 시간을 {@code deltaMinutes}분만큼 미세 조정한다(음수=단축).
+   * 진행 중인 카운트다운이 없으면 서비스를 깨우지 않는다. 보정 범위는 서비스에서 ±30분으로 제한한다.
+   */
+  public static void adjustTrip(Context c, int deltaMinutes) {
+    if (trip == null) return;
+    int d = Math.max(-30, Math.min(30, deltaMinutes));
+    if (d == 0) return;
+    Intent i = new Intent(ACTION_TRIP_ADJUST);
+    i.putExtra(EXTRA_ADJUST_MINUTES, d);
+    launch(c, i);
+  }
+
   /** GPS 설정 변경을 서비스에 반영한다(켜져 있으면 서비스도 시작). */
   public static void syncGps(Context c) {
     boolean wanted = gpsWanted(c);
@@ -283,6 +302,7 @@ public final class NextStopService extends Service {
 
   @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
+    lastStartId = startId;
     AlightRunner.ensureChannels(this);
     // 포그라운드 서비스는 onStartCommand 안에서 즉시 알림을 걸어야 한다(Android 8+).
     promote();
@@ -315,6 +335,13 @@ public final class NextStopService extends Service {
       tripLabel = "";
       tripWhenText = "";
       tripTotalMs = 0L;
+      broadcastState();
+      updateNotification();
+    } else if (ACTION_TRIP_ADJUST.equals(action)) {
+      if (trip != null) {
+        int d = Math.max(-30, Math.min(30, intent.getIntExtra(EXTRA_ADJUST_MINUTES, 0)));
+        if (d != 0) trip.adjust(SystemClock.elapsedRealtime(), d * 60000L);
+      }
       broadcastState();
       updateNotification();
     } else if (ACTION_GPS_SYNC.equals(action)) {
@@ -543,7 +570,10 @@ public final class NextStopService extends Service {
         else stopForeground(true);
       } catch (RuntimeException ignored) {
       }
-      stopSelf();
+      // v0.0.5: stopSelf() 대신 마지막 startId로 멈춘다. 도착(ALIGHT) 직후 티커가 부른 stopSelf()가
+      // 곧바로 들어온 새 [출발](TRIP_START)까지 꺼 버려 onDestroy가 새 trip을 지우던 경합을 막는다.
+      if (lastStartId >= 0) stopSelf(lastStartId);
+      else stopSelf();
     }
   }
 

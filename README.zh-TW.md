@@ -3,18 +3,18 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.0.4 發行說明](docs/releases/v0.0.4.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.0.5 發行說明](docs/releases/v0.0.5.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.0.4**（`versionCode 4`）。
+目前版本：**v0.0.5**（`versionCode 5`）。
 
-> **v0.0.4 — 抵達震動模式 · 區間暱稱 · 精細稽核修正**
-> - **抵達震動模式**：在 連結與設定 → ALERT 的「도착 진동 패턴」2×2 選項中可選 **기본/標準**（震動 2 次，與之前相同的波形）· **강하게/強**（每次 0.5 秒共 3 次）· **길게/長**（0.9 秒 1 次）· **짧게/短**（0.2 秒 1 次）。儲存為 `vibrate_pattern`，僅作用於下車時刻的震動，提前提醒的短震動維持不變。
-> - **區間暱稱**：**快速開始**的最近搭乘、★收藏、預設列新增 **[✎ 별칭]** 按鈕——例如 `출근길`（上班路）。暱稱顯示為標題，下方資訊保留原區間（西面 → 老圃 等）。另外儲存在 `rides_v1_alias`（每列 4 欄位），與原有 5 欄位搭乘紀錄完全相容；最多 16 個字元、16 個暱稱，留空即刪除。
-> - **稽核修正（重現 + 回歸測試）**：暫停期間不再觸發提前提醒/下車事件（`RideCountdown`）；`MediaPause` 在每次 `pause()` 前清理舊狀態並釋放已持有的焦點；**TriggerServer 同連接埠重啟 BindException**（`stopAsync` 同時關閉活動連線，`start()` 短暫重試）；支援 HTTP 標頭權杖（`X-NextStop-Token` · `Authorization: Bearer`）；`pre`/`preMin` 只接受數字範圍；重複且不一致的 `Content-Length` 回傳 400；`RouteStore` id 衝突時分配新 id；`RouteCodec` 僅接受恰好 12 個欄位；`AppUpdater` 預發佈識別碼按數字比較；沒有中間站的城際客運（老圃→石溪、梁山→海雲台）改為按分鐘提前提醒；沒有進行中的倒數時不喚醒前景服務；裝置時鐘回退時最近搭乘時間不回退；淺色/深色非文字對比度提升到 3:1。
+> **v0.0.5 — 倒數計時 ±1 分鐘/±2 分鐘微調 · Webhook 連線測試強化 · 深度稽核修正**
+> - **倒數計時微調**：進行中的**下車倒數**卡片新增 **[−2 分鐘] [−1 分鐘] [+1 分鐘] [+2 分鐘]** 按鈕——出發延誤就延長，提早到達就縮短。剩餘時間、預計到達時間（HH:MM）、剩餘站數與進度條立即更新，暫停時也能調整（累計 ±60 分鐘，服務每次 ±30 分鐘，剩餘時間不低於 0）。
+> - **Webhook 連線測試**：連結與設定 → TRIGGER 的每個位址列都有 **[測試]** 按鈕，指南卡片有 **[測試所有位址]**——向每個位址:連接埠實際傳送 `/ping` 並列出回傳 `200 OK` 的位址。同時修復了此前在點擊處理（主執行緒）直接開啟通訊端、Android 的 `NetworkOnMainThreadException` 被吞成 -1 導致**實機上總是顯示「無回應」**的缺陷（改由工作執行緒檢查）。
+> - **深度稽核修正（重現 + 回歸測試）**：`NextStopService` 使用 `stopSelf(lastStartId)`，避免到站後的停止關掉緊接而來的新出發；`TriggerServer` 非法 `Content-Length` 400、截斷內文 400、慢速標頭 408、重啟後舊 accept 執行緒殘留、權杖標頭大小寫/定位字元、表情標籤按 60 碼點安全截斷；`UrlBuilder` IPv6 方括號/區域 ID；`AlightSettings.parsePort` 僅接受 ASCII 數字；`RideBook` 暱稱前導空白/孤立代理項清理、損壞暱稱備份（`rides_v1_alias_backup`）、修改過的暱稱刷新為最新；`RouteStore` 最多 100 條；`AppUpdater` 拒絕草稿發行、`Cache-Control: no-cache`、表情邊界摘要安全。
 > - **6 種語言 README**（韓文為主 · English · 简体中文 · 繁體中文 · 日本語 · ไทย）。簽章金鑰與 8 項權限與 v0.0.1 相同。
 
 ## 分頁與區段
@@ -47,7 +47,7 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（1027 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（1155 項檢查）
 ```
 
 簽章（僅 APK Signature Scheme v3，minSdk 28）：
@@ -57,7 +57,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.4.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.0.5.apk nextstop-unsigned.apk
 ```
 
 發行用 keystore 位於倉庫之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -76,7 +76,7 @@ src/dev/warage/nextstop/
   MetroData.java           釜山/梁山城市軌道路線·車站·各路線速度·轉乘提示（gen_metro.py 產生）
   BusData.java             釜山/梁山/城際精選公車路線 + 搜尋（v0.0.3）
   BusRoute/RouteCodec/RouteStore.java  模型（反向副本）、百分比編碼、損壞復原儲存
-  RideBook.java            最近搭乘 · ★收藏 · 通勤預設 · 區間暱稱（v0.0.2，v0.0.3/v0.0.4 加強）
+  RideBook.java            最近搭乘 · ★收藏 · 通勤預設 · 區間暱稱（v0.0.2，v0.0.3/v0.0.4/v0.0.5 加強）
   VibrationChoice.java     抵達震動模式 4 種（標準·強·長·短）— 純 Java（v0.0.4）
   ClockText.java           預計抵達時刻 HH:MM（v0.0.2）
   RideCountdown.java       倒數狀態機（提前提醒 / 下車 / 暫停 / 取消，暫停中不產生事件）
@@ -89,7 +89,7 @@ res/                       values(-night) 顏色/樣式、向量圖示、5 套 m
 tests/                     NextStopTest.java + run-tests.sh
 tools/                     make_icons.py（5 套圖示）、gen_metro.py + data/stations.json
 docs/SOURCES.md            資料來源、查證日期與已知限制
-docs/BENCHMARK.md          下車提醒應用競品分析與採用的改進（v0.0.4）
+docs/BENCHMARK.md          下車提醒應用競品分析與採用的改進（v0.0.5）
 docs/releases/             各版本發行說明
 ```
 
@@ -97,7 +97,7 @@ docs/releases/             各版本發行說明
 
 捷運車站列表來自各路線的韓文維基百科車站表；梁山線與 2 號線梁山中央的開通狀態（2026-12-31）依據 2026-12-11 至 24 日報導的釜山交通公社/釜山市公告。預計時間是將公開的全線耗時換算為各路線平均速度的近似值（1 號線 0.52 · 2 號線 0.51 · 3 號線 0.50 · 4 號線 0.52 · 東海線 0.84 · 釜山–金海輕軌 0.60 · 梁山線 0.50 km/分），不含轉乘與候車時間。轉乘提示依據車站表的轉乘標記並核對對稱；梁山線老圃·梁山中央免出閘轉乘來自釜山交通公社 2026-12-24 公告。公車與城際客運示例於 2026-12-26 依據公開資料查證，來源見 [docs/SOURCES.md](docs/SOURCES.md)。時刻表與票價會變動，乘車前請確認營運方的官方資訊。
 
-v0.0.4 未在實機驗證的內容：4 種抵達震動模式的實際震感差異、暱稱編輯對話框與 2×2 震動選擇在 360 dp 下的畫面、真實 iPhone 捷徑以 HTTP 標頭傳送權杖（URL 請求的請求標頭選項）、TriggerServer 同連接埠重啟/請求標頭權杖/重複 Content-Length（僅桌面 JVM 實套接字測試）、在 OPPO Pad Mini（OPD2515）或其他裝置上的安裝與執行、真實 iPhone 捷徑自動化呼叫伺服器、公共資料入口即時抵達 API（僅提供金鑰保存入口）、**關閉提醒聲音後靜音頻道在實機上真正無聲而只震動/彈窗**、公車搜尋輸入/轉乘提示/360 dp 橫向捲動/對比度調整的實機畫面（僅靜態、JVM 與通訊端測試）。
+v0.0.5 未在實機驗證的內容：OPPO Pad Mini（OPD2515）或其他裝置上的安裝與執行、**±1 分鐘/±2 分鐘按鈕 → 倒數·預計到達時間·震動·提醒**、實機上工作執行緒 `/ping` 連線測試收到 200 OK 並彈出提示（主執行緒網路例外修正路徑）、真實 iPhone 捷徑呼叫伺服器及同一 Wi‑Fi/熱點下 LAN 位址 [測試]、360 dp 窄螢幕·大字型·深淺色中的 ± 按鈕橫列·暱稱對話框·震動選擇格（僅靜態寬度計算與原始碼契約測試）、真實影片 App 的媒體暫停·靜音頻道·震動感、公共資料入口即時抵達 API（僅提供金鑰保存入口）。
 
 ## 授權
 
