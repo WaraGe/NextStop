@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.0.1 — 부산·양산 하차 알림 & 영상 일시정지.
+// NextStop v0.1.0 — 부산·양산 하차 알림 & 영상 일시정지.
 // UI: PadFont/PadCTS 계열의 Liquid Glass 프레임(단색 무채색 배경, 플로팅 독, 불투명 다이얼로그).
 package dev.warage.nextstop;
 
@@ -163,6 +163,11 @@ public final class MainActivity extends Activity {
    * onDestroy에서 닫아 창 누수(WindowLeaked)를 막는다.
    */
   private Dialog activeDialog;
+  /**
+   * v0.1.0: 열려 있는 다이얼로그의 배경·글자·입력칸·버튼을 현재 테마 색으로 다시 칠하는 훅들.
+   * 야간/주간이 바뀌어도 다이얼로그를 닫지 않고 이 훅을 실행해 팔레트만 즉시 바꾼다.
+   */
+  private final List<Runnable> dialogPaletteHooks = new ArrayList<>();
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private FrameLayout frame;
@@ -319,14 +324,14 @@ public final class MainActivity extends Activity {
   @Override
   public void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
-    // v0.0.8: 시스템 야간/주간이 바뀌면(uiMode) 열려 있는 다이얼로그는 옛 팔레트로 그려져 있으므로 닫고
-    // 다시 그린다. 회전만 바뀔 때는 다이얼로그와 입력을 그대로 둔다(재생성·recreate 없음).
+    // v0.0.8: 회전만 바뀔 때는 다이얼로그와 입력을 그대로 둔다(재생성·recreate 없음).
+    // v0.1.0: 시스템 야간/주간이 바뀌면 열려 있던 다이얼로그를 닫지 않고, 페이지를 다시 그린 뒤
+    // 등록된 팔레트 훅으로 다이얼로그의 배경·글자·입력칸·버튼 색을 새 테마로 즉시 다시 칠한다.
     boolean darkNow = ThemePreference.dark(this);
-    if (darkNow != lastDark) {
-      dismissActiveDialog();
-      lastDark = darkNow;
-    }
+    boolean paletteChanged = darkNow != lastDark;
+    lastDark = darkNow;
     render();
+    if (paletteChanged) restyleActiveDialog();
   }
 
   private void registerEvents() {
@@ -462,14 +467,21 @@ public final class MainActivity extends Activity {
   private void presentDialog(final Dialog dialog) {
     if (dialog == null || !alive()) return;
     if (activeDialog != null && activeDialog != dialog) {
+      // v0.1.0: 새 다이얼로그의 팔레트 훅을 지우지 않도록, 이전 것을 닫기 전에 참조를 먼저 비운다
+      // (그렇지 않으면 이전 다이얼로그의 dismiss 리스너가 새 훅을 clear()해 버린다).
+      Dialog previous = activeDialog;
+      activeDialog = null;
       try {
-        activeDialog.dismiss();
+        previous.dismiss();
       } catch (RuntimeException ignored) {
       }
     }
     activeDialog = dialog;
     dialog.setOnDismissListener(d -> {
-      if (activeDialog == d) activeDialog = null;
+      if (activeDialog == d) {
+        activeDialog = null;
+        dialogPaletteHooks.clear();
+      }
     });
     dialog.show();
   }
@@ -478,11 +490,112 @@ public final class MainActivity extends Activity {
   private void dismissActiveDialog() {
     Dialog d = activeDialog;
     activeDialog = null;
+    dialogPaletteHooks.clear();
     if (d != null) {
       try {
         d.dismiss();
       } catch (RuntimeException ignored) {
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- v0.1.0 dialog palette refresh
+
+  /** 새 다이얼로그를 만들기 전에 이전 다이얼로그의 팔레트 훅을 비운다. */
+  private void resetDialogPaletteHooks() {
+    dialogPaletteHooks.clear();
+  }
+
+  /** 다이얼로그 글자색을 현재 테마로 칠하고, 야간/주간 전환 시 다시 칠할 훅을 등록한다. */
+  private TextView trackDialogText(TextView v, int colorRes) {
+    if (v != null) {
+      v.setTextColor(ink(colorRes));
+      dialogPaletteHooks.add(() -> v.setTextColor(ink(colorRes)));
+    }
+    return v;
+  }
+
+  /** 불투명 Liquid Glass 다이얼로그 배경과 그 훅을 등록한다. */
+  private void trackDialogBackground(View box) {
+    if (box == null) return;
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    dialogPaletteHooks.add(() -> box.setBackground(LiquidGlassDrawable.dialog(this)));
+  }
+
+  /** 다이얼로그 입력칸(글자·힌트·배경)을 현재 테마로 칠한다. */
+  private void applyDialogFieldPalette(EditText e) {
+    if (e == null) return;
+    e.setTextColor(ink(R.color.op_text));
+    e.setHintTextColor(ink(R.color.op_text_muted));
+    e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
+  }
+
+  /** 다이얼로그 입력칸을 현재 테마로 칠하고 다시 칠할 훅을 등록한다. */
+  private EditText trackDialogField(EditText e) {
+    if (e != null) {
+      applyDialogFieldPalette(e);
+      dialogPaletteHooks.add(() -> applyDialogFieldPalette(e));
+    }
+    return e;
+  }
+
+  /** 다이얼로그 버튼을 현재 테마 색으로 칠하고 다시 칠할 훅을 등록한다. */
+  private Button trackDialogButton(Button b, int fillRes, int textRes) {
+    if (b != null) {
+      Views.applyButtonPalette(b, this, fillRes, textRes);
+      dialogPaletteHooks.add(() -> Views.applyButtonPalette(b, this, fillRes, textRes));
+    }
+    return b;
+  }
+
+  /** 다이얼로그 보통 버튼(Views.button과 같은 모양) + 팔레트 훅. */
+  private Button dialogButton(LinearLayout row, String label, Runnable action) {
+    return trackDialogButton(
+        Views.button(row, label, action), R.color.op_primary_container, R.color.op_on_primary_container);
+  }
+
+  /** 다이얼로그 주요 버튼(Views.primaryButton과 같은 모양) + 팔레트 훅. */
+  private Button dialogPrimaryButton(LinearLayout row, String label, Runnable action) {
+    return trackDialogButton(Views.primaryButton(row, label, action), R.color.op_primary, R.color.op_on_primary);
+  }
+
+  /** 다이얼로그 위험 버튼(Views.dangerButton과 같은 모양) + 팔레트 훅. */
+  private Button dialogDangerButton(LinearLayout row, String label, Runnable action) {
+    return trackDialogButton(Views.dangerButton(row, label, action), R.color.op_danger_container, R.color.op_danger);
+  }
+
+  /** 다이얼로그 캡션(Views.caption과 같은 색) + 팔레트 훅. */
+  private TextView dialogCaption(LinearLayout parent, String text) {
+    return trackDialogText(Views.caption(parent, text), R.color.op_text_muted);
+  }
+
+  /** 다이얼로그 안 선택 칩을 선택 상태에 맞춰 다시 칠한다(choiceChip과 같은 모양). */
+  private void styleDialogChip(TextView chip, boolean selected) {
+    if (chip == null) return;
+    chip.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(999));
+    bg.setColor(ink(selected ? R.color.op_primary : R.color.op_choice_fill));
+    bg.setStroke(Math.max(1, dp(1)), ink(selected ? R.color.op_primary : R.color.op_choice_stroke));
+    chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+  }
+
+  /**
+   * v0.1.0: 야간/주간이 바뀐 뒤 열려 있는 다이얼로그를 닫지 않고, 등록된 훅으로 배경·글자·입력칸·
+   * 버튼 색을 새 테마로 즉시 다시 칠한다.
+   */
+  private void restyleActiveDialog() {
+    if (activeDialog == null) return;
+    for (Runnable hook : new ArrayList<>(dialogPaletteHooks)) {
+      try {
+        hook.run();
+      } catch (RuntimeException ignored) {
+      }
+    }
+    try {
+      Window w = activeDialog.getWindow();
+      if (w != null) w.getDecorView().invalidate();
+    } catch (RuntimeException ignored) {
     }
   }
 
@@ -1238,11 +1351,12 @@ public final class MainActivity extends Activity {
    * 벤치마크: 하차벨·카카오지하철처럼 즐겨찾는 구간에 내가 알아보는 이름을 붙인다.
    */
   private void showAliasDialog(final MetroData.Line line, final RideBook.Ride ride) {
+    resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setBackground(LiquidGlassDrawable.dialog(this));
+    trackDialogBackground(box);
     int pad = dp(24);
     box.setPadding(pad, pad, pad, pad);
 
@@ -1250,26 +1364,26 @@ public final class MainActivity extends Activity {
     title.setText("구간 별칭");
     title.setTextSize(Views.TITLE);
     title.setTypeface(Views.medium());
-    title.setTextColor(ink(R.color.op_text));
+    trackDialogText(title, R.color.op_text);
     box.addView(title);
 
     final String current = rideBook().alias(line.id, ride.from, ride.to);
-    Views.caption(box, ride.title() + " · " + line.shortName);
-    final EditText input = field("예: 출근길 (비우면 지워짐)", current, InputType.TYPE_CLASS_TEXT);
+    dialogCaption(box, ride.title() + " · " + line.shortName);
+    final EditText input = trackDialogField(field("예: 출근길 (비우면 지워짐)", current, InputType.TYPE_CLASS_TEXT));
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(10), 0, 0);
     box.addView(input, ilp);
-    Views.caption(box, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
+    dialogCaption(box, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
 
     LinearLayout btns = Views.actions(box);
-    Views.button(btns, "별칭 지우기", () -> {
+    dialogButton(btns, "별칭 지우기", () -> {
       rideBook().setAlias(line.id, ride.from, ride.to, "");
       dialog.dismiss();
       toast("별칭을 지웠습니다");
       render();
     });
-    Views.button(btns, "취소", dialog::dismiss);
-    Views.primaryButton(btns, "저장", () -> {
+    dialogButton(btns, "취소", dialog::dismiss);
+    dialogPrimaryButton(btns, "저장", () -> {
       String clean = RideBook.sanitizeAlias(input.getText().toString());
       rideBook().setAlias(line.id, ride.from, ride.to, clean);
       dialog.dismiss();
@@ -1754,11 +1868,16 @@ public final class MainActivity extends Activity {
   private void doBackupCopy() {
     String json = BackupCodec.exportJson(routeStore(), rideBook(), System.currentTimeMillis());
     copyToClipboard(json);
-    backupNotice = "백업 JSON을 복사했습니다 — 노선 " + routeStore().size() + "개 · 구간 " + rideBook().quickList().size()
-        + "개 · 별칭 " + rideBook().aliasCount() + "개 (" + json.length() + "자)";
+    backupNotice = "백업 JSON을 복사했습니다 — " + backupCounts(json.length());
     backupNoticeError = false;
     toast("백업 JSON을 복사했습니다");
     render();
+  }
+
+  /** v0.1.0: 내보낸 내용 요약 — 노선 · ★즐겨찾기 · 최근 · 별칭 수와 글자 수. */
+  private String backupCounts(int chars) {
+    return AppSummary.backupSummary(
+        routeStore().size(), rideBook().pinned().size(), rideBook().recent().size(), rideBook().aliasCount(), chars);
   }
 
   private String readClipboardText() {
@@ -1873,8 +1992,7 @@ public final class MainActivity extends Activity {
       render();
       return;
     }
-    backupNotice = "백업 파일을 저장했습니다 — " + name + " · 노선 " + routeStore().size() + "개 · 구간 "
-        + rideBook().quickList().size() + "개 · 별칭 " + rideBook().aliasCount() + "개 (" + json.length() + "자)";
+    backupNotice = "백업 파일을 저장했습니다 — " + name + " · " + backupCounts(json.length());
     backupNoticeError = false;
     toast("백업 파일을 저장했습니다");
     render();
@@ -1934,11 +2052,12 @@ public final class MainActivity extends Activity {
    * 파일에서 불러온 경우에는 그 파일 텍스트와 안내 문구(prefillNote)를 미리 채운다.
    */
   private void showBackupRestoreDialog(String prefillText, String prefillNote) {
+    resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setBackground(LiquidGlassDrawable.dialog(this));
+    trackDialogBackground(box);
     int pad = dp(24);
     box.setPadding(pad, pad, pad, pad);
 
@@ -1946,7 +2065,7 @@ public final class MainActivity extends Activity {
     title.setText("JSON 백업 복원");
     title.setTextSize(Views.TITLE);
     title.setTypeface(Views.medium());
-    title.setTextColor(ink(R.color.op_text));
+    trackDialogText(title, R.color.op_text);
     box.addView(title);
 
     String prefill = "";
@@ -1967,10 +2086,10 @@ public final class MainActivity extends Activity {
         }
       }
     }
-    if (clipNote != null) Views.caption(box, clipNote);
+    if (clipNote != null) dialogCaption(box, clipNote);
 
-    final EditText input = field("여기에 백업 JSON을 붙여넣으세요", prefill,
-        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    final EditText input = trackDialogField(field("여기에 백업 JSON을 붙여넣으세요", prefill,
+        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
     input.setSingleLine(false);
     input.setMaxLines(8);
     input.setHorizontallyScrolling(false);
@@ -1980,20 +2099,21 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(8), 0, 0);
     box.addView(input, ilp);
-    Views.caption(box, "최대 " + BackupCodec.limitLabel() + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
+    dialogCaption(box, "최대 " + BackupCodec.limitLabel() + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
         + ". 합치기는 기존 데이터에 더하고(중복 노선 건너뜀), 덮어쓰기는 지금 데이터를 지우고 백업 내용으로 바꿉니다.");
 
     final TextView error = new TextView(this);
     error.setTextSize(13);
     error.setTextColor(ink(R.color.op_danger));
+    trackDialogText(error, R.color.op_danger);
     error.setPadding(0, dp(6), 0, 0);
     error.setVisibility(View.GONE);
     box.addView(error);
 
     LinearLayout btns = Views.actions(box);
-    Views.button(btns, "취소", dialog::dismiss);
-    Views.button(btns, "합치기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.MERGE));
-    Views.dangerButton(btns, "덮어쓰기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.OVERWRITE));
+    dialogButton(btns, "취소", dialog::dismiss);
+    dialogButton(btns, "합치기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.MERGE));
+    dialogDangerButton(btns, "덮어쓰기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.OVERWRITE));
 
     dialog.setContentView(box);
     Window w = dialog.getWindow();
@@ -2181,13 +2301,14 @@ public final class MainActivity extends Activity {
 
   /** 노선 추가/수정 다이얼로그(불투명 Liquid Glass). existing == null이면 새 노선. */
   private void showRouteDialog(final BusRoute existing) {
+    resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     final String[] region = {existing == null ? busFilter.equals("전체") ? BusRoute.REGION_BUSAN : BusRoute.normalizeRegion(busFilter) : existing.region};
 
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setBackground(LiquidGlassDrawable.dialog(this));
+    trackDialogBackground(box);
     int pad = dp(24);
     box.setPadding(pad, pad, pad, pad);
 
@@ -2195,7 +2316,7 @@ public final class MainActivity extends Activity {
     title.setText(existing == null ? "노선 추가" : "노선 수정");
     title.setTextSize(Views.TITLE);
     title.setTypeface(Views.medium());
-    title.setTextColor(ink(R.color.op_text));
+    trackDialogText(title, R.color.op_text);
     box.addView(title);
 
     ScrollView sc = new ScrollView(this);
@@ -2209,7 +2330,7 @@ public final class MainActivity extends Activity {
 
     final LinearLayout regionRow = new LinearLayout(this);
     regionRow.setOrientation(LinearLayout.HORIZONTAL);
-    form.addView(label("지역"), formLp(dp(6)));
+    form.addView(trackDialogText(label("지역"), R.color.op_text_secondary), formLp(dp(6)));
     form.addView(regionRow, new LinearLayout.LayoutParams(-1, -2));
     final TextView[] cells = new TextView[BusRoute.REGIONS.length];
     for (int i = 0; i < BusRoute.REGIONS.length; i++) {
@@ -2218,26 +2339,21 @@ public final class MainActivity extends Activity {
       cells[i] = choiceChip(reg, reg.equals(region[0]), () -> {
         region[0] = reg;
         for (int j = 0; j < BusRoute.REGIONS.length; j++) {
-          boolean sel = BusRoute.REGIONS[j].equals(region[0]);
-          cells[j].setTextColor(ink(sel ? R.color.op_on_primary : R.color.op_text));
-          GradientDrawable bg = new GradientDrawable();
-          bg.setCornerRadius(dp(999));
-          bg.setColor(ink(sel ? R.color.op_primary : R.color.op_choice_fill));
-          bg.setStroke(Math.max(1, dp(1)), ink(sel ? R.color.op_primary : R.color.op_choice_stroke));
-          cells[j].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+          styleDialogChip(cells[j], BusRoute.REGIONS[j].equals(region[0]));
         }
       });
+      dialogPaletteHooks.add(() -> styleDialogChip(cells[idx], reg.equals(region[0])));
       regionRow.addView(cells[i]);
     }
 
-    final EditText routeNo = field("예: 1003, 17, 2100, 시외", existing == null ? "" : existing.routeNo, InputType.TYPE_CLASS_TEXT);
-    final EditText routeType = field("유형 (간선·급행·일반·직행좌석·시외)", existing == null ? "" : existing.routeType, InputType.TYPE_CLASS_TEXT);
-    final EditText boarding = field("승차 정류장 / 터미널", existing == null ? "" : existing.boardingStop, InputType.TYPE_CLASS_TEXT);
-    final EditText target = field("하차 정류장 / 터미널", existing == null ? "" : existing.targetStop, InputType.TYPE_CLASS_TEXT);
-    final EditText stops = field("경유 정류장 (쉼표로 구분, 선택)", existing == null ? "" : joinStopsComma(existing.keyStops), InputType.TYPE_CLASS_TEXT);
-    final EditText minutes = field("예상 소요 시간 (분)", existing == null ? "20" : String.valueOf(existing.estMinutes), InputType.TYPE_CLASS_NUMBER);
-    final EditText fare = field("요금 안내 (선택)", existing == null ? "" : existing.fare, InputType.TYPE_CLASS_TEXT);
-    final EditText note = field("메모 (선택)", existing == null ? "" : existing.note, InputType.TYPE_CLASS_TEXT);
+    final EditText routeNo = trackDialogField(field("예: 1003, 17, 2100, 시외", existing == null ? "" : existing.routeNo, InputType.TYPE_CLASS_TEXT));
+    final EditText routeType = trackDialogField(field("유형 (간선·급행·일반·직행좌석·시외)", existing == null ? "" : existing.routeType, InputType.TYPE_CLASS_TEXT));
+    final EditText boarding = trackDialogField(field("승차 정류장 / 터미널", existing == null ? "" : existing.boardingStop, InputType.TYPE_CLASS_TEXT));
+    final EditText target = trackDialogField(field("하차 정류장 / 터미널", existing == null ? "" : existing.targetStop, InputType.TYPE_CLASS_TEXT));
+    final EditText stops = trackDialogField(field("경유 정류장 (쉼표로 구분, 선택)", existing == null ? "" : joinStopsComma(existing.keyStops), InputType.TYPE_CLASS_TEXT));
+    final EditText minutes = trackDialogField(field("예상 소요 시간 (분)", existing == null ? "20" : String.valueOf(existing.estMinutes), InputType.TYPE_CLASS_NUMBER));
+    final EditText fare = trackDialogField(field("요금 안내 (선택)", existing == null ? "" : existing.fare, InputType.TYPE_CLASS_TEXT));
+    final EditText note = trackDialogField(field("메모 (선택)", existing == null ? "" : existing.note, InputType.TYPE_CLASS_TEXT));
 
     addField(form, "노선 번호", routeNo);
     addField(form, "노선 유형", routeType);
@@ -2251,13 +2367,14 @@ public final class MainActivity extends Activity {
     final TextView error = new TextView(this);
     error.setTextSize(13);
     error.setTextColor(ink(R.color.op_danger));
+    trackDialogText(error, R.color.op_danger);
     error.setPadding(0, dp(6), 0, 0);
     error.setVisibility(View.GONE);
     box.addView(error);
 
     LinearLayout btns = Views.actions(box);
-    Views.button(btns, "취소", dialog::dismiss);
-    Views.primaryButton(btns, "저장", () -> {
+    dialogButton(btns, "취소", dialog::dismiss);
+    dialogPrimaryButton(btns, "저장", () -> {
       String b = boarding.getText().toString().trim();
       String t = target.getText().toString().trim();
       if (b.isEmpty() || t.isEmpty()) {
@@ -2357,7 +2474,7 @@ public final class MainActivity extends Activity {
   }
 
   private void addField(LinearLayout form, String labelText, EditText input) {
-    form.addView(label(labelText), formLp(10));
+    form.addView(trackDialogText(label(labelText), R.color.op_text_secondary), formLp(10));
     form.addView(input, new LinearLayout.LayoutParams(-1, -2));
   }
 
@@ -2437,6 +2554,72 @@ public final class MainActivity extends Activity {
 
     section(page, "UPDATE · 업데이트", "앱 업데이트", "GitHub WaraGe/NextStop Releases에서 새 버전을 확인하고 SHA-256 검증 후 설치 화면을 엽니다.");
     buildUpdateCard(page);
+
+    section(page, "APP · 앱 정보 · 진단", "앱 정보 · 진단", "설치된 버전·권한·내장 노선/역·내 저장 노선 수를 한 줄 요약 배지로 보여 줍니다.");
+    buildAppInfoCard(page);
+  }
+
+  // ---- APP INFO · 진단 (v0.1.0)
+
+  /**
+   * v0.1.0: 앱 정보·진단 카드. 버전 · 선언 권한 수 · 166역/대표 버스 15노선 · 내 노선 수를 한 줄 배지로
+   * 요약하고, 같은 값을 실제 설치 정보·매니페스트·저장소에서 계산해 나란히 보여 준다.
+   */
+  private void buildAppInfoCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    String ver = UpdateCenter.currentVersion(this);
+    if (ver.isEmpty()) ver = "?";
+    int perms = declaredPermissionCount();
+    int stations = MetroData.totalStationCount();
+    int subwayLines = MetroData.lines().length;
+    int curatedBus = BusData.curated().size();
+    int myRoutes = routeStore().size();
+    int pinned = rideBook().pinned().size();
+    int recent = rideBook().recent().size();
+    int aliases = rideBook().aliasCount();
+    String badgeText = AppSummary.badge(ver, perms, stations, curatedBus, myRoutes);
+    Views.cardHeader(card, "APP · INFO", "앱 정보 · 진단",
+        "설치된 앱의 버전·권한·내장 노선/역·내 저장 데이터를 한 줄로 요약합니다.");
+    TextView badge = tag(badgeText, R.color.op_primary, R.color.op_primary_container);
+    badge.setEllipsize(TextUtils.TruncateAt.END);
+    badge.setContentDescription("앱 요약 배지: " + badgeText);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+    blp.setMargins(0, dp(2), 0, dp(8));
+    card.addView(badge, blp);
+    card.addView(Views.statusRow(card, "버전", true, versionBadge()), new LinearLayout.LayoutParams(-1, -2));
+    card.addView(Views.statusRow(card, "권한", true, perms + "개 · 저장소 권한 없음"), new LinearLayout.LayoutParams(-1, -2));
+    card.addView(Views.statusRow(card, "내 노선", true, myRoutes + "개"), new LinearLayout.LayoutParams(-1, -2));
+    Views.body(card, "내장 데이터: " + AppSummary.dataLine(subwayLines, stations, curatedBus));
+    Views.body(card, "내 저장: " + AppSummary.savedLine(myRoutes, pinned, recent, aliases));
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "앱 정보 열기", this::openAppDetails);
+    Views.caption(card, "이 카드의 숫자는 설치된 패키지 정보·매니페스트 권한·내장 데이터·저장소에서 매번 계산합니다.");
+  }
+
+  /** 매니페스트에 선언된 권한 수(보통 8개). 읽을 수 없으면 0. */
+  private int declaredPermissionCount() {
+    try {
+      PackageManager pm = getPackageManager();
+      String[] requested = Build.VERSION.SDK_INT >= 33
+          ? pm.getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0)).requestedPermissions
+          : pm.getPackageInfo(getPackageName(), 0).requestedPermissions;
+      return requested == null ? 0 : requested.length;
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return 0;
+    }
+  }
+
+  /** 배지·진단용 짧은 버전 표기: "v0.1.0 · 10" (versionName · versionCode). */
+  private String versionBadge() {
+    try {
+      android.content.pm.PackageInfo info = Build.VERSION.SDK_INT >= 33
+          ? getPackageManager().getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0))
+          : getPackageManager().getPackageInfo(getPackageName(), 0);
+      String name = info.versionName == null || info.versionName.trim().isEmpty() ? "?" : info.versionName.trim();
+      return "v" + name + " · " + info.getLongVersionCode();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return "v?";
+    }
   }
 
   // ---- TRIGGER
@@ -3397,11 +3580,12 @@ public final class MainActivity extends Activity {
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn) {
     if (!alive()) return;
+    resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setBackground(LiquidGlassDrawable.dialog(this));
+    trackDialogBackground(box);
     int pad = dp(28);
     box.setPadding(pad, pad, pad, pad);
 
@@ -3409,13 +3593,13 @@ public final class MainActivity extends Activity {
     t.setText(title);
     t.setTextSize(Views.TITLE);
     t.setTypeface(Views.medium());
-    t.setTextColor(ink(R.color.op_text));
+    trackDialogText(t, R.color.op_text);
     box.addView(t);
 
     TextView m = new TextView(this);
     m.setText(message == null ? "" : message);
     m.setTextSize(Views.BODY);
-    m.setTextColor(ink(R.color.op_text_secondary));
+    trackDialogText(m, R.color.op_text_secondary);
     m.setLineSpacing(0f, 1.18f);
     LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
     mp.setMargins(0, dp(10), 0, 0);
@@ -3424,14 +3608,14 @@ public final class MainActivity extends Activity {
     boolean twoButtons = negativeLabel != null;
     LinearLayout row = (twoButtons && !alwaysColumn) ? Views.actions(box) : Views.buttonColumn(box);
     if (twoButtons) {
-      Views.button(row, negativeLabel, () -> {
+      dialogButton(row, negativeLabel, () -> {
         dialog.dismiss();
         if (!alive()) return;
         if (onNegative != null) onNegative.run();
         if (alive()) render();
       });
     }
-    Views.primaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
+    dialogPrimaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
       dialog.dismiss();
       if (!alive()) return;
       if (onPositive != null) onPositive.run();

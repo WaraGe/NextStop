@@ -95,6 +95,7 @@ public final class NextStopTest {
     v007Audit();
     v008Audit();
     v009Audit();
+    v010Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -555,7 +556,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.0.9", ping.response.body.contains("\"version\":\"0.0.9\""));
+    ok("ping body reports version 0.1.0", ping.response.body.contains("\"version\":\"0.1.0\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -836,8 +837,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.0.9 / versionCode 9",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.9\"") && manifest.contains("android:versionCode=\"9\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.0 / versionCode 10",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.0\"") && manifest.contains("android:versionCode=\"10\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -872,8 +873,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.0.9", "0.0.9", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.0.9", "NextStop/0.0.9", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.0", "0.1.0", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.0", "NextStop/0.1.0", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1418,7 +1419,7 @@ public final class NextStopTest {
         runner.contains("out.isMusicActive()") && runner.contains("mp.confirmPausedAfterKey(true)") && runner.contains("450L"));
 
     System.out.println("== v0.0.2 audit: dialogs opaque & neutral solid backgrounds");
-    eq("every dialog box uses LiquidGlassDrawable.dialog", count(main, "new Dialog(this)"), count(main, "box.setBackground(LiquidGlassDrawable.dialog(this))"));
+    eq("every dialog box uses trackDialogBackground (LiquidGlassDrawable.dialog)", count(main, "new Dialog(this)"), count(main, "trackDialogBackground(box);"));
     eq("exactly four dialogs exist (glass dialog, route dialog, alias dialog, backup restore dialog)", 4, count(main, "new Dialog(this)"));
     ok("no AlertDialog / DialogFragment in sources", !main.contains("AlertDialog") && !main.contains("DialogFragment"));
     ok("dialog surface forced opaque via STYLE_DIALOG + DIALOG_PERCENT",
@@ -2410,7 +2411,8 @@ public final class NextStopTest {
             && main.contains("showAliasDialog(line, ride)")
             && main.contains("RideBook.sanitizeAlias(")
             && main.contains("rideBook().setAlias(line.id, ride.from, ride.to, clean)"));
-    eq("four dialogs are opaque Liquid Glass", 4, count(main, "box.setBackground(LiquidGlassDrawable.dialog(this))"));
+    eq("four dialogs are opaque Liquid Glass", 4, count(main, "trackDialogBackground(box);"));
+    ok("trackDialogBackground restores the opaque Liquid Glass surface", main.contains("box.setBackground(LiquidGlassDrawable.dialog(this));"));
     ok("trigger server header token wired in handleConnection",
         read("src/dev/warage/nextstop/TriggerServer.java").contains("respond(parts[0], parts[1], body, contentType, token, headers)"));
   }
@@ -3304,14 +3306,14 @@ public final class NextStopTest {
             && main606.contains("Views.button(btns, \"붙여넣기 복원\", this::showBackupRestoreDialog);"));
     ok("backup restore dialog is opaque Liquid Glass with merge/overwrite buttons",
         main606.contains("BackupCodec.Mode.MERGE") && main606.contains("BackupCodec.Mode.OVERWRITE")
-            && main606.contains("Views.button(btns, \"취소\", dialog::dismiss);\n    Views.button(btns, \"합치기\""));
+            && main606.contains("dialogButton(btns, \"취소\", dialog::dismiss);\n    dialogButton(btns, \"합치기\""));
     ok("backup restore is confirmed through the opaque glass dialog",
         main606.contains("showGlassDialog(title, body, mode == BackupCodec.Mode.OVERWRITE ? \"덮어쓰기\" : \"합치기\", \"취소\""));
     ok("backup notice survives activity recreation",
         main606.contains("out.putString(\"backupNotice\", backupNotice);") && main606.contains("backupNotice = state.getString(\"backupNotice\");"));
     ok("360dp card button text budget fits backup labels", NarrowLayout.cardButtonTextWidthDp(360) >= 100f);
     ok("360dp dialog inner width fits multiline JSON input", NarrowLayout.dialogInnerWidthDp(360) >= 260f);
-    ok("backup dialog buttons use Views.actions (stack under 600dp)", main606.contains("LinearLayout btns = Views.actions(box);\n    Views.button(btns, \"취소\", dialog::dismiss);"));
+    ok("backup dialog buttons use Views.actions (stack under 600dp)", main606.contains("LinearLayout btns = Views.actions(box);\n    dialogButton(btns, \"취소\", dialog::dismiss);"));
 
     System.out.println("== v0.0.6 docs: 6-language README parity for v0.0.6");
     String[] files606 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
@@ -3393,9 +3395,11 @@ public final class NextStopTest {
     eq("all 4 dialogs open through presentDialog", 4, count(main707, "presentDialog(dialog);"));
     eq("only the helper itself calls dialog.show()", 1, count(main707, "dialog.show();"));
     ok("opening a dialog dismisses the previous one",
-        main707.contains("if (activeDialog != null && activeDialog != dialog)") && main707.contains("activeDialog.dismiss();"));
+        main707.contains("if (activeDialog != null && activeDialog != dialog)")
+            && main707.contains("Dialog previous = activeDialog;")
+            && main707.contains("previous.dismiss();"));
     ok("dismiss listener clears activeDialog",
-        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) activeDialog = null;\n    });"));
+        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) {\n        activeDialog = null;\n        dialogPaletteHooks.clear();\n      }\n    });"));
     ok("onDestroy dismisses the dialog and removes every pending handler callback",
         main707.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
     ok("delayed renders use alive-guarded postRender (no raw postDelayed(this::render))",
@@ -4283,9 +4287,9 @@ public final class NextStopTest {
     ok("onConfigurationChanged re-renders and never recreates mid-ride",
         main8.contains("public void onConfigurationChanged(Configuration newConfig)") && !block(main8, "public void onConfigurationChanged(Configuration newConfig)").contains("recreate(")
             && block(main8, "public void onConfigurationChanged(Configuration newConfig)").contains("render();"));
-    ok("night/day (uiMode) change closes a dialog drawn with the old palette",
+    ok("night/day (uiMode) change keeps the dialog and restyles its palette in place (v0.1.0)",
         main8.contains("private boolean lastDark;") && main8.contains("lastDark = ThemePreference.dark(this);")
-            && main8.contains("boolean darkNow = ThemePreference.dark(this);\n    if (darkNow != lastDark) {\n      dismissActiveDialog();\n      lastDark = darkNow;\n    }\n    render();"));
+            && main8.contains("boolean darkNow = ThemePreference.dark(this);\n    boolean paletteChanged = darkNow != lastDark;\n    lastDark = darkNow;\n    render();\n    if (paletteChanged) restyleActiveDialog();"));
     ok("in-flight update state is adopted after recreation",
         createBlock.contains("UpdateCenter.isDownloadInFlight()") && createBlock.contains("UpdateCenter.adoptDownload(this::handleUpdateDownloadResult)")
             && createBlock.contains("UpdateCenter.isCheckInFlight()") && createBlock.contains("UpdateCenter.adoptCheck(this::handleAdoptedCheckResult)"));
@@ -4864,8 +4868,8 @@ public final class NextStopTest {
     eq("only presentDialog calls dialog.show()", 1, count(main9, "dialog.show();"));
     eq("all four dialogs go through presentDialog", 4, count(main9, "presentDialog(dialog);"));
     eq("recreate() only in the two theme flows", 2, count(main9, "recreate();"));
-    ok("night/day switch still closes the dialog and re-renders",
-        main9.contains("boolean darkNow = ThemePreference.dark(this);\n    if (darkNow != lastDark) {\n      dismissActiveDialog();\n      lastDark = darkNow;\n    }\n    render();"));
+    ok("night/day switch keeps the dialog and re-applies the palette (v0.1.0)",
+        main9.contains("boolean paletteChanged = darkNow != lastDark;\n    lastDark = darkNow;\n    render();\n    if (paletteChanged) restyleActiveDialog();"));
     ok("onDestroy still dismisses the dialog and clears handler callbacks",
         main9.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
     ok("backupNotice (file result) still survives recreation",
@@ -4981,7 +4985,594 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.0.9", read("tests/run-tests.sh").contains("NextStop v0.0.9"));
+    ok("tests/run-tests.sh header names v0.1.0", read("tests/run-tests.sh").contains("NextStop v0.1.0"));
+  }
+
+  private static void v010Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+    final long min = 60000L;
+
+    System.out.println("== v0.1.0 AppSummary: one-line badge + data/saved/backup summary + 360dp width");
+    eq("badge format", "v0.1.0 · 권한 8개 · 166역 · 15노선 · 내 노선 3개",
+        AppSummary.badge("0.1.0", 8, 166, 15, 3));
+    eq("badge strips a leading v", "v0.1.0 · 권한 8개 · 166역 · 15노선 · 내 노선 0개",
+        AppSummary.badge("v0.1.0", 8, 166, 15, 0));
+    eq("badge empty version → v?", "v? · 권한 0개 · 0역 · 0노선 · 내 노선 0개",
+        AppSummary.badge("", -1, -2, -3, -4));
+    eq("badge null version → v?", "v? · 권한 8개 · 166역 · 15노선 · 내 노선 1개",
+        AppSummary.badge(null, 8, 166, 15, 1));
+    eq("dataLine", "지하철 7개 노선 · 166개 역 · 대표 버스 15개 노선", AppSummary.dataLine(7, 166, 15));
+    eq("savedLine", "내 노선 3개 · ★ 즐겨찾기 2개 · 최근 1개 · 별칭 4개", AppSummary.savedLine(3, 2, 1, 4));
+    eq("savedLine clamps negatives", "내 노선 0개 · ★ 즐겨찾기 0개 · 최근 0개 · 별칭 0개", AppSummary.savedLine(-1, -2, -3, -4));
+    eq("backupSummary", "노선 3개 · ★ 즐겨찾기 2개 · 최근 1개 · 별칭 4개 (1,234자)",
+        AppSummary.backupSummary(3, 2, 1, 4, 1234));
+    eq("backupSummary zero chars", "노선 0개 · ★ 즐겨찾기 0개 · 최근 0개 · 별칭 0개 (0자)",
+        AppSummary.backupSummary(0, 0, 0, 0, -5));
+    eq("real metro station count is 166", 166, MetroData.totalStationCount());
+    eq("real subway line count is 7", 7, MetroData.lines().length);
+    eq("real curated bus route count is 15", 15, BusData.curated().size());
+    eq("real badge uses the real counts", "v0.1.0 · 권한 8개 · 166역 · 15노선 · 내 노선 100개",
+        AppSummary.badge("0.1.0", 8, MetroData.totalStationCount(), BusData.curated().size(), 100));
+    ok("badge at the 100-route cap fits the 360dp card content width",
+        AppSummary.badgeWidthDp("v0.1.0 · 권한 8개 · 166역 · 15노선 · 내 노선 100개") <= NarrowLayout.cardContentWidthDp(360));
+    ok("badge width grows with digits and null is non-negative",
+        AppSummary.badgeWidthDp("내 노선 100개") > AppSummary.badgeWidthDp("내 노선 1개")
+            && AppSummary.badgeWidthDp(null) > 0f);
+
+    System.out.println("== v0.1.0 BackupCodec: strict \\uXXXX escapes, idempotent export, BOM, depth/top-level/2MB cap");
+    BackupCodec.Result plusEsc = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u+123\",\"targetStop\":\"B\"}]}");
+    ok("signed \\u+123 escape rejected as bad_json (was U+0123)", !plusEsc.ok && "bad_json".equals(plusEsc.code));
+    BackupCodec.Result minusEsc = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u-123\",\"targetStop\":\"B\"}]}");
+    ok("signed \\u-123 escape rejected as bad_json", !minusEsc.ok && "bad_json".equals(minusEsc.code));
+    BackupCodec.Result fullEsc = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u\uff10\uff10\uff14\uff11\",\"targetStop\":\"B\"}]}");
+    ok("full-width digit \\u escape rejected", !fullEsc.ok && "bad_json".equals(fullEsc.code));
+    BackupCodec.Result shortEsc = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u123\",\"targetStop\":\"B\"}]}");
+    ok("3-digit \\u escape rejected", !shortEsc.ok && "bad_json".equals(shortEsc.code));
+    BackupCodec.Result badHex = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u12G4\",\"targetStop\":\"B\"}]}");
+    ok("non-hex \\u escape rejected", !badHex.ok && "bad_json".equals(badHex.code));
+    BackupCodec.Result goodEsc = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u0041\\u0042\",\"targetStop\":\"\\uace0\"}]}");
+    ok("valid upper/lower 4-hex escapes decode", goodEsc.ok && goodEsc.parsed.routes.size() == 1
+        && "AB".equals(goodEsc.parsed.routes.get(0).boardingStop) && "고".equals(goodEsc.parsed.routes.get(0).targetStop));
+    BackupCodec.Result emojiEsc = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\uD83D\\uDE87\",\"targetStop\":\"B\"}]}");
+    ok("surrogate-pair \\u escapes stay a valid emoji", emojiEsc.ok && "🚇".equals(emojiEsc.parsed.routes.get(0).boardingStop)
+        && wellFormedUtf16(emojiEsc.parsed.routes.get(0).boardingStop));
+    BackupCodec.Result numPlus = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":+5}]}");
+    ok("leading '+' JSON number rejected as bad_json", !numPlus.ok && "bad_json".equals(numPlus.code));
+    BackupCodec.Result numNeg = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":-5,\"exportedAt\":-1}]}");
+    ok("negative numbers still parse (clamped by BusRoute)", numNeg.ok && numNeg.parsed.routes.get(0).estMinutes == 1);
+
+    List<RideBook.AliasEntry> surAliases = new ArrayList<>();
+    surAliases.add(new RideBook.AliasEntry("1", "서면", "노포", "출\uD800근\uDC00"));
+    List<RideBook.Ride> surRides = new ArrayList<>();
+    surRides.add(new RideBook.Ride("1", "서\uD800면", "노\uDC00포", false, 7L));
+    String surExport1 = BackupCodec.exportJson(new ArrayList<BusRoute>(), surRides, surAliases, 5L);
+    ok("export drops lone surrogates instead of writing \\ud800 escapes",
+        !surExport1.toLowerCase(java.util.Locale.ROOT).contains("\\ud800") && !surExport1.toLowerCase(java.util.Locale.ROOT).contains("\\udc00")
+            && wellFormedUtf16(surExport1));
+    BackupCodec.Result surP = BackupCodec.parse(surExport1);
+    BusRoute emojiRoute = new BusRoute("u-em", "부산", "17", "일반", "승차🚇", "하차🚇역", Arrays.asList("경유🚇"), 12, 1, "1,600원", "메모🚇", false);
+    List<BusRoute> surRoutes = new ArrayList<>();
+    surRoutes.add(emojiRoute);
+    String emojiExport = BackupCodec.exportJson(surRoutes, surRides, surAliases, 5L);
+    BackupCodec.Result emojiParsed = BackupCodec.parse(emojiExport);
+    RouteStore emojiStore = new RouteStore(new MapStorage());
+    RideBook emojiBook = new RideBook(new MapStorage());
+    BackupCodec.Result emojiApplied = BackupCodec.apply(emojiParsed.parsed, BackupCodec.Mode.OVERWRITE, emojiStore, emojiBook);
+    String emojiExport2 = BackupCodec.exportJson(emojiStore, emojiBook, 5L);
+    ok("export → parse → apply → export is byte-identical on the first round (lone surrogates gone both times)",
+        surP.ok && emojiApplied.ok && wellFormedUtf16(emojiExport) && emojiExport.equals(emojiExport2));
+    String bomExport = "\uFEFF" + emojiExport;
+    BackupCodec.Result bomParsed = BackupCodec.parse(bomExport);
+    RouteStore bomStore = new RouteStore(new MapStorage());
+    RideBook bomBook = new RideBook(new MapStorage());
+    BackupCodec.apply(bomParsed.parsed, BackupCodec.Mode.OVERWRITE, bomStore, bomBook);
+    String bomExport2 = BackupCodec.exportJson(bomStore, bomBook, 5L);
+    BackupCodec.Result bomParsed2 = BackupCodec.parse("\uFEFF\uFEFF" + bomExport2);
+    ok("BOM-prefixed backup round-trips without a BOM in the export and stays idempotent",
+        bomParsed.ok && emojiExport.equals(bomExport2) && bomParsed2.ok);
+    ok("valid emoji station names survive the round trip", emojiStore.size() == 1 && "승차🚇".equals(emojiStore.all().get(0).boardingStop));
+
+    StringBuilder deep64 = new StringBuilder("{\"app\":\"NextStop\",\"schema\":1,\"x\":");
+    for (int i = 0; i < 63; i++) deep64.append(i % 2 == 0 ? "[" : "{\"a\":");
+    deep64.append("1");
+    for (int i = 62; i >= 0; i--) deep64.append(i % 2 == 0 ? "]" : "}");
+    deep64.append("}");
+    ok("mixed object/array depth 64 accepted", BackupCodec.parse(deep64.toString()).ok);
+    StringBuilder deep65 = new StringBuilder("{\"app\":\"NextStop\",\"schema\":1,\"x\":");
+    for (int i = 0; i < 64; i++) deep65.append(i % 2 == 0 ? "[" : "{\"a\":");
+    deep65.append("1");
+    for (int i = 63; i >= 0; i--) deep65.append(i % 2 == 0 ? "]" : "}");
+    deep65.append("}");
+    BackupCodec.Result d65 = BackupCodec.parse(deep65.toString());
+    ok("mixed object/array depth 65 rejected as bad_json", !d65.ok && "bad_json".equals(d65.code) && d65.message.contains("중첩"));
+    String base = "{\"app\":\"NextStop\",\"schema\":1}";
+    StringBuilder exactMax = new StringBuilder(base);
+    while (exactMax.length() < BackupCodec.MAX_CHARS) exactMax.append(' ');
+    ok("exactly BackupCodec.MAX_CHARS characters accepted", BackupCodec.parse(exactMax.toString()).ok);
+    BackupCodec.Result overMax = BackupCodec.parse(exactMax.toString() + " ");
+    ok("MAX_CHARS + 1 → too_large naming the 2MB cap in characters", !overMax.ok && "too_large".equals(overMax.code) && overMax.message.contains("2,097,152"));
+    BackupCodec.Result nestedOnlyMeta = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"meta\":{\"app\":\"OtherApp\",\"schema\":9,\"exportedAt\":999}}");
+    ok("nested meta never overrides top-level exportedAt/schema",
+        nestedOnlyMeta.ok && nestedOnlyMeta.parsed.exportedAt == 0L && nestedOnlyMeta.parsed.schema == 1);
+
+    System.out.println("== v0.1.0 BackupFiles: suggestedName edges, 4MB cap, strict UTF-8");
+    Calendar leap = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+    leap.clear();
+    leap.set(2028, Calendar.FEBRUARY, 29, 23, 59, 0);
+    eq("suggestedName leap day 23:59 UTC", "NextStop-backup-20280229-2359.json",
+        BackupFiles.suggestedName(leap.getTimeInMillis(), TimeZone.getTimeZone("UTC")));
+    eq("suggestedName Los Angeles offset", "NextStop-backup-20280229-1559.json",
+        BackupFiles.suggestedName(leap.getTimeInMillis(), TimeZone.getTimeZone("America/Los_Angeles")));
+    Calendar yr = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+    yr.clear();
+    yr.set(2026, Calendar.DECEMBER, 31, 23, 59, 0);
+    eq("suggestedName KST New Year rollover", "NextStop-backup-20270101-0859.json",
+        BackupFiles.suggestedName(yr.getTimeInMillis(), TimeZone.getTimeZone("Asia/Seoul")));
+    eq("suggestedName midnight exact", "NextStop-backup-20261226-0000.json",
+        BackupFiles.suggestedName(utcMidnight(2026, 11, 26), TimeZone.getTimeZone("UTC")));
+    byte[] fourMb = new byte[BackupFiles.MAX_FILE_BYTES];
+    Arrays.fill(fourMb, (byte) 'a');
+    BackupFiles.ReadResult exactFile = BackupFiles.read(new ByteArrayInputStream(fourMb), BackupFiles.MAX_FILE_BYTES);
+    ok("exactly 4MB file accepted", exactFile.ok && exactFile.text.length() == BackupFiles.MAX_FILE_BYTES);
+    byte[] fourPlus = Arrays.copyOf(fourMb, fourMb.length + 1);
+    BackupFiles.ReadResult overFile = BackupFiles.read(new ByteArrayInputStream(fourPlus), BackupFiles.MAX_FILE_BYTES);
+    ok("4MB + 1 byte → too_large", !overFile.ok && "too_large".equals(overFile.code));
+    BackupFiles.ReadResult encSur = BackupFiles.read(new ByteArrayInputStream(new byte[] {(byte) 0xED, (byte) 0xA0, (byte) 0x80}), 100);
+    ok("UTF-8 encoded lone surrogate rejected by strict decoder", !encSur.ok && "bad_encoding".equals(encSur.code));
+    BackupFiles.ReadResult encOver = BackupFiles.read(new ByteArrayInputStream(new byte[] {(byte) 0xC0, (byte) 0xAF}), 100);
+    ok("overlong UTF-8 rejected", !encOver.ok && "bad_encoding".equals(encOver.code));
+    BackupFiles.ReadResult encBig = BackupFiles.read(new ByteArrayInputStream(new byte[] {(byte) 0xF4, (byte) 0x90, (byte) 0x80, (byte) 0x80}), 100);
+    ok("UTF-8 above U+10FFFF rejected", !encBig.ok && "bad_encoding".equals(encBig.code));
+    BackupFiles.ReadResult enc4 = BackupFiles.read(new ByteArrayInputStream("🚇".getBytes(StandardCharsets.UTF_8)), 100);
+    ok("valid 4-byte UTF-8 emoji accepted", enc4.ok && "🚇".equals(enc4.text) && wellFormedUtf16(enc4.text));
+
+    System.out.println("== v0.1.0 AppUpdater: strict \\uXXXX, readHtmlTag priority/budget, sha256, NextStop-prefix cleanup scope");
+    ok("parseReleaseJson rejects signed \\u+123 escape",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\u+123\",\"assets\":[]}") == null);
+    ok("parseReleaseJson rejects signed \\u-123 escape",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\u-123\",\"assets\":[]}") == null);
+    ok("parseReleaseJson rejects a full-width digit escape",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\u\uff10\uff10\uff14\uff11\",\"assets\":[]}") == null);
+    ok("parseReleaseJson rejects non-hex and short escapes",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\u00G1\",\"assets\":[]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\u123\",\"assets\":[]}") == null);
+    AppUpdater.ReleaseInfo escOk = AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\u0041\\u0042\",\"assets\":[]}");
+    ok("parseReleaseJson decodes valid 4-hex escapes", escOk != null && "AB".equals(escOk.name));
+    AppUpdater.ReleaseInfo escEmoji = AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"name\":\"\\uD83D\\uDE87\",\"assets\":[]}");
+    ok("parseReleaseJson decodes surrogate-pair escapes", escEmoji != null && "🚇".equals(escEmoji.name));
+    ok("parseReleaseJson rejects a leading '+' on a number",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v9.9.9\",\"assets\":[{\"name\":\"x\",\"size\":+5}]}") == null);
+    StringBuilder rj64 = new StringBuilder("{\"tag_name\":\"v0.1.0\",\"x\":");
+    for (int i = 0; i < 63; i++) rj64.append(i % 2 == 0 ? "[" : "{\"a\":");
+    rj64.append("1");
+    for (int i = 62; i >= 0; i--) rj64.append(i % 2 == 0 ? "]" : "}");
+    rj64.append("}");
+    ok("parseReleaseJson accepts mixed depth 64", AppUpdater.parseReleaseJson(rj64.toString()) != null);
+    StringBuilder rj65 = new StringBuilder("{\"tag_name\":\"v0.1.0\",\"x\":");
+    for (int i = 0; i < 64; i++) rj65.append(i % 2 == 0 ? "[" : "{\"a\":");
+    rj65.append("1");
+    for (int i = 63; i >= 0; i--) rj65.append(i % 2 == 0 ? "]" : "}");
+    rj65.append("}");
+    ok("parseReleaseJson rejects mixed depth 65", AppUpdater.parseReleaseJson(rj65.toString()) == null);
+
+    String canonLater = "<meta property=\"og:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.1\">"
+        + "<meta name=\"twitter:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.2\">"
+        + "<a href=\"/releases/tag/v0.0.3\">x</a>"
+        + "<link href=\"https://github.com/WaraGe/NextStop/releases/tag/v0.1.0\" rel=\"alternate canonical\">";
+    eq("readHtmlTag prefers a canonical link even after og/twitter/body links", "v0.1.0",
+        readHtmlTagSafe(new ChunkedInputStream(canonLater.getBytes(StandardCharsets.UTF_8), new int[] {1, 2, 3}), 100000));
+    eq("readHtmlTag falls back to og:url before twitter:url and body links", "v0.0.1",
+        readHtmlTagSafe(new ChunkedInputStream(canonLater.substring(0, canonLater.indexOf("<a ")).getBytes(StandardCharsets.UTF_8), new int[] {5}), 100000));
+    String ogTwitter = "<meta name=\"twitter:url\" content=\"/releases/tag/v0.0.2\"><meta property=\"og:url\" content=\"/releases/tag/v0.0.1\">";
+    eq("readHtmlTag og:url wins over twitter:url regardless of order", "v0.0.1",
+        readHtmlTagSafe(new ChunkedInputStream(ogTwitter.getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("readHtmlTag twitter:url used when og:url is absent", "v0.0.2",
+        readHtmlTagSafe(new ChunkedInputStream("<meta name=\"twitter:url\" content=\"/releases/tag/v0.0.2\">".getBytes(StandardCharsets.UTF_8), new int[] {3}), 10000));
+    eq("readHtmlTag budget ending mid-canonical (og complete earlier) returns the complete og tag, not a fragment", "v0.0.1",
+        readHtmlTagSafe(new ChunkedInputStream(canonLater.getBytes(StandardCharsets.UTF_8), new int[] {2}), canonLater.length() - 5));
+    eq("readHtmlTag budget ending mid-canonical with no earlier candidate returns null", null,
+        readHtmlTagSafe(new ChunkedInputStream("<link rel=\"canonical\" href=\"/releases/tag/v0.1.0\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 48));
+    eq("readHtmlTag null stream → null", null, readHtmlTagSafe(null, 100));
+    eq("readHtmlTag maxBytes 0 → null", null, readHtmlTagSafe(new ByteArrayInputStream("<a href=\"/releases/tag/v1.0.0\">".getBytes(StandardCharsets.UTF_8)), 0));
+    eq("readHtmlTag ignores a commented-out canonical and uses the real one", "v0.1.0",
+        readHtmlTagSafe(new ChunkedInputStream("<!-- <link rel=\"canonical\" href=\"/releases/tag/v0.0.5\"> --><link rel=\"canonical\" href=\"/releases/tag/v0.1.0\">".getBytes(StandardCharsets.UTF_8), new int[] {7}), 10000));
+    String H10 = repeat("a", 64);
+    eq("parseSha256File reads the first token of line 1 even if the file name holds 64 hex", H10,
+        AppUpdater.parseSha256File(H10 + "  " + repeat("b", 64) + ".apk\n"));
+    eq("parseSha256File ignores a second hash on line 2", H10,
+        AppUpdater.parseSha256File(H10 + "\n" + repeat("c", 64)));
+    eq("parseSha256File stops at the first non-empty line (blank first line → null)", null,
+        AppUpdater.parseSha256File("\n" + H10));
+    eq("parseSha256File U+00A0 is not a token separator", null,
+        AppUpdater.parseSha256File(H10 + "\u00a0 NextStop-0.1.0.apk"));
+    eq("parseSha256File trailing CR without LF works (CR-only line)", H10, AppUpdater.parseSha256File(H10 + "\rfile"));
+    eq("expectedSha API digest with sha256: prefix wins over the file", repeat("d", 64),
+        AppUpdater.expectedSha(new AppUpdater.Asset("NextStop-0.1.0.apk", "u", 1L, "sha256:" + repeat("D", 64)), H10));
+    eq("expectedSha ignores an invalid API digest and falls back to the file", H10,
+        AppUpdater.expectedSha(new AppUpdater.Asset("NextStop-0.1.0.apk", "u", 1L, "md5:abc"), H10 + "  f"));
+    eq("reconcileSha API/file disagreement → null", null,
+        AppUpdater.reconcileSha(repeat("e", 64), repeat("f", 64) + "  f"));
+    eq("reconcileSha API only", repeat("e", 64), AppUpdater.reconcileSha(repeat("e", 64), "garbage"));
+    eq("reconcileSha file only", repeat("f", 64), AppUpdater.reconcileSha(null, repeat("f", 64) + "  f"));
+
+    File scopeTmp = null;
+    try {
+      scopeTmp = Files.createTempDirectory("nextstop-v010").toFile();
+      File dir = new File(scopeTmp, "updates");
+      ok("cleanup scope dir created", dir.mkdirs());
+      writeTestApk(dir, "NextStop-0.1.0.apk", true, true, false);
+      writeTestApk(dir, "NextStop-0.0.9.apk", true, true, false);
+      String[] extras = {
+        "NextStop-0.1.0.apk.idsig", "NextStop-0.0.9.apk.idsig", "NextStop-0.0.9.apk.part",
+        "NextStop-0.0.8.apk.part", "OtherApp-1.0.apk", "OtherApp-1.0.apk.idsig", "OtherApp.apk.part",
+        "notes.part", "notes.txt", "nextstop-0.0.9.apk"
+      };
+      for (String n : extras) Files.write(new File(dir, n).toPath(), new byte[] {1});
+      File sub = new File(dir, "NextStop-0.0.7.apk");
+      ok("subdirectory named like an APK created", sub.mkdirs());
+      List<String> removed = AppUpdater.cleanupStaleApks(dir, "NextStop-0.1.0.apk", "0.0.9");
+      eq("cleanup removes only the stale NextStop APK + its idsig", Arrays.asList("NextStop-0.0.9.apk", "NextStop-0.0.9.apk.idsig"), removed);
+      ok("pending APK + its idsig survive",
+          new File(dir, "NextStop-0.1.0.apk").isFile() && new File(dir, "NextStop-0.1.0.apk.idsig").isFile());
+      ok("NextStop .part leftovers and every foreign/other-app file and subdirectory are preserved",
+          new File(dir, "NextStop-0.0.9.apk.part").isFile() && new File(dir, "NextStop-0.0.8.apk.part").isFile()
+              && new File(dir, "OtherApp-1.0.apk").isFile() && new File(dir, "OtherApp-1.0.apk.idsig").isFile()
+              && new File(dir, "OtherApp.apk.part").isFile() && new File(dir, "notes.part").isFile()
+              && new File(dir, "notes.txt").isFile() && new File(dir, "nextstop-0.0.9.apk").isFile() && sub.isDirectory());
+      List<String> removedStale = AppUpdater.cleanupStaleApks(dir, "NextStop-0.1.0.apk", "0.1.0");
+      ok("when the pending version is already installed, its APK and idsig are cleared too (foreign untouched)",
+          removedStale.equals(Arrays.asList("NextStop-0.1.0.apk", "NextStop-0.1.0.apk.idsig"))
+              && !new File(dir, "NextStop-0.1.0.apk").exists() && new File(dir, "OtherApp-1.0.apk").isFile()
+              && new File(dir, "notes.part").isFile() && sub.isDirectory());
+
+      File storeDir = new File(scopeTmp, "store");
+      ok("store dir created", storeDir.mkdirs());
+      Files.write(new File(storeDir, "OtherApp.apk.part").toPath(), new byte[] {4});
+      Files.write(new File(storeDir, "OtherApp.apk.idsig").toPath(), new byte[] {4});
+      Files.write(new File(storeDir, "OtherApp-1.0.apk").toPath(), new byte[] {4});
+      Files.write(new File(storeDir, "NextStop-0.0.9.apk.part").toPath(), new byte[] {4});
+      Files.write(new File(storeDir, "NextStop-0.0.9.apk.idsig").toPath(), new byte[] {4});
+      Files.write(new File(storeDir, "NextStop-0.0.9.apk").toPath(), new byte[] {4});
+      File stored = AppUpdater.storeVerifiedApk(storeDir, "NextStop-0.1.0.apk", new byte[] {9, 8, 7});
+      ok("storeVerifiedApk keeps foreign .apk/.idsig/.part files and removes only NextStop-prefixed leftovers",
+          stored.isFile() && new File(storeDir, "OtherApp.apk.part").isFile()
+              && new File(storeDir, "OtherApp.apk.idsig").isFile() && new File(storeDir, "OtherApp-1.0.apk").isFile()
+              && !new File(storeDir, "NextStop-0.0.9.apk.part").exists()
+              && !new File(storeDir, "NextStop-0.0.9.apk.idsig").exists()
+              && !new File(storeDir, "NextStop-0.0.9.apk").exists()
+              && !new File(storeDir, "NextStop-0.1.0.apk.part").exists());
+      File stored2 = AppUpdater.storeVerifiedApk(storeDir, "NextStop-0.2.0.apk", new byte[] {1});
+      ok("storing a newer APK replaces the previous NextStop APK and leaves foreign files",
+          stored2.isFile() && !new File(storeDir, "NextStop-0.1.0.apk").exists()
+              && new File(storeDir, "OtherApp.apk.part").isFile());
+    } catch (Exception e) {
+      ok("v0.1.0 cleanup scope exception: " + e, false);
+    } finally {
+      deleteTree(scopeTmp);
+    }
+
+    System.out.println("== v0.1.0 TriggerServer: respond edges + HEAD no-body statuses + utf8Line");
+    eq("HEAD /ping 200", 200, TriggerServer.respond("HEAD", "/ping", "", "", token).response.status);
+    eq("HEAD /alight 405", 405, TriggerServer.respond("HEAD", "/alight?token=" + token, "", "", token).response.status);
+    eq("HEAD unknown path 404", 404, TriggerServer.respond("HEAD", "/nope", "", "", token).response.status);
+    Map<String, String> hdrTab = new HashMap<>();
+    hdrTab.put("authorization", "Bearer\t\ttoken-" + token);
+    eq("Authorization Bearer with tabs accepted", 401,
+        TriggerServer.respond("GET", "/alight?label=tab", "", "", token, hdrTab).response.status);
+    Map<String, String> hdrBear = new HashMap<>();
+    hdrBear.put("authorization", "Bearer\t\t" + token);
+    eq("Authorization Bearer with tabs carries the token", 200,
+        TriggerServer.respond("GET", "/alight?label=tab2", "", "", token, hdrBear).response.status);
+    Map<String, String> hdrMix = new HashMap<>();
+    hdrMix.put("X-NEXTSTOP-TOKEN", " " + token + " ");
+    eq("X-NextStop-Token header case/spacing-insensitive", "label-x",
+        TriggerServer.respond("GET", "/alight?label=label-x", "", "", token, hdrMix).triggerLabel);
+    Map<String, String> hdrWrong = new HashMap<>();
+    hdrWrong.put("X-NextStop-Token", "wrong-token-1234");
+    eq("wrong header token → 401", 401,
+        TriggerServer.respond("GET", "/alight", "", "", token, hdrWrong).response.status);
+    eq("query token wins over a wrong header", 200,
+        TriggerServer.respond("GET", "/alight?token=" + token + "&label=q", "", "", token, hdrWrong).response.status);
+    eq("query pre wins over body pre, both are applied when both are present", "iPhone 단축어 · 2정거장 전 · 5분 전",
+        TriggerServer.respond("POST", "/alight?token=" + token + "&label=p&pre=2", "token=" + token + "&preMin=5", "application/x-www-form-urlencoded", token).source);
+    eq("query pre=2 overrides the body pre=7", "iPhone 단축어 · 2정거장 전",
+        TriggerServer.respond("POST", "/alight?token=" + token + "&label=p&pre=2", "token=" + token + "&pre=7", "application/x-www-form-urlencoded", token).source);
+    eq("body pre used when query has none", "iPhone 단축어 · 7정거장 전",
+        TriggerServer.respond("POST", "/alight?token=" + token + "&label=p", "token=" + token + "&pre=7", "application/x-www-form-urlencoded", token).source);
+    eq("body preMin used when query has none", "iPhone 단축어 · 5분 전",
+        TriggerServer.respond("POST", "/alight?token=" + token + "&label=p", "token=" + token + "&preMin=5", "application/x-www-form-urlencoded", token).source);
+    eq("pre with a leading '+' rejected", "iPhone 단축어", TriggerServer.respond("GET", "/alight?token=" + token + "&pre=%2B2", "", "", token).source);
+    eq("pre with spaces trimmed accepted", "iPhone 단축어 · 3정거장 전", TriggerServer.respond("GET", "/alight?token=" + token + "&pre=%203%20", "", "", token).source);
+    eq("negative preMin rejected", "iPhone 단축어", TriggerServer.respond("GET", "/alight?token=" + token + "&preMin=-5", "", "", token).source);
+    eq("control characters stripped from label", "ab", TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode("\u0001a\u007fb"), "", "", token).triggerLabel);
+    eq("label of only control characters → default", "하차 지점",
+        TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode("\u0001\u0002"), "", "", token).triggerLabel);
+    String sixtyEmoji = repeat("🚇", 61);
+    String cutEmoji = TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode(sixtyEmoji), "", "", token).triggerLabel;
+    ok("emoji label cut to 60 code points and stays well-formed",
+        cutEmoji.codePointCount(0, cutEmoji.length()) == 60 && wellFormedUtf16(cutEmoji));
+    TriggerServer.Result quoted = TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode("a\"b\\c"), "", "", token);
+    ok("quotes and backslashes in label are JSON-escaped", quoted.response.body.contains("\\\"") && quoted.response.body.contains("\\\\"));
+    eq("repeated label parameter: last value wins", "second",
+        TriggerServer.respond("GET", "/alight?token=" + token + "&label=first&label=second", "", "", token).triggerLabel);
+
+    TriggerServer srv10 = new TriggerServer(0, token, (l, s, r) -> {});
+    try {
+      int port = srv10.start();
+      String overReq = "HEAD /" + repeat("a", TriggerServer.MAX_HEADER_BYTES) + " HTTP/1.1\r\nHost: x\r\n\r\n";
+      String respOver = raw(port, overReq);
+      int sepOver = respOver.indexOf("\r\n\r\n");
+      ok("HEAD request line over the limit → 431 with no body",
+          respOver.startsWith("HTTP/1.1 431") && sepOver > 0 && respOver.length() == sepOver + 4 && respOver.contains("Content-Length:"));
+      String getOverReq = "GET /" + repeat("a", TriggerServer.MAX_HEADER_BYTES) + " HTTP/1.1\r\nHost: x\r\n\r\n";
+      String respGetOver = raw(port, getOverReq);
+      ok("GET request line over the limit → 431 with JSON body", respGetOver.startsWith("HTTP/1.1 431") && respGetOver.contains("header_too_large"));
+      String headHdrOver = "HEAD /ping HTTP/1.1\r\nX-Pad: " + repeat("a", TriggerServer.MAX_HEADER_BYTES - 26) + "\r\n\r\n";
+      String respHdrOver = raw(port, headHdrOver);
+      int sepHdr = respHdrOver.indexOf("\r\n\r\n");
+      ok("HEAD with headers one byte over the limit → 431 with no body",
+          respHdrOver.startsWith("HTTP/1.1 431") && sepHdr > 0 && respHdrOver.length() == sepHdr + 4);
+      String head413 = raw(port, "HEAD /alight?token=" + token + " HTTP/1.1\r\nHost: x\r\nContent-Length: 4097\r\n\r\n" + repeat("b", 4097));
+      int sep413 = head413.indexOf("\r\n\r\n");
+      ok("HEAD Content-Length 4097 → 413 with no body and Content-Length header",
+          head413.startsWith("HTTP/1.1 413") && sep413 > 0 && head413.length() == sep413 + 4 && head413.contains("Content-Length:"));
+      ok("still healthy after the HEAD error paths", raw(port, "GET /ping HTTP/1.1\r\nHost: x\r\n\r\n").startsWith("HTTP/1.1 200"));
+    } catch (Exception e) {
+      ok("v0.1.0 TriggerServer HEAD exception: " + e, false);
+    } finally {
+      srv10.stop();
+    }
+    eq("utf8Line 4-byte emoji round-trips", "🚇",
+        TriggerServer.utf8Line(new String("🚇".getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1)));
+    eq("utf8Line rejects a 5-byte sequence and keeps bytes", "\u00F8\u0088\u0080\u0080\u0080", TriggerServer.utf8Line("\u00F8\u0088\u0080\u0080\u0080"));
+    eq("utf8Line rejects an invalid continuation byte", "\u00E2\u0028\u00A1", TriggerServer.utf8Line("\u00E2\u0028\u00A1"));
+    eq("utf8Line keeps a lone continuation byte", "\u0080", TriggerServer.utf8Line("\u0080"));
+    eq("utf8Line leaves pure ASCII unchanged", "HEAD /ping HTTP/1.1", TriggerServer.utf8Line("HEAD /ping HTTP/1.1"));
+
+    System.out.println("== v0.1.0 RideCountdown: extreme adjustments, clock rollback, pause/resume, preValue edges");
+    RideCountdown e1 = new RideCountdown(Long.MAX_VALUE / 4, RideCountdown.MODE_STOPS, 1, 5);
+    e1.start(0L);
+    eq("adjust(Long.MAX_VALUE) clamps to +60min", RideCountdown.MAX_ADJUST_MS, e1.adjust(0L, Long.MAX_VALUE));
+    eq("another +60min at the cumulative cap is refused", 0L, e1.adjust(0L, Long.MAX_VALUE));
+    eq("adjust(Long.MIN_VALUE) clamps to -60min per call", -RideCountdown.MAX_ADJUST_MS, e1.adjust(0L, Long.MIN_VALUE));
+    eq("a further -60min reaches the cumulative -60min cap", -RideCountdown.MAX_ADJUST_MS, e1.adjust(0L, Long.MIN_VALUE));
+    eq("cumulative adjust beyond -60min is refused", 0L, e1.adjust(0L, Long.MIN_VALUE));
+    eq("remaining reflects the cumulative -60min adjustment", Long.MAX_VALUE / 4 - RideCountdown.MAX_ADJUST_MS, e1.remainingMs(0L));
+    eq("totalMs minimum is 1000ms", 1000L, new RideCountdown(0L, RideCountdown.MODE_STOPS, 1, 0).totalMs());
+    eq("negative totalMs clamps to 1000ms", 1000L, new RideCountdown(-50L, RideCountdown.MODE_MINUTES, 1, 0).totalMs());
+    RideCountdown roll = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 1, 0);
+    roll.start(5000L);
+    eq("clock rollback does not extend remaining", 10 * min, roll.remainingMs(1000L));
+    eq("elapsed counts only forward time (3s elapsed → 597000ms left)", 10 * min - 3000L, roll.remainingMs(8000L));
+    RideCountdown pr = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 1, 0);
+    pr.start(0L);
+    pr.pause(1000L);
+    pr.pause(2000L);
+    eq("double pause does not accumulate twice (1s accumulated)", 10 * min - 1000L, pr.remainingMs(99 * min));
+    pr.resume(5000L);
+    pr.resume(6000L);
+    eq("double resume does not reset the start time (paused 1s at 1s + 1s running)", 10 * min - 2000L, pr.remainingMs(6000L));
+    eq("time after resume counts normally", 10 * min - 3000L, pr.remainingMs(7000L));
+    RideCountdown pre0 = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 0, 0);
+    pre0.start(0L);
+    eq("preValue 0 never fires PRE_ALERT", RideCountdown.Event.NONE, pre0.tick(1 * min));
+    eq("preValue 0 still fires ALIGHT", RideCountdown.Event.ALIGHT, pre0.tick(10 * min));
+    RideCountdown stopsFallback = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 2, 0);
+    stopsFallback.start(0L);
+    eq("MODE_STOPS with 0 stops falls back to minutes (not pre yet at 9min)", RideCountdown.Event.NONE, stopsFallback.tick(1 * min));
+    RideCountdown stopsFallback2 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 2, 0);
+    stopsFallback2.start(0L);
+    eq("MODE_STOPS with 0 stops fires at 2 minutes left", RideCountdown.Event.PRE_ALERT, stopsFallback2.tick(8 * min));
+    RideCountdown ceil = new RideCountdown(60000L, RideCountdown.MODE_MINUTES, 1, 0);
+    ceil.start(0L);
+    eq("remainingMinutesCeil 1ms → 1", 1, ceil.remainingMinutesCeil(59999L));
+    eq("remainingMinutesCeil exact 60s → 1", 1, ceil.remainingMinutesCeil(0L));
+    eq("remainingMinutesCeil 0 → 0", 0, ceil.remainingMinutesCeil(60001L));
+    RideCountdown c2 = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 1, 0);
+    c2.cancel();
+    c2.start(0L);
+    ok("start() resets a previous cancel", !c2.isCancelled() && c2.isRunning());
+    c2.cancel();
+    eq("adjust after cancel → 0", 0L, c2.adjust(0L, min));
+    RideCountdown s1 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 1);
+    s1.start(0L);
+    eq("remainingStops with 1 stop is 1", 1, s1.remainingStops(0L));
+    eq("remainingStops at 0 is 0", 0, s1.remainingStops(10 * min));
+
+    System.out.println("== v0.1.0 MainActivity: live dialog palette refresh, SAF guards, app info badge, export notice");
+    String main10 = read("src/dev/warage/nextstop/MainActivity.java");
+    String views10 = read("src/dev/warage/nextstop/Views.java");
+    String svc10 = read("src/dev/warage/nextstop/NextStopService.java");
+    String configBlock = block(main10, "public void onConfigurationChanged(Configuration newConfig)");
+    ok("uiMode change keeps the open dialog (no dismiss) and restyles its palette after render",
+        configBlock.contains("boolean darkNow = ThemePreference.dark(this);")
+            && configBlock.contains("boolean paletteChanged = darkNow != lastDark;")
+            && configBlock.contains("lastDark = darkNow;") && configBlock.contains("render();")
+            && configBlock.contains("if (paletteChanged) restyleActiveDialog();")
+            && !configBlock.contains("dismissActiveDialog"));
+    ok("rotation without a palette change still skips restyling", configBlock.contains("if (paletteChanged) restyleActiveDialog();"));
+    ok("dialog palette hook list + helpers exist",
+        main10.contains("private final List<Runnable> dialogPaletteHooks = new ArrayList<>();")
+            && main10.contains("private void resetDialogPaletteHooks()")
+            && main10.contains("private TextView trackDialogText(TextView v, int colorRes)")
+            && main10.contains("private void trackDialogBackground(View box)")
+            && main10.contains("private EditText trackDialogField(EditText e)")
+            && main10.contains("private Button trackDialogButton(Button b, int fillRes, int textRes)")
+            && main10.contains("private Button dialogButton(LinearLayout row, String label, Runnable action)")
+            && main10.contains("private Button dialogPrimaryButton(LinearLayout row, String label, Runnable action)")
+            && main10.contains("private Button dialogDangerButton(LinearLayout row, String label, Runnable action)")
+            && main10.contains("private TextView dialogCaption(LinearLayout parent, String text)")
+            && main10.contains("private void restyleActiveDialog()"));
+    ok("restyleActiveDialog iterates a copy, catches hook failures and invalidates the window",
+        block(main10, "private void restyleActiveDialog()").contains("new ArrayList<>(dialogPaletteHooks)")
+            && block(main10, "private void restyleActiveDialog()").contains("catch (RuntimeException ignored)")
+            && block(main10, "private void restyleActiveDialog()").contains("getDecorView().invalidate()"));
+    eq("all four dialog builders reset the hooks first", 4, count(main10, "resetDialogPaletteHooks();"));
+    eq("all four dialog boxes go through trackDialogBackground", 4, count(main10, "trackDialogBackground(box);"));
+    ok("dialog text, fields and buttons are all tracked",
+        main10.contains("trackDialogText(title, R.color.op_text);")
+            && main10.contains("trackDialogText(t, R.color.op_text);")
+            && main10.contains("trackDialogText(m, R.color.op_text_secondary);")
+            && main10.contains("trackDialogField(field(")
+            && main10.contains("dialogButton(btns, \"취소\", dialog::dismiss);")
+            && main10.contains("dialogPrimaryButton(btns, \"저장\"")
+            && main10.contains("dialogDangerButton(btns, \"덮어쓰기\"")
+            && main10.contains("styleDialogChip(cells[j], BusRoute.REGIONS[j].equals(region[0]));"));
+    ok("presentDialog detaches the previous dialog before dismissing so its listener cannot clear the new hooks",
+        main10.contains("Dialog previous = activeDialog;\n      activeDialog = null;\n      try {\n        previous.dismiss();")
+            && main10.contains("dialogPaletteHooks.clear();"));
+    ok("dismissActiveDialog clears the palette hooks", block(main10, "private void dismissActiveDialog()").contains("dialogPaletteHooks.clear();"));
+    ok("Views.applyButtonPalette exists and keeps the 16dp radius / ripple",
+        views10.contains("static void applyButtonPalette(Button b, Context c, int fillRes, int textRes)")
+            && views10.contains("rounded(c, fill, 16)"));
+    ok("app info card sits in settings after UPDATE with a one-line badge from real counts",
+        main10.contains("section(page, \"APP · 앱 정보 · 진단\", \"앱 정보 · 진단\"")
+            && main10.contains("buildAppInfoCard(page);")
+            && main10.contains("String badgeText = AppSummary.badge(ver, perms, stations, curatedBus, myRoutes);")
+            && main10.contains("MetroData.totalStationCount()") && main10.contains("MetroData.lines().length")
+            && main10.contains("BusData.curated().size()") && main10.contains("routeStore().size()")
+            && main10.contains("declaredPermissionCount()")
+            && main10.contains("TextView badge = tag(badgeText, R.color.op_primary, R.color.op_primary_container);")
+            && main10.contains("badge.setEllipsize(TextUtils.TruncateAt.END);")
+            && main10.contains("Views.primaryButton(btns, \"앱 정보 열기\", this::openAppDetails);"));
+    String appInfoBlock = block(main10, "private void buildAppInfoCard(LinearLayout page)");
+    ok("app info card does not hardcode 166/15/8 — values are read from data/manifest",
+        appInfoBlock.length() > 200 && !appInfoBlock.contains("166") && !appInfoBlock.contains("15노선") && !appInfoBlock.contains("\"8\""));
+    ok("SAF export success notice reports routes + favorites + recent + aliases (v0.1.0)",
+        block(main10, "private void writeBackupToUri(Uri uri)").contains("\"백업 파일을 저장했습니다 — \" + name + \" · \" + backupCounts(json.length())")
+            && block(main10, "private String backupCounts(int chars)").contains("AppSummary.backupSummary(")
+            && block(main10, "private String backupCounts(int chars)").contains("rideBook().pinned().size()")
+            && block(main10, "private String backupCounts(int chars)").contains("rideBook().recent().size()")
+            && main10.contains("backupNotice = \"백업 JSON을 복사했습니다 — \" + backupCounts(json.length());"));
+    String result10 = block(main10, "protected void onActivityResult(int requestCode, int resultCode, Intent data)");
+    ok("SAF result dispatch still guards non-SAF codes, destroy, cancel and null URI",
+        result10.contains("if (requestCode != REQ_SAF_EXPORT && requestCode != REQ_SAF_IMPORT) return;")
+            && result10.contains("if (!alive()) return;")
+            && result10.contains("Uri uri = (resultCode == RESULT_OK && data != null) ? data.getData() : null;")
+            && result10.contains("if (uri == null) return;")
+            && result10.contains("if (requestCode == REQ_SAF_EXPORT) writeBackupToUri(uri);")
+            && result10.contains("else readBackupFromUri(uri);"));
+    ok("SAF result codes stay 5203/5204 and no transient result field was added",
+        main10.contains("private static final int REQ_SAF_EXPORT = 5203;")
+            && main10.contains("private static final int REQ_SAF_IMPORT = 5204;")
+            && !main10.contains("pendingSaf") && !main10.contains("safMode"));
+    ok("onDestroy still dismisses the dialog (clearing hooks) and removes every callback",
+        main10.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
+    String writeBlock = block(main10, "private void writeBackupToUri(Uri uri)");
+    ok("SAF export/import streams still close in try-with-resources and catch RuntimeException",
+        writeBlock.contains("try (OutputStream out = getContentResolver().openOutputStream(uri, \"wt\"))")
+            && writeBlock.contains("catch (IOException | RuntimeException e)")
+            && block(main10, "private void readBackupFromUri(Uri uri)").contains("try (InputStream in = getContentResolver().openInputStream(uri))"));
+    ok("service keeps late-callback guards and ±30 adjust clamp",
+        svc10.contains("if (destroyed || h == null) return;")
+            && svc10.contains("if (destroyed || handler == null || server != self[0]) return;")
+            && svc10.contains("int d = Math.max(-30, Math.min(30, intent.getIntExtra(EXTRA_ADJUST_MINUTES, 0)));")
+            && svc10.contains("if (d != 0) trip.adjust(SystemClock.elapsedRealtime(), d * 60000L);"));
+    ok("service assigns self[0]/server before start and nulls server before stopAsync",
+        svc10.indexOf("self[0] = s;\n    server = s;") < svc10.indexOf("boundPort = s.start();")
+            && svc10.contains("TriggerServer s = server;\n    server = null;\n    serverOn = false;"));
+    eq("still exactly four dialogs and one dialog.show()", 4, count(main10, "new Dialog(this)"));
+    eq("dialog.show() only inside presentDialog", 1, count(main10, "dialog.show();"));
+    eq("all four dialogs still open through presentDialog", 4, count(main10, "presentDialog(dialog);"));
+    eq("recreate() only in the two theme flows", 2, count(main10, "recreate();"));
+    ok("no colored gradient / orb backgrounds were introduced",
+        !main10.contains("GradientDrawable.Orientation") && !main10.contains("RadialGradient"));
+    ok("dialogs stay opaque (DIALOG_PERCENT = 0)", read("src/dev/warage/nextstop/GlassOpacity.java").contains("DIALOG_PERCENT = 0"));
+
+    System.out.println("== v0.1.0 360dp + WCAG contrast (dialog/badge pairs)");
+    Map<String, String> light10 = colorMap(read("res/values/colors.xml"));
+    Map<String, String> dark10 = colorMap(read("res/values-night/colors.xml"));
+    String[][] newText10 = {
+      {"op_text", "op_surface"}, {"op_text_secondary", "op_surface"}, {"op_text_muted", "op_surface"},
+      {"op_danger", "op_surface"}, {"op_primary", "op_surface"}, {"op_text", "op_choice_fill"},
+      {"op_text_muted", "op_choice_fill"}, {"op_primary", "op_primary_container"},
+      {"op_on_primary", "op_primary"}, {"op_on_primary_container", "op_primary_container"},
+      {"op_danger", "op_danger_container"}, {"op_text_secondary", "op_primary_container"}
+    };
+    for (int i = 0; i < newText10.length; i++) {
+      String fg = newText10[i][0], bg = newText10[i][1];
+      double rl = contrastRatio(light10.get(fg), light10.get(bg));
+      ok("light " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rl) + " >= 4.5", rl >= 4.5);
+      double rd = contrastRatio(dark10.get(fg), dark10.get(bg));
+      ok("dark " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rd) + " >= 4.5", rd >= 4.5);
+    }
+    String[][] newNon10 = {
+      {"op_choice_stroke", "op_surface"}, {"op_choice_stroke", "op_choice_fill"}, {"op_primary", "op_primary_container"},
+      {"op_primary", "op_surface"}
+    };
+    for (int i = 0; i < newNon10.length; i++) {
+      String fg = newNon10[i][0], bg = newNon10[i][1];
+      double rl = contrastRatio(light10.get(fg), light10.get(bg));
+      ok("light non-text " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rl) + " >= 3.0", rl >= 3.0);
+      double rd = contrastRatio(dark10.get(fg), dark10.get(bg));
+      ok("dark non-text " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rd) + " >= 3.0", rd >= 3.0);
+    }
+    eq("light background stays #F5F6F8", "F5F6F8", light10.get("op_background"));
+    eq("dark background stays #0E1014", "0E1014", dark10.get("op_background"));
+    ok("app info badge fits 360dp card content (ellipsized single line)",
+        AppSummary.badgeWidthDp(AppSummary.badge("0.1.0", 8, MetroData.totalStationCount(), BusData.curated().size(), RouteStore.MAX_ROUTES))
+            <= NarrowLayout.cardContentWidthDp(360));
+    ok("backup summary line fits a 360dp callout (wraps; sample length budget)",
+        AppSummary.backupSummary(100, 4, 4, 16, 1999999).length() <= 64);
+    ok("360dp card content width unchanged", 288.0f == NarrowLayout.cardContentWidthDp(360));
+    eq("slider track design thickness 8dp", 8.0f, GlassSliderTrack.thickness(26f, 8f));
+
+    System.out.println("== v0.1.0 docs: 6-language READMEs v0.1.0 + CHANGELOG + release notes");
+    String[] files10 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    String[] switchers10 = {
+      "**한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)",
+      "[한국어](README.md) | **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)",
+      "[한국어](README.md) | [English](README.en.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)",
+      "[한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)",
+      "[한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)",
+      "[한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **ไทย**"
+    };
+    Pattern link10 = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
+    for (int i = 0; i < files10.length; i++) {
+      String f = files10[i];
+      String s = read(f);
+      eq(f + " keeps 7 H2 sections (v0.1.0 parity)", 7, count(s, "\n## "));
+      ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers10[i]));
+      ok(f + " names the current version v0.1.0", s.contains("v0.1.0") && s.contains("versionCode 10"));
+      ok(f + " links release notes v0.1.0 and keeps v0.0.9/v0.0.8 links",
+          s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)") && s.contains("(docs/releases/v0.0.8.md)"));
+      ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
+      ok(f + " states the 4MB file cap", s.contains("4MB"));
+      boolean localOk = true;
+      Matcher m = link10.matcher(s);
+      while (m.find()) {
+        String target = m.group(1);
+        if (target.startsWith("http")) continue;
+        if (!new File(target).isFile()) localOk = false;
+      }
+      ok(f + " local markdown links resolve", localOk);
+    }
+    ok("all 6 READMEs describe the app info/diagnostics summary badge in their language",
+        read("README.md").contains("앱 정보 · 진단") && read("README.md").contains("요약 배지")
+            && read("README.en.md").contains("App info") && read("README.en.md").contains("summary badge")
+            && read("README.zh-CN.md").contains("应用信息") && read("README.zh-CN.md").contains("摘要徽章")
+            && read("README.zh-TW.md").contains("應用資訊") && read("README.zh-TW.md").contains("摘要徽章")
+            && read("README.ja.md").contains("アプリ情報") && read("README.ja.md").contains("要約バッジ")
+            && read("README.th.md").contains("ข้อมูลแอป") && read("README.th.md").contains("ป้ายสรุป"));
+    ok("all 6 READMEs keep the earlier feature phrases (SAF, helper, quick search)",
+        read("README.md").contains("파일로 내보내기") && read("README.en.md").contains("Export to file")
+            && read("README.en.md").contains("Shortcut URL helper") && read("README.en.md").contains("Quick search")
+            && read("README.ja.md").contains("ファイルへ書き出し") && read("README.th.md").contains("ส่งออกเป็นไฟล์"));
+    ok("CHANGELOG has a v0.1.0 section before v0.0.9",
+        read("CHANGELOG.md").indexOf("## v0.1.0 —") >= 0
+            && read("CHANGELOG.md").indexOf("## v0.1.0 —") < read("CHANGELOG.md").indexOf("## v0.0.9 —"));
+    String rel10 = read("docs/releases/v0.1.0.md");
+    ok("docs/releases/v0.1.0.md names versionCode 10, the badge, palette refresh and audit fixes",
+        rel10.contains("versionCode 10") && rel10.contains("AppSummary") && rel10.contains("166")
+            && rel10.contains("restyleActiveDialog") && rel10.contains("\\u+123") && rel10.contains("NextStop-"));
+    ok("tests/run-tests.sh header names v0.1.0", read("tests/run-tests.sh").contains("NextStop v0.1.0"));
+  }
+
+  private static long utcMidnight(int year, int month, int day) {
+    Calendar c = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+    c.clear();
+    c.set(year, month, day, 0, 0, 0);
+    return c.getTimeInMillis();
   }
 
   private static void deleteTree(File f) {

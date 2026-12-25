@@ -222,3 +222,10 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
   콜백 가드, WCAG 새 대비 25쌍(라이트/다크)·360dp 버튼 예산·6개 언어 README 전환 링크/구조/문구.
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2153 체크), `zipalign -c 4`, `apksigner verify --verbose`,
   `aapt dump badging`. 실제 기기의 SAF 파일 선택 화면·실제 GitHub 릴리스 HTML·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.8과 같은 한계).
+
+## 15. v0.1.0 감사·개선 확인 (2026-12-26)
+
+- 새 기능(앱 정보·진단 요약 배지, 백업 내보내기 요약)은 외부 데이터가 필요 없다. 모든 숫자는 설치된 패키지 정보(`versionName`·`versionCode`·`requestedPermissions`), 내장 `MetroData`(7호선·166역)·`BusData`(대표 15노선), `RouteStore`·`RideBook` 저장소에서 계산한다(`AppSummary` 순수 Java).
+- v0.1.0 감사에서 재현한 결함: `AppUpdater`·`BackupCodec`의 JSON `\uXXXX` 파서가 부호(`\u+123`·`\u-123`)와 전각 숫자까지 받아들이던 것(4자리 ASCII 16진수 검사로 수정), JSON 숫자 앞 `+` 허용, `BackupCodec.quote()`가 짝 없는 서로게이트를 `\ud800` 이스케이프로 남겨 첫 회차 왕복이 멱등이 아니던 것, `AppUpdater.storeVerifiedApk`가 `*.part`를 접두 보호 없이 지우고 `cleanupStaleApks`가 `NextStop-*.apk.idsig`를 남기던 것(다른 앱 파일 보존). 야간/주간 전환 때 열린 다이얼로그를 닫던 동작을 `restyleActiveDialog()` 팔레트 즉시 재적용으로 바꿨고, `presentDialog`가 이전 dismiss 리스너로 새 훅을 지우지 않게 참조를 먼저 비운다.
+- 함께 확인한 경계: AppSummary 문구·360dp 배지 폭(279.2 ≤ 288dp), BackupCodec `\u` 이스케이프·멱등 export·BOM·혼합 깊이 64/65·2MB 경계, BackupFiles 제안 파일명(윤년·LA·KST 연말·자정)·4MB 경계·엄격 UTF-8, AppUpdater `readHtmlTag` canonical>og:url>twitter:url>링크·예산 중단·주석/0 예산, parseSha256File·expectedSha·reconcileSha, cleanupStaleApks·storeVerifiedApk 접두 보호(다른 앱 `.apk`/`.idsig`/`.part`·하위 디렉터리 보존), TriggerServer HEAD 431/413 본문 없음·전송 우선순위·라벨·utf8Line 경계, RideCountdown Long.MAX/MIN·시계 되돌림·이중 pause/resume·정거장 0개, MainActivity 팔레트 훅·SAF 가드·앱 정보 카드 소스 계약, NextStopService 늦은 콜백·±30분·`self[0]`, WCAG 새 대비 16쌍(라이트/다크), 6개 언어 README 구조/링크/문구.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2398 체크), `zipalign -c 4`, `apksigner verify --verbose`, `aapt dump badging`. 실제 기기의 앱 정보 카드 렌더링·시스템 야간/주간 전환 중 다이얼로그 팔레트 재적용·SAF 파일 선택 화면·실제 GitHub 릴리스 HTML·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.9와 같은 한계).

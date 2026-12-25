@@ -299,12 +299,12 @@ public final class BackupCodec {
             } else if (Character.isHighSurrogate(c)) {
               if (i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {
                 sb.append(c).append(s.charAt(++i));
-              } else {
-                // 짝 없는 서로게이트는 유효한 JSON 이스케이프로 남겨 왕복해도 깨지지 않게 한다.
-                sb.append(String.format(Locale.US, "\\u%04x", (int) c));
               }
+              // v0.1.0: 짝 없는 서로게이트는 내보내기에서도 버린다 — parse가 같은 규칙으로 지우므로
+              // 내보내기→파싱→다시 내보내기가 첫 회차부터 바이트 단위로 같아지고(멱등),
+              // 엄격한 UTF-8 인코더로도 항상 변환된다.
             } else if (Character.isLowSurrogate(c)) {
-              sb.append(String.format(Locale.US, "\\u%04x", (int) c));
+              // 짝 없는 낮은 서로게이트도 버린다.
             } else {
               sb.append(c);
             }
@@ -674,6 +674,14 @@ public final class BackupCodec {
         aliasesSkipped + ridesSkipped + parseSkipped);
   }
 
+  /** ASCII 16진수 한 글자(0-9a-fA-F)의 값, 아니면 -1. v0.1.0: \\u 이스케이프 검사용. */
+  private static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  }
+
   // ---------------------------------------------------------------- minimal JSON reader
 
   /** 위치를 담은 JSON 구문 오류. */
@@ -836,11 +844,15 @@ public final class BackupCodec {
             break;
           case 'u':
             if (i + 4 > s.length()) throw fail("\\u 이스케이프가 잘렸습니다");
-            try {
-              sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
-            } catch (NumberFormatException ex) {
-              throw fail("\\u 이스케이프가 잘못되었습니다");
+            // v0.1.0: 정확히 4자리 ASCII 16진수만 허용한다. Integer.parseInt(..., 16)은 부호가 붙은
+            // "\\u+123"·"\\u-123"과 전각 숫자까지 받아들여 다른 문자로 바꿔 버렸다.
+            int code = 0;
+            for (int k = 0; k < 4; k++) {
+              int d = hexDigit(s.charAt(i + k));
+              if (d < 0) throw fail("\\u 이스케이프가 잘못되었습니다");
+              code = (code << 4) | d;
             }
+            sb.append((char) code);
             i += 4;
             break;
           default:
@@ -859,6 +871,8 @@ public final class BackupCodec {
       }
       if (start == i) throw fail("값이 숫자가 아닙니다");
       String n = s.substring(start, i);
+      // v0.1.0: JSON 숫자는 '-' 또는 숫자로 시작한다(앞의 '+'는 Long/Double 파서가 받아 줬다).
+      if (n.charAt(0) == '+') throw fail("숫자 형식이 잘못되었습니다");
       try {
         if (n.indexOf('.') < 0 && n.indexOf('e') < 0 && n.indexOf('E') < 0) {
           return Long.valueOf(Long.parseLong(n));

@@ -3,25 +3,27 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.0.9**（`versionCode 9`）。
+目前版本：**v0.1.0**（`versionCode 10`）。
 
-> **v0.0.9 — SAF 檔案備份匯出·匯入 · 深度回歸稽核 · 正式發佈**
-> - **SAF 檔案備份（`BackupFiles`）**：公車**JSON 備份·還原**卡片新增 **匯出到檔案** 與 **從檔案匯入**（保留剪貼簿複製·貼上）。只借用系統檔案選擇畫面（`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`），**不新增任何權限**；建議檔名 `NextStop-backup-YYYYMMDD-HHmm.json`，匯入上限 **4MB**（超限不再繼續讀取並直接拒絕），嚴格 UTF-8 解碼、BOM·空檔案提示後交給原有還原對話框（合併/覆蓋）。檔案選擇結果依請求碼分派，旋轉·重建後仍可繼續，`onDestroy` 後不再執行。捷徑指南補充了實際 URL 範例（`label=%EB%85%B8%ED%8F%AC%EC%97%AD&pre=1`）。
-> - **深度回歸稽核修正（重現 + 回歸測試）**：`AppUpdater.readHtmlTag` 在 2MB 預算把連結標籤截斷時不再回傳**殘缺標籤（曾把 `v0.0` 當成版本）**——只有真正讀到標籤結束分隔符才認可。`BackupCodec` 確認並固定只讀取**最上層物件的成員**（巢狀的 `meta` 物件無法冒充備份），巢狀深度上限與 `AppUpdater` 同為 64（超出即 `bad_json`）。孤立代理項無論轉義或原文都在 UTF-8 往返前清除。再次核對了 `TriggerServer` 408/413/431 邊界與並行表單·標頭權杖請求、`RideCountdown` ±調整的歸零·暫停邊界、`NextStopService` 延遲回呼防護與 `MainActivity` 對話框·深淺色切換契約。
-> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**2153 項檢查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 金鑰）、`aapt dump badging`（versionCode 9、8 項權限）。6 種語言 README（韓文為主）。
+> **v0.1.0 — 應用資訊·診斷摘要徽章 · 最終回歸稽核 · v0.1.0 小版本躍遷**
+> - **應用資訊 · 診斷卡片（`AppSummary`）**：設定分頁最後新增 `APP · 應用資訊 · 診斷` 卡片。顯示 **一行摘要徽章** `v0.1.0 · 權限 8 項 · 166 站 · 15 條路線 · 我的路線 N 條`，以及版本（`v0.1.0 · 10`）、宣告權限數（8 項 · 無儲存權限）、我的路線數、內建資料（捷運 7 條路線 · 166 個車站 · 精選公車 15 條路線）與我的儲存（★收藏·最近·暱稱）。數值不硬編碼，每次都從已安裝套件資訊、清單權限、內建資料與儲存空間計算。
+> - **SAF 備份匯出成功提示**：匯出到檔案·備份複製成功文案會分開顯示實際匯出的 **路線數 · ★收藏數 · 最近數 · 暱稱數**。
+> - **深度回歸稽核修正（重現 + 回歸測試）**：`AppUpdater`·`BackupCodec` 的 JSON `\uXXXX` 轉義曾接受正負號（`\u+123`·`\u-123`）與全形數字，現改為只接受 4 位 ASCII 十六進位，並拒絕 JSON 數字前的 `+`。`BackupCodec` 在匯出時也丟棄孤立代理項，匯出→解析→再匯出從第一輪起位元組一致。更新清理限定為 `NextStop-` 前綴檔案，保留其他應用程式的 `.apk`·`.idsig`·`.part`，並一併刪除過期的 `NextStop-*.apk.idsig`（`storeVerifiedApk` 的 `.part` 清理也加前綴保護）。系統深淺色切換時不再關閉已開啟的對話框，而由 `restyleActiveDialog()` 立即重繪背景·文字·輸入框·按鈕·選擇晶片的顏色；開啟新對話框時先解除舊參考，避免舊 dismiss 監聽器清掉新調色盤鉤子。
+> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**2398 項檢查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 金鑰）、`aapt dump badging`（versionCode 10、8 項權限）。6 種語言 README（韓文為主）。
+
 ## 分頁與區段
 
 | 分頁 | 區段 | 功能 |
 | --- | --- | --- |
 | **捷運** | `RIDE` · `LINE` · `STATION` | **快速開始**（最近搭乘 · ★收藏 · 預設，一鍵開始 · ↔反向 · **✎ 暱稱**，**快速搜尋·篩選**（暱稱·車站部分符合，全部/★收藏/最近）），進行中的倒數（剩餘時間、站數、**預計抵達 HH:MM**、**±1 分鐘/±2 分鐘微調**、暫停/繼續/取消），7 條路線 / 166 個車站：釜山地鐵 1~4 號線、東海線（釜田–太和江）、釜山–金海輕軌、梁山線（老圃–北亭，**2026-12-31 開通預定**，2 號線梁山中央延伸段也標示開通預定）。先點上車站再點目的站，[↔ 交換出發/抵達]，**路線平均速度·轉乘站提示**，支援全路線車站搜尋。 |
 | **公車** | `MY ROUTES` · `CURATED` · `REALTIME API` | 我的路線（新增/編輯/刪除、持久保存、防止重複、**我的路線搜尋**（路線號碼·車站·類型·備註部分符合）），15 條精選路線 + 篩選 **全部 / 釜山 / 梁山 / 城際** + **路線號碼·站名搜尋**（2026-12-26 查證，包括老圃 → 通度寺新坪/石溪城際客運，以及老圃↔梁山市区無直達城際客運的說明），僅 10 條往返市區公車有 **[↔ 反向]**，公共資料入口 API 金鑰保存入口（即時查詢尚未接入），**JSON 備份·還原**（備份複製·貼上還原·**匯出到檔案·從檔案匯入**（SAF，無額外權限，上限 4MB）·合併/覆蓋·schema 1·上限 2MB·詳細錯誤提示）。 |
-| **連結與設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` | iPhone 捷徑 Webhook 伺服器（連接埠 + 每次安裝的隨機權杖 + 可複製 URL + **捷徑 URL 助手**（快速下車站·提前提醒選擇 → 完整 URL 預覽與複製） + 5 步韓文指南，顯示啟動失敗原因）、影片暫停 / 震動與彈窗 / **抵達震動模式**（標準·強·長·短） / **提醒聲音** / 提前提醒（1~2 站或 N 分鐘前）、`[下車提醒 + 暫停影片測試]`、GPS 狀態（無 GPS 裝置自動鎖定）、自動/淺色/深色主題、兩個 Liquid Glass 透明度滑桿（底欄與卡片 0~100%）、5 種啟動圖示、應用內更新（GitHub `WaraGe/NextStop`，SHA-256 校驗）。 |
+| **連結與設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` · `APP` | iPhone 捷徑 Webhook 伺服器（連接埠 + 每次安裝的隨機權杖 + 可複製 URL + **捷徑 URL 助手**（快速下車站·提前提醒選擇 → 完整 URL 預覽與複製） + 5 步韓文指南，顯示啟動失敗原因）、影片暫停 / 震動與彈窗 / **抵達震動模式**（標準·強·長·短） / **提醒聲音** / 提前提醒（1~2 站或 N 分鐘前）、`[下車提醒 + 暫停影片測試]`、GPS 狀態（無 GPS 裝置自動鎖定）、自動/淺色/深色主題、兩個 Liquid Glass 透明度滑桿（底欄與卡片 0~100%）、5 種啟動圖示、應用內更新（GitHub `WaraGe/NextStop`，SHA-256 校驗）、**應用資訊 · 診斷**（版本·8 項權限·166 站·15 條路線·我的路線數 **摘要徽章**）。 |
 
 ## 設計規則
 
@@ -46,7 +48,7 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（2153 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（2398 項檢查）
 ```
 
 簽章（僅 APK Signature Scheme v3，minSdk 28）：
@@ -56,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.9.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.0.apk nextstop-unsigned.apk
 ```
 
 發行用 keystore 位於倉庫之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -68,7 +70,7 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 個 <activity-alias> 啟動圖示
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3 分頁 Liquid Glass 介面（快速開始搜尋 · 反向 · 抵達時刻 · 公車搜尋 · 提醒聲音 · 捷徑 URL 助手 · SAF 備份檔案 v0.0.9）
+  MainActivity.java        3 分頁 Liquid Glass 介面（快速開始搜尋 · 反向 · 抵達時刻 · 公車搜尋 · 提醒聲音 · 捷徑 URL 助手 · SAF 備份檔案 v0.0.9 · 應用資訊摘要徽章 · 對話框調色盤即時重繪 v0.1.0）
   QuickFilter.java         最近·收藏區間（暱稱·車站·路線）與儲存路線（號碼·車站·備註）快速搜尋·範圍篩選 — 純 Java（v0.0.8）
   NextStopService.java     前景服務：TriggerServer + RideCountdown + GPS 狀態（單調 elapsedRealtime）
   AlightRunner.java        暫停媒體 + 震動（可選模式）+ 通知 + 應用內事件（聲音/靜音頻道）
@@ -77,15 +79,16 @@ src/dev/warage/nextstop/
   BusData.java             釜山/梁山/城際精選公車路線 + 搜尋（v0.0.3）
   BusRoute/RouteCodec/RouteStore.java  模型（反向副本）、百分比編碼、損壞復原儲存
   RideBook.java            最近搭乘 · ★收藏 · 通勤預設 · 區間暱稱 · 備份匯入（v0.0.2，v0.0.3~v0.0.6 加強）
-  BackupCodec.java         JSON 備份·還原編解碼（我的路線·乘車·暱稱，schema 1，合併/覆蓋，僅最上層成員·深度 64 v0.0.9）— 純 Java（v0.0.6）
+  BackupCodec.java         JSON 備份·還原編解碼（我的路線·乘車·暱稱，schema 1，合併/覆蓋，僅最上層成員·深度 64 v0.0.9，嚴格 \uXXXX·冪等匯出 v0.1.0）— 純 Java（v0.0.6）
   BackupFiles.java         SAF 備份檔案匯出/匯入助手（建議檔名·4MB 上限·嚴格 UTF-8）— 純 Java（v0.0.9）
+  AppSummary.java          應用資訊·診斷一行摘要徽章與備份匯出摘要文案 — 純 Java（v0.1.0）
   VibrationChoice.java     抵達震動模式 4 種（標準·強·長·短）— 純 Java（v0.0.4）
   ClockText.java           預計抵達時刻 HH:MM（v0.0.2）
   RideCountdown.java       倒數狀態機（提前提醒 / 下車 / 暫停 / 取消，暫停中不產生事件）
   TriggerServer/UrlBuilder.java  本地 HTTP Webhook + URL 轉義（16 連線上線 503、MessageDigest.isEqual）
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  純 Java 核心（單元測試）
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  共用 Liquid Glass 框架
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  應用內更新（GitHub Releases + SHA-256，canonical/og:url 標籤優先、嚴格 sha256sum 解析、損壞·過舊 APK 清理 v0.0.8、拒絕被預算截斷的標籤 v0.0.9）
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  應用內更新（GitHub Releases + SHA-256，canonical/og:url 標籤優先、嚴格 sha256sum 解析、損壞·過舊 APK 清理 v0.0.8、拒絕被預算截斷的標籤 v0.0.9，\uXXXX 四位校驗·NextStop- 前綴清理 v0.1.0）
   IconChoice/LauncherIcons.java  5 種可選啟動圖示
 res/                       values(-night) 顏色/樣式、向量圖示、5 套 mipmap 圖示
 tests/                     NextStopTest.java + run-tests.sh
@@ -99,7 +102,7 @@ docs/releases/             各版本發行說明
 
 捷運車站列表來自各路線的韓文維基百科車站表；梁山線與 2 號線梁山中央的開通狀態（2026-12-31）依據 2026-12-11 至 24 日報導的釜山交通公社/釜山市公告。預計時間是將公開的全線耗時換算為各路線平均速度的近似值（1 號線 0.52 · 2 號線 0.51 · 3 號線 0.50 · 4 號線 0.52 · 東海線 0.84 · 釜山–金海輕軌 0.60 · 梁山線 0.50 km/分），不含轉乘與候車時間。轉乘提示依據車站表的轉乘標記並核對對稱；梁山線老圃·梁山中央免出閘轉乘來自釜山交通公社 2026-12-24 公告。公車與城際客運示例於 2026-12-26 依據公開資料查證，來源見 [docs/SOURCES.md](docs/SOURCES.md)。時刻表與票價會變動，乘車前請確認營運方的官方資訊。
 
-v0.0.9 未在實機驗證的內容：OPPO Pad Mini（OPD2515）或其他裝置上的安裝與執行與 **SAF 匯出到檔案·從檔案匯入**（系統檔案選擇畫面、建議檔名 `NextStop-backup-YYYYMMDD-HHmm.json`、選擇儲存位置、拒絕超過 4MB 的檔案、非 UTF-8 與空檔案提示、檔案選擇中旋轉/重建後結果繼續 — 僅 JVM 單元測試與原始碼契約測試）、真實 GitHub 發佈頁 HTML 的標籤擷取（僅本地 HTTP 樁測試）、真實 iPhone 捷徑呼叫完整 URL 與同 Wi‑Fi/熱點下 LAN 位址 [連線測試]、真實影片 App 的媒體暫停·提醒聲音/靜音頻道·振動感、公共資料入口即時抵達 API（僅提供金鑰保存入口）。
+v0.1.0 未在實機驗證的內容：OPPO Pad Mini（OPD2515）或其他裝置上的安裝與執行與 **應用資訊 · 診斷卡片·一行摘要徽章**、系統深淺色切換時已開啟對話框的即時調色盤重繪（僅 JVM 單元測試與原始碼契約測試）、**SAF 匯出到檔案·從檔案匯入**（系統檔案選擇畫面、建議檔名 `NextStop-backup-YYYYMMDD-HHmm.json`、選擇儲存位置、拒絕超過 4MB 的檔案、非 UTF-8 與空檔案提示、檔案選擇中旋轉/重建後結果繼續 — 僅 JVM 單元測試與原始碼契約測試）、真實 GitHub 發佈頁 HTML 的標籤擷取（僅本地 HTTP 樁測試）、真實 iPhone 捷徑呼叫完整 URL 與同 Wi‑Fi/熱點下 LAN 位址 [連線測試]、真實影片 App 的媒體暫停·提醒聲音/靜音頻道·振動感、公共資料入口即時抵達 API（僅提供金鑰保存入口）。
 
 ## 授權
 

@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.9";
+  public static final String VERSION = "0.1.0";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -404,6 +404,10 @@ public final class AppUpdater {
    * 온전하고 지금 설치된 버전보다 새로울 때만 그 한 개를 남기고, 나머지 {@code NextStop-*.apk}(지난
    * 버전·손상 파일·기록이 가리키는 쓸 수 없는 파일 포함)를 지운 새 파일 이름 목록을 돌려준다.
    * {@code *.part}는 진행 중인 저장과 경합할 수 있어 건드리지 않는다(성공·실패 시 storeVerifiedApk가 정리).
+   *
+   * <p>v0.1.0: 정리 대상은 모두 {@code NextStop-} 접두 파일로 한정한다 — 지난 APK의
+   * {@code NextStop-*.apk.idsig} 동반 파일도 함께 지우되, 남겨 둘 대기 APK의 idsig와 다른 앱의
+   * {@code .apk}·{@code .idsig}·{@code .part}, 무관한 파일은 절대 건드리지 않는다.
    */
   public static List<String> cleanupStaleApks(File dir, String pendingFileName, String currentVersion) {
     List<String> removed = new ArrayList<>();
@@ -421,8 +425,9 @@ public final class AppUpdater {
       if (f == null || !f.isFile()) continue;
       String n = f.getName();
       boolean apk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
-      if (!apk) continue;
-      if (!keep.isEmpty() && n.equals(keep)) continue;
+      boolean idsig = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX + ".idsig");
+      if (!apk && !idsig) continue;
+      if (!keep.isEmpty() && (n.equals(keep) || n.equals(keep + ".idsig"))) continue;
       //noinspection ResultOfMethodCallIgnored
       if (f.delete()) removed.add(n);
     }
@@ -684,11 +689,15 @@ public final class AppUpdater {
             break;
           case 'u':
             if (i + 4 > s.length()) throw new IllegalArgumentException("bad \\u escape");
-            try {
-              sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
-            } catch (NumberFormatException ex) {
-              throw new IllegalArgumentException("bad \\u escape");
+            // v0.1.0: 정확히 4자리 ASCII 16진수만. Integer.parseInt(..., 16)은 부호("\\u+123")와
+            // 전각 숫자까지 받아들이므로 자리마다 직접 검사한다.
+            int code = 0;
+            for (int k = 0; k < 4; k++) {
+              int d = hexDigit(s.charAt(i + k));
+              if (d < 0) throw new IllegalArgumentException("bad \\u escape");
+              code = (code << 4) | d;
             }
+            sb.append((char) code);
             i += 4;
             break;
           default:
@@ -707,6 +716,8 @@ public final class AppUpdater {
       }
       if (start == i) throw new IllegalArgumentException("unexpected char at " + i);
       String n = s.substring(start, i);
+      // v0.1.0: JSON 숫자는 '-' 또는 숫자로 시작한다. 앞의 '+'는 Long.parseLong이 받아 주므로 거절한다.
+      if (n.charAt(0) == '+') throw new IllegalArgumentException("bad number " + n);
       try {
         if (n.indexOf('.') < 0 && n.indexOf('e') < 0 && n.indexOf('E') < 0) {
           return Long.valueOf(Long.parseLong(n));
@@ -990,10 +1001,14 @@ public final class AppUpdater {
     if (old != null) {
       for (File f : old) {
         String n = f.getName();
-        if (n.equals(fileName)) continue;
-        boolean oldApk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
-        boolean stalePart = n.endsWith(".part");
-        if (oldApk || stalePart) {
+        if (n.equals(fileName) || n.equals(fileName + ".idsig")) continue;
+        // v0.1.0: 정리 범위를 NextStop- 접두 파일(.apk · .part · .idsig)로 한정해 다른 앱의
+        // 파일은 남긴다. 예전에는 끝이 .part인 파일을 접두와 무관하게 지웠다.
+        boolean own = n.startsWith(APK_PREFIX);
+        boolean oldApk = own && n.endsWith(APK_SUFFIX);
+        boolean stalePart = own && n.endsWith(APK_SUFFIX + ".part");
+        boolean staleIdsig = own && n.endsWith(APK_SUFFIX + ".idsig");
+        if (oldApk || stalePart || staleIdsig) {
           //noinspection ResultOfMethodCallIgnored
           f.delete();
         }
@@ -1380,6 +1395,14 @@ public final class AppUpdater {
       return tagBuf.toString();
     }
     return null;
+  }
+
+  /** ASCII 16진수 한 글자(0-9a-fA-F)의 값, 아니면 -1. v0.1.0: \\u 이스케이프 검사용. */
+  private static int hexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
   }
 
   /**

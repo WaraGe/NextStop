@@ -319,6 +319,22 @@ final class Views {
         l, title, action, color(c, R.color.op_danger_container), color(c, R.color.op_danger));
   }
 
+  /**
+   * v0.1.0: 이미 만든 버튼의 배경·글자색만 현재 테마로 다시 칠한다(열린 다이얼로그가 야간/주간 전환을
+   * 따라갈 때 쓴다). styledButton과 같은 둥글기 16dp·리플 색을 유지한다.
+   */
+  static void applyButtonPalette(Button b, Context c, int fillRes, int textRes) {
+    if (b == null || c == null) return;
+    int fill = color(c, fillRes);
+    int textColor = color(c, textRes);
+    b.setTextColor(textColor);
+    b.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf((textColor & 0x00ffffff) | 0x33000000),
+            rounded(c, fill, 16),
+            null));
+  }
+
   private static Button styledButton(
       LinearLayout l, String title, Runnable action, int fill, int textColor) {
     Context c = l.getContext();

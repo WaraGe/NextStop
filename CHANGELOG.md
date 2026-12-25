@@ -1,5 +1,41 @@
 # NextStop — Changelog
 
+## v0.1.0 — 2026-12-26
+
+`versionCode 10` · `versionName 0.1.0` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (10번째 릴리스: 0.0.9 → 0.1.0 마이너 도약)
+
+### 새 기능 — 앱 정보·진단 요약 배지 (`AppSummary`, `MainActivity`)
+- 연동·설정 탭 마지막에 **`APP · 앱 정보 · 진단`** 카드를 추가했습니다. 맨 위에 한 줄 요약 배지 `v0.1.0 · 권한 8개 · 166역 · 15노선 · 내 노선 N개`를 보여 주고, 버전(`v0.1.0 · 10`), 선언 권한 수(8개 · 저장소 권한 없음), 내 노선 수, 내장 데이터(지하철 7개 노선 · 166개 역 · 대표 버스 15개 노선), 내 저장(★ 즐겨찾기 · 최근 · 별칭)을 함께 표시합니다. 숫자는 하드코딩하지 않고 설치된 패키지 정보(`versionName`·`versionCode`)·매니페스트 `requestedPermissions`·`MetroData.totalStationCount()`·`BusData.curated().size()`·`RouteStore.size()`에서 매번 계산합니다. [앱 정보 열기] 버튼도 둡니다.
+- 순수 Java `AppSummary`가 배지·데이터·저장·백업 요약 문구와 11sp 배지 폭 추정(`badgeWidthDp`)을 담당해 JVM 테스트가 문구와 360dp 폭 예산(내 노선 100개 최대 279.2dp ≤ 카드 안쪽 288dp)을 검증합니다.
+
+### 개선 — SAF 백업 내보내기 성공 안내에 노선·즐겨찾기 수 표시
+- 파일로 내보내기·백업 복사 성공 안내가 실제로 내보낸 수를 나눠 보여 줍니다: `… · 노선 N개 · ★ 즐겨찾기 N개 · 최근 N개 · 별칭 N개 (N자)` (`AppSummary.backupSummary`).
+
+### 개선 — 야간/주간 전환 때 열린 다이얼로그 팔레트 즉시 재적용 (`MainActivity`, `Views.applyButtonPalette`)
+- `onConfigurationChanged`에서 시스템 `uiMode`가 바뀌면 열려 있던 다이얼로그를 닫지 않고, 페이지를 다시 그린 뒤 `restyleActiveDialog()`로 배경·제목/본문/캡션/오류 글자·입력칸(글자·힌트·배경)·버튼 3종·지역 선택 칩 색을 새 테마로 즉시 다시 칠합니다. 회전만 바뀔 때는 다시 칠하지 않습니다.
+- 다이얼로그 4개 모두 만들 때 `resetDialogPaletteHooks()`로 훅을 비우고 `trackDialogBackground/Text/Field/Button`으로 등록합니다. `presentDialog`는 새 다이얼로그를 열 때 이전 참조를 먼저 비운 뒤 dismiss해 이전 dismiss 리스너가 새 팔레트 훅을 지우지 않습니다. dismiss 리스너·`dismissActiveDialog`·`onDestroy`는 훅을 함께 비웁니다.
+
+### 심층 회귀 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **JSON `\uXXXX` 이스케이프가 부호·전각 숫자를 받아들임**: `AppUpdater.parseReleaseJson`·`BackupCodec.parse`가 `Integer.parseInt(..., 16)`으로 `\u+123`(→ U+0123)·`\u-123`·전각 숫자(`\u００４１`)까지 통과시키던 것을 4자리 ASCII 16진수(`0-9a-fA-F`) 직접 검사로 고쳤습니다(위반은 `null` / `bad_json`). 두 파서의 JSON 숫자 앞 `+`도 거절합니다.
+- **`BackupCodec` 내보내기의 짝 없는 서로게이트 잔존**: `quote()`가 짝 없는 높은/낮은 서로게이트를 `\ud800` 이스케이프로 남겨 `내보내기→파싱→다시 내보내기`가 첫 회차에 바이트 동일하지 않던 것을, 내보내기에서도 버려 항상 멱등이고 엄격 UTF-8로 변환되도록 고쳤습니다(BOM 왕복 포함).
+- **업데이트 정리 범위의 `NextStop-` 접두 보호**: `storeVerifiedApk`가 `*.part`를 접두와 무관하게 지워 다른 앱의 `.part`를 지울 수 있던 것을 `NextStop-*.apk.part`만 지우도록 고치고, `cleanupStaleApks`가 지난 `NextStop-*.apk.idsig` 동반 파일도 지우되 다른 앱의 `.apk`·`.idsig`·`.part`·무관한 파일·하위 디렉터리·소문자 이름·진행 중 `NextStop-*.apk.part`는 보존하며 대기 APK와 그 `idsig`는 유지하도록 했습니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `AppSummary`: 배지/데이터/저장/백업 요약 문구, `v` 접두·빈·null 버전, 음수 클램프, 실제 166역·7호선·15노선, 360dp 폭.
+- `BackupCodec`/`BackupFiles`: `\u` 이스케이프 7종, 숫자 앞 `+`, 첫 회차 멱등 export, BOM 왕복, 혼합 깊이 64/65, 정확히 2MB/+1, 중첩 meta 무시, `suggestedName` 윤년·LA·KST 연말·자정, 4MB 정확히/+1, CESU-8·과장·U+10FFFF 초과 거절·4바이트 이모지.
+- `AppUpdater`: `\u` 4자리 검사·정상/서로게이트 쌍, 혼합 깊이 64/65, `readHtmlTag` 우선순위·예산 중단·주석·null/0 예산, `parseSha256File` 경계, `expectedSha`/`reconcileSha`, `cleanupStaleApks`·`storeVerifiedApk` 접두 보호.
+- `TriggerServer`: HEAD 200/405/404, Bearer 탭, 헤더/쿼리 토큰, pre/preMin 우선·결합·거절, 제어문자·이모지 60 코드 포인트·JSON 이스케이프, 반복 label, 실소켓 HEAD 431/413 본문 없음, UTF-8 경계.
+- `RideCountdown`: Long.MAX/MIN 조정 클램프, 누적 ±60분, 최소 1000ms, 시계 되돌림, 이중 pause/resume, `preValue=0`, 정거장 0개 대체, `remainingMinutesCeil` 경계, start 뒤 취소 초기화.
+- `MainActivity`/`NextStopService`: 팔레트 훅 11종·4개 다이얼로그 적용·presentDialog 분리-후-dismiss·정리, SAF 가드·요청 코드·try-with-resources, 앱 정보 카드 소스 계약, 서비스 늦은 콜백·±30분·`self[0]` 조기 지정.
+- WCAG: 다이얼로그/배지 텍스트 12쌍 4.5:1, 비텍스트 4쌍 3:1(라이트/다크), 무채색 배경·불투명 다이얼로그·8dp 트랙 유지, 360dp 배지 예산.
+- 6개 언어 README 구조(H2 7개)·전환 링크·v0.1.0/v0.0.9/v0.0.8 링크·각 언어 앱 정보·요약 배지 문구.
+
+### 테스트
+- `sh tests/run-tests.sh`: **2398 체크** (v0.0.9 2153 + v0.1.0 245).
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.1.0.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.9 — 2026-12-26
 
 `versionCode 9` · `versionName 0.0.9` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
