@@ -122,6 +122,10 @@ public final class MainActivity extends Activity {
   private String iconNotice;
   private String iconProblem;
 
+  // 백업 · 복원 (v0.0.6)
+  private String backupNotice;
+  private boolean backupNoticeError;
+
   // 업데이트
   private boolean updateBusy;
   private boolean updateChecking;
@@ -178,6 +182,8 @@ public final class MainActivity extends Activity {
       lastAlightAt = state.getLong("lastAlightAt", 0L);
       updateNotice = state.getString("updateNotice");
       updateNoticeError = state.getBoolean("updateNoticeError", false);
+      backupNotice = state.getString("backupNotice");
+      backupNoticeError = state.getBoolean("backupNoticeError", false);
       pendingScrollY = state.getInt("scrollY", 0);
     }
     iconChoice = LauncherIcons.selected(this);
@@ -223,6 +229,8 @@ public final class MainActivity extends Activity {
     out.putLong("lastAlightAt", lastAlightAt);
     out.putString("updateNotice", updateNotice);
     out.putBoolean("updateNoticeError", updateNoticeError);
+    out.putString("backupNotice", backupNotice);
+    out.putBoolean("backupNoticeError", backupNoticeError);
     out.putInt("scrollY", currentScrollY());
   }
 
@@ -1450,8 +1458,9 @@ public final class MainActivity extends Activity {
   private void buildBusPage(LinearLayout page) {
     Views.header(page, "버스", "부산·양산 시내버스와 노포 출발 시외버스. 대표 노선은 2026-12-26 공개 자료로 확인한 예시이며 내 노선으로 저장·수정할 수 있습니다.", null);
 
-    section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요.");
+    section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요. 즐겨찾기·별칭과 함께 JSON으로 백업·복원할 수 있습니다.");
     buildSavedRoutesCard(page);
+    buildBackupCard(page);
 
     section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩과 검색으로 골라 보세요. 왕복 시내버스는 [↔ 반대]로 반대 방향도 바로 출발합니다. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
     buildBusFilterChips(page);
@@ -1519,6 +1528,156 @@ public final class MainActivity extends Activity {
       }
     }
     Views.caption(card, "출발을 누르면 하차 카운트다운과 함께 영상 일시정지·진동·알림 팝업이 동작합니다.");
+  }
+
+  /**
+   * v0.0.6: 내 노선·최근 탑승/즐겨찾기·별칭을 하나의 JSON으로 복사(백업)하거나, 붙여넣은 JSON으로
+   * 합치기/덮어쓰기 복원하는 카드. MY ROUTES 섹션 안에 둔다.
+   */
+  private void buildBackupCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "BACKUP · JSON", "백업 · 복원 (JSON)",
+        "내 노선 " + routeStore().size() + "개 · 즐겨찾기/최근 " + rideBook().quickList().size()
+            + "개 · 별칭 " + rideBook().aliasCount() + "개를 하나의 JSON으로 복사하거나, 붙여넣은 JSON으로 복원합니다.");
+    if (backupNotice != null && !backupNotice.isEmpty()) {
+      Views.callout(card, backupNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS,
+          backupNoticeError ? "복원 문제" : "백업 결과", backupNotice);
+    }
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "백업 복사", this::doBackupCopy);
+    Views.button(btns, "붙여넣기 복원", this::showBackupRestoreDialog);
+    Views.caption(card, "복사한 JSON은 클립보드·메모에 보관하세요. 최대 " + (BackupCodec.MAX_CHARS / 1024)
+        + "KB · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
+        + " · 복원은 [합치기] 또는 [덮어쓰기]를 고릅니다.");
+  }
+
+  private void doBackupCopy() {
+    String json = BackupCodec.exportJson(routeStore(), rideBook(), System.currentTimeMillis());
+    copyToClipboard(json);
+    backupNotice = "백업 JSON을 복사했습니다 — 노선 " + routeStore().size() + "개 · 구간 " + rideBook().quickList().size()
+        + "개 · 별칭 " + rideBook().aliasCount() + "개 (" + json.length() + "자)";
+    backupNoticeError = false;
+    toast("백업 JSON을 복사했습니다");
+    render();
+  }
+
+  private String readClipboardText() {
+    try {
+      ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+      if (cm == null || !cm.hasPrimaryClip()) return "";
+      ClipData clip = cm.getPrimaryClip();
+      if (clip == null || clip.getItemCount() == 0) return "";
+      CharSequence t = clip.getItemAt(0).coerceToText(this);
+      return t == null ? "" : t.toString();
+    } catch (RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** 붙여넣기 복원 다이얼로그(불투명 Liquid Glass): 여러 줄 입력칸 + [취소] [합치기] [덮어쓰기]. */
+  private void showBackupRestoreDialog() {
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(24);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView title = new TextView(this);
+    title.setText("JSON 백업 복원");
+    title.setTextSize(Views.TITLE);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    box.addView(title);
+
+    String clip = readClipboardText();
+    String prefill = "";
+    String clipNote = null;
+    if (!clip.trim().isEmpty()) {
+      if (clip.length() > BackupCodec.MAX_CHARS) {
+        clipNote = "클립보드 내용이 너무 큽니다 (" + String.format(Locale.US, "%,d", clip.length())
+            + "자 · 최대 " + String.format(Locale.US, "%,d", BackupCodec.MAX_CHARS)
+            + "자). 백업 JSON을 아래 칸에 직접 붙여넣으세요.";
+      } else {
+        prefill = clip.trim();
+        clipNote = "클립보드에서 백업 JSON을 불러왔습니다. 내용을 확인하고 [합치기] 또는 [덮어쓰기]를 고르세요.";
+      }
+    }
+    if (clipNote != null) Views.caption(box, clipNote);
+
+    final EditText input = field("여기에 백업 JSON을 붙여넣으세요", prefill,
+        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    input.setSingleLine(false);
+    input.setMaxLines(8);
+    input.setHorizontallyScrolling(false);
+    input.setGravity(Gravity.TOP | Gravity.START);
+    input.setTextSize(12);
+    input.setTypeface(Typeface.MONOSPACE);
+    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
+    ilp.setMargins(0, dp(8), 0, 0);
+    box.addView(input, ilp);
+    Views.caption(box, "최대 " + (BackupCodec.MAX_CHARS / 1024) + "KB · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
+        + ". 합치기는 기존 데이터에 더하고(중복 노선 건너뜀), 덮어쓰기는 지금 데이터를 지우고 백업 내용으로 바꿉니다.");
+
+    final TextView error = new TextView(this);
+    error.setTextSize(13);
+    error.setTextColor(ink(R.color.op_danger));
+    error.setPadding(0, dp(6), 0, 0);
+    error.setVisibility(View.GONE);
+    box.addView(error);
+
+    LinearLayout btns = Views.actions(box);
+    Views.button(btns, "취소", dialog::dismiss);
+    Views.button(btns, "합치기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.MERGE));
+    Views.dangerButton(btns, "덮어쓰기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.OVERWRITE));
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  /** 입력된 JSON을 검증(상세 오류는 다이얼로그 안에 표시)하고, 통과하면 복원 방식을 확인받는다. */
+  private void onBackupRestorePressed(
+      final Dialog dialog, final EditText input, final TextView error, final BackupCodec.Mode mode) {
+    String raw = input.getText() == null ? "" : input.getText().toString();
+    BackupCodec.Result parsed = BackupCodec.parse(raw);
+    if (!parsed.ok || parsed.parsed == null) {
+      error.setText(parsed.message);
+      error.setVisibility(View.VISIBLE);
+      return;
+    }
+    dialog.dismiss();
+    final BackupCodec.Parsed data = parsed.parsed;
+    final int curRoutes = routeStore().size();
+    final int curRides = rideBook().quickList().size();
+    final int curAliases = rideBook().aliasCount();
+    String title = mode == BackupCodec.Mode.OVERWRITE ? "덮어쓰기 복원" : "합치기 복원";
+    String body = parsed.message + "\n\n";
+    if (mode == BackupCodec.Mode.OVERWRITE) {
+      body += "지금 저장된 노선 " + curRoutes + "개 · 구간 " + curRides + "개 · 별칭 " + curAliases
+          + "개를 지우고 백업 내용으로 바꿉니다. 되돌릴 수 없습니다.";
+    } else {
+      body += "지금 데이터(노선 " + curRoutes + "개 · 구간 " + curRides + "개 · 별칭 " + curAliases
+          + "개)에 합칩니다. 같은 노선은 건너뜁니다.";
+    }
+    showGlassDialog(title, body, mode == BackupCodec.Mode.OVERWRITE ? "덮어쓰기" : "합치기", "취소",
+        () -> applyBackupRestore(data, mode), null, mode == BackupCodec.Mode.OVERWRITE);
+  }
+
+  private void applyBackupRestore(BackupCodec.Parsed data, BackupCodec.Mode mode) {
+    BackupCodec.Result res = BackupCodec.apply(data, mode, routeStore(), rideBook());
+    backupNotice = res.message;
+    backupNoticeError = !res.ok;
+    toast(res.ok
+        ? (mode == BackupCodec.Mode.OVERWRITE ? "백업으로 덮어썼습니다" : "백업을 합쳤습니다")
+        : "복원하지 못했습니다");
+    render();
   }
 
   private void addRouteActions(LinearLayout parent, BusRoute r, boolean editable) {

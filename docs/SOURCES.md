@@ -165,3 +165,18 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
 - 새 기능은 외부 데이터 추가 없이 기존 공개 자료(v0.0.1~v0.0.4)와 앱 내부 계약만 사용했다. 카운트다운 ±1분/±2분은 사용자가 직접 입력하는 보정이며 자동 지연 감지는 하지 않는다.
 - v0.0.5 감사에서 재현한 결함: `NextStopService` 도착 직후 `stopSelf()`가 새 `TRIP_START`까지 끄는 경합, `TriggerServer` 재시작 뒤 옛 accept 스레드가 새 `ServerSocket`에서 함께 도는 경합, `Content-Length` 비숫자/음수/넘침을 0으로 삼키던 파싱, 짧은 본문 400 누락, 느린 헤더 타임아웃 무응답, `respond()` 헤더 맵 대소문자, 이모지 라벨 자르기가 서로게이트를 깨뜨림, IPv6 URL 대괄호 누락, `parsePort`가 `+8765`·전각 숫자를 통과, 별칭 앞 공백이 16글자 예산을 먹음·짝 없는 서로게이트, 별칭 손상 시 백업 없음, 수정한 별칭이 상한 정리에서 먼저 지워짐, `RouteStore` 무제한, `summarizeBody` 이모지 경계, draft 응답 수용, 업데이트 요청 캐시 헤더 없음, **메인 스레드 `TriggerServer.probe()`가 실기기에서 항상 -1(NetworkOnMainThreadException)**.
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `apksigner verify --verbose`, `zipalign -c 4`, `aapt dump badging`. 실제 기기·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.4와 같은 한계).
+
+## 11. v0.0.6 감사·개선 확인 (2026-12-26)
+
+- 새 기능(JSON 백업·복원)은 외부 데이터가 필요 없고, 1~10절의 기존 확인 내용과 앱 내부 저장 형식만 사용했다.
+  백업 형식은 기존 `routes_v1`(12필드)·`rides_v1`(5필드)·`rides_v1_alias`(4필드)의 값을 그대로 JSON으로 옮긴 것이다.
+- v0.0.6 감사에서 재현한 결함: `TriggerServer` 31자리 이상 `Content-Length`가 400으로 처리(413이어야 함),
+  퍼센트 인코딩 없이 보낸 UTF-8 한글 `label`이 깨진 글자로 알림에 실림(`ì„œë©´ì—­`), `HEAD /ping` 응답에 본문이 붙음,
+  `RideBook` 손상 별칭 파일이 상한(16개)을 넘어 로드됨, `NextStopService.startTripInternal`에 600분 상한 없음,
+  `UpdateCenter` 예기치 못한 확인 실패가 `last_check_ms`/`last_ok`에 기록되지 않음, `AppUpdater`가 `prerelease: true` API 응답을 수용.
+- 함께 확인한 경계: RideCountdown 미리 알림 임계 ±1ms·정확히 0ms 도착·일시정지/재개 연속·취소/도착 뒤 무시·누적 ±60분 상한 뒤집기,
+  알림 채널 재생성 호출 지점, TriggerServer 413/431/HEAD/`pre`·`preMin` 범위, AppUpdater 63·65자리 SHA 거절·512KB 초과 200 HTML
+  릴리스 페이지 폴백·`pendingState` 분기, 노선별 표정 속도·환승 대칭 전수·양산선 2026-12-31·노포→양산시내 직통 없음 안내,
+  WCAG 대비 추가 13쌍, 360dp 백업 카드·복원 다이얼로그 폭 계산.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `zipalign -c 4`, `apksigner verify --verbose`,
+  `aapt dump badging`. 실제 기기·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.5와 같은 한계).

@@ -273,6 +273,7 @@ public final class TriggerServer {
   }
 
   private void handleConnection(Socket socket) {
+    boolean head = false;
     try {
       socket.setSoTimeout(3000);
       String remote = "";
@@ -281,27 +282,32 @@ public final class TriggerServer {
       } catch (RuntimeException ignored) {
       }
       InputStream in = socket.getInputStream();
-      String requestLine = readLine(in, MAX_HEADER_BYTES);
-      if (requestLine == null || requestLine.isEmpty()) return;
-      if (requestLine.length() > MAX_HEADER_BYTES) {
+      String rawRequestLine = readLine(in, MAX_HEADER_BYTES);
+      if (rawRequestLine == null || rawRequestLine.isEmpty()) return;
+      if (rawRequestLine.length() > MAX_HEADER_BYTES) {
         writeResponse(socket.getOutputStream(), new Response(431, "Request Header Fields Too Large",
-            "{\"ok\":false,\"error\":\"header_too_large\"}"));
+            "{\"ok\":false,\"error\":\"header_too_large\"}"), false);
         return;
       }
-      int headerBytes = requestLine.length();
+      // v0.0.6: readLine은 바이트를 1:1 문자로 읽는다. 비ASCII 바이트(예: 인코딩 없이 보낸 한글 label)는
+      // UTF-8로 다시 풀어야 쿼리가 깨지지 않는다. 유효한 UTF-8이 아니면 예전처럼 바이트를 그대로 둔다.
+      String requestLine = utf8Line(rawRequestLine);
+      head = requestLine.regionMatches(true, 0, "HEAD ", 0, 5);
+      int headerBytes = rawRequestLine.length();
       int contentLength = 0;
       boolean contentLengthTooLarge = false;
       String contentType = "";
       Map<String, String> headers = new LinkedHashMap<>();
       while (true) {
-        String h = readLine(in, MAX_HEADER_BYTES);
-        if (h == null || h.isEmpty()) break;
-        headerBytes += h.length() + 2;
+        String rawHeader = readLine(in, MAX_HEADER_BYTES);
+        if (rawHeader == null || rawHeader.isEmpty()) break;
+        headerBytes += rawHeader.length() + 2;
         if (headerBytes > MAX_HEADER_BYTES) {
           writeResponse(socket.getOutputStream(), new Response(431, "Request Header Fields Too Large",
-              "{\"ok\":false,\"error\":\"header_too_large\"}"));
+              "{\"ok\":false,\"error\":\"header_too_large\"}"), !head);
           return;
         }
+        String h = utf8Line(rawHeader);
         int colon = h.indexOf(':');
         if (colon > 0) {
           String name = h.substring(0, colon).trim().toLowerCase(Locale.ROOT);
@@ -312,7 +318,7 @@ public final class TriggerServer {
             // 다른 길이의 본문을 붙이는 수법)를 막기 위해 400으로 거절한다. 같은 값의 중복은 무시.
             if (name.equals("content-length") && !headers.get(name).equals(value)) {
               writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
-                  "{\"ok\":false,\"error\":\"bad_request\"}"));
+                  "{\"ok\":false,\"error\":\"bad_request\"}"), !head);
               return;
             }
             continue;
@@ -321,9 +327,11 @@ public final class TriggerServer {
           if (name.equals("content-length")) {
             // v0.0.5: Content-Length는 0~9 ASCII 숫자만 허용한다. 예전에는 "abc"·"-5"·거대한 숫자가
             // 조용히 0으로 바뀌어 본문이 무시됐다(깨진 요청을 정상 요청처럼 처리).
+            // v0.0.6: 자릿수 상한(30) 때문에 31자리 이상 숫자가 400으로 보이던 것을, 숫자이면 모두
+            // 본문 상한 초과(413)로 처리해 21자리와 같은 규칙으로 맞춘다.
             if (!isAsciiDigits(value)) {
               writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
-                  "{\"ok\":false,\"error\":\"bad_request\"}"));
+                  "{\"ok\":false,\"error\":\"bad_request\"}"), !head);
               return;
             }
             long parsed;
@@ -345,7 +353,7 @@ public final class TriggerServer {
       String body = "";
       if (contentLengthTooLarge || contentLength > MAX_BODY_BYTES) {
         writeResponse(socket.getOutputStream(), new Response(413, "Payload Too Large",
-            "{\"ok\":false,\"error\":\"body_too_large\"}"));
+            "{\"ok\":false,\"error\":\"body_too_large\"}"), !head);
         return;
       }
       if (contentLength > 0) {
@@ -359,7 +367,7 @@ public final class TriggerServer {
         if (read < contentLength) {
           // v0.0.5: Content-Length보다 짧은 본문(잘린 요청)은 400으로 거절한다.
           writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
-              "{\"ok\":false,\"error\":\"bad_request\"}"));
+              "{\"ok\":false,\"error\":\"bad_request\"}"), !head);
           return;
         }
         body = new String(buf, 0, read, StandardCharsets.UTF_8);
@@ -367,11 +375,11 @@ public final class TriggerServer {
       String[] parts = requestLine.split(" ");
       if (parts.length < 2 || parts[0].isEmpty() || parts[1].isEmpty()) {
         writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
-            "{\"ok\":false,\"error\":\"bad_request\"}"));
+            "{\"ok\":false,\"error\":\"bad_request\"}"), !head);
         return;
       }
       Result result = respond(parts[0], parts[1], body, contentType, token, headers);
-      writeResponse(socket.getOutputStream(), result.response);
+      writeResponse(socket.getOutputStream(), result.response, !head);
       if (result.triggerLabel != null && callback != null) {
         try {
           callback.onTrigger(result.triggerLabel, result.source, remote);
@@ -382,7 +390,7 @@ public final class TriggerServer {
       // v0.0.5: 느린 클라이언트가 요청 줄/헤더를 3초 안에 끝내지 못하면 말없이 끊지 않고 408을 보낸다.
       try {
         writeResponse(socket.getOutputStream(), new Response(408, "Request Timeout",
-            "{\"ok\":false,\"error\":\"timeout\"}"));
+            "{\"ok\":false,\"error\":\"timeout\"}"), !head);
       } catch (IOException | RuntimeException ignored) {
       }
     } catch (IOException ignored) {
@@ -391,6 +399,26 @@ public final class TriggerServer {
         socket.close();
       } catch (IOException ignored) {
       }
+    }
+  }
+
+  /** readLine이 1:1로 읽은 바이트 문자를 UTF-8로 다시 푼다. 전부 ASCII면 그대로, 유효한 UTF-8이 아니면 원문 유지. */
+  static String utf8Line(String raw) {
+    if (raw == null) return null;
+    boolean ascii = true;
+    for (int i = 0; i < raw.length(); i++) {
+      if (raw.charAt(i) > 0x7F) {
+        ascii = false;
+        break;
+      }
+    }
+    if (ascii) return raw;
+    try {
+      String decoded = new String(raw.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
+      if (decoded.indexOf('\uFFFD') >= 0) return raw; // UTF-8이 아니면 예전처럼 바이트 그대로
+      return decoded;
+    } catch (RuntimeException e) {
+      return raw;
     }
   }
 
@@ -408,6 +436,11 @@ public final class TriggerServer {
   }
 
   private static void writeResponse(OutputStream out, Response r) throws IOException {
+    writeResponse(out, r, true);
+  }
+
+  /** v0.0.6: HEAD 요청에는 본문을 보내지 않는다(Content-Length는 본문 길이 그대로). */
+  private static void writeResponse(OutputStream out, Response r, boolean includeBody) throws IOException {
     byte[] bytes = r.body.getBytes(StandardCharsets.UTF_8);
     String head = "HTTP/1.1 " + r.status + " " + r.reason + "\r\n"
         + "Content-Type: application/json; charset=utf-8\r\n"
@@ -415,7 +448,7 @@ public final class TriggerServer {
         + "Cache-Control: no-store\r\n"
         + "Connection: close\r\n\r\n";
     out.write(head.getBytes(StandardCharsets.ISO_8859_1));
-    out.write(bytes);
+    if (includeBody) out.write(bytes);
     out.flush();
   }
 
@@ -530,9 +563,9 @@ public final class TriggerServer {
     return null;
   }
 
-  /** 비어 있지 않은 0~9 ASCII 숫자 문자열인지. */
+  /** 비어 있지 않은 0~9 ASCII 숫자 문자열인지. 자릿수 제한은 헤더 줄 길이 상한이 맡는다(넘침은 413). */
   private static boolean isAsciiDigits(String s) {
-    if (s == null || s.isEmpty() || s.length() > 30) return false;
+    if (s == null || s.isEmpty() || s.length() > MAX_HEADER_BYTES) return false;
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
       if (c < '0' || c > '9') return false;

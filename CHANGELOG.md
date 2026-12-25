@@ -1,5 +1,39 @@
 # NextStop — Changelog
 
+## v0.0.6 — 2026-12-26
+
+`versionCode 6` · `versionName 0.0.6` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 새 기능 — 내 노선 · 즐겨찾기 · 별칭 JSON 백업 / 붙여넣기 복원 (`BackupCodec`, `RideBook`, `MainActivity`)
+- 버스 탭 `MY ROUTES` 섹션의 **백업 · 복원 (JSON)** 카드: **[백업 복사]**로 내 노선·최근 탑승/즐겨찾기 구간·구간 별칭을 하나의 JSON(`schema 1`, `app: NextStop`, `exportedAt`)으로 클립보드에 복사, **[붙여넣기 복원]**으로 붙여넣은 JSON을 **합치기**(중복 노선 건너뜀, 구간은 고정 OR·최근 시각 최댓값, 별칭 갱신) 또는 **덮어쓰기**(확인 다이얼로그 뒤 전체 교체)로 복원.
+- 상세 오류 안내: 빈 입력, 256KB 초과(현재 자릿수·상한), JSON 구문 오류 위치, 최상위 객체 아님, 다른 앱(`app` 불일치·누락), `schema` 없음·비숫자·범위 밖, **더 새 schema는 업데이트 안내**, 섹션이 배열이 아님, 항목별 건너뜀 개수와 예시 이유.
+- 방어: UTF-8 BOM·앞뒤 공백 무시, 길이 상한 256KB, JSON 중첩 32 제한, 잘못된 항목(승차/하차 누락·동일 정류장·없는 노선/역·빈 별칭) 건너뜀, 안전하지 않은 노선 id는 새 id, 긴 문자열은 코드 포인트 경계로 자름(메모 500·정류장 60×80·요금 120), `estMinutes` 1~600·`alertBefore` 0~9, 가져온 노선은 `curated=false`.
+- `RideBook`: `aliases()`(내보내기용 목록)·`aliasCount()`·`clearAll()`·`importRide()`(고정 OR·최근 시각 최댓값)·`importAlias()`. `RouteStore` 상한(100)·`RideBook` 상한(최근 4·즐겨찾기 4·별칭 16) 그대로 적용.
+- 다이얼로그는 기존처럼 불투명 Liquid Glass이며 복원 결과(반영·건너뜀 수)를 카드에 표시하고 화면 재생성 뒤에도 남긴다.
+
+### 심층 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **TriggerServer 31자리 이상 `Content-Length`**: 숫자 길이 상한 30 때문에 400으로 처리되던 것을 본문 상한 초과 **413 `body_too_large`**로 통일(21자리와 같은 규칙).
+- **TriggerServer 인코딩 없는 한글 `label` 깨짐**: 요청 줄을 바이트 1:1로 읽어, 퍼센트 인코딩 없이 보낸 UTF-8 `?label=서면역`이 `ì„œë©´ì—­`처럼 깨지던 것을 `utf8Line()`(유효 UTF-8만 재해석, 아니면 원문 유지)으로 고쳤다. 요청 줄·헤더 모두 적용.
+- **TriggerServer `HEAD` 응답 본문**: `HEAD /ping`·오류 응답에 본문까지 보내던 것을 `Content-Length`만 남기고 본문 없이 응답하도록 수정.
+- **RideBook 별칭 로드 상한 누락**: 손상·복제된 `rides_v1_alias`에 16개를 넘는 별칭이 있으면 모두 읽히던 것을 최신 16개만 유지(오래된 것부터 버림).
+- **NextStopService `TRIP_START` 분 상한**: 서비스 진입부(`startTripInternal`)에 1~600분 상한 적용(정적 `startTrip()`과 동일).
+- **UpdateCenter 예기치 못한 확인 실패 미기록**: 바깥 `catch (Throwable)` 경로가 `last_check_ms`·`last_ok`·`last_error`를 기록하지 않아 매 실행마다 자동 확인이 다시 돌던 것을 실패 기록으로 수정.
+- **AppUpdater 사전 릴리스 응답**: `/releases/latest`가 `prerelease: true`를 돌려주면 받아들이지 않고 웹 태그 폴백으로 넘기도록 수정(`draft`와 같은 규칙).
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `RideCountdown`: 미리 알림 임계 ±1ms, 정확히 0ms 도착, 일시정지/재개 2회 연속, 이중 일시정지, 취소 뒤 틱·재개 무시와 재시작, 도착 뒤 정지/재개/조정 무시, 남은 시간 0에서의 ±조정, 누적 ±60분 상한 뒤집기(+60→−60→+60), 일시정지 중 남은 시간보다 큰 음수 조정의 0 고정.
+- 채널: `ensureChannels`가 `onCreate`·`onStartCommand`·`fire`·`preAlert`에서 불리고 무음 채널은 소리 없음, 채널 ID 상수 일치.
+- `TriggerServer`: 40자리·31자리 `Content-Length` 413, 원문 UTF-8 label 왕복, 16KB 초과 UTF-8 헤더 431, `pre`/`preMin` 범위(1~9 / 1~60)와 개행 주입 거부, 쿼리 우선.
+- `AppUpdater`: 63·65자리·비hex `.sha256` 거절, 대문자·`sha256:` 접두 허용, API 다이제스트 불량 시 `.sha256` 폴백, **512KB 초과 200 HTML 릴리스 페이지** 태그 폴백, `pendingState` 7분기.
+- 데이터: 7개 노선 표정 속도·전 구간 추정, **모든 환승 표시의 대칭·역 존재 전수 검사**, 양산선·2호선 양산중앙 **2026-12-31** 일관성, 노포→양산시내 직통 시외버스 없음 안내 카드 유일성과 문구.
+- 대비(WCAG) 10쌍(4.5:1) + 비텍스트 3쌍(3:1) 추가 검사, 360dp 백업 카드·복원 다이얼로그 폭 예산.
+
+### 테스트
+- `sh tests/run-tests.sh`: **1429 체크**. v0.0.5 1155 + v0.0.6 추가.
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.0.6.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.5 — 2026-12-26
 
 `versionCode 5` · `versionName 0.0.5` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).

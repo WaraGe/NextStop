@@ -45,7 +45,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.5";
+  public static final String VERSION = "0.0.6";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1005,6 +1005,9 @@ public final class AppUpdater {
       ReleaseInfo info = parseReleaseJson(body);
       if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
       if (info.draft) return CheckResult.error("draft release");
+      // v0.0.6: /releases/latest는 사전 릴리스(pre-release)를 돌려주지 않는 게 정상이다. 응답이
+      // prerelease=true면 받아들이지 않고 웹 태그 폴백으로 넘긴다.
+      if (info.prerelease) return CheckResult.error("prerelease release");
       return CheckResult.ok(info);
     } catch (Exception e) {
       String msg = e.getMessage();

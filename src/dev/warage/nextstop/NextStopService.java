@@ -382,7 +382,9 @@ public final class NextStopService extends Service {
 
   private void startTripInternal(String label, int minutes, int stops, int preMode, int preValue) {
     if (trip != null) trip.cancel();
-    long totalMs = Math.max(1, minutes) * 60000L;
+    // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
+    // 비정상 minutes가 그대로 카운트다운·알림 표기를 넘치게 하지 않게).
+    long totalMs = Math.max(1, Math.min(600, minutes)) * 60000L;
     RideCountdown t = new RideCountdown(totalMs, preMode, preValue, stops);
     t.start(SystemClock.elapsedRealtime());
     tripLabel = label == null || label.trim().isEmpty() ? "하차 지점" : label.trim();

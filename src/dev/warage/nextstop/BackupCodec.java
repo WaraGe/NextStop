@@ -1,0 +1,820 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop v0.0.6 — 즐겨찾기·최근 탑승·별칭·사용자 버스 노선 JSON 백업/복원 · 순수 Java(Android 의존 없음).
+package dev.warage.nextstop;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * v0.0.6: 사용자 데이터(내 노선 · 최근 탑승/즐겨찾기 구간 · 구간 별칭)를 하나의 JSON 문자열로 내보내고,
+ * 붙여넣은 JSON을 <b>합치기</b> 또는 <b>덮어쓰기</b>로 복원한다.
+ *
+ * <p>형식(schema 1):
+ * <pre>
+ * {"app":"NextStop","schema":1,"exportedAt":1766700000000,
+ *  "routes":[{"id":"u-…","region":"부산","routeNo":"1003","routeType":"간선",
+ *             "boardingStop":"…","targetStop":"…","keyStops":["…"],"estMinutes":25,
+ *             "alertBefore":1,"fare":"","note":"","curated":false}],
+ *  "rides":[{"lineId":"1","from":"서면","to":"노포","pinned":true,"lastAt":1766700000000}],
+ *  "aliases":[{"lineId":"1","from":"서면","to":"노포","alias":"출근길"}]}
+ * </pre>
+ *
+ * <p>방어 규칙: 앞의 UTF-8 BOM({@code \uFEFF})은 건너뛰고, 원문 길이는 {@link #MAX_CHARS}자로 제한한다.
+ * 최상위는 객체여야 하며 {@code app}은 {@code NextStop}, {@code schema}는 1~{@link #SCHEMA_VERSION}만 받는다.
+ * 더 새 버전의 schema는 “앱을 업데이트하세요”로 거절한다. 항목 하나가 잘못돼도 나머지는 살리되 몇 개를 왜
+ * 건너뛰었는지 {@link Result#message}에 적는다. 가져온 노선은 항상 편집 가능한 내 노선({@code curated=false})이
+ * 되고, 노선 id가 이상하면 새 id를 붙인다. 문자열 필드는 길이를 잘라 저장소·알림이 넘치지 않게 한다.
+ */
+public final class BackupCodec {
+  private BackupCodec() {}
+
+  public static final String APP_NAME = "NextStop";
+  public static final int SCHEMA_VERSION = 1;
+  /** 붙여넣기 복원 입력의 최대 길이(문자 수, BOM 포함). */
+  public static final int MAX_CHARS = 256 * 1024;
+
+  public static final int MAX_ID = 64;
+  public static final int MAX_ROUTE_NO = 40;
+  public static final int MAX_ROUTE_TYPE = 30;
+  public static final int MAX_STOP = 80;
+  public static final int MAX_STOPS = 60;
+  public static final int MAX_FARE = 120;
+  public static final int MAX_NOTE = 500;
+  /** 한 백업에서 읽어 들이는 최대 노선 항목 수(초과분은 건너뜀 안내). */
+  public static final int MAX_PARSED_ROUTES = 300;
+
+  public enum Mode {
+    /** 지금 데이터에 더한다(같은 노선·구간은 합치고 중복 노선은 건너뜀). */
+    MERGE,
+    /** 지금 데이터를 지우고 백업 내용으로 바꾼다. */
+    OVERWRITE
+  }
+
+  /** 검증을 통과한 백업 내용. */
+  public static final class Parsed {
+    public final int schema;
+    public final long exportedAt;
+    public final List<BusRoute> routes;
+    public final List<RideBook.Ride> rides;
+    public final List<RideBook.AliasEntry> aliases;
+    public final int skippedRoutes;
+    public final int skippedRides;
+    public final int skippedAliases;
+    public final String firstSkipReason;
+
+    Parsed(
+        int schema,
+        long exportedAt,
+        List<BusRoute> routes,
+        List<RideBook.Ride> rides,
+        List<RideBook.AliasEntry> aliases,
+        int skippedRoutes,
+        int skippedRides,
+        int skippedAliases,
+        String firstSkipReason) {
+      this.schema = schema;
+      this.exportedAt = exportedAt;
+      this.routes = Collections.unmodifiableList(routes);
+      this.rides = Collections.unmodifiableList(rides);
+      this.aliases = Collections.unmodifiableList(aliases);
+      this.skippedRoutes = skippedRoutes;
+      this.skippedRides = skippedRides;
+      this.skippedAliases = skippedAliases;
+      this.firstSkipReason = firstSkipReason == null ? "" : firstSkipReason;
+    }
+
+    public int skippedTotal() {
+      return skippedRoutes + skippedRides + skippedAliases;
+    }
+
+    /** "노선 3개 · 구간 2개 · 별칭 1개" 같은 한 줄 요약. */
+    public String summary() {
+      return "노선 " + routes.size() + "개 · 구간 " + rides.size() + "개 · 별칭 " + aliases.size() + "개";
+    }
+  }
+
+  /** parse()/apply() 결과. 실패하면 ok=false, code=오류 코드, message=사람이 읽을 상세 안내. */
+  public static final class Result {
+    public final boolean ok;
+    public final String code;
+    public final String message;
+    public final Parsed parsed;
+    public final int routesAdded;
+    public final int routesSkipped;
+    public final int ridesImported;
+    public final int aliasesImported;
+    public final int aliasesSkipped;
+
+    private Result(
+        boolean ok,
+        String code,
+        String message,
+        Parsed parsed,
+        int routesAdded,
+        int routesSkipped,
+        int ridesImported,
+        int aliasesImported,
+        int aliasesSkipped) {
+      this.ok = ok;
+      this.code = code;
+      this.message = message == null ? "" : message;
+      this.parsed = parsed;
+      this.routesAdded = routesAdded;
+      this.routesSkipped = routesSkipped;
+      this.ridesImported = ridesImported;
+      this.aliasesImported = aliasesImported;
+      this.aliasesSkipped = aliasesSkipped;
+    }
+
+    static Result error(String code, String message) {
+      return new Result(false, code, message, null, 0, 0, 0, 0, 0);
+    }
+
+    static Result parsed(Parsed p, String message) {
+      return new Result(true, null, message, p, 0, 0, 0, 0, 0);
+    }
+
+    static Result applied(
+        Parsed p, String message, int routesAdded, int routesSkipped, int ridesImported, int aliasesImported, int aliasesSkipped) {
+      return new Result(true, null, message, p, routesAdded, routesSkipped, ridesImported, aliasesImported, aliasesSkipped);
+    }
+  }
+
+  // ---------------------------------------------------------------- export
+
+  /** 저장소 전체를 JSON으로 내보낸다. 내보낼 것이 없어도 유효한 빈 백업을 만든다. */
+  public static String exportJson(RouteStore routes, RideBook rides, long nowMs) {
+    List<BusRoute> r = routes == null ? Collections.<BusRoute>emptyList() : routes.all();
+    List<RideBook.Ride> b = rides == null ? Collections.<RideBook.Ride>emptyList() : rides.quickList();
+    List<RideBook.AliasEntry> a = rides == null ? Collections.<RideBook.AliasEntry>emptyList() : rides.aliases();
+    return exportJson(r, b, a, nowMs);
+  }
+
+  /** 목록으로 직접 내보낸다(테스트·도구용). */
+  public static String exportJson(
+      List<BusRoute> routes, List<RideBook.Ride> rides, List<RideBook.AliasEntry> aliases, long nowMs) {
+    StringBuilder sb = new StringBuilder(512);
+    sb.append("{\"app\":");
+    quote(sb, APP_NAME);
+    sb.append(",\"schema\":").append(SCHEMA_VERSION);
+    sb.append(",\"exportedAt\":").append(Math.max(0L, nowMs));
+    sb.append(",\"routes\":[");
+    boolean first = true;
+    if (routes != null) {
+      for (BusRoute r : routes) {
+        if (r == null) continue;
+        if (!first) sb.append(',');
+        first = false;
+        sb.append("{\"id\":");
+        quote(sb, r.id);
+        sb.append(",\"region\":");
+        quote(sb, r.region);
+        sb.append(",\"routeNo\":");
+        quote(sb, r.routeNo);
+        sb.append(",\"routeType\":");
+        quote(sb, r.routeType);
+        sb.append(",\"boardingStop\":");
+        quote(sb, r.boardingStop);
+        sb.append(",\"targetStop\":");
+        quote(sb, r.targetStop);
+        sb.append(",\"keyStops\":[");
+        for (int i = 0; i < r.keyStops.size(); i++) {
+          if (i > 0) sb.append(',');
+          quote(sb, r.keyStops.get(i));
+        }
+        sb.append("],\"estMinutes\":").append(r.estMinutes);
+        sb.append(",\"alertBefore\":").append(r.alertBefore);
+        sb.append(",\"fare\":");
+        quote(sb, r.fare);
+        sb.append(",\"note\":");
+        quote(sb, r.note);
+        sb.append(",\"curated\":").append(r.curated);
+        sb.append('}');
+      }
+    }
+    sb.append("],\"rides\":[");
+    first = true;
+    if (rides != null) {
+      for (RideBook.Ride r : rides) {
+        if (r == null) continue;
+        if (!first) sb.append(',');
+        first = false;
+        sb.append("{\"lineId\":");
+        quote(sb, r.lineId);
+        sb.append(",\"from\":");
+        quote(sb, r.from);
+        sb.append(",\"to\":");
+        quote(sb, r.to);
+        sb.append(",\"pinned\":").append(r.pinned);
+        sb.append(",\"lastAt\":").append(Math.max(0L, r.lastAt));
+        sb.append('}');
+      }
+    }
+    sb.append("],\"aliases\":[");
+    first = true;
+    if (aliases != null) {
+      for (RideBook.AliasEntry a : aliases) {
+        if (a == null) continue;
+        if (!first) sb.append(',');
+        first = false;
+        sb.append("{\"lineId\":");
+        quote(sb, a.lineId);
+        sb.append(",\"from\":");
+        quote(sb, a.from);
+        sb.append(",\"to\":");
+        quote(sb, a.to);
+        sb.append(",\"alias\":");
+        quote(sb, a.alias);
+        sb.append('}');
+      }
+    }
+    sb.append("]}");
+    return sb.toString();
+  }
+
+  private static void quote(StringBuilder sb, String s) {
+    sb.append('"');
+    if (s != null) {
+      int n = s.length();
+      for (int i = 0; i < n; i++) {
+        char c = s.charAt(i);
+        switch (c) {
+          case '"':
+            sb.append("\\\"");
+            break;
+          case '\\':
+            sb.append("\\\\");
+            break;
+          case '\n':
+            sb.append("\\n");
+            break;
+          case '\r':
+            sb.append("\\r");
+            break;
+          case '\t':
+            sb.append("\\t");
+            break;
+          case '\b':
+            sb.append("\\b");
+            break;
+          case '\f':
+            sb.append("\\f");
+            break;
+          default:
+            if (c < 0x20) {
+              sb.append(String.format(Locale.US, "\\u%04x", (int) c));
+            } else if (Character.isHighSurrogate(c)) {
+              if (i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {
+                sb.append(c).append(s.charAt(++i));
+              } else {
+                // 짝 없는 서로게이트는 유효한 JSON 이스케이프로 남겨 왕복해도 깨지지 않게 한다.
+                sb.append(String.format(Locale.US, "\\u%04x", (int) c));
+              }
+            } else if (Character.isLowSurrogate(c)) {
+              sb.append(String.format(Locale.US, "\\u%04x", (int) c));
+            } else {
+              sb.append(c);
+            }
+        }
+      }
+    }
+    sb.append('"');
+  }
+
+  // ---------------------------------------------------------------- parse
+
+  /**
+   * 붙여넣은 JSON을 검증하고 {@link Parsed}로 만든다. 실패하면 ok=false와 상세 사유(code + message).
+   * 개별 항목 오류(노선의 승차·하차 누락 등)는 건너뛰고 남은 것으로 진행한 뒤 message에 개수를 적는다.
+   */
+  public static Result parse(String raw) {
+    if (raw == null) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.");
+    if (raw.length() > MAX_CHARS) return tooLarge(raw.length());
+    String s = raw;
+    if (!s.isEmpty() && s.charAt(0) == '\uFEFF') s = s.substring(1); // UTF-8 BOM
+    s = s.trim();
+    if (s.isEmpty()) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.");
+
+    Object root;
+    try {
+      root = new JsonReader(s).parseDocument();
+    } catch (JsonError e) {
+      return Result.error(
+          "bad_json",
+          "JSON 형식이 아닙니다 (" + e.getMessage() + "). 복사한 내용이 중간에 잘리지 않았는지 확인하세요.");
+    }
+    if (!(root instanceof Map)) {
+      return Result.error("bad_root", "백업 JSON의 최상위가 객체({ … })가 아닙니다. NextStop에서 [백업 복사]로 만든 JSON을 붙여넣어 주세요.");
+    }
+    Map<?, ?> map = (Map<?, ?>) root;
+
+    String app = text(map.get("app"));
+    if (!APP_NAME.equals(app)) {
+      if (app.isEmpty()) {
+        return Result.error("wrong_app", "백업에 app 항목이 없습니다 — NextStop에서 [백업 복사]로 만든 JSON인지 확인하세요.");
+      }
+      return Result.error(
+          "wrong_app",
+          "NextStop 백업이 아닙니다 (app=" + cap(app, 32) + "). 다른 앱의 JSON을 붙여넣지 않았는지 확인하세요.");
+    }
+
+    Object schemaRaw = map.get("schema");
+    if (schemaRaw == null) {
+      return Result.error("no_schema", "백업에 schema 버전이 없습니다. NextStop에서 [백업 복사]로 만든 JSON을 붙여넣어 주세요.");
+    }
+    if (!(schemaRaw instanceof Number)) {
+      return Result.error("bad_schema", "schema 값이 숫자가 아닙니다 (" + cap(text(schemaRaw), 24) + "). 백업 파일이 손상되었을 수 있습니다.");
+    }
+    long schemaLong = ((Number) schemaRaw).longValue();
+    if (schemaLong > SCHEMA_VERSION) {
+      return Result.error(
+          "future_schema",
+          "이 백업은 더 새 버전(schema " + schemaLong + ")에서 만들어졌습니다. NextStop을 최신 버전으로 업데이트한 뒤 복원하세요.");
+    }
+    if (schemaLong < 1 || schemaLong != ((Number) schemaRaw).doubleValue()) {
+      return Result.error("bad_schema", "지원하지 않는 schema 값입니다 (schema=" + schemaLong + "). 현재 앱은 schema 1까지 복원할 수 있습니다.");
+    }
+    int schema = (int) schemaLong;
+
+    List<?> rawRoutes = listSection(map, "routes");
+    if (rawRoutes == null) return Result.error("bad_section", "백업의 routes 항목이 배열이 아닙니다. 백업 파일이 손상되었을 수 있습니다.");
+    List<?> rawRides = listSection(map, "rides");
+    if (rawRides == null) return Result.error("bad_section", "백업의 rides 항목이 배열이 아닙니다. 백업 파일이 손상되었을 수 있습니다.");
+    List<?> rawAliases = listSection(map, "aliases");
+    if (rawAliases == null) return Result.error("bad_section", "백업의 aliases 항목이 배열이 아닙니다. 백업 파일이 손상되었을 수 있습니다.");
+
+    List<BusRoute> routes = new ArrayList<>();
+    int skipRoutes = 0;
+    String firstReason = "";
+    for (Object o : rawRoutes) {
+      if (routes.size() >= MAX_PARSED_ROUTES) {
+        skipRoutes++;
+        if (firstReason.isEmpty()) firstReason = "노선 항목이 너무 많아 " + MAX_PARSED_ROUTES + "개까지만 읽습니다";
+        continue;
+      }
+      String reason = null;
+      BusRoute r = null;
+      if (!(o instanceof Map)) {
+        reason = "노선 항목이 객체가 아닙니다";
+      } else {
+        Map<?, ?> m = (Map<?, ?>) o;
+        String boarding = cap(text(m.get("boardingStop")).trim(), MAX_STOP);
+        String target = cap(text(m.get("targetStop")).trim(), MAX_STOP);
+        if (boarding.isEmpty() || target.isEmpty()) {
+          reason = "승차·하차 정류장이 비어 있습니다";
+        } else if (boarding.equals(target)) {
+          reason = "승차 정류장과 하차 정류장이 같습니다";
+        } else {
+          String id = text(m.get("id")).trim();
+          if (!isSafeId(id)) id = "";
+          String region = cap(text(m.get("region")).trim(), 16);
+          String routeNo = cap(text(m.get("routeNo")).trim(), MAX_ROUTE_NO);
+          String routeType = cap(text(m.get("routeType")).trim(), MAX_ROUTE_TYPE);
+          List<String> stops = new ArrayList<>();
+          Object ks = m.get("keyStops");
+          if (ks instanceof List) {
+            for (Object so : (List<?>) ks) {
+              String st = cap(text(so).trim(), MAX_STOP);
+              if (!st.isEmpty() && stops.size() < MAX_STOPS) stops.add(st);
+            }
+          }
+          int minutes = intValue(m.get("estMinutes"), 20);
+          int alert = intValue(m.get("alertBefore"), 0);
+          String fare = cap(text(m.get("fare")).trim(), MAX_FARE);
+          String note = cap(text(m.get("note")).trim(), MAX_NOTE);
+          r = new BusRoute(id, region, routeNo, routeType, boarding, target, stops, minutes, alert, fare, note, false);
+        }
+      }
+      if (r == null) {
+        skipRoutes++;
+        if (firstReason.isEmpty() && reason != null) firstReason = reason;
+      } else {
+        routes.add(r);
+      }
+    }
+
+    List<RideBook.Ride> rides = new ArrayList<>();
+    int skipRides = 0;
+    for (Object o : rawRides) {
+      if (!(o instanceof Map)) {
+        skipRides++;
+        if (firstReason.isEmpty()) firstReason = "구간 항목이 객체가 아닙니다";
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String lineId = text(m.get("lineId")).trim();
+      String from = text(m.get("from")).trim();
+      String to = text(m.get("to")).trim();
+      boolean pinned = boolValue(m.get("pinned"), false);
+      long lastAt = longValue(m.get("lastAt"), 0L);
+      RideBook.Ride ride = new RideBook.Ride(lineId, from, to, pinned, lastAt);
+      if (!ride.valid()) {
+        skipRides++;
+        if (firstReason.isEmpty()) firstReason = "구간의 노선·역을 찾을 수 없습니다";
+        continue;
+      }
+      rides.add(ride);
+    }
+
+    List<RideBook.AliasEntry> aliases = new ArrayList<>();
+    int skipAliases = 0;
+    for (Object o : rawAliases) {
+      if (!(o instanceof Map)) {
+        skipAliases++;
+        if (firstReason.isEmpty()) firstReason = "별칭 항목이 객체가 아닙니다";
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      String lineId = text(m.get("lineId")).trim();
+      String from = text(m.get("from")).trim();
+      String to = text(m.get("to")).trim();
+      String alias = RideBook.sanitizeAlias(text(m.get("alias")));
+      RideBook.Ride ride = new RideBook.Ride(lineId, from, to, false, 0L);
+      if (!ride.valid() || alias.isEmpty()) {
+        skipAliases++;
+        if (firstReason.isEmpty()) firstReason = alias.isEmpty() ? "별칭이 비어 있습니다" : "별칭의 노선·역을 찾을 수 없습니다";
+        continue;
+      }
+      aliases.add(new RideBook.AliasEntry(ride.lineId, ride.from, ride.to, alias));
+    }
+
+    Parsed parsed =
+        new Parsed(
+            schema,
+            longValue(map.get("exportedAt"), 0L),
+            routes,
+            rides,
+            aliases,
+            skipRoutes,
+            skipRides,
+            skipAliases,
+            firstReason);
+    StringBuilder msg = new StringBuilder();
+    msg.append("백업 확인 완료 — ").append(parsed.summary());
+    if (parsed.skippedTotal() > 0) {
+      msg.append(" · 형식이 맞지 않아 건너뜀: 노선 ").append(skipRoutes)
+          .append(", 구간 ").append(skipRides)
+          .append(", 별칭 ").append(skipAliases);
+      if (!firstReason.isEmpty()) msg.append(" (예: ").append(firstReason).append(")");
+    }
+    return Result.parsed(parsed, msg.toString());
+  }
+
+  private static Result tooLarge(int length) {
+    return Result.error(
+        "too_large",
+        "백업 데이터가 너무 큽니다 (현재 "
+            + String.format(Locale.US, "%,d", length)
+            + "자 · 최대 "
+            + String.format(Locale.US, "%,d", MAX_CHARS)
+            + "자). 노선을 정리한 뒤 다시 백업하거나 JSON을 나눠 주세요.");
+  }
+
+  /** 섹션이 없으면 빈 목록, 있으면 List만, 그 밖의 타입이면 null(오류). */
+  private static List<?> listSection(Map<?, ?> map, String key) {
+    Object v = map.get(key);
+    if (v == null) return Collections.emptyList();
+    if (v instanceof List) return (List<?>) v;
+    return null;
+  }
+
+  private static String text(Object o) {
+    if (o == null) return "";
+    if (o instanceof String) return (String) o;
+    if (o instanceof Number || o instanceof Boolean) return String.valueOf(o);
+    return "";
+  }
+
+  private static boolean boolValue(Object o, boolean fallback) {
+    if (o instanceof Boolean) return (Boolean) o;
+    if (o instanceof String) {
+      String s = ((String) o).trim().toLowerCase(Locale.ROOT);
+      if (s.equals("true") || s.equals("1")) return true;
+      if (s.equals("false") || s.equals("0")) return false;
+    }
+    if (o instanceof Number) return ((Number) o).intValue() != 0;
+    return fallback;
+  }
+
+  private static int intValue(Object o, int fallback) {
+    long v = longValue(o, Long.MIN_VALUE);
+    if (v == Long.MIN_VALUE) return fallback;
+    if (v > Integer.MAX_VALUE) return Integer.MAX_VALUE;
+    if (v < Integer.MIN_VALUE) return Integer.MIN_VALUE;
+    return (int) v;
+  }
+
+  private static long longValue(Object o, long fallback) {
+    if (o instanceof Number) {
+      double d = ((Number) o).doubleValue();
+      if (Double.isNaN(d) || Double.isInfinite(d)) return fallback;
+      return (long) d;
+    }
+    if (o instanceof String) {
+      try {
+        return Long.parseLong(((String) o).trim());
+      } catch (NumberFormatException ignored) {
+      }
+    }
+    return fallback;
+  }
+
+  /** 노선 id로 보존해도 되는지: 1~64자, ASCII 영문·숫자·-·_·. 만. */
+  private static boolean isSafeId(String id) {
+    if (id == null || id.isEmpty() || id.length() > MAX_ID) return false;
+    for (int i = 0; i < id.length(); i++) {
+      char c = id.charAt(i);
+      boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+          || c == '-' || c == '_' || c == '.';
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  /** 코드 포인트 경계를 지켜 max 글자 이하로 자른다. */
+  private static String cap(String s, int max) {
+    if (s == null) return "";
+    if (s.length() <= max) return s;
+    int cut = 0;
+    int count = 0;
+    int i = 0;
+    while (i < s.length() && count < max) {
+      int cp = s.codePointAt(i);
+      int adv = Character.charCount(cp);
+      cut = i + adv;
+      i += adv;
+      count++;
+    }
+    return s.substring(0, cut);
+  }
+
+  // ---------------------------------------------------------------- apply
+
+  /**
+   * 검증된 백업을 저장소에 반영한다. OVERWRITE는 지금 데이터를 지우고 백업 내용으로 바꾸고,
+   * MERGE는 중복 노선을 건너뛰며 구간(고정 OR·최신 시각)·별칭을 합친다. 상한(노선 100개,
+   * 최근 4 · 즐겨찾기 4, 별칭 16개)은 저장소 규칙을 그대로 따른다.
+   */
+  public static Result apply(Parsed parsed, Mode mode, RouteStore routeStore, RideBook rideBook) {
+    if (parsed == null) return Result.error("no_data", "복원할 백업 데이터가 없습니다.");
+    if (routeStore == null || rideBook == null) return Result.error("no_target", "저장소를 열 수 없어 복원하지 못했습니다.");
+    Mode m = mode == null ? Mode.MERGE : mode;
+
+    int routesAdded = 0;
+    int routesSkipped = 0;
+    if (m == Mode.OVERWRITE) {
+      for (BusRoute old : new ArrayList<>(routeStore.all())) routeStore.delete(old.id);
+    }
+    for (BusRoute r : parsed.routes) {
+      if (routeStore.isFull()) {
+        routesSkipped++;
+        continue;
+      }
+      BusRoute added = routeStore.add(r.editableCopy());
+      if (added != null) routesAdded++;
+      else routesSkipped++; // 같은 노선이 이미 있음(MERGE) 또는 상한
+    }
+
+    int ridesImported = 0;
+    int ridesSkipped = 0;
+    int aliasesImported = 0;
+    int aliasesSkipped = 0;
+    if (m == Mode.OVERWRITE) rideBook.clearAll();
+    for (RideBook.Ride r : parsed.rides) {
+      if (rideBook.importRide(r.lineId, r.from, r.to, r.pinned, r.lastAt)) ridesImported++;
+      else ridesSkipped++;
+    }
+    for (RideBook.AliasEntry a : parsed.aliases) {
+      if (rideBook.importAlias(a.lineId, a.from, a.to, a.alias)) aliasesImported++;
+      else aliasesSkipped++;
+    }
+
+    StringBuilder msg = new StringBuilder();
+    if (m == Mode.OVERWRITE) {
+      msg.append("덮어쓰기 복원 완료 — 노선 ").append(routesAdded)
+          .append("개 · 구간 ").append(ridesImported)
+          .append("개 · 별칭 ").append(aliasesImported).append("개");
+    } else {
+      msg.append("합치기 복원 완료 — 노선 ").append(routesAdded).append("개 추가");
+      if (routesSkipped > 0) msg.append("(중복·한도 초과 ").append(routesSkipped).append("개 건너뜀)");
+      msg.append(" · 구간 ").append(ridesImported).append("개 반영 · 별칭 ").append(aliasesImported).append("개 반영");
+    }
+    int parseSkipped = parsed.skippedTotal();
+    if (parseSkipped > 0) {
+      msg.append(" · 형식 오류로 건너뜀: 노선 ").append(parsed.skippedRoutes)
+          .append(", 구간 ").append(parsed.skippedRides)
+          .append(", 별칭 ").append(parsed.skippedAliases);
+      if (!parsed.firstSkipReason.isEmpty()) msg.append(" (예: ").append(parsed.firstSkipReason).append(")");
+    }
+    return Result.applied(
+        parsed,
+        msg.toString(),
+        routesAdded,
+        routesSkipped,
+        ridesImported,
+        aliasesImported,
+        aliasesSkipped + ridesSkipped + parseSkipped);
+  }
+
+  // ---------------------------------------------------------------- minimal JSON reader
+
+  /** 위치를 담은 JSON 구문 오류. */
+  private static final class JsonError extends RuntimeException {
+    JsonError(String message) {
+      super(message);
+    }
+  }
+
+  /** 최소 재귀 하강 JSON 읽기(객체 → LinkedHashMap, 배열 → ArrayList). 깊이 제한으로 스택 넘침을 막는다. */
+  private static final class JsonReader {
+    private static final int MAX_DEPTH = 32;
+    private final String s;
+    private int i;
+    private int depth;
+
+    JsonReader(String s) {
+      this.s = s;
+    }
+
+    Object parseDocument() {
+      Object v = value();
+      ws();
+      if (i != s.length()) throw fail("문서 끝에 예상치 못한 글자");
+      return v;
+    }
+
+    private JsonError fail(String what) {
+      int pos = Math.min(i, s.length());
+      return new JsonError((pos + 1) + "번째 글자에서 " + what);
+    }
+
+    private void ws() {
+      while (i < s.length()) {
+        char c = s.charAt(i);
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '\uFEFF') i++;
+        else break;
+      }
+    }
+
+    private Object value() {
+      ws();
+      if (i >= s.length()) throw fail("값이 끝났습니다");
+      char c = s.charAt(i);
+      switch (c) {
+        case '{':
+          return object();
+        case '[':
+          return array();
+        case '"':
+          return string();
+        case 't':
+          expect("true");
+          return Boolean.TRUE;
+        case 'f':
+          expect("false");
+          return Boolean.FALSE;
+        case 'n':
+          expect("null");
+          return null;
+        default:
+          return number();
+      }
+    }
+
+    private void expect(String word) {
+      if (!s.startsWith(word, i)) throw fail("'" + word + "'가 필요합니다");
+      i += word.length();
+    }
+
+    private Map<String, Object> object() {
+      if (++depth > MAX_DEPTH) throw fail("중첩이 너무 깊습니다");
+      Map<String, Object> map = new LinkedHashMap<>();
+      i++; // {
+      ws();
+      if (i < s.length() && s.charAt(i) == '}') {
+        i++;
+        depth--;
+        return map;
+      }
+      while (true) {
+        ws();
+        if (i >= s.length() || s.charAt(i) != '"') throw fail("키 이름이 와야 합니다");
+        String key = string();
+        ws();
+        if (i >= s.length() || s.charAt(i) != ':') throw fail("':'가 필요합니다");
+        i++;
+        map.put(key, value());
+        ws();
+        if (i >= s.length()) throw fail("객체가 닫히지 않았습니다");
+        char c = s.charAt(i++);
+        if (c == '}') {
+          depth--;
+          return map;
+        }
+        if (c != ',') throw fail("',' 또는 '}'가 필요합니다");
+      }
+    }
+
+    private List<Object> array() {
+      if (++depth > MAX_DEPTH) throw fail("중첩이 너무 깊습니다");
+      List<Object> list = new ArrayList<>();
+      i++; // [
+      ws();
+      if (i < s.length() && s.charAt(i) == ']') {
+        i++;
+        depth--;
+        return list;
+      }
+      while (true) {
+        list.add(value());
+        ws();
+        if (i >= s.length()) throw fail("배열이 닫히지 않았습니다");
+        char c = s.charAt(i++);
+        if (c == ']') {
+          depth--;
+          return list;
+        }
+        if (c != ',') throw fail("',' 또는 ']'가 필요합니다");
+      }
+    }
+
+    private String string() {
+      StringBuilder sb = new StringBuilder();
+      i++; // opening quote
+      while (i < s.length()) {
+        char c = s.charAt(i++);
+        if (c == '"') return sb.toString();
+        if (c != '\\') {
+          if (c < 0x20) throw fail("문자열 안에 제어 문자가 있습니다");
+          sb.append(c);
+          continue;
+        }
+        if (i >= s.length()) throw fail("문자열 이스케이프가 잘렸습니다");
+        char e = s.charAt(i++);
+        switch (e) {
+          case '"':
+            sb.append('"');
+            break;
+          case '\\':
+            sb.append('\\');
+            break;
+          case '/':
+            sb.append('/');
+            break;
+          case 'b':
+            sb.append('\b');
+            break;
+          case 'f':
+            sb.append('\f');
+            break;
+          case 'n':
+            sb.append('\n');
+            break;
+          case 'r':
+            sb.append('\r');
+            break;
+          case 't':
+            sb.append('\t');
+            break;
+          case 'u':
+            if (i + 4 > s.length()) throw fail("\\u 이스케이프가 잘렸습니다");
+            try {
+              sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
+            } catch (NumberFormatException ex) {
+              throw fail("\\u 이스케이프가 잘못되었습니다");
+            }
+            i += 4;
+            break;
+          default:
+            throw fail("알 수 없는 이스케이프 \\" + e);
+        }
+      }
+      throw fail("문자열이 닫히지 않았습니다");
+    }
+
+    private Object number() {
+      int start = i;
+      while (i < s.length()) {
+        char c = s.charAt(i);
+        if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E') i++;
+        else break;
+      }
+      if (start == i) throw fail("값이 숫자가 아닙니다");
+      String n = s.substring(start, i);
+      try {
+        if (n.indexOf('.') < 0 && n.indexOf('e') < 0 && n.indexOf('E') < 0) {
+          return Long.valueOf(Long.parseLong(n));
+        }
+        double d = Double.parseDouble(n);
+        if (Double.isNaN(d) || Double.isInfinite(d)) throw fail("숫자가 범위를 벗어났습니다");
+        return Double.valueOf(d);
+      } catch (NumberFormatException e) {
+        throw fail("숫자 형식이 잘못되었습니다");
+      }
+    }
+  }
+}

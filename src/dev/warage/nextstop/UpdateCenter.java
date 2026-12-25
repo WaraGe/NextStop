@@ -333,6 +333,15 @@ final class UpdateCenter {
               }
             } catch (Throwable t) {
               error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+              // v0.0.6: 예상하지 못한 실패도 마지막 검사 시각·실패를 기록한다. 기록하지 않으면
+              // last_check가 옛 값으로 남아 매 실행마다 자동 확인이 다시 돌고, 이전 성공의
+              // last_ok=true도 그대로 남았다.
+              prefs(app)
+                  .edit()
+                  .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+                  .putBoolean(KEY_LAST_OK, false)
+                  .putString(KEY_LAST_ERROR, error)
+                  .apply();
             }
             // v1.1.7: the flight stays adoptable (DELIVERING) until the main-thread take, so a
             // screen recreated between the end of the fetch and this delivery still gets it.

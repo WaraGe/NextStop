@@ -3,26 +3,24 @@
 [한국어](README.md) | [English](README.en.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下车提醒与视频暂停** — 纯 Java 安卓应用（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.0.5 发布说明](docs/releases/v0.0.5.md) · [竞品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.0.6 发布说明](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
 
 NextStop 帮你在正确的站下车：选择釜山/梁山的城市轨道交通车站或公交站并开始倒计时，到达时 NextStop 会
 **暂停正在播放的视频，并振动、弹出提醒**。在没有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 快捷指令的位置自动化**调用 NextStop 的本地 Webhook。
 
-当前版本：**v0.0.5**（`versionCode 5`）。
+当前版本：**v0.0.6**（`versionCode 6`）。
 
-> **v0.0.5 — 倒计时 ±1 分钟/±2 分钟微调 · Webhook 连接测试强化 · 深度审计修正**
-> - **倒计时微调**：进行中的**下车倒计时**卡片新增 **[−2 分钟] [−1 分钟] [+1 分钟] [+2 分钟]** 按钮——出发延误就延长，提前到达就缩短。剩余时间、预计到达时间（HH:MM）、剩余站数和进度条立即更新，暂停时也可调整（累计 ±60 分钟，服务每次 ±30 分钟，剩余时间不低于 0）。
-> - **Webhook 连接测试**：连接与设置 → TRIGGER 的每个地址行都有 **[测试]** 按钮，指南卡片有 **[测试所有地址]**——向每个地址:端口实际发送 `/ping` 并列出返回 `200 OK` 的地址。还修复了此前在点击处理（主线程）中直接打开套接字、Android 的 `NetworkOnMainThreadException` 被吞成 -1 导致**真机上总是显示“无响应”**的缺陷（现改为工作线程）。
-> - **深度审计修正（复现 + 回归测试）**：`NextStopService` 使用 `stopSelf(lastStartId)`，防止到站后的停止关掉紧接着的新出发；`TriggerServer` 非法 `Content-Length` 400、截断正文 400、慢速请求头 408、重启后旧 accept 线程残留、令牌头大小写/制表符、表情标签按 60 码点安全截断；`UrlBuilder` IPv6 方括号/区域 ID；`AlightSettings.parsePort` 仅接受 ASCII 数字；`RideBook` 昵称前导空格/孤立代理项清理、损坏昵称备份（`rides_v1_alias_backup`）、修改过的昵称刷新为最新；`RouteStore` 最多 100 条；`AppUpdater` 拒绝草稿发行、`Cache-Control: no-cache`、表情边界摘要安全。
-> - **6 种语言 README**（韩语为主 · English · 简体中文 · 繁體中文 · 日本語 · ไทย）。签名密钥与 8 项权限与 v0.0.1 相同。
-
+> **v0.0.6 — JSON 备份·恢复 · 深度审计修正 · 正式发布**
+> - **JSON 备份·恢复**：公交标签 `MY ROUTES` 分区的 **备份 · 恢复 (JSON)** 卡片——**[备份复制]** 把我的线路、收藏/最近乘车区间和区间昵称复制为一个 JSON；**[粘贴恢复]** 将粘贴的 JSON 以 **合并**（跳过重复线路；区间保留固定 OR 与最大最近时间）或 **覆盖**（确认后整体替换）恢复。`schema 1` · 允许 UTF-8 BOM · 上限 256KB · 详细错误（空输入、JSON 位置、其他应用、更新的 schema 提示升级、逐项跳过原因）。
+> - **深度审计修正（复现 + 回归测试）**：`TriggerServer` 31 位以上 `Content-Length` 改为 413（原为 400）、未做百分号编码的原生 UTF-8 韩文 `label` 不再乱码、`HEAD /ping` 不再返回正文；`RideBook` 损坏昵称文件超过 16 条上限时只保留最新 16 条；`NextStopService` 对 `TRIP_START` 分钟数应用 1~600 上限；`UpdateCenter` 记录意外检查失败；`AppUpdater` 拒绝预发布 API 响应并验证超过 512KB 的 200 HTML 发布页回退。
+> - **验证**：`sh tests/run-tests.sh`（JVM + 真实套接字 + 本地 HTTP 桩）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 密钥）、`aapt dump badging`（versionCode 6、8 项权限）。6 种语言 README（韩语为主）。
 ## 标签页与分区
 
 | 标签页 | 分区 | 功能 |
 | --- | --- | --- |
-| **地铁** | `RIDE` · `LINE` · `STATION` | **快速开始**（最近乘车 · ★收藏 · 预设，一键开始 · ↔反向 · **✎ 昵称**），进行中的倒计时（剩余时间、站数、**预计到达 HH:MM**、暂停/继续/取消），7 条线路 / 166 个车站：釜山地铁 1~4 号线、东海线（釜田–太和江）、釜山–金海轻轨、梁山线（老圃–北亭，**2026-12-31 开通预定**，2 号线梁山中央延伸段也标注开通预定）。先点乘车站再点目的站，[↔ 交换出发/到达]，**线路平均速度·换乘站提示**，支持全线路车站搜索。 |
-| **公交** | `MY ROUTES` · `CURATED` · `REALTIME API` | 我的线路（添加/编辑/删除、持久保存、防重复），15 条精选线路 + 筛选 **全部 / 釜山 / 梁山 / 城际** + **线路号·站名搜索**（2026-12-26 核实，包括老圃 → 通度寺新坪/石溪城际大巴，以及老圃↔梁山市区无直达城际大巴的说明），仅 10 条往返市区公交有 **[↔ 反向]**，公共数据门户 API 密钥保存入口（实时查询尚未接入）。 |
+| **地铁** | `RIDE` · `LINE` · `STATION` | **快速开始**（最近乘车 · ★收藏 · 预设，一键开始 · ↔反向 · **✎ 昵称**），进行中的倒计时（剩余时间、站数、**预计到达 HH:MM**、**±1 分钟/±2 分钟微调**、暂停/继续/取消），7 条线路 / 166 个车站：釜山地铁 1~4 号线、东海线（釜田–太和江）、釜山–金海轻轨、梁山线（老圃–北亭，**2026-12-31 开通预定**，2 号线梁山中央延伸段也标注开通预定）。先点乘车站再点目的站，[↔ 交换出发/到达]，**线路平均速度·换乘站提示**，支持全线路车站搜索。 |
+| **公交** | `MY ROUTES` · `CURATED` · `REALTIME API` | 我的线路（添加/编辑/删除、持久保存、防重复），15 条精选线路 + 筛选 **全部 / 釜山 / 梁山 / 城际** + **线路号·站名搜索**（2026-12-26 核实，包括老圃 → 通度寺新坪/石溪城际大巴，以及老圃↔梁山市区无直达城际大巴的说明），仅 10 条往返市区公交有 **[↔ 反向]**，公共数据门户 API 密钥保存入口（实时查询尚未接入），**JSON 备份·恢复**（备份复制·粘贴恢复·合并/覆盖·schema 1·上限 256KB·详细错误提示）。 |
 | **连接与设置** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` | iPhone 快捷指令 Webhook 服务器（端口 + 每次安装的随机令牌 + 可复制 URL + 5 步韩文指南，显示启动失败原因）、视频暂停 / 振动与弹窗 / **到达振动模式**（标准·强·长·短） / **提醒声音** / 提前提醒（1~2 站或 N 分钟前）、`[下车提醒 + 暂停视频测试]`、GPS 状态（无 GPS 设备自动锁定）、自动/浅色/深色主题、两个 Liquid Glass 透明度滑块（底栏与卡片 0~100%）、5 种启动图标、应用内更新（GitHub `WaraGe/NextStop`，SHA-256 校验）。 |
 
 ## 设计规则
@@ -47,7 +45,7 @@ NextStop 帮你在正确的站下车：选择釜山/梁山的城市轨道交通�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（1155 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（1429 项检查）
 ```
 
 签名（仅 APK Signature Scheme v3，minSdk 28）：
@@ -57,7 +55,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.5.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.0.6.apk nextstop-unsigned.apk
 ```
 
 发布用 keystore 位于仓库之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -76,7 +74,8 @@ src/dev/warage/nextstop/
   MetroData.java           釜山/梁山城市轨道线路·车站·各线路速度·换乘提示（gen_metro.py 生成）
   BusData.java             釜山/梁山/城际精选公交线路 + 搜索（v0.0.3）
   BusRoute/RouteCodec/RouteStore.java  模型（反向副本）、百分号编码、损坏恢复存储
-  RideBook.java            最近乘车 · ★收藏 · 通勤预设 · 区间昵称（v0.0.2，v0.0.3/v0.0.4/v0.0.5 加强）
+  RideBook.java            最近乘车 · ★收藏 · 通勤预设 · 区间昵称 · 备份导入（v0.0.2，v0.0.3~v0.0.6 加强）
+  BackupCodec.java         JSON 备份·恢复编解码（我的线路·乘车·昵称，schema 1，合并/覆盖）— 纯 Java（v0.0.6）
   VibrationChoice.java     到达振动模式 4 种（标准·强·长·短）— 纯 Java（v0.0.4）
   ClockText.java           预计到达时刻 HH:MM（v0.0.2）
   RideCountdown.java       倒计时状态机（提前提醒 / 下车 / 暂停 / 取消，暂停中不产生事件）
@@ -89,7 +88,7 @@ res/                       values(-night) 颜色/样式、矢量图标、5 套 m
 tests/                     NextStopTest.java + run-tests.sh
 tools/                     make_icons.py（5 套图标）、gen_metro.py + data/stations.json
 docs/SOURCES.md            数据来源、核实日期与已知限制
-docs/BENCHMARK.md          下车提醒应用竞品分析与采纳的改进（v0.0.5）
+docs/BENCHMARK.md          下车提醒应用竞品分析与采纳的改进（v0.0.6）
 docs/releases/             各版本发布说明
 ```
 
@@ -97,7 +96,7 @@ docs/releases/             各版本发布说明
 
 地铁车站列表来自各线路的韩文维基百科车站表；梁山线与 2 号线梁山中央的开通状态（2026-12-31）依据 2026-12-11 至 24 日报道的釜山交通公社/釜山市公告。预计时间是公开的全线耗时换算为各线路平均速度的近似值（1 号线 0.52 · 2 号线 0.51 · 3 号线 0.50 · 4 号线 0.52 · 东海线 0.84 · 釜山–金海轻轨 0.60 · 梁山线 0.50 km/分），不含换乘与候车时间。换乘提示依据车站表的换乘标记并核对对称；梁山线老圃·梁山中央免出闸换乘来自釜山交通公社 2026-12-24 公告。公交与城际大巴示例于 2026-12-26 依据公开资料核实，来源见 [docs/SOURCES.md](docs/SOURCES.md)。时刻表与票价会变化，乘车前请确认运营方的官方信息。
 
-v0.0.5 未在真机验证的内容：OPPO Pad Mini（OPD2515）或其他设备上的安装与运行、**±1 分钟/±2 分钟按钮 → 倒计时·预计到达时间·振动·提醒**、真机上工作线程 `/ping` 连接测试收到 200 OK 并弹出提示（主线程网络异常修复路径）、真实 iPhone 快捷指令调用服务器及同一 Wi‑Fi/热点下 LAN 地址 [测试]、360 dp 窄屏·大字体·深浅色中的 ± 按钮横行·昵称对话框·振动选择格（仅静态宽度计算与源码契约测试）、真实视频 App 的媒体暂停·静音渠道·振动感、公共数据门户实时到达 API（仅提供密钥保存入口）。
+v0.0.6 未在真机验证的内容：OPPO Pad Mini（OPD2515）或其他设备上的安装与运行、**备份复制 → 剪贴板 → 粘贴恢复（合并/覆盖确认对话框）** 与对话框键盘·长 JSON 显示、真实 iPhone 快捷指令用 **未编码的原生 UTF-8 韩文 label** 调用服务器、同一 Wi‑Fi/热点下 LAN 地址 [测试]、360 dp 窄屏·大字体·深浅色中的备份卡片·恢复对话框（仅静态宽度计算与源码契约测试）、真实视频 App 的媒体暂停·静音渠道·振动感、公共数据门户实时到达 API（仅提供密钥保存入口）。
 
 ## 许可证
 

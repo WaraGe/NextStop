@@ -52,6 +52,21 @@ public final class RideBook {
   /** 보관하는 별칭 최대 개수(초과하면 가장 오래전에 넣은 별칭부터 정리). */
   public static final int MAX_ALIASES = 16;
 
+  /** v0.0.6: 구간 별칭 한 개(백업 JSON 내보내기용). */
+  public static final class AliasEntry {
+    public final String lineId;
+    public final String from;
+    public final String to;
+    public final String alias;
+
+    public AliasEntry(String lineId, String from, String to, String alias) {
+      this.lineId = lineId == null ? "" : lineId;
+      this.from = from == null ? "" : from;
+      this.to = to == null ? "" : to;
+      this.alias = alias == null ? "" : alias;
+    }
+  }
+
   /** 저장된 지하철 구간 한 개. */
   public static final class Ride {
     public final String lineId;
@@ -188,6 +203,14 @@ public final class RideBook {
       } catch (RuntimeException ignored) {
       }
     }
+    // v0.0.6: 저장소가 손상·복제되어 상한(16개)을 넘는 별칭이 들어 있어도 가장 최근 것 16개만 남긴다.
+    // (파일 순서 = 오래된 것 → 최신. setAlias가 상한을 넘으면 앞(오래된 것)부터 지우는 것과 같은 규칙.)
+    while (aliases.size() > MAX_ALIASES) {
+      Iterator<String> it = aliases.keySet().iterator();
+      if (!it.hasNext()) break;
+      it.next();
+      it.remove();
+    }
     if (parsed == 0 && !raw.trim().isEmpty()) {
       // v0.0.5: 알 수 있는 별칭이 하나도 없는 원문은 덮어쓰기 전에 백업해 둔다(구간 기록의 rides_v1_backup과 같은 규칙).
       try {
@@ -195,6 +218,22 @@ public final class RideBook {
       } catch (RuntimeException ignored) {
       }
     }
+  }
+
+  /** v0.0.6: 보관 중인 별칭 전체(오래된 것 → 최신 순, 백업 내보내기용). */
+  public List<AliasEntry> aliases() {
+    List<AliasEntry> out = new ArrayList<>();
+    for (Map.Entry<String, String> e : aliases.entrySet()) {
+      String[] k = e.getKey().split("\u0000", -1);
+      if (k.length != 3) continue;
+      out.add(new AliasEntry(k[0], k[1], k[2], e.getValue()));
+    }
+    return Collections.unmodifiableList(out);
+  }
+
+  /** v0.0.6: 보관 중인 별칭 개수. */
+  public int aliasCount() {
+    return aliases.size();
   }
 
   /** 마지막으로 백업된 손상 별칭 원문(진단·테스트용). 없으면 null. */
@@ -468,6 +507,49 @@ public final class RideBook {
       if (!rides.get(i).pinned) rides.remove(i);
     }
     persist();
+  }
+
+  /** v0.0.6: 저장된 구간(최근·즐겨찾기)과 별칭을 모두 비운다(백업 덮어쓰기 복원의 첫 단계). */
+  public void clearAll() {
+    rides.clear();
+    aliases.clear();
+    persist();
+    persistAliases();
+  }
+
+  /**
+   * v0.0.6: 백업에서 읽은 구간을 반영한다. 유효하지 않은 구간(없는 노선·역, 같은 역)이면 false.
+   * 같은 구간이 이미 있으면 고정 여부는 OR, 최근 시각은 최댓값으로 합친다(최신 순 정리·상한 유지).
+   */
+  public boolean importRide(String lineId, String from, String to, boolean pinned, long lastAt) {
+    Ride candidate = new Ride(lineId, from, to, pinned, Math.max(0L, lastAt));
+    if (!candidate.valid()) return false;
+    Ride prev = find(candidate.lineId, candidate.from, candidate.to);
+    if (prev == null) {
+      rides.add(candidate);
+    } else {
+      Ride merged =
+          new Ride(
+              prev.lineId,
+              prev.from,
+              prev.to,
+              prev.pinned || pinned,
+              Math.max(prev.lastAt, candidate.lastAt));
+      rides.set(rides.indexOf(prev), merged);
+    }
+    trim();
+    persist();
+    return true;
+  }
+
+  /** v0.0.6: 백업에서 읽은 별칭을 반영한다. 유효하지 않거나 빈 별칭이면 false. */
+  public boolean importAlias(String lineId, String from, String to, String alias) {
+    Ride candidate = new Ride(lineId, from, to, false, 0L);
+    if (!candidate.valid()) return false;
+    String clean = sanitizeAlias(alias);
+    if (clean.isEmpty()) return false;
+    setAlias(candidate.lineId, candidate.from, candidate.to, clean);
+    return true;
   }
 
   /** 마지막으로 백업된 비정상 원문이 있는지(테스트·진단용). */
