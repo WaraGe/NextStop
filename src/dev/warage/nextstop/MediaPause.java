@@ -25,6 +25,8 @@ public final class MediaPause {
 
   private final Output out;
   private boolean focusHeld;
+  /** v0.0.2: 마지막 pause()가 미디어 정지 키를 보내고 돌아왔는지. */
+  private boolean keyPaused;
 
   public MediaPause(Output out) {
     this.out = out;
@@ -40,10 +42,48 @@ public final class MediaPause {
     } catch (RuntimeException e) {
       keyOk = false;
     }
-    if (keyOk) return Result.PAUSED_BY_KEY;
+    if (keyOk) {
+      keyPaused = true;
+      return Result.PAUSED_BY_KEY;
+    }
     boolean focusOk;
     try {
       focusOk = out.requestTransientFocus();
+    } catch (RuntimeException e) {
+      focusOk = false;
+    }
+    if (focusOk) {
+      focusHeld = true;
+      return Result.PAUSED_BY_FOCUS;
+    }
+    return Result.FAILED;
+  }
+
+  /** v0.0.2: 정지 키를 보낸 뒤 실제로 멈췄는지 확인하기 위한 상태. */
+  public boolean keyPaused() {
+    return keyPaused;
+  }
+
+  /**
+   * v0.0.2 — 정지 키가 실제로 먹었는지 사후 확인한다.
+   *
+   * <p>{@code AudioManager.dispatchMediaKeyEvent()}는 반환값이 없어서 정지 키를 "보냈다"는 것만으로는
+   * 재생이 멈췄는지 알 수 없다(키를 무시하는 앱에서는 조용히 아무 일도 일어나지 않는다). 그래서
+   * {@link #pause(boolean)}가 {@link Result#PAUSED_BY_KEY}를 돌려준 뒤 잠깐(약 450ms) 있다가
+   * 호출자가 "아직 소리가 재생 중인가"를 확인해 이 메서드를 부른다. 아직 재생 중이면 그제야
+   * {@code AUDIOFOCUS_GAIN_TRANSIENT} 폴백을 요청한다.
+   *
+   * @return {@link Result#PAUSED_BY_KEY} 재생이 이미 멈춤(폴백 불필요), {@link Result#PAUSED_BY_FOCUS}
+   *     폴백 포커스를 잡음, {@link Result#FAILED} 아직 재생 중인데 포커스도 거절됨, {@link Result#SKIPPED}
+   *     정지 키를 보낸 적이 없음
+   */
+  public Result confirmPausedAfterKey(boolean stillAudible) {
+    if (!keyPaused) return Result.SKIPPED;
+    if (!stillAudible) return Result.PAUSED_BY_KEY;
+    if (focusHeld) return Result.PAUSED_BY_FOCUS;
+    boolean focusOk;
+    try {
+      focusOk = out != null && out.requestTransientFocus();
     } catch (RuntimeException e) {
       focusOk = false;
     }

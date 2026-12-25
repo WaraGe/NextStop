@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 로컬 HTTP 트리거 서버.
@@ -65,11 +66,14 @@ public final class TriggerServer {
 
   public static final int MAX_HEADER_BYTES = 16 * 1024;
   public static final int MAX_BODY_BYTES = 4096;
+  /** v0.0.2: 동시에 처리할 연결 수 상한(로컬 네트워크용). 초과하면 연결을 바로 닫는다. */
+  public static final int MAX_CONNECTIONS = 16;
 
   private final int requestedPort;
   private final String token;
   private final Callback callback;
   private final AtomicBoolean running = new AtomicBoolean(false);
+  private final AtomicInteger activeConnections = new AtomicInteger(0);
   private volatile ServerSocket serverSocket;
   private volatile Thread thread;
   private volatile int boundPort = -1;
@@ -110,8 +114,31 @@ public final class TriggerServer {
     return boundPort;
   }
 
-  /** 서버를 멈추고 포트를 닫는다. 여러 번 불러도 안전하다. */
+  /**
+   * 서버를 멈추고 포트를 닫는다. 여러 번 불러도 안전하다.
+   *
+   * <p>v0.0.2: 리스닝 소켓을 먼저 닫고({@link #stopAsync()}) accept 스레드를 잠시 기다린다. 다른 앱에
+   * 맡긴 호출(테스트 등)은 이 버전을 쓰고, Android 서비스의 메인 스레드는 기다리지 않는
+   * {@link #stopAsync()}를 쓴다(메인 스레드 ANR 방지).
+   */
   public synchronized void stop() {
+    Thread t = thread;
+    stopAsync();
+    if (t != null && t != Thread.currentThread()) {
+      try {
+        t.join(1500L);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  /**
+   * v0.0.2: 리스닝 소켓을 닫고 중지 상태로 표시만 한다(스레드를 기다리지 않음). 포트를 바꾸거나
+   * 토큰을 새로 만들 때 서비스 메인 스레드에서 옛 서버를 내리고 곧바로 새 서버를 바인딩할 수 있게
+   * 한다. accept 스레드는 데몬이라 닫힌 소켓에서 깨어나 곧바로 끝난다.
+   */
+  public synchronized void stopAsync() {
     running.set(false);
     ServerSocket ss = serverSocket;
     serverSocket = null;
@@ -121,15 +148,7 @@ public final class TriggerServer {
       } catch (IOException ignored) {
       }
     }
-    Thread t = thread;
     thread = null;
-    if (t != null && t != Thread.currentThread()) {
-      try {
-        t.join(1500L);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
-    }
     boundPort = -1;
   }
 
@@ -144,7 +163,26 @@ public final class TriggerServer {
         if (!running.get()) break;
         continue;
       }
-      handleConnection(socket);
+      // v0.0.2: 연결마다 데몬 스레드로 처리한다. 예전에는 accept 스레드가 요청 하나를 끝까지
+      // 읽느라(느린 클라이언트는 최대 3초) 그동안 다른 단말의 /ping·/alight 요청을 받지 못했다.
+      if (activeConnections.get() >= MAX_CONNECTIONS) {
+        try {
+          socket.close();
+        } catch (IOException ignored) {
+        }
+        continue;
+      }
+      final Socket conn = socket;
+      activeConnections.incrementAndGet();
+      Thread handler = new Thread(() -> {
+        try {
+          handleConnection(conn);
+        } finally {
+          activeConnections.decrementAndGet();
+        }
+      }, "NextStopTriggerConn");
+      handler.setDaemon(true);
+      handler.start();
     }
   }
 
@@ -270,7 +308,7 @@ public final class TriggerServer {
         return new Result(new Response(405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}"), null, null);
       }
       return new Result(new Response(200, "OK",
-          "{\"ok\":true,\"app\":\"NextStop\",\"version\":\"0.0.1\"}"), null, null);
+          "{\"ok\":true,\"app\":\"NextStop\",\"version\":\"" + AppUpdater.VERSION + "\"}"), null, null);
     }
 
     if (!path.equals("/alight")) {

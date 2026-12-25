@@ -106,6 +106,32 @@ public final class BusRoute {
     return "예상 " + estMinutes + "분";
   }
 
+  /**
+   * v0.0.2: 1탭 반대 방향(출발 ↔ 도착)을 허용할 수 있는 노선인지.
+   *
+   * <p>부산·양산 시내버스는 왕복 운행이 같은 노선 번호로 확인된 방향 대칭 노선이라 반대 방향을
+   * 쓸 수 있다. 반면 시외버스는 방향별 시간표·승차 위치가 달라(예: 노포 → 석계 24회) 검증되지
+   * 않은 반대 방향을 만들어 내지 않도록 버튼을 두지 않는다. 참고 안내 카드(유형 "안내")도 제외.
+   */
+  public boolean canReverse() {
+    if (REGION_INTERCITY.equals(region)) return false;
+    if ("안내".equals(routeType)) return false;
+    if (boardingStop.isEmpty() || targetStop.isEmpty() || boardingStop.equals(targetStop)) return false;
+    return true;
+  }
+
+  /**
+   * 출발 ↔ 도착을 바꾼 반대 방향 사본. 경유 정류장 순서도 뒤집어 {@link #stopsBetween()}이 같은
+   * 정거장 수를 내게 한다. 저장하지 않는 임시 사본이며(같은 id) 하차 카운트다운 시작에만 쓴다.
+   */
+  public BusRoute reversed() {
+    List<String> rev = new ArrayList<>(keyStops);
+    Collections.reverse(rev);
+    return new BusRoute(
+        id, region, routeNo, routeType, targetStop, boardingStop, rev, estMinutes, alertBefore,
+        fare, note, curated);
+  }
+
   /** 같은 내용인지(복제 방지용). */
   public boolean sameRouteAs(BusRoute other) {
     if (other == null) return false;

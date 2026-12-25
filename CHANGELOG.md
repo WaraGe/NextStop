@@ -1,5 +1,61 @@
 # NextStop — Changelog
 
+## v0.0.2 — 2026-12-26
+
+`versionCode 2` · `versionName 0.0.2` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 빠른 시작 — 최근 탑승 · ★ 즐겨찾기 · 추천 프리셋 (`RideBook`, 지하철 탭 `RIDE` 맨 위)
+- 하차 알림을 시작할 때마다 그 구간을 **최근 탑승**에 자동 기록(최신 4개, 중복은 시각만 갱신).
+- ★ 버튼으로 고정(즐겨찾기, 최신 4개). 고정한 항목은 최근 기록을 지워도 남는다.
+- 기록이 없으면 추천 프리셋 **노포 → 양산중앙(양산선) · 서면 → 노포(1호선) · 서면 → 해운대(2호선)**를 보여 준다.
+- 항목마다 [시작] 1탭으로 바로 카운트다운 시작, [↔ 반대로]로 반대 방향 시작.
+- 저장은 `rides_v1`(lineId|from|to|pinned|lastAt, 퍼센트 인코딩). 깨진 줄은 건너뛰고, 해석할 수 없는 원문은
+  덮어쓰기 전에 `rides_v1_backup`에 보관하며, 저장소 예외로 앱이 죽지 않는다.
+
+### 1탭 반대 방향 (`출발 ↔ 도착 바꾸기`)
+- 지하철: 빠른 시작의 [↔ 반대로], 구간 선택 카드의 [↔ 출발·도착 바꾸기]가 승차역과 하차역을 맞바꾼다.
+- 버스: 내 노선·대표 노선 카드의 [↔ 반대]가 `BusRoute.reversed()`(승차/하차·경유 순서 반전)로 바로 출발한다.
+  부산/양산 시내버스(왕복 운행 확인)만 표시하고, 방향별 시간표가 다른 시외버스와 안내 카드는 제외.
+
+### 도착 예정 시각 `HH:MM` (`ClockText`)
+- 진행 중 카드: 카운트다운 옆에 "도착 예정 HH:MM"(일시정지 중에는 "일시정지 중"), 0.5초마다 갱신.
+- 구간 선택 카드: "정거장 N개 · X km · 예상 M분 · 도착 예정 HH:MM".
+
+### 감사에서 고친 버그 (PadFont/PadCTS 교훈 반영)
+- **서버 재시작 경합**: 포트 저장·토큰 재생성이 `stopServer` → 300ms 뒤 `startServer`를 호출해, 그 사이
+  `stopSelf()`로 서비스가 내려가면 서버가 꺼진 채 남을 수 있던 경합을 없앴다. 이제 `restartServer()`가
+  한 번의 `ACTION_SERVER_ON`으로 보내고 `startServerInternal()`이 같은 포트·토큰이면 재사용, 다르면 옛 서버를
+  `stopAsync()`로 내리고 새로 바인딩한다.
+- **메인 스레드 블로킹**: `stopServerInternal()`이 `TriggerServer.stop()`(accept 스레드를 최대 1.5초 join)을
+  부르던 것을 리스닝 소켓만 닫는 `stopAsync()`로 바꿨다. `stop()`은 기존처럼 대기한다.
+- **느린 연결 격리**: 요청을 accept 스레드에서 처리해 느린 클라이언트 하나가 최대 3초 동안 다른 `/ping`·`/alight`를
+  막던 문제를 연결별 데몬 스레드(최대 16개)로 해결.
+- **서버 시작 실패 표시**: 포트가 사용 중이면 UI가 "시작 중…"에 머물던 것을 `serverError()`와
+  "서버를 시작하지 못했습니다" 안내로 표시.
+- **영상 일시정지 사후 확인**: `dispatchMediaKeyEvent()`는 반환값이 없어 정지 키를 무시하는 앱에서도
+  "성공"으로 끝나 오디오 포커스 폴백이 한 번도 실행되지 않았다. 정지 키를 보낸 450ms 뒤
+  `AudioManager.isMusicActive()`로 아직 소리가 나면 `MediaPause.confirmPausedAfterKey()`가 임시 오디오 포커스를
+  요청하고 2.5초 뒤 반납한다.
+- **노선 저장소 복구**: 읽기 예외·유형 불일치(`getAll()` 사용)·비정상 숫자·중복 노선에 안전해지고, 해석할 수 없는
+  원문은 `routes_v1_backup`에 백업한 뒤 빈 목록으로 시작한다.
+- **화면 재생성**: 회전·테마 변경(`recreate()`) 때 역 검색어가 사라지던 것을 `onSaveInstanceState`로 보존.
+  `onConfigurationChanged`는 `recreate()` 없이 다시 그리기만 하고, 테마 버튼은 업데이트 확인·다운로드 중
+  재생성을 막으며, 진행 중 업데이트는 기존 `adoptDownload`/`adoptCheck`로 이어받는다.
+- **교차 확인**: 슬라이더는 PadFont v1.2.3처럼 터치 슬롭을 직접 구현할 필요 없이 플랫폼 `SeekBar`(스크롤 컨테이너
+  안에서 세로 스와이프를 양보)를 쓰고 있음을 계약 테스트로 고정. 트랙은 PadCTS v1.2.3 수정이 이미 들어간
+  `GlassSliderTrack`(8 dp)이며, 모든 다이얼로그(2개)가 `LiquidGlassDrawable.dialog()`(DIALOG_PERCENT=0)와
+  단색 무채색 배경만 쓰는지 테스트로 고정.
+
+### 테스트
+- `sh tests/run-tests.sh`: **633 체크** (v0.0.1 419 + v0.0.2 214). RideBook·ClockText·BusRoute 반대 방향·
+  TriggerServer 재시작/느린 연결/사용 중 포트·RouteStore 복구·MediaPause 사후 확인·슬라이더/재생성/다이얼로그/
+  배경 소스 계약·6개 언어 README 계약.
+
+### 문서
+- `README.md`(한국어 우선) + `README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`.
+- `docs/BENCHMARK.md` — 카카오지하철·지하철종결자·카카오버스·Transit·Citymapper·지하섬·이번정거장 비교.
+- `docs/releases/v0.0.2.md`.
+
 ## v0.0.1 — 2026-12-26
 
 First release. Package `dev.warage.nextstop`, versionCode 1, minSdk 28 / targetSdk 35.

@@ -85,4 +85,18 @@ final class AndroidMediaOutput implements MediaPause.Output {
     } catch (RuntimeException ignored) {
     }
   }
+
+  /**
+   * v0.0.2: 지금 기기에서 음악·영상 소리가 나고 있는지. 정지 키를 보낸 뒤 실제로 멈췄는지
+   * 확인하는 용도(AlightRunner). 판단할 수 없으면 false를 돌려준다.
+   */
+  public boolean isMusicActive() {
+    AudioManager am = audio();
+    if (am == null) return false;
+    try {
+      return am.isMusicActive();
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
 }

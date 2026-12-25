@@ -72,6 +72,8 @@ public final class NextStopService extends Service {
   private static volatile String gpsFix = "";
   private static volatile long gpsFixAt = 0L;
   private static volatile boolean gpsListening = false;
+  /** v0.0.2: 마지막 서버 시작 실패 사유(성공·중지 시 빈 문자열). */
+  private static volatile String serverError = "";
 
   private Handler handler;
   private TriggerServer server;
@@ -85,6 +87,7 @@ public final class NextStopService extends Service {
   public static boolean isServerOn() { return serverOn; }
   public static int serverPort() { return boundPort; }
   public static boolean tripActive() { return trip != null; }
+  public static String serverError() { return serverError == null ? "" : serverError; }
   public static String tripLabel() { return tripLabel; }
   public static long tripTotalMs() { return tripTotalMs; }
   public static String gpsFixText() { return gpsFix; }
@@ -202,6 +205,16 @@ public final class NextStopService extends Service {
   }
 
   public static void startServer(Context c) {
+    prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
+    launch(c, new Intent(ACTION_SERVER_ON));
+  }
+
+  /**
+   * v0.0.2: 포트·토큰이 바뀌었을 때 서비스를 내렸다 다시 깨우는 대신, 한 번의 ACTION_SERVER_ON으로
+   * 옛 서버를 내리고 새 포트/토큰으로 다시 바인딩하게 한다. 예전의 "중지 → 300ms 뒤 시작" 방식은
+   * stopSelf()로 서비스가 파괴되는 사이에 새 시작 요청이 겹치면 서버가 꺼진 채로 남을 수 있었다.
+   */
+  public static void restartServer(Context c) {
     prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
     launch(c, new Intent(ACTION_SERVER_ON));
   }
@@ -386,12 +399,17 @@ public final class NextStopService extends Service {
   // ---------------------------------------------------------------- server
 
   private void startServerInternal() {
-    if (serverOn && server != null && server.isRunning()) {
+    String token = ensureToken(this);
+    int port = portOf(this);
+    TriggerServer current = server;
+    if (serverOn && current != null && current.isRunning()
+        && current.port() == port && token.equals(current.token())) {
+      serverError = "";
       broadcastState();
       return;
     }
-    String token = ensureToken(this);
-    int port = portOf(this);
+    // 포트·토큰이 바뀐 재시작이면 옛 서버를 먼저 내린다(메인 스레드를 막지 않는 stopAsync).
+    if (current != null) stopServerInternal();
     TriggerServer s = new TriggerServer(port, token, (label, source, remote) -> {
       // 서버 스레드 → 메인 스레드: 하차 알림 실행
       final String fLabel = label;
@@ -402,10 +420,12 @@ public final class NextStopService extends Service {
       boundPort = s.start();
       server = s;
       serverOn = true;
+      serverError = "";
     } catch (Exception e) {
       server = null;
       serverOn = false;
       boundPort = -1;
+      serverError = "포트 " + port + "을(를) 열 수 없습니다 — 다른 앱이 쓰고 있거나 접근이 막혀 있을 수 있습니다";
     }
     broadcastState();
     updateNotification();
@@ -416,9 +436,11 @@ public final class NextStopService extends Service {
     server = null;
     serverOn = false;
     boundPort = -1;
+    serverError = "";
     if (s != null) {
       try {
-        s.stop();
+        // v0.0.2: 메인 스레드에서 accept 스레드를 join(최대 1.5초)하지 않고 리스닝 소켓만 닫는다.
+        s.stopAsync();
       } catch (RuntimeException ignored) {
       }
     }

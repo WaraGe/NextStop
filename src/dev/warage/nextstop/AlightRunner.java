@@ -71,10 +71,20 @@ final class AlightRunner {
 
     // 1) 영상·미디어 일시정지
     boolean mediaOn = mediaPauseEnabled(ctx);
-    final MediaPause mp = new MediaPause(new AndroidMediaOutput(ctx));
+    final AndroidMediaOutput out = new AndroidMediaOutput(ctx);
+    final MediaPause mp = new MediaPause(out);
     MediaPause.Result result = mp.pause(mediaOn);
     if (result == MediaPause.Result.PAUSED_BY_FOCUS) {
       MAIN.postDelayed(mp::releaseFocus, 2500L);
+    } else if (result == MediaPause.Result.PAUSED_BY_KEY) {
+      // v0.0.2: dispatchMediaKeyEvent()는 반환값이 없어 정지 키가 실제로 먹었는지 알 수 없다.
+      // 450ms 뒤 아직 소리가 재생 중이면(키를 무시하는 앱) 임시 오디오 포커스 폴백을 시도한다.
+      MAIN.postDelayed(() -> {
+        if (!out.isMusicActive()) return;
+        if (mp.confirmPausedAfterKey(true) == MediaPause.Result.PAUSED_BY_FOCUS) {
+          MAIN.postDelayed(mp::releaseFocus, 2500L);
+        }
+      }, 450L);
     }
     String pauseText = MediaPause.describe(result);
 

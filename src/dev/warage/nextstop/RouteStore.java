@@ -4,7 +4,9 @@ package dev.warage.nextstop;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 저장 노선 목록을 읽고·추가·수정·삭제한다. 실제 저장은 {@link Storage}가 맡는다
@@ -18,6 +20,8 @@ public final class RouteStore {
   }
 
   public static final String KEY = "routes_v1";
+  /** v0.0.2: 해석할 수 없는 저장 원문을 덮어쓰기 전에 보관하는 백업 키. */
+  public static final String BACKUP_KEY = "routes_v1_backup";
 
   private final Storage storage;
   private final List<BusRoute> routes = new ArrayList<>();
@@ -27,14 +31,59 @@ public final class RouteStore {
     load();
   }
 
+  /**
+   * v0.0.2: 저장소가 비정상 값·예외를 내도 앱이 죽지 않게 한다.
+   *
+   * <ul>
+   *   <li>저장소 읽기 예외는 빈 목록으로 처리한다.
+   *   <li>깨진 줄은 {@link RouteCodec#decode}가 건너뛰고, 살아 있는 줄은 그대로 살린다.
+   *   <li>id가 겹치거나 같은 노선이 중복 저장된 경우 첫 항목만 남긴다.
+   *   <li>원문이 비어 있지 않은데 해석된 노선이 하나도 없으면(전체 손상) 저장소를 비우기 전에
+   *       원문을 {@link #BACKUP_KEY}에 백업해 둔다.
+   * </ul>
+   */
   private void load() {
     routes.clear();
-    String raw = storage.get(KEY);
-    routes.addAll(RouteCodec.decode(raw));
+    String raw = null;
+    try {
+      raw = storage == null ? null : storage.get(KEY);
+    } catch (RuntimeException ignored) {
+    }
+    Set<String> ids = new HashSet<>();
+    for (BusRoute r : RouteCodec.decode(raw)) {
+      if (r == null || r.id.isEmpty() || !ids.add(r.id)) continue;
+      boolean duplicate = false;
+      for (BusRoute kept : routes) {
+        if (kept.sameRouteAs(r)) {
+          duplicate = true;
+          break;
+        }
+      }
+      if (duplicate) continue;
+      routes.add(r);
+    }
+    if (raw != null && !raw.trim().isEmpty() && routes.isEmpty()) {
+      try {
+        if (storage != null) storage.put(BACKUP_KEY, raw);
+      } catch (RuntimeException ignored) {
+      }
+    }
   }
 
   private void persist() {
-    storage.put(KEY, RouteCodec.encode(routes));
+    try {
+      if (storage != null) storage.put(KEY, RouteCodec.encode(routes));
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** 마지막으로 보관된 손상 원문(진단·테스트용). 없으면 null. */
+  public String backupRaw() {
+    try {
+      return storage == null ? null : storage.get(BACKUP_KEY);
+    } catch (RuntimeException e) {
+      return null;
+    }
   }
 
   /** 저장된 노선 전체(읽기 전용 뷰). */

@@ -58,6 +58,8 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TimeZone;
 
 public final class MainActivity extends Activity {
   private static final int REQ_NOTIF = 5201;
@@ -72,6 +74,7 @@ public final class MainActivity extends Activity {
   };
 
   private static final String PREFS_ROUTES = "routes";
+  private static final String PREFS_RIDES = "rides";
 
   private String tab = TAB_SUBWAY;
   private int lastRenderedTabIndex = 0;
@@ -100,6 +103,7 @@ public final class MainActivity extends Activity {
   // 활성 카운트다운 뷰(1초 갱신용)
   private TextView tripClockView;
   private TextView tripRemainView;
+  private TextView tripEtaView;
   private TextView tripGpsView;
   private ProgressBar tripProgress;
 
@@ -128,6 +132,7 @@ public final class MainActivity extends Activity {
   private ScrollView scroll;
   private boolean resumed;
   private RouteStore store;
+  private RideBook rides;
 
   // ---------------------------------------------------------------- lifecycle
 
@@ -160,6 +165,7 @@ public final class MainActivity extends Activity {
       boardIdx = state.getInt("board", -1);
       targetIdx = state.getInt("target", -1);
       busFilter = state.getString("busFilter", "전체");
+      stationQuery = state.getString("stationQuery", "");
       triggerLabel = state.getString("triggerLabel", "하차 지점");
       iconNotice = state.getString("iconNotice");
       iconProblem = state.getString("iconProblem");
@@ -203,6 +209,7 @@ public final class MainActivity extends Activity {
     out.putInt("board", boardIdx);
     out.putInt("target", targetIdx);
     out.putString("busFilter", busFilter);
+    out.putString("stationQuery", stationQuery);
     out.putString("triggerLabel", triggerLabel);
     out.putString("iconNotice", iconNotice);
     out.putString("iconProblem", iconProblem);
@@ -328,7 +335,10 @@ public final class MainActivity extends Activity {
       store = new RouteStore(new RouteStore.Storage() {
         @Override
         public String get(String key) {
-          return getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).getString(key, null);
+          // v0.0.2: 저장된 값의 타입이 잘못돼도 ClassCastException으로 앱이 죽지 않게 getAll()로 읽는다.
+          Map<String, ?> all = getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).getAll();
+          Object v = all == null ? null : all.get(key);
+          return v == null ? null : String.valueOf(v);
         }
 
         @Override
@@ -338,6 +348,26 @@ public final class MainActivity extends Activity {
       });
     }
     return store;
+  }
+
+  /** v0.0.2: 최근 탑승 · 즐겨찾기(고정) 구간 저장소. */
+  private RideBook rideBook() {
+    if (rides == null) {
+      rides = new RideBook(new RideBook.Storage() {
+        @Override
+        public String get(String key) {
+          Map<String, ?> all = getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).getAll();
+          Object v = all == null ? null : all.get(key);
+          return v == null ? null : String.valueOf(v);
+        }
+
+        @Override
+        public void put(String key, String value) {
+          getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+        }
+      });
+    }
+    return rides;
   }
 
   // ---------------------------------------------------------------- small helpers
@@ -556,6 +586,7 @@ public final class MainActivity extends Activity {
     frame.removeAllViews();
     tripClockView = null;
     tripRemainView = null;
+    tripEtaView = null;
     tripGpsView = null;
     tripProgress = null;
     stationSearchEdit = null;
@@ -764,13 +795,18 @@ public final class MainActivity extends Activity {
   // ================================================================ TAB 1 — 지하철
 
   private void buildSubwayPage(LinearLayout page) {
-    Views.header(page, "지하철", "부산·양산 도시철도 7개 노선 · 166개 역. 역 목록에서 승차역과 하차역을 차례로 탭하세요.", null);
+    Views.header(page, "지하철", "부산·양산 도시철도 7개 노선 · 166개 역. 빠른 시작으로 바로 출발하거나, 역 목록에서 승차역과 하차역을 차례로 탭하세요.", null);
 
     boolean active = NextStopService.tripActive();
     section(page, "RIDE", active ? "하차 카운트다운" : "탑승 준비",
-        active ? "남은 시간과 정거장 수를 세며 미리 알림·하차 알림을 보냅니다." : "노선을 고르고 승차역 → 하차역을 탭한 뒤 [하차 알림 시작]을 누르세요.");
-    if (active) buildActiveTripCard(page);
-    else buildIdleTripCard(page);
+        active ? "남은 시간·정거장 수·도착 예정 시각을 세며 미리 알림·하차 알림을 보냅니다." : "자주 타는 경로를 한 번에 시작하거나, 노선을 고르고 승차역 → 하차역을 탭한 뒤 [하차 알림 시작]을 누르세요.");
+    if (active) {
+      buildActiveTripCard(page);
+    } else {
+      // v0.0.2: 최근 탑승 · 즐겨찾기(고정) · 추천 프리셋을 RIDE 맨 위에 둔다(1탭 시작).
+      buildQuickStartCard(page);
+      buildIdleTripCard(page);
+    }
 
     section(page, "LINE", "노선 선택", "노선을 탭하면 역 목록이 바뀝니다. 양산선과 2호선 양산중앙은 2026-12-31 개통 예정입니다.");
     buildLineChips(page);
@@ -806,13 +842,27 @@ public final class MainActivity extends Activity {
     tripClockView.setTextColor(ink(R.color.op_text));
     row.addView(tripClockView, new LinearLayout.LayoutParams(0, -2, 1f));
 
+    // v0.0.2: 오른쪽에 남은 정거장 수와 함께 실제 도착 예정 시각(HH:MM)을 보여 준다.
+    LinearLayout right = new LinearLayout(this);
+    right.setOrientation(LinearLayout.VERTICAL);
+    right.setGravity(Gravity.END);
     tripRemainView = new TextView(this);
     tripRemainView.setText(remainLine());
     tripRemainView.setTextSize(Views.BODY);
     tripRemainView.setTypeface(Views.medium());
     tripRemainView.setTextColor(ink(R.color.op_primary));
     tripRemainView.setGravity(Gravity.END);
-    row.addView(tripRemainView, new LinearLayout.LayoutParams(-2, -2));
+    right.addView(tripRemainView, new LinearLayout.LayoutParams(-2, -2));
+    tripEtaView = new TextView(this);
+    tripEtaView.setText(tripEtaText());
+    tripEtaView.setTextSize(Views.CAPTION);
+    tripEtaView.setTypeface(Views.medium());
+    tripEtaView.setTextColor(ink(R.color.op_text_secondary));
+    tripEtaView.setGravity(Gravity.END);
+    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
+    elp.setMargins(0, dp(2), 0, 0);
+    right.addView(tripEtaView, elp);
+    row.addView(right, new LinearLayout.LayoutParams(-2, -2));
 
     tripProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     tripProgress.setMax(1000);
@@ -856,6 +906,17 @@ public final class MainActivity extends Activity {
     return "남은 " + Math.max(1, (int) Math.ceil(NextStopService.tripRemainingMs() / 60000.0)) + "분";
   }
 
+  /** v0.0.2: 지금 시각 + 남은 시간 = 도착 예정 HH:MM. 일시정지 중에는 시각이 흐르지 않으므로 문구만 둔다. */
+  private String tripEtaText() {
+    if (NextStopService.tripPaused()) return "일시정지 중";
+    return ClockText.arrivalLabel(System.currentTimeMillis(), NextStopService.tripRemainingMs(), TimeZone.getDefault());
+  }
+
+  /** v0.0.2: "지금 출발하면 도착 예정 HH:MM" (구간 선택 카드용). */
+  private String etaForMinutes(int minutes) {
+    return ClockText.arrivalLabel(System.currentTimeMillis(), Math.max(1, minutes) * 60000L, TimeZone.getDefault());
+  }
+
   private int progressOf() {
     long total = NextStopService.tripTotalMs();
     if (total <= 0) return 0;
@@ -865,13 +926,122 @@ public final class MainActivity extends Activity {
 
   private void buildIdleTripCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
-    Views.cardHeader(card, "STATUS", "탑승 중인 노선이 없습니다", "아래에서 승차역과 하차역을 고르면 예상 소요 시간과 정거장 수를 계산해 드립니다.");
+    Views.cardHeader(card, "STATUS", "탑승 중인 노선이 없습니다", "위 빠른 시작에서 한 번에 출발하거나, 아래에서 승차역과 하차역을 고르면 예상 소요 시간과 정거장 수를 계산해 드립니다.");
     if (lastAlightTitle != null) {
       Views.callout(card, Views.Tone.SUCCESS, "최근 하차 알림 · " + lastAlightTitle,
           lastAlightMessage + (lastAlightPauseText == null || lastAlightPauseText.isEmpty() ? "" : "\n" + lastAlightPauseText));
     } else {
       Views.caption(card, "미리 알림 설정: " + AlightSettings.preLabel(preMode(), preValue()) + " (연동·설정 탭에서 변경)");
     }
+  }
+
+  /**
+   * v0.0.2: RIDE 맨 위 빠른 시작 카드.
+   *
+   * <p>하차 알림을 시작한 구간은 최근 탑승에 자동 기록되고 ★로 고정(즐겨찾기)할 수 있다. 기록이
+   * 없으면 추천 프리셋(노포→양산중앙 · 서면→노포 · 서면→해운대)을 보여 주고, 각 항목은
+   * [시작] 1탭으로 카운트다운을 바로 시작하며 ↔ 버튼으로 반대 방향도 바로 시작한다.
+   */
+  private void buildQuickStartCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    final List<RideBook.Ride> quick = rideBook().quickList();
+    Views.cardHeaderBadge(card, "QUICK START",
+        tag(quick.isEmpty() ? "추천 프리셋" : "최근 " + quick.size() + "개", R.color.op_primary, R.color.op_primary_container),
+        "빠른 시작 · 최근 탑승 / 즐겨찾기",
+        quick.isEmpty()
+            ? "아직 최근 탑승 기록이 없습니다. 아래 추천 프리셋으로 1탭 출발해 보세요."
+            : "한 번 누르면 바로 카운트다운을 시작합니다. ↔ 반대 방향 · ★ 고정(즐겨찾기).");
+
+    if (quick.isEmpty()) {
+      for (RideBook.Ride r : RideBook.presets()) addQuickRideRow(card, r, true);
+    } else {
+      for (int i = 0; i < quick.size(); i++) {
+        if (i > 0) Views.divider(card);
+        addQuickRideRow(card, quick.get(i), false);
+      }
+      boolean hasUnpinned = false;
+      for (RideBook.Ride r : quick) if (!r.pinned) hasUnpinned = true;
+      if (hasUnpinned) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.setMargins(0, dp(8), 0, 0);
+        card.addView(row, rp);
+        row.addView(smallButton("최근 기록 지우기", false, () -> {
+          rideBook().clearRecent();
+          render();
+        }));
+      }
+      Views.caption(card, "최근 탑승은 " + RideBook.MAX_RECENT + "개, 고정한 즐겨찾기는 " + RideBook.MAX_PINNED + "개까지 보관합니다.");
+    }
+  }
+
+  private void addQuickRideRow(LinearLayout card, final RideBook.Ride ride, boolean preset) {
+    final MetroData.Line line = ride.line();
+    final int from = ride.fromIndex();
+    final int to = ride.toIndex();
+    final MetroData.Trip trip = line == null ? null : MetroData.trip(line, from, to);
+    if (trip == null) return;
+
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(0, dp(6), 0, dp(4));
+    card.addView(box, new LinearLayout.LayoutParams(-1, -2));
+
+    TextView title = new TextView(this);
+    title.setText((ride.pinned ? "★ " : "") + ride.title());
+    title.setTextSize(Views.BODY + 1);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    title.setSingleLine(true);
+    title.setEllipsize(TextUtils.TruncateAt.END);
+    box.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+    String meta = (preset ? "추천 · " : "") + line.shortName + " · 정거장 " + trip.stops + "개 · 약 " + trip.estMinutes + "분";
+    if (line.openingSoon()) meta += " · 개통 예정";
+    Views.caption(box, meta);
+
+    LinearLayout btns = new LinearLayout(this);
+    btns.setOrientation(LinearLayout.HORIZONTAL);
+    btns.setGravity(Gravity.CENTER_VERTICAL);
+    btns.setPadding(0, dp(4), 0, 0);
+    box.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+
+    Button start = smallButton("시작", true, () -> startSubwayTrip(line, from, to));
+    start.setContentDescription(ride.title() + " 하차 알림 시작");
+    btns.addView(start);
+
+    Button reverse = smallButton("↔ 반대로", false, () -> startSubwayTrip(line, to, from));
+    reverse.setContentDescription("반대 방향으로 시작: " + ride.to + " → " + ride.from);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, -2);
+    rlp.setMargins(dp(8), 0, 0, 0);
+    btns.addView(reverse, rlp);
+
+    final boolean pinnedNow = rideBook().isPinned(line.id, ride.from, ride.to);
+    Button pin = smallButton(pinnedNow ? "★ 고정됨" : "☆ 고정", false, () -> {
+      rideBook().togglePin(line.id, ride.from, ride.to, System.currentTimeMillis());
+      render();
+    });
+    pin.setContentDescription(pinnedNow ? ride.title() + " 고정 해제" : ride.title() + " 즐겨찾기 고정");
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+    plp.setMargins(dp(8), 0, 0, 0);
+    btns.addView(pin, plp);
+  }
+
+  /** 구간을 선택한 상태로 만들고 하차 카운트다운을 시작한다. 최근 탑승에도 기록한다. */
+  private void startSubwayTrip(MetroData.Line line, int from, int to) {
+    if (line == null) return;
+    MetroData.Trip trip = MetroData.trip(line, from, to);
+    if (trip == null || from < 0 || to < 0 || from >= line.stations.length || to >= line.stations.length) return;
+    selectedLineId = line.id;
+    boardIdx = from;
+    targetIdx = to;
+    stationQuery = "";
+    NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, preMode(), preValue());
+    rideBook().record(line.id, line.stations[from].name, line.stations[to].name, System.currentTimeMillis());
+    requestNotifPermissionIfNeeded();
+    toast("하차 카운트다운을 시작했습니다");
+    main.postDelayed(this::render, 250);
   }
 
   private void buildLineChips(LinearLayout page) {
@@ -935,15 +1105,16 @@ public final class MainActivity extends Activity {
     MetroData.Trip trip = MetroData.trip(line, boardIdx, targetIdx);
     if (trip == null) return;
     Views.title(card, from.name + " → " + to.name);
-    String detail = "정거장 " + trip.stops + "개 · " + String.format(Locale.US, "%.1f", trip.km) + "km · 예상 " + trip.estMinutes + "분";
+    String detail = "정거장 " + trip.stops + "개 · " + String.format(Locale.US, "%.1f", trip.km) + "km · 예상 " + trip.estMinutes + "분 · " + etaForMinutes(trip.estMinutes);
     Views.body(card, detail);
     Views.caption(card, "예상 시간은 평균 0.55km/분 기준 근사치입니다. 미리 알림: " + AlightSettings.preLabel(preMode(), preValue()));
     LinearLayout btns = Views.actions(card);
-    Views.primaryButton(btns, "하차 알림 시작", () -> {
-      NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, preMode(), preValue());
-      requestNotifPermissionIfNeeded();
-      toast("하차 카운트다운을 시작했습니다");
-      main.postDelayed(this::render, 250);
+    Views.primaryButton(btns, "하차 알림 시작", () -> startSubwayTrip(line, boardIdx, targetIdx));
+    Views.button(btns, "↔ 출발·도착 바꾸기", () -> {
+      int tmp = boardIdx;
+      boardIdx = targetIdx;
+      targetIdx = tmp;
+      render();
     });
     Views.button(btns, "다시 선택", () -> {
       boardIdx = -1;
@@ -1168,6 +1339,7 @@ public final class MainActivity extends Activity {
       }
       if (tripClockView != null) tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
       if (tripRemainView != null) tripRemainView.setText(remainLine());
+      if (tripEtaView != null) tripEtaView.setText(tripEtaText());
       if (tripProgress != null) tripProgress.setProgress(progressOf());
       if (tripGpsView != null) tripGpsView.setText("GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
       main.postDelayed(this, 500L);
@@ -1182,7 +1354,7 @@ public final class MainActivity extends Activity {
     section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요.");
     buildSavedRoutesCard(page);
 
-    section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩으로 골라 보세요. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
+    section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩으로 골라 보세요. 왕복 시내버스는 [↔ 반대]로 반대 방향도 바로 출발합니다. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
     buildBusFilterChips(page);
     List<BusRoute> curated = BusData.curatedByRegion(busFilter);
     for (BusRoute r : curated) buildCuratedRouteCard(page, r);
@@ -1230,13 +1402,7 @@ public final class MainActivity extends Activity {
     tags.addView(dur);
     parent.addView(tags, new LinearLayout.LayoutParams(-1, -2));
 
-    TextView title = new TextView(this);
-    title.setText(r.title());
-    title.setTextSize(Views.BODY + 1);
-    title.setTypeface(Views.medium());
-    title.setTextColor(ink(R.color.op_text));
-    title.setPadding(0, dp(4), 0, 0);
-    parent.addView(title);
+    routeTitleRow(parent, r);
 
     if (!r.keyStops.isEmpty()) {
       Views.caption(parent, "경유: " + joinStops(r.keyStops));
@@ -1271,6 +1437,31 @@ public final class MainActivity extends Activity {
     return sb.toString();
   }
 
+  /**
+   * v0.0.2: 노선 제목 줄 + (왕복 시내버스만) 1탭 [↔ 반대] 버튼. 내 노선과 대표 노선 카드가 같은 모양을
+   * 쓴다. 시외버스·안내 카드는 방향별 운행이 달라 {@link BusRoute#canReverse()}가 false라 버튼이 없다.
+   */
+  private void routeTitleRow(LinearLayout parent, final BusRoute r) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    TextView title = new TextView(this);
+    title.setText(r.title());
+    title.setTextSize(Views.BODY + 1);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    title.setPadding(0, dp(4), 0, dp(2));
+    row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+    if (r.canReverse()) {
+      Button rev = smallButton("↔ 반대", false, () -> startBusTrip(r.reversed()));
+      rev.setContentDescription("반대 방향으로 출발: " + r.targetStop + " → " + r.boardingStop);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+      lp.setMargins(dp(8), 0, 0, 0);
+      row.addView(rev, lp);
+    }
+    parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+  }
+
   private void buildBusFilterChips(LinearLayout page) {
     LinearLayout row = chipRow();
     String[] filters = {"전체", "부산", "양산", "시외"};
@@ -1291,8 +1482,13 @@ public final class MainActivity extends Activity {
 
   private void buildCuratedRouteCard(LinearLayout page, BusRoute r) {
     LinearLayout card = Views.card(page);
-    Views.cardHeaderBadge(card, "CURATED · " + r.badge(),
-        tag(r.durationText(), R.color.op_primary, R.color.op_primary_container), r.title(), null);
+    LinearLayout head = new LinearLayout(this);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView ov = Views.overline(head, "CURATED · " + r.badge());
+    ov.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+    head.addView(tag(r.durationText(), R.color.op_primary, R.color.op_primary_container));
+    card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+    routeTitleRow(card, r);
     if (!r.keyStops.isEmpty()) Views.body(card, "경유: " + joinStops(r.keyStops));
     if (!r.fare.isEmpty()) Views.caption(card, "요금: " + r.fare);
     if ("안내".equals(r.routeType)) {
@@ -1557,9 +1753,15 @@ public final class MainActivity extends Activity {
     Views.cardHeader(card, "SHORTCUT WEBHOOK", "단축어 트리거 서버", "아래 스위치를 켜면 로컬 HTTP 서버가 켜지고, iPhone 단축어가 보낸 요청을 기다립니다.");
     final boolean on = NextStopService.isServerOn();
     final boolean wanted = NextStopService.serverWanted(this);
-    card.addView(Views.statusRow(card, "서버 상태", on,
-        on ? "실행 중 · 포트 " + (NextStopService.serverPort() > 0 ? NextStopService.serverPort() : NextStopService.portOf(this)) : (wanted ? "시작 중…" : "중지됨")),
-        new LinearLayout.LayoutParams(-1, -2));
+    final String serverErr = NextStopService.serverError();
+    // v0.0.2: 바인딩 실패(포트 사용 중 등)를 "시작 중…"으로 영원히 두지 않고 실패로 보여 준다.
+    String serverStatus = on
+        ? "실행 중 · 포트 " + (NextStopService.serverPort() > 0 ? NextStopService.serverPort() : NextStopService.portOf(this))
+        : (!wanted ? "중지됨" : (!serverErr.isEmpty() ? "시작 실패" : "시작 중…"));
+    card.addView(Views.statusRow(card, "서버 상태", on, serverStatus), new LinearLayout.LayoutParams(-1, -2));
+    if (!on && wanted && !serverErr.isEmpty()) {
+      Views.callout(card, Views.Tone.WARNING, "서버를 시작하지 못했습니다", serverErr + " 포트를 바꾸거나 잠시 뒤 다시 켜 보세요.");
+    }
     Views.toggleRow(card, "단축어 트리거 서버 켜기", "같은 Wi-Fi·핫스팟에 iPhone이 연결되어 있어야 합니다. 알림 권한이 있으면 상태 알림이 표시됩니다.",
         wanted, (buttonView, isChecked) -> onServerToggle(isChecked));
 
@@ -1600,11 +1802,12 @@ public final class MainActivity extends Activity {
     settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
     boolean wasOn = NextStopService.isServerOn() || NextStopService.serverWanted(this);
     if (wasOn) {
-      NextStopService.stopServer(this);
-      main.postDelayed(() -> NextStopService.startServer(this), 300);
+      // v0.0.2: 중지 후 300ms 뒤 다시 시작하는 대신, 서비스가 한 번에 옛 소켓을 닫고 새 포트로 다시 바인딩한다.
+      NextStopService.restartServer(this);
     }
     toast("포트를 " + p + "로 저장했습니다");
     render();
+    if (wasOn) main.postDelayed(this::render, 350);
   }
 
   private void buildAddressCard(LinearLayout page) {
@@ -1666,11 +1869,12 @@ public final class MainActivity extends Activity {
       NextStopService.regenerateToken(this);
       boolean wasOn = NextStopService.serverWanted(this);
       if (wasOn) {
-        NextStopService.stopServer(this);
-        main.postDelayed(() -> NextStopService.startServer(this), 300);
+        // v0.0.2: 같은 방식으로 서비스가 한 번에 새 토큰 서버로 다시 바인딩한다.
+        NextStopService.restartServer(this);
       }
       toast("토큰을 새로 만들었습니다 — 단축어 URL도 다시 복사하세요");
       render();
+      if (wasOn) main.postDelayed(this::render, 350);
     });
     Views.caption(card, "토큰은 이 기기에만 저장되는 무작위 32자리 값입니다. 주소를 아는 다른 기기라도 토큰이 없으면 401로 거절합니다.");
   }

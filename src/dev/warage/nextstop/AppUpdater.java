@@ -44,8 +44,10 @@ public final class AppUpdater {
   /** Tagged asset download base (fallback path). */
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
+  /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
+  public static final String VERSION = "0.0.2";
   /** User-Agent sent with every update request. */
-  public static final String USER_AGENT = "NextStop/0.0.1";
+  public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
