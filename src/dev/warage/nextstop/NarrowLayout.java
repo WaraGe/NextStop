@@ -154,6 +154,15 @@ public final class NarrowLayout {
     return Math.max(0f, languageCellContentWidthDp(screenWidthDp, columns) - 22f);
   }
 
+  /**
+   * v0.0.4: label width in one cell of the 2-column ALERT choice grids (도착 진동 패턴 2×2, 미리 알림).
+   * Same geometry as a 2-column langChoiceCell: cell margins 3+3 dp, 8 dp padding each side, and a
+   * selected cell also loses 16 + 6 dp for its check badge.
+   */
+  public static float twoColumnSelectedTextWidthDp(int screenWidthDp) {
+    return languageSelectedTextWidthDp(screenWidthDp, LANGUAGE_TWO_COLUMNS);
+  }
+
   /** True when a STATUS checklist row should put its state pill under the label (narrow window). */
   public static boolean stackCheckPill(int screenWidthDp) {
     return screenWidthDp < STACK_PILL_BELOW_DP;

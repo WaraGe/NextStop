@@ -130,3 +130,32 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
 - v0.0.3: the quiet notification channel (`nextstop_alerts_quiet`) producing no sound on a real device while
   keeping vibration/popup, the bus search field / transfer caption / horizontally scrolling quick-start row at
   360 dp on device, and the light/dark contrast changes as rendered pixels (JVM/source-contract tests only).
+
+## 8. v0.0.4 벤치마크·감사 확인 (2026-12-26)
+
+- 벤치마크 출처(공개 소개·도움말 기준, 앱 화면을 직접 조작해 확인하지 않음): 하차벨 App Store 소개(11가지 커스텀 진동 패턴,
+  즐겨찾기 편집) <https://apps.apple.com/me/app/%ED%95%98%EC%B0%A8%EB%B2%A8/id6758746726>,
+  이어폰 위치 알림(진동 세기 약하게·보통·강하게) <https://earlocalert.suhsaechan.kr/>,
+  꼬끼오 알람(소리·진동·단계적 알람, 1정거장 전/3km 전) <https://cluckalarm.com/ko/>,
+  Transit GO(단계별 알림·알림 맞춤) <https://help.transitapp.com/article/549-how-to-use-go>,
+  내리GO(매너 진동모드·즐겨찾기) <https://apps.apple.com/me/app/%EB%82%B4%EB%A6%ACgo-%EB%B2%84%EC%8A%A4-%ED%95%98%EC%B0%A8-%EB%8F%84%EC%B0%A9-%EC%95%8C%EB%9E%8C/id6822344073>.
+- 진동 파형(밀리초): 기본 `0,420,160,420`(v0.0.1과 동일) · 강하게 `0,500,120,500,120,500` · 길게 `0,900` · 짧게 `0,200`.
+  모두 `VibrationEffect.createWaveform(pattern, -1)` 형식(첫 값은 시작 지연 0).
+- 데이터 재확인: 양산선 노포–북정 7역·2호선 양산중앙은 이 릴리스(2026-12-26) 기준 **2026-12-31 개통 예정**이며
+  개통식 12/30·첫차 노포 05:15 등은 1절 출처 그대로다. 시외버스 노포→양산시내 직통이 없다는 점(석계·통도사신평은
+  양산 하북면)도 4절 출처 그대로이며, 노선 데이터의 `stopsBetween()` 전수에서 중간 정류장이 없는 2개 시외 노선
+  (석계, 해운대)만 정거장 수 1개로 세어져 미리 알림을 분 단위로 대체했다.
+- v0.0.4 감사에서 재현한 결함: RideCountdown 정지 중 이벤트, MediaPause 상태 잔존, TriggerServer 같은 포트 재시작
+  BindException(기존 rebind 테스트가 5회 중 1~2회 간헐 실패하던 것으로 발견), 헤더 토큰 스텁, pre/preMin 주입,
+  중복 Content-Length, RouteStore id 충돌, RouteCodec 13필드 허용, 버전 사전 릴리스 문자열 비교, 1정류장 버스 즉시
+  미리 알림, 비활성 카운트다운의 서비스 깨우기, RideBook 시계 역행, 다크 선택 테두리(2.90)와 슬라이더 트랙
+  (라이트 2.77 / 다크 2.99)의 비텍스트 3:1 미달.
+
+## 9. Not verified at v0.0.4
+
+- Physical OPD2515 / ColorOS 17 runtime: install, foreground service, media-key pause on real video apps, notification
+  sound/quiet channel, and the 4 arrival vibration patterns' actual haptic feel.
+- A real iPhone Shortcuts request sending the token in a header (`X-NextStop-Token` / `Authorization: Bearer`) over Wi-Fi/hotspot.
+- The nickname dialog and 2×2 vibration grid rendered at 360 dp / large font / dark & light (static width math + source
+  contract tests only). TriggerServer header tokens, conflicting duplicate Content-Length and same-port restart were verified
+  only with live desktop JVM sockets.

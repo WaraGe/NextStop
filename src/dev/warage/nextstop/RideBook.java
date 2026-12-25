@@ -4,6 +4,7 @@ package dev.warage.nextstop;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,11 @@ import java.util.Map;
  * <p>저장 형식은 줄 하나에 구간 하나: {@code lineId|from|to|pinned|lastAt} (값은 퍼센트 인코딩).
  * 깨진 줄은 건너뛰고, 저장소가 비정상 텍스트로 덮여 해석할 수 없으면 원문을 백업 키
  * ({@link #BACKUP_KEY})에 보관한 뒤 빈 목록으로 시작한다. 저장소 입출력 예외는 밖으로 던지지 않는다.
+ *
+ * <p>v0.0.4: 즐겨찾기·최근 탑승 구간에 사용자가 붙인 **별칭**(예: "출근길")을 별도 키
+ * ({@link #ALIAS_KEY}, 줄당 {@code lineId|from|to|alias} 4필드)에 보관한다. 구간 저장 형식(5필드)은
+ * 그대로라 v0.0.3 이전 저장과 완전히 호환된다. 별칭은 최대 {@value #MAX_ALIAS}글자, 최대
+ * {@link #MAX_ALIASES}개이며, 빈 별칭을 넣으면 지운다.
  */
 public final class RideBook {
   /** 영속화 백엔드(RouteStore와 같은 모양). */
@@ -35,8 +41,14 @@ public final class RideBook {
 
   public static final String KEY = "rides_v1";
   public static final String BACKUP_KEY = "rides_v1_backup";
+  /** v0.0.4: 구간 별칭 저장 키(줄당 lineId|from|to|alias 4필드). */
+  public static final String ALIAS_KEY = "rides_v1_alias";
   public static final int MAX_RECENT = 4;
   public static final int MAX_PINNED = 4;
+  /** 별칭 최대 글자 수(코드 포인트 기준). */
+  public static final int MAX_ALIAS = 16;
+  /** 보관하는 별칭 최대 개수(초과하면 가장 오래전에 넣은 별칭부터 정리). */
+  public static final int MAX_ALIASES = 16;
 
   /** 저장된 지하철 구간 한 개. */
   public static final class Ride {
@@ -92,6 +104,8 @@ public final class RideBook {
 
   private final Storage storage;
   private final List<Ride> rides = new ArrayList<>();
+  /** 구간 키(Ride.key()) → 별칭. 삽입 순서를 유지해 상한을 넘으면 오래된 것부터 정리한다. */
+  private final Map<String, String> aliases = new LinkedHashMap<>();
 
   public RideBook(Storage storage) {
     this.storage = storage;
@@ -140,6 +154,100 @@ public final class RideBook {
         if (storage != null) storage.put(BACKUP_KEY, raw);
       } catch (RuntimeException ignored) {
       }
+    }
+    loadAliases();
+  }
+
+  // ---------------------------------------------------------------- v0.0.4 aliases
+
+  private void loadAliases() {
+    aliases.clear();
+    String raw = null;
+    try {
+      raw = storage == null ? null : storage.get(ALIAS_KEY);
+    } catch (RuntimeException ignored) {
+    }
+    if (raw == null || raw.isEmpty()) return;
+    for (String line : decodeLines(raw)) {
+      String s = line == null ? "" : line.trim();
+      if (s.isEmpty()) continue;
+      String[] p = s.split("\\|", -1);
+      if (p.length != 4) continue; // lineId|from|to|alias 정확히 4필드
+      try {
+        String lineId = RouteCodec.dec(p[0]);
+        String from = RouteCodec.dec(p[1]).trim();
+        String to = RouteCodec.dec(p[2]).trim();
+        String alias = sanitizeAlias(RouteCodec.dec(p[3]));
+        Ride candidate = new Ride(lineId, from, to, false, 0L);
+        if (!candidate.valid() || alias.isEmpty()) continue;
+        aliases.put(candidate.key(), alias);
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  /** 별칭을 공백·줄바꿈 정리 후 최대 {@link #MAX_ALIAS}코드 포인트로 다듬는다. 없으면 "". */
+  public static String sanitizeAlias(String raw) {
+    if (raw == null) return "";
+    StringBuilder sb = new StringBuilder();
+    int count = 0;
+    for (int i = 0; i < raw.length(); ) {
+      int cp = raw.codePointAt(i);
+      i += Character.charCount(cp);
+      if (cp == '\n' || cp == '\r' || cp == '\t') cp = ' ';
+      if (Character.isISOControl(cp)) continue;
+      if (count >= MAX_ALIAS) break;
+      sb.appendCodePoint(cp);
+      count++;
+    }
+    return sb.toString().trim();
+  }
+
+  /** 구간에 붙인 별칭. 없으면 빈 문자열. */
+  public String alias(String lineId, String from, String to) {
+    Ride candidate = new Ride(lineId, from, to, false, 0L);
+    String a = aliases.get(candidate.key());
+    return a == null ? "" : a;
+  }
+
+  /**
+   * 구간의 별칭을 설정한다(빈 문자열·공백이면 지움). 유효하지 않은 구간이면 아무것도 하지 않고 null.
+   * 반환값은 저장소에 있는 해당 구간(고정되지 않은 추천 구간이면 null)이다.
+   */
+  public Ride setAlias(String lineId, String from, String to, String alias) {
+    Ride candidate = new Ride(lineId, from, to, false, 0L);
+    if (!candidate.valid()) return null;
+    String clean = sanitizeAlias(alias);
+    if (clean.isEmpty()) {
+      aliases.remove(candidate.key());
+    } else {
+      if (!aliases.containsKey(candidate.key()) && aliases.size() >= MAX_ALIASES) {
+        Iterator<String> it = aliases.keySet().iterator();
+        if (it.hasNext()) {
+          it.next();
+          it.remove();
+        }
+      }
+      aliases.put(candidate.key(), clean);
+    }
+    persistAliases();
+    return find(candidate.lineId, candidate.from, candidate.to);
+  }
+
+  private void persistAliases() {
+    StringBuilder sb = new StringBuilder();
+    for (Map.Entry<String, String> e : aliases.entrySet()) {
+      String[] k = e.getKey().split("\u0000", -1);
+      if (k.length != 3) continue;
+      if (sb.length() > 0) sb.append('\n');
+      sb.append(RouteCodec.enc(k[0])).append('|')
+          .append(RouteCodec.enc(k[1])).append('|')
+          .append(RouteCodec.enc(k[2])).append('|')
+          .append(RouteCodec.enc(e.getValue()));
+    }
+    try {
+      if (storage != null) storage.put(ALIAS_KEY, sb.toString());
+    } catch (RuntimeException ignored) {
     }
   }
 
@@ -273,7 +381,8 @@ public final class RideBook {
     }
     if (at >= 0) {
       Ride prev = rides.get(at);
-      updated = new Ride(prev.lineId, prev.from, prev.to, prev.pinned, now);
+      // v0.0.4: 기기 시계가 뒤로 간 경우에도 최근 탑승 시각은 뒤로 가지 않게 최댓값을 유지한다.
+      updated = new Ride(prev.lineId, prev.from, prev.to, prev.pinned, Math.max(prev.lastAt, now));
       rides.set(at, updated);
     } else {
       rides.add(updated);

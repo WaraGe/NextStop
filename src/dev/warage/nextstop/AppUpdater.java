@@ -45,7 +45,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.3";
+  public static final String VERSION = "0.0.4";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -192,8 +192,61 @@ public final class AppUpdater {
     boolean preA = hasPrerelease(va);
     boolean preB = hasPrerelease(vb);
     if (preA != preB) return preA ? -1 : 1;
-    if (preA) return preSuffix(va).compareTo(preSuffix(vb));
+    if (preA) return comparePrerelease(preSuffix(va), preSuffix(vb));
     return 0;
+  }
+
+  /**
+   * v0.0.4: 시맨틱 버전의 사전 릴리스 식별자를 점으로 나눠 비교한다.
+   * 숫자 식별자는 수로 비교해 "beta.2 < beta.10"이 되고(예전에는 문자열 비교라 반대였다),
+   * 숫자 식별자는 영숫자 식별자보다 낮으며, 식별자가 적은 쪽이 낮다(1.0-alpha < 1.0-alpha.1).
+   */
+  private static int comparePrerelease(String a, String b) {
+    String[] pa = a.split("\\.", -1);
+    String[] pb = b.split("\\.", -1);
+    int n = Math.max(pa.length, pb.length);
+    for (int i = 0; i < n; i++) {
+      if (i >= pa.length) return -1;
+      if (i >= pb.length) return 1;
+      String x = pa[i];
+      String y = pb[i];
+      boolean nx = isDigits(x);
+      boolean ny = isDigits(y);
+      int c;
+      if (nx && ny) {
+        c = compareNumeric(x, y);
+      } else if (nx != ny) {
+        c = nx ? -1 : 1;
+      } else {
+        c = x.compareTo(y);
+      }
+      if (c != 0) return c < 0 ? -1 : 1;
+    }
+    return 0;
+  }
+
+  private static boolean isDigits(String s) {
+    if (s == null || s.isEmpty()) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
+  }
+
+  /** 앞의 0을 무시하고 자릿수 → 사전순으로 비교한다(아주 긴 숫자도 int 범위 넘김 없음). */
+  private static int compareNumeric(String x, String y) {
+    String a = stripLeadingZeros(x);
+    String b = stripLeadingZeros(y);
+    if (a.length() != b.length()) return a.length() < b.length() ? -1 : 1;
+    int c = a.compareTo(b);
+    return c == 0 ? 0 : (c < 0 ? -1 : 1);
+  }
+
+  private static String stripLeadingZeros(String s) {
+    int i = 0;
+    while (i < s.length() - 1 && s.charAt(i) == '0') i++;
+    return s.substring(i);
   }
 
   /** True when {@code latest} is strictly newer than {@code current}. */

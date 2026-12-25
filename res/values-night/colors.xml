@@ -27,7 +27,7 @@
   <color name="icon_bg_subway">#FF16324F</color>
   <color name="icon_bg_bus">#FF3A2A1A</color>
   <color name="op_choice_fill">#FF1B222C</color>
-  <color name="op_choice_stroke">#FF5A6A80</color>
-  <color name="op_slider_track">#FF55657A</color>
+  <color name="op_choice_stroke">#FF62748C</color>
+  <color name="op_slider_track">#FF5F7087</color>
   <color name="op_slider_thumb_ring">#FF101419</color>
 </resources>

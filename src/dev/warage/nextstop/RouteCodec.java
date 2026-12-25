@@ -10,6 +10,8 @@ import java.util.List;
 /**
  * 줄 하나에 노선 하나. 필드는 '|'로, 경유 정류장은 ';'로 구분하고 각 값은 퍼센트 인코딩해
  * 구분자·줄바꿈·한글이 안전하게 왕복한다. 형식이 깨진 줄은 조용히 건너뛴다.
+ * v0.0.4: 저장 형식은 정확히 12필드다 — 필드가 더 붙은 줄(예: 다른 코드가 끼워 넣은 값)은
+ * RideBook의 5필드 규칙처럼 깨진 줄로 보고 건너뛴다.
  */
 public final class RouteCodec {
   private RouteCodec() {}
@@ -46,7 +48,7 @@ public final class RouteCodec {
     for (String line : text.split("\n")) {
       if (line.trim().isEmpty()) continue;
       String[] p = line.split("\\|", -1);
-      if (p.length < FIELDS) continue;
+      if (p.length != FIELDS) continue;
       try {
         String id = dec(p[0]);
         if (id.isEmpty()) continue;

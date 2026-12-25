@@ -1,5 +1,42 @@
 # NextStop — Changelog
 
+## v0.0.4 — 2026-12-26
+
+`versionCode 4` · `versionName 0.0.4` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 새 기능 1 — 도착 진동 패턴 선택 (`VibrationChoice`, `AlightRunner`, `AlightSettings`)
+- 하차 시점 진동을 4가지 중 고른다: **기본**(`0,420,160,420` — v0.0.1부터의 진동 2번 그대로) · **강하게**(0.5초씩 3번) · **길게**(0.9초 1번) · **짧게**(0.2초 1번).
+- 연동·설정 → `ALERT` 카드의 **"도착 진동 패턴"** 2×2 선택 칸(360dp에서도 선택 배지까지 들어감)에서 고르고 `settings`의 `vibrate_pattern`에 저장. 모르는 저장값은 기본.
+- `AlightRunner.vibrate()`가 `VibrationEffect.createWaveform(pattern, -1)`로 선택한 파형을 울린다. 미리 알림 진동(짧게 260ms)은 그대로.
+- 벤치마크: 하차벨의 커스텀 진동 패턴, 이어폰 위치 알림의 진동 세기(약하게·보통·강하게), 꼬끼오 알람의 단계적 알람 → 4개 선택지로 간단히 반영.
+
+### 새 기능 2 — 구간 별칭 (`RideBook`, `MainActivity`)
+- **빠른 시작**의 최근·★즐겨찾기·추천 프리셋 행에 **[✎ 별칭]** 버튼. 별칭(예: `출근길`)이 제목이 되고 메타 줄에 원래 구간이 남는다.
+- 세 번째 불투명 Liquid Glass 다이얼로그(입력칸 + [별칭 지우기] [취소] [저장]).
+- 전용 키 `rides_v1_alias`(줄당 `lineId|from|to|alias` 4필드, 퍼센트 인코딩). 기존 `rides_v1` 5필드 형식은 그대로라 v0.0.3 저장과 완전 호환.
+- 최대 16글자(코드 포인트 — 이모지는 1글자), 최대 16개(넘으면 oldest 정리). 줄바꿈·탭→공백, 제어 문자 제거, 빈 값이면 삭제. 손상 별칭 줄은 무시.
+
+### 감사에서 고친 버그 (재현 + 회귀 테스트)
+- **RideCountdown 일시정지 중 이벤트**: 서비스 티커가 정지 중에도 `tick()`을 불러 미리 알림 구간·0초에서 멈춰 있으면 `PRE_ALERT`/`ALIGHT`가 울렸다 → `tick()`은 `running`일 때만 이벤트.
+- **MediaPause 상태 잔존·포커스 누수**: `pause(false)` 후에도 `keyPaused`가 남아 `confirmPausedAfterKey`가 포커스를 잡았다 → `pause()` 시작 시 초기화·기존 포커스 반납. `AndroidMediaOutput.requestTransientFocus`도 기존 포커스를 먼저 반납.
+- **TriggerServer 같은 포트 재시작 `BindException`(간헐)**: `stopAsync()`가 활성 연결 소켓을 남겨 느린 클라이언트가 포트를 잡고 있었다 → 활성 연결도 닫고 `start()`가 지정 포트일 때 최대 4회(40ms) 재시도. 느린 클라이언트를 붙인 채 재시작 5/5 성공.
+- **TriggerServer 헤더 토큰**: `X-NextStop-Token` · `Authorization: Bearer`(대소문자·공백 허용) 지원. 쿼리 → 본문 → 헤더 순, 빈 토큰은 다음 출처로 폴백.
+- **TriggerServer `pre`/`preMin` 주입**: 줄바꿈·임의 문자가 알림 문구에 들어가던 것을 1~9 / 1~60 ASCII 숫자만 허용으로 수정.
+- **TriggerServer 중복 `Content-Length`**: 값이 다른 두 헤더는 400 `bad_request`(요청 밀수 차단), 같은 값은 무시. 헤더 바이트에 CRLF 2바이트 포함.
+- **RouteStore id 충돌**: 쓰고 있는 id로 다른 노선을 add하면 재시작 때 하나가 사라지던 것 → 충돌 시 `newId()` 발급.
+- **RouteCodec 필드 수**: 13필드 이상도 받던 것을 정확히 12필드만 허용.
+- **AppUpdater 사전 릴리스 비교**: `beta.2` > `beta.10`으로 나오던 문자열 비교를 시맨틱 버전 숫자 비교로(`alpha < alpha.1`, `alpha.1 < alpha.beta`, `+build` 무시).
+- **시외버스 출발 직후 미리 알림**: `stopsBetween()==1`인 노포→석계 · 양산→해운대 시외버스가 첫 틱에 PRE_ALERT → `AlightSettings.preAlertPlan`이 stops≤1이면 분 단위(최소 2분)로 대체. 나머지 12개 버스 노선은 그대로.
+- **NextStopService 불필요한 포그라운드 시작**: 진행 중 카운트다운이 없을 때 `pauseTrip/resumeTrip/cancelTrip`이 서비스를 깨우지 않는다.
+- **RideBook 시계 역행**: 같은 구간 재기록 시 `lastAt`이 뒤로 가지 않게 최댓값 유지.
+- **비텍스트 대비 3:1 (WCAG 1.4.11)**: 다크 `op_choice_stroke` `#5A6A80 → #62748C`(2.90 → 3.35), 라이트 `op_slider_track` `#8C9DB1 → #788BA1`(2.77 → 3.50), 다크 `op_slider_track` `#55657A → #5F7087`(2.99 → 3.52).
+
+### 테스트
+- `sh tests/run-tests.sh`: **1027 체크** (v0.0.3 844 + v0.0.4 183). 6개 언어 README 구조/로컬 링크, 로컬 HTTP 서버 403→302 폴백 왕복, `storeVerifiedApk` 왕복·실패 시 이전 APK 보존, 실소켓 헤더 토큰·같은 포트 재시작 포함.
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.0.4.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.3 — 2026-12-26
 
 `versionCode 3` · `versionName 0.0.3` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).

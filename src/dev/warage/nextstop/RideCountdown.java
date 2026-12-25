@@ -12,7 +12,10 @@ package dev.warage.nextstop;
  * </ul>
  *
  * <p>이벤트({@link #PRE_ALERT}, {@link #ALIGHT})는 각각 한 번만 발생한다. 일시정지 중에는 시간이
- * 흐르지 않아 남은 시간·정거장 수가 그대로 유지되고, 취소하면 어떤 이벤트도 더 나오지 않는다.
+ * 흐르지 않아 남은 시간·정거장 수가 그대로 유지되고, <b>어떤 이벤트도 나오지 않는다</b>
+ * (v0.0.4: 서비스 티커가 일시정지 중에도 0.5초마다 {@link #tick(long)}을 부르므로, 남은 시간이
+ * 미리 알림 구간에 들어선 채 멈춰 있거나 0에 닿은 채 멈춰 있으면 미리 알림·도착이 일시정지 중에
+ * 울려 버리던 결함을 고쳤다). 취소하면 어떤 이벤트도 더 나오지 않는다.
  */
 public final class RideCountdown {
   public enum Event { NONE, PRE_ALERT, ALIGHT }
@@ -124,9 +127,12 @@ public final class RideCountdown {
     return remainingStops(now) <= preValue;
   }
 
-  /** 시간을 진행시키고 이번 틱에 발생한 이벤트를 돌려준다. 도착 이벤트가 미리 알림보다 우선한다. */
+  /**
+   * 시간을 진행시키고 이번 틱에 발생한 이벤트를 돌려준다. 도착 이벤트가 미리 알림보다 우선한다.
+   * v0.0.4: 일시정지 중(시작 안 함·정지·취소·도착 포함)에는 시계가 흐르지 않으므로 이벤트를 내지 않는다.
+   */
   public Event tick(long now) {
-    if (!started || cancelled || alighted) return Event.NONE;
+    if (!started || cancelled || alighted || !running) return Event.NONE;
     if (remainingMs(now) <= 0L) {
       alighted = true;
       running = false;

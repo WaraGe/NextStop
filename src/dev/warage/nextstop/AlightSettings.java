@@ -14,6 +14,8 @@ public final class AlightSettings {
   public static final String KEY_VIBRATE_POPUP = "vibrate_popup";
   /** v0.0.3: 하차 알림 소리(켜면 알림 채널 소리, 끄면 진동·팝업만). */
   public static final String KEY_ALERT_SOUND = "alert_sound";
+  /** v0.0.4: 도착 알림 진동 패턴 id({@link VibrationChoice}). */
+  public static final String KEY_VIBRATE_PATTERN = "vibrate_pattern";
   public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전
   public static final String KEY_PRE_VALUE = "pre_value";
   public static final String KEY_GPS = "gps_enabled";
@@ -29,6 +31,7 @@ public final class AlightSettings {
   public static final boolean DEFAULT_MEDIA_PAUSE = true;
   public static final boolean DEFAULT_VIBRATE_POPUP = true;
   public static final boolean DEFAULT_ALERT_SOUND = true;
+  public static final String DEFAULT_VIBRATE_PATTERN = VibrationChoice.DEFAULT_ID;
   public static final int DEFAULT_PRE_MODE = RideCountdown.MODE_STOPS;
   public static final int DEFAULT_PRE_VALUE = 1;
   public static final boolean DEFAULT_GPS = false;
@@ -82,6 +85,22 @@ public final class AlightSettings {
     return value + "정거장 전";
   }
 
+  /**
+   * v0.0.4: 버스 노선의 미리 알림 계획 {mode, value}.
+   *
+   * <p>노선 데이터에 중간 정류장이 없거나(stops 0) 승차·하차 두 정류장만 적혀 1개로 세어지는
+   * 구간(예: 노포→석계·양산→해운대 시외버스)은 "1정거장 전"이 출발 직후 첫 틱에 바로 울려
+   * 버린다. 정거장 수를 모를 때처럼 분 단위 미리 알림으로 대신한다(최소 2분).
+   */
+  public static int[] preAlertPlan(int stops, int mode, int value) {
+    int m = normalizePreMode(mode);
+    int v = normalizePreValue(m, value);
+    if (m == RideCountdown.MODE_STOPS && stops <= 1) {
+      return new int[] {RideCountdown.MODE_MINUTES, Math.max(2, Math.min(30, v == 1 ? 2 : v))};
+    }
+    return new int[] {m, v};
+  }
+
   /** API 키를 화면에 보여 줄 때 끝 4자리만 남긴다. 비었으면 빈 문자열. */
   public static String maskKey(String key) {
     if (key == null || key.trim().isEmpty()) return "";
@@ -102,6 +121,11 @@ public final class AlightSettings {
   /** 알림 소리 설정에 따라 게시할 채널 ID. 꺼져 있으면 무음 채널(진동·팝업은 유지)을 고른다. */
   public static String alertChannel(boolean sound) {
     return sound ? CHANNEL_ALERTS : CHANNEL_ALERTS_QUIET;
+  }
+
+  /** v0.0.4: 저장된 진동 패턴 id를 정규화한다(모르는 값 → 기본). */
+  public static String vibratePatternOrDefault(String raw) {
+    return VibrationChoice.normalize(raw);
   }
 
   /** 32자리 16진 토큰(영문 소문자+숫자)인지. */

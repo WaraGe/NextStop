@@ -106,11 +106,16 @@ public final class RouteStore {
     return null;
   }
 
-  /** 새 노선을 추가하고 id를 붙여 돌려준다. 이미 같은 노선(지역·번호·승차·하차)이 있으면 null. */
+  /**
+   * 새 노선을 추가하고 id를 붙여 돌려준다. 이미 같은 노선(지역·번호·승차·하차)이 있으면 null.
+   * v0.0.4: 이미 쓰고 있는 id가 들어오면 그대로 덮어쓰지 않고 새 id({@link #newId()})를 붙인다.
+   * 예전에는 같은 id의 노선 둘이 메모리에 함께 남았다가 다시 읽을 때 하나가 사라졌다.
+   */
   public BusRoute add(BusRoute route) {
     if (route == null) return null;
     for (BusRoute b : routes) if (b.sameRouteAs(route)) return null;
-    BusRoute created = route.withId(route.id == null || route.id.isEmpty() ? newId() : route.id);
+    String id = route.id == null || route.id.isEmpty() || find(route.id) != null ? newId() : route.id;
+    BusRoute created = route.withId(id);
     routes.add(created);
     persist();
     return created;

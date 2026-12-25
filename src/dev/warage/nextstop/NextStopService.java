@@ -238,15 +238,23 @@ public final class NextStopService extends Service {
     launch(c, i);
   }
 
+  /**
+   * v0.0.4: 진행 중인 카운트다운이 없으면(trip == null) 서비스를 깨우지 않는다. 예전에는 도착 직후
+   * [일시정지]·[취소]를 누르면 할 일이 없는데도 포그라운드 서비스를 새로 시작해 "NextStop 준비됨"
+   * 알림을 띄우다 곧바로 스스로 종료했다.
+   */
   public static void pauseTrip(Context c) {
+    if (trip == null) return;
     launch(c, new Intent(ACTION_TRIP_PAUSE));
   }
 
   public static void resumeTrip(Context c) {
+    if (trip == null) return;
     launch(c, new Intent(ACTION_TRIP_RESUME));
   }
 
   public static void cancelTrip(Context c) {
+    if (trip == null) return;
     launch(c, new Intent(ACTION_TRIP_CANCEL));
   }
 

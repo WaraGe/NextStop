@@ -87,6 +87,11 @@ final class AlightRunner {
     return AlightSettings.alertChannel(alertSoundEnabled(c));
   }
 
+  /** v0.0.4: 도착 알림 진동 패턴 id(기본·강하게·길게·짧게). 모르는 저장값은 기본. */
+  static String vibratePatternId(Context c) {
+    return VibrationChoice.normalize(prefs(c).getString(AlightSettings.KEY_VIBRATE_PATTERN, null));
+  }
+
   /** 하차 알림을 실행하고 영상 일시정지 결과를 돌려준다. */
   static MediaPause.Result fire(Context context, String label, String source) {
     final Context ctx = context.getApplicationContext();
@@ -154,7 +159,8 @@ final class AlightRunner {
     Vibrator v = vibrator(ctx);
     if (v == null) return;
     try {
-      long[] pattern = {0L, 420L, 160L, 420L};
+      // v0.0.4: 연동·설정의 "도착 진동 패턴"(기본·강하게·길게·짧게). 기본은 v0.0.1과 같은 파형이다.
+      long[] pattern = VibrationChoice.pattern(vibratePatternId(ctx));
       if (Build.VERSION.SDK_INT >= 26) {
         v.vibrate(VibrationEffect.createWaveform(pattern, -1));
       } else {

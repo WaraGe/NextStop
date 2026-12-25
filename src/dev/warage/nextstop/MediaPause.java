@@ -32,8 +32,17 @@ public final class MediaPause {
     this.out = out;
   }
 
-  /** 영상 일시정지 옵션에 따라 일시정지를 시도한다. 옵션이 꺼져 있으면 아무것도 하지 않는다. */
+  /**
+   * 영상 일시정지 옵션에 따라 일시정지를 시도한다. 옵션이 꺼져 있으면 아무것도 하지 않는다.
+   *
+   * <p>v0.0.4: 호출할 때마다 이전 호출의 상태(정지 키 전송 여부·잡고 있던 포커스)를 먼저
+   * 정리한다. 예전에는 pause(true)가 정지 키를 보낸 뒤 pause(false)를 불러도 {@code keyPaused}가
+   * 남아, 뒤이은 {@link #confirmPausedAfterKey(boolean)}가 실제로는 보내지도 않은 정지 키를
+   * 확인한 것처럼 오디오 포커스를 잡았다.
+   */
   public Result pause(boolean enabled) {
+    keyPaused = false;
+    if (focusHeld) releaseFocus();
     if (!enabled) return Result.SKIPPED;
     if (out == null) return Result.FAILED;
     boolean keyOk;

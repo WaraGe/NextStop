@@ -955,7 +955,7 @@ public final class MainActivity extends Activity {
         "빠른 시작 · 최근 탑승 / 즐겨찾기",
         quick.isEmpty()
             ? "아직 최근 탑승 기록이 없습니다. 아래 추천 프리셋으로 1탭 출발해 보세요."
-            : "한 번 누르면 바로 카운트다운을 시작합니다. ↔ 반대 방향 · ★ 고정(즐겨찾기).");
+            : "한 번 누르면 바로 카운트다운을 시작합니다. ↔ 반대 방향 · ★ 고정(즐겨찾기) · ✎ 별칭.");
 
     if (quick.isEmpty()) {
       for (RideBook.Ride r : RideBook.presets()) addQuickRideRow(card, r, true);
@@ -994,7 +994,9 @@ public final class MainActivity extends Activity {
     card.addView(box, new LinearLayout.LayoutParams(-1, -2));
 
     TextView title = new TextView(this);
-    title.setText((ride.pinned ? "★ " : "") + ride.title());
+    // v0.0.4: 구간 별칭(예: 출근길)을 붙였으면 제목으로 보여 주고, 아래 메타에 원래 구간을 적는다.
+    final String rideAlias = rideBook().alias(line.id, ride.from, ride.to);
+    title.setText((ride.pinned ? "★ " : "") + (rideAlias.isEmpty() ? ride.title() : rideAlias));
     title.setTextSize(Views.BODY + 1);
     title.setTypeface(Views.medium());
     title.setTextColor(ink(R.color.op_text));
@@ -1002,7 +1004,7 @@ public final class MainActivity extends Activity {
     title.setEllipsize(TextUtils.TruncateAt.END);
     box.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
-    String meta = (preset ? "추천 · " : "") + line.shortName + " · 정거장 " + trip.stops + "개 · 약 " + trip.estMinutes + "분";
+    String meta = (preset ? "추천 · " : "") + (rideAlias.isEmpty() ? "" : ride.title() + " · ") + line.shortName + " · 정거장 " + trip.stops + "개 · 약 " + trip.estMinutes + "분";
     if (line.openingSoon()) meta += " · 개통 예정";
     // v0.0.3: 양산선은 1호선(노포)·2호선(양산중앙) 환승 노선임을 메타에 분명히 적는다.
     if ("yangsan".equals(line.id)) meta += " · 노포(1호선)·양산중앙(2호선) 환승";
@@ -1034,6 +1036,67 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
     plp.setMargins(dp(8), 0, 0, 0);
     btns.addView(pin, plp);
+
+    // v0.0.4: 구간 별칭(이름 붙이기) — 예: "출근길", "양가 가는 길".
+    Button aliasBtn = smallButton(rideAlias.isEmpty() ? "✎ 별칭" : "✎ 별칭 편집", false, () -> showAliasDialog(line, ride));
+    aliasBtn.setContentDescription(ride.title() + " 별칭 설정");
+    LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+    alp.setMargins(dp(8), 0, 0, 0);
+    btns.addView(aliasBtn, alp);
+  }
+
+  /**
+   * v0.0.4: 구간 별칭 편집 다이얼로그(불투명 Liquid Glass). blank로 저장하면 별칭이 지워진다.
+   * 벤치마크: 하차벨·카카오지하철처럼 즐겨찾는 구간에 내가 알아보는 이름을 붙인다.
+   */
+  private void showAliasDialog(final MetroData.Line line, final RideBook.Ride ride) {
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(24);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView title = new TextView(this);
+    title.setText("구간 별칭");
+    title.setTextSize(Views.TITLE);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    box.addView(title);
+
+    final String current = rideBook().alias(line.id, ride.from, ride.to);
+    Views.caption(box, ride.title() + " · " + line.shortName);
+    final EditText input = field("예: 출근길 (비우면 지워짐)", current, InputType.TYPE_CLASS_TEXT);
+    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
+    ilp.setMargins(0, dp(10), 0, 0);
+    box.addView(input, ilp);
+    Views.caption(box, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
+
+    LinearLayout btns = Views.actions(box);
+    Views.button(btns, "별칭 지우기", () -> {
+      rideBook().setAlias(line.id, ride.from, ride.to, "");
+      dialog.dismiss();
+      toast("별칭을 지웠습니다");
+      render();
+    });
+    Views.button(btns, "취소", dialog::dismiss);
+    Views.primaryButton(btns, "저장", () -> {
+      String clean = RideBook.sanitizeAlias(input.getText().toString());
+      rideBook().setAlias(line.id, ride.from, ride.to, clean);
+      dialog.dismiss();
+      toast(clean.isEmpty() ? "별칭을 지웠습니다" : "별칭: " + clean);
+      render();
+    });
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
   }
 
   /** 구간을 선택한 상태로 만들고 하차 카운트다운을 시작한다. 최근 탑승에도 기록한다. */
@@ -1553,10 +1616,11 @@ public final class MainActivity extends Activity {
     int mode = preMode();
     int value = preValue();
     if (r.alertBefore > 0 && mode == RideCountdown.MODE_STOPS) value = r.alertBefore;
-    if (mode == RideCountdown.MODE_STOPS && stops <= 0) {
-      mode = RideCountdown.MODE_MINUTES;
-      value = Math.max(2, Math.min(30, value == 1 ? 2 : value));
-    }
+    // v0.0.4: 중간 정류장 정보가 없어 1개로 세어지는 구간(예: 노포→석계 시외버스)은 출발 직후
+    // "1정거장 전"이 바로 울리므로 분 단위로 대신한다(AlightSettings.preAlertPlan).
+    int[] plan = AlightSettings.preAlertPlan(stops, mode, value);
+    mode = plan[0];
+    value = plan[1];
     String label = r.badge() + " · " + r.title();
     NextStopService.startTrip(this, label, r.estMinutes, stops, mode, value);
     requestNotifPermissionIfNeeded();
@@ -1768,7 +1832,7 @@ public final class MainActivity extends Activity {
     buildAddressCard(page);
     buildShortcutGuideCard(page);
 
-    section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 · 알림 소리 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
+    section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 패턴 · 알림 소리 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
     buildAlertCard(page);
     buildTestCard(page);
 
@@ -2009,6 +2073,27 @@ public final class MainActivity extends Activity {
         boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
         (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked));
 
+    // v0.0.4: 도착 진동 패턴 선택(기본 · 강하게 · 길게 · 짧게). 2×2 격자로 360dp에서도 잘리지 않는다.
+    Views.divider(card);
+    TextView vl = Views.heading(card, "도착 진동 패턴");
+    vl.setPadding(0, 0, 0, dp(2));
+    final String vibId =
+        VibrationChoice.normalize(
+            settings().getString(AlightSettings.KEY_VIBRATE_PATTERN, AlightSettings.DEFAULT_VIBRATE_PATTERN));
+    Views.caption(card, "현재 설정: " + VibrationChoice.label(vibId) + " · " + VibrationChoice.detail(vibId));
+    List<VibrationChoice.Option> vopts = VibrationChoice.options();
+    for (int i = 0; i < vopts.size(); i += 2) {
+      LinearLayout vrow = new LinearLayout(this);
+      vrow.setOrientation(LinearLayout.HORIZONTAL);
+      vrow.setPadding(dp(3), dp(6), dp(3), 0);
+      for (int j = i; j < Math.min(i + 2, vopts.size()); j++) {
+        final VibrationChoice.Option opt = vopts.get(j);
+        Views.langChoiceCell(vrow, opt.label, opt.id.equals(vibId), () -> setVibratePattern(opt.id));
+      }
+      card.addView(vrow, new LinearLayout.LayoutParams(-1, -2));
+    }
+    Views.caption(card, "하차 시점 진동만 바뀝니다. 미리 알림 진동(짧게 한 번)은 그대로입니다.");
+
     Views.divider(card);
     TextView hl = Views.heading(card, "미리 알림");
     hl.setPadding(0, 0, 0, dp(2));
@@ -2057,6 +2142,14 @@ public final class MainActivity extends Activity {
     int v = AlightSettings.normalizePreValue(m, value);
     settings().edit().putInt(AlightSettings.KEY_PRE_MODE, m).putInt(AlightSettings.KEY_PRE_VALUE, v).apply();
     toast("미리 알림: " + AlightSettings.preLabel(m, v));
+    render();
+  }
+
+  /** v0.0.4: 도착 진동 패턴을 저장한다(기본·강하게·길게·짧게). */
+  private void setVibratePattern(String id) {
+    String v = VibrationChoice.normalize(id);
+    settings().edit().putString(AlightSettings.KEY_VIBRATE_PATTERN, v).apply();
+    toast("도착 진동 패턴: " + VibrationChoice.label(v));
     render();
   }
 

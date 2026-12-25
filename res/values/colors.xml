@@ -30,6 +30,6 @@
   <color name="icon_bg_bus">#FF3A2A1A</color>
   <color name="op_choice_fill">#FFEBF0F6</color>
   <color name="op_choice_stroke">#FF74879D</color>
-  <color name="op_slider_track">#FF8C9DB1</color>
+  <color name="op_slider_track">#FF788BA1</color>
   <color name="op_slider_thumb_ring">#FFFFFFFF</color>
 </resources>

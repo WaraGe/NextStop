@@ -44,6 +44,8 @@ final class AndroidMediaOutput implements MediaPause.Output {
   public boolean requestTransientFocus() {
     AudioManager am = audio();
     if (am == null) return false;
+    // v0.0.4: 이전 요청을 반납하지 않고 새 요청을 만들면 이전 AudioFocusRequest가 남는다.
+    if (focused) abandonFocus();
     try {
       AudioAttributes attrs =
           new AudioAttributes.Builder()

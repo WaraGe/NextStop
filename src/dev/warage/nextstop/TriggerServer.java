@@ -16,8 +16,13 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -29,6 +34,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>{@code GET|POST /alight?token=…&label=…[&pre=1|&preMin=3]} — 토큰 일치 시 200 + 콜백,
  *       토큰이 없거나 다르면 401, 경로가 다르면 404, 메서드가 다르면 405.
  * </ul>
+ *
+ * <p>v0.0.4: 토큰은 쿼리({@code token=})·POST 본문에 더해 HTTP 헤더
+ * {@code X-NextStop-Token} 또는 {@code Authorization: Bearer <토큰>}으로도 받는다(대소문자 무시).
+ * {@code pre}/{@code preMin}은 숫자 범위(1~9 / 1~60)만 받아 알림 문구에 임의 문자·줄바꿈이
+ * 섞이지 않게 한다. 서로 다른 {@code Content-Length} 헤더가 두 번 오면 요청 밀수를 막기 위해 400이다.
  *
  * <p>요청 처리는 {@link #respond}로 분리해 소켓 없이도 검증한다. {@link #stop()}은 서버 소켓을 닫고
  * 스레드를 정리해 포트와 자원을 누수 없이 반납한다.
@@ -75,6 +85,9 @@ public final class TriggerServer {
   private final Callback callback;
   private final AtomicBoolean running = new AtomicBoolean(false);
   private final AtomicInteger activeConnections = new AtomicInteger(0);
+  /** v0.0.4: 처리 중인 연결 소켓들 — stopAsync가 같이 닫아 포트 반납을 막지 않게 한다. */
+  private final Set<Socket> connections =
+      Collections.newSetFromMap(new ConcurrentHashMap<Socket, Boolean>());
   private volatile ServerSocket serverSocket;
   private volatile Thread thread;
   private volatile int boundPort = -1;
@@ -102,17 +115,43 @@ public final class TriggerServer {
   /** 서버를 시작하고 실제 포트를 돌려준다. 이미 실행 중이면 현재 포트. */
   public synchronized int start() throws IOException {
     if (isRunning()) return boundPort;
-    ServerSocket ss = new ServerSocket();
-    ss.setReuseAddress(true);
-    ss.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), requestedPort), 8);
-    serverSocket = ss;
-    boundPort = ss.getLocalPort();
-    running.set(true);
-    Thread t = new Thread(this::acceptLoop, "NextStopTriggerServer");
-    t.setDaemon(true);
-    thread = t;
-    t.start();
-    return boundPort;
+    // v0.0.4: 직전 stopAsync가 닫은 연결이 아직 포트를 잡고 있는 순간이 있어(CLOSE_WAIT/FIN_WAIT)
+    // 같은 포트로의 재바인딩이 간헐적으로 BindException으로 실패했었다(토큰·포트 변경 재시작 경로).
+    // 지정 포트일 때만 짧게 몇 번 재시도한다(진짜 다른 앱이 쓰는 포트면 120ms 뒤 같은 오류).
+    IOException last = null;
+    int attempts = requestedPort == 0 ? 1 : 4;
+    for (int attempt = 0; attempt < attempts; attempt++) {
+      ServerSocket ss = new ServerSocket();
+      ss.setReuseAddress(true);
+      try {
+        ss.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), requestedPort), 8);
+      } catch (IOException e) {
+        try {
+          ss.close();
+        } catch (IOException ignored) {
+        }
+        last = e;
+        if (attempt < attempts - 1) {
+          try {
+            Thread.sleep(40L);
+          } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw e;
+          }
+          continue;
+        }
+        throw e;
+      }
+      serverSocket = ss;
+      boundPort = ss.getLocalPort();
+      running.set(true);
+      Thread t = new Thread(this::acceptLoop, "NextStopTriggerServer");
+      t.setDaemon(true);
+      thread = t;
+      t.start();
+      return boundPort;
+    }
+    throw last == null ? new IOException("bind failed") : last;
   }
 
   /**
@@ -149,6 +188,15 @@ public final class TriggerServer {
       } catch (IOException ignored) {
       }
     }
+    // v0.0.4: 처리 중인 연결도 닫는다. 예전에는 리스닝 소켓만 닫아, 느린 클라이언트 연결이
+    // 남아 있으면 같은 포트로 곧바로 다시 바인딩할 때 BindException이 났다(재시작 실패).
+    for (Socket c : new ArrayList<>(connections)) {
+      try {
+        c.close();
+      } catch (IOException | RuntimeException ignored) {
+      }
+    }
+    connections.clear();
     thread = null;
     boundPort = -1;
   }
@@ -172,11 +220,13 @@ public final class TriggerServer {
         continue;
       }
       final Socket conn = socket;
+      connections.add(conn);
       activeConnections.incrementAndGet();
       Thread handler = new Thread(() -> {
         try {
           handleConnection(conn);
         } finally {
+          connections.remove(conn);
           activeConnections.decrementAndGet();
         }
       }, "NextStopTriggerConn");
@@ -221,10 +271,11 @@ public final class TriggerServer {
       int headerBytes = requestLine.length();
       int contentLength = 0;
       String contentType = "";
+      Map<String, String> headers = new LinkedHashMap<>();
       while (true) {
         String h = readLine(in, MAX_HEADER_BYTES);
         if (h == null || h.isEmpty()) break;
-        headerBytes += h.length();
+        headerBytes += h.length() + 2;
         if (headerBytes > MAX_HEADER_BYTES) {
           writeResponse(socket.getOutputStream(), new Response(431, "Request Header Fields Too Large",
               "{\"ok\":false,\"error\":\"header_too_large\"}"));
@@ -234,11 +285,25 @@ public final class TriggerServer {
         if (colon > 0) {
           String name = h.substring(0, colon).trim().toLowerCase(Locale.ROOT);
           String value = h.substring(colon + 1).trim();
+          if (name.isEmpty()) continue;
+          if (headers.containsKey(name)) {
+            // v0.0.4: 같은 Content-Length가 서로 다른 값으로 두 번 오면 요청 밀수(앞뒀다 뒤에
+            // 다른 길이의 본문을 붙이는 수법)를 막기 위해 400으로 거절한다. 같은 값의 중복은 무시.
+            if (name.equals("content-length") && !headers.get(name).equals(value)) {
+              writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
+                  "{\"ok\":false,\"error\":\"bad_request\"}"));
+              return;
+            }
+            continue;
+          }
+          headers.put(name, value);
           if (name.equals("content-length")) {
             try {
               contentLength = Integer.parseInt(value);
             } catch (NumberFormatException ignored) {
+              contentLength = 0;
             }
+            if (contentLength < 0) contentLength = 0;
           } else if (name.equals("content-type")) {
             contentType = value.toLowerCase(Locale.ROOT);
           }
@@ -266,7 +331,7 @@ public final class TriggerServer {
             "{\"ok\":false,\"error\":\"bad_request\"}"));
         return;
       }
-      Result result = respond(parts[0], parts[1], body, contentType, token);
+      Result result = respond(parts[0], parts[1], body, contentType, token, headers);
       writeResponse(socket.getOutputStream(), result.response);
       if (result.triggerLabel != null && callback != null) {
         try {
@@ -309,8 +374,23 @@ public final class TriggerServer {
     out.flush();
   }
 
-  /** 요청을 판정한다(소켓 없이도 호출 가능). */
+  /** 요청을 판정한다(소켓 없이도 호출 가능). 헤더 없이 쿼리·본문 토큰만 본다. */
   public static Result respond(String method, String target, String body, String contentType, String token) {
+    return respond(method, target, body, contentType, token, null);
+  }
+
+  /**
+   * v0.0.4: HTTP 헤더까지 보고 판정한다. 헤더 이름은 소문자, 값은 트림된 상태여야 한다(소켓 경로의
+   * {@code handleConnection}이 그렇게 만든다). 토큰은 쿼리 → 본문 → {@code X-NextStop-Token} →
+   * {@code Authorization: Bearer} 순서로 찾는다.
+   */
+  public static Result respond(
+      String method,
+      String target,
+      String body,
+      String contentType,
+      String token,
+      Map<String, String> headers) {
     String m = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
     String path = target == null ? "/" : target;
     String query = "";
@@ -342,7 +422,7 @@ public final class TriggerServer {
 
     String supplied = params.get("token");
     if (supplied == null || supplied.isEmpty()) supplied = bodyParams.get("token");
-    if (supplied == null) supplied = headerToken(target);
+    if (supplied == null || supplied.isEmpty()) supplied = headerToken(headers);
     if (!constantTimeEquals(token, supplied)) {
       return new Result(new Response(401, "Unauthorized",
           "{\"ok\":false,\"error\":\"unauthorized\"}"), null, null);
@@ -358,16 +438,48 @@ public final class TriggerServer {
     String preMin = params.get("preMin");
     if (preMin == null) preMin = bodyParams.get("preMin");
     String source = "iPhone 단축어";
-    if (pre != null && !pre.isEmpty()) source += " · " + pre + "정거장 전";
-    if (preMin != null && !preMin.isEmpty()) source += " · " + preMin + "분 전";
+    // v0.0.4: pre/preMin은 1~9 / 1~60 숫자만 받는다. URL 인코딩된 줄바꿈·임의 문자열이
+    // 알림 제목·본문(source)으로 들어가던 문제를 막는다.
+    Integer preStops = parseSmallInt(pre, 1, 9);
+    if (preStops != null) source += " · " + preStops + "정거장 전";
+    Integer preMinutes = parseSmallInt(preMin, 1, 60);
+    if (preMinutes != null) source += " · " + preMinutes + "분 전";
 
     String json = "{\"ok\":true,\"label\":\"" + jsonEscape(label) + "\",\"message\":\"alight alert triggered\"}";
     return new Result(new Response(200, "OK", json), label, source);
   }
 
-  private static String headerToken(String target) {
-    // (미사용 예약) 헤더 토큰 지원 확장 자리. 현재는 쿼리/본문 토큰만 사용한다.
+  /** v0.0.4: 쿼리·본문에 토큰이 없을 때 HTTP 헤더에서 토큰을 찾는다. */
+  private static String headerToken(Map<String, String> headers) {
+    if (headers == null || headers.isEmpty()) return null;
+    String direct = headers.get("x-nextstop-token");
+    if (direct != null && !direct.trim().isEmpty()) return direct.trim();
+    String auth = headers.get("authorization");
+    if (auth != null) {
+      String a = auth.trim();
+      if (a.length() > 7 && a.regionMatches(true, 0, "Bearer ", 0, 7)) {
+        String t = a.substring(7).trim();
+        if (!t.isEmpty()) return t;
+      }
+    }
     return null;
+  }
+
+  /** 0~9 ASCII 숫자로만 된 짧은 정수이고 lo~hi 범위일 때만 돌려준다. 아니면 null. */
+  private static Integer parseSmallInt(String raw, int lo, int hi) {
+    if (raw == null) return null;
+    String s = raw.trim();
+    if (s.isEmpty() || s.length() > 3) return null;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return null;
+    }
+    try {
+      int v = Integer.parseInt(s);
+      return v >= lo && v <= hi ? v : null;
+    } catch (NumberFormatException e) {
+      return null;
+    }
   }
 
   private static String sanitizeLabel(String label) {
