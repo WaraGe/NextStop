@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop — 저장 노선 직렬화(줄 단위, 퍼센트 인코딩) · 순수 Java.
+package dev.warage.nextstop;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 줄 하나에 노선 하나. 필드는 '|'로, 경유 정류장은 ';'로 구분하고 각 값은 퍼센트 인코딩해
+ * 구분자·줄바꿈·한글이 안전하게 왕복한다. 형식이 깨진 줄은 조용히 건너뛴다.
+ */
+public final class RouteCodec {
+  private RouteCodec() {}
+
+  private static final String FIELD_SEP = "|";
+  private static final String STOP_SEP = ";";
+  private static final int FIELDS = 12;
+
+  public static String encode(List<BusRoute> routes) {
+    StringBuilder sb = new StringBuilder();
+    if (routes == null) return "";
+    for (BusRoute r : routes) {
+      if (r == null) continue;
+      if (sb.length() > 0) sb.append('\n');
+      sb.append(enc(r.id)).append(FIELD_SEP)
+          .append(enc(r.region)).append(FIELD_SEP)
+          .append(enc(r.routeNo)).append(FIELD_SEP)
+          .append(enc(r.routeType)).append(FIELD_SEP)
+          .append(enc(r.boardingStop)).append(FIELD_SEP)
+          .append(enc(r.targetStop)).append(FIELD_SEP)
+          .append(encStops(r.keyStops)).append(FIELD_SEP)
+          .append(r.estMinutes).append(FIELD_SEP)
+          .append(r.alertBefore).append(FIELD_SEP)
+          .append(enc(r.fare)).append(FIELD_SEP)
+          .append(enc(r.note)).append(FIELD_SEP)
+          .append(r.curated ? "1" : "0");
+    }
+    return sb.toString();
+  }
+
+  public static List<BusRoute> decode(String text) {
+    List<BusRoute> out = new ArrayList<>();
+    if (text == null || text.isEmpty()) return out;
+    for (String line : text.split("\n")) {
+      if (line.trim().isEmpty()) continue;
+      String[] p = line.split("\\|", -1);
+      if (p.length < FIELDS) continue;
+      try {
+        String id = dec(p[0]);
+        if (id.isEmpty()) continue;
+        String region = dec(p[1]);
+        String routeNo = dec(p[2]);
+        String routeType = dec(p[3]);
+        String boarding = dec(p[4]);
+        String target = dec(p[5]);
+        List<String> stops = decStops(p[6]);
+        int minutes = clampInt(Integer.parseInt(p[7].trim()), 1, 600, 10);
+        int alert = clampInt(Integer.parseInt(p[8].trim()), 0, 9, 0);
+        String fare = dec(p[9]);
+        String note = dec(p[10]);
+        boolean curated = "1".equals(p[11].trim());
+        out.add(new BusRoute(id, region, routeNo, routeType, boarding, target, stops, minutes, alert, fare, note, curated));
+      } catch (RuntimeException ignored) {
+        // 깨진 줄 하나 때문에 전체 저장 목록을 잃지 않는다.
+      }
+    }
+    return out;
+  }
+
+  private static int clampInt(int v, int lo, int hi, int fallback) {
+    if (v < lo || v > hi) return fallback;
+    return v;
+  }
+
+  private static String encStops(List<String> stops) {
+    StringBuilder sb = new StringBuilder();
+    if (stops == null) return "";
+    for (String s : stops) {
+      if (s == null) continue;
+      if (sb.length() > 0) sb.append(STOP_SEP);
+      sb.append(enc(s));
+    }
+    return sb.toString();
+  }
+
+  private static List<String> decStops(String raw) {
+    List<String> out = new ArrayList<>();
+    if (raw == null || raw.isEmpty()) return out;
+    for (String s : raw.split(STOP_SEP, -1)) {
+      String d = dec(s).trim();
+      if (!d.isEmpty()) out.add(d);
+    }
+    return out;
+  }
+
+  /** UTF-8 퍼센트 인코딩: A-Z a-z 0-9 - _ . ~ 만 그대로 둔다. */
+  public static String enc(String s) {
+    if (s == null) return "";
+    byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
+    StringBuilder sb = new StringBuilder(bytes.length + 8);
+    for (byte b : bytes) {
+      int c = b & 0xff;
+      if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+          || c == '-' || c == '_' || c == '.' || c == '~') {
+        sb.append((char) c);
+      } else {
+        sb.append('%');
+        sb.append(Character.toUpperCase(Character.forDigit((c >> 4) & 0xf, 16)));
+        sb.append(Character.toUpperCase(Character.forDigit(c & 0xf, 16)));
+      }
+    }
+    return sb.toString();
+  }
+
+  /** 퍼센트 디코딩(UTF-8). 잘못된 % 시퀀스는 글자 그대로 둔다. */
+  public static String dec(String s) {
+    if (s == null || s.isEmpty()) return "";
+    ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      if (ch == '%' && i + 2 < s.length()) {
+        int hi = Character.digit(s.charAt(i + 1), 16);
+        int lo = Character.digit(s.charAt(i + 2), 16);
+        if (hi >= 0 && lo >= 0) {
+          out.write((hi << 4) | lo);
+          i += 2;
+          continue;
+        }
+      }
+      byte[] utf8 = String.valueOf(ch).getBytes(StandardCharsets.UTF_8);
+      out.write(utf8, 0, utf8.length);
+    }
+    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+  }
+}

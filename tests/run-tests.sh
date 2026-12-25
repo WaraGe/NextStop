@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+# NextStop v0.0.1 — desktop JVM unit tests (pure-Java core, no Android imports).
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+JAVAC="${JAVAC:-javac}"
+JAVA="${JAVA:-java}"
+if ! command -v "$JAVAC" >/dev/null 2>&1 && [ -x /workspace/.cache/toolchain/jdk/bin/javac ]; then
+  JAVAC=/workspace/.cache/toolchain/jdk/bin/javac
+  JAVA=/workspace/.cache/toolchain/jdk/bin/java
+fi
+
+echo "== Compiling pure-Java core =="
+rm -rf build/test-classes
+mkdir -p build/test-classes
+"$JAVAC" -encoding UTF-8 --release 8 -nowarn -d build/test-classes \
+  src/dev/warage/nextstop/Palette.java \
+  src/dev/warage/nextstop/ThemeMode.java \
+  src/dev/warage/nextstop/GlassOpacity.java \
+  src/dev/warage/nextstop/GlassSliderTrack.java \
+  src/dev/warage/nextstop/NarrowLayout.java \
+  src/dev/warage/nextstop/SingleFlight.java \
+  src/dev/warage/nextstop/Lang.java \
+  src/dev/warage/nextstop/MetroData.java \
+  src/dev/warage/nextstop/BusRoute.java \
+  src/dev/warage/nextstop/BusData.java \
+  src/dev/warage/nextstop/RouteCodec.java \
+  src/dev/warage/nextstop/RouteStore.java \
+  src/dev/warage/nextstop/RideCountdown.java \
+  src/dev/warage/nextstop/UrlBuilder.java \
+  src/dev/warage/nextstop/TriggerServer.java \
+  src/dev/warage/nextstop/MediaPause.java \
+  src/dev/warage/nextstop/GpsSupport.java \
+  src/dev/warage/nextstop/AlightSettings.java \
+  src/dev/warage/nextstop/IconChoice.java \
+  src/dev/warage/nextstop/UpdatePopup.java \
+  src/dev/warage/nextstop/AppUpdater.java \
+  tests/dev/warage/nextstop/NextStopTest.java
+
+echo "== Running JVM unit tests =="
+"$JAVA" -cp build/test-classes dev.warage.nextstop.NextStopTest
+echo ""
+echo "ALL TESTS PASSED"

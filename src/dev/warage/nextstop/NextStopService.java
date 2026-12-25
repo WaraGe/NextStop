@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.warage.nextstop;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+import java.security.SecureRandom;
+import java.util.Locale;
+
+/**
+ * NextStop 포그라운드 서비스.
+ *
+ * <ul>
+ *   <li>iPhone 단축어용 로컬 HTTP 트리거 서버({@link TriggerServer}) 호스팅
+ *   <li>하차 카운트다운({@link RideCountdown}) 진행 — 미리 알림/도착 이벤트를 1초마다 판정
+ *   <li>선택 시 GPS 위치 수신(상태 표시용, v0.0.1)
+ * </ul>
+ *
+ * 서버·카운트다운·GPS가 모두 꺼지면 서비스는 스스로 종료한다.
+ */
+public final class NextStopService extends Service {
+  public static final int NOTI_FG = 4301;
+
+  public static final String ACTION_SERVER_ON = "dev.warage.nextstop.action.SERVER_ON";
+  public static final String ACTION_SERVER_OFF = "dev.warage.nextstop.action.SERVER_OFF";
+  public static final String ACTION_TRIP_START = "dev.warage.nextstop.action.TRIP_START";
+  public static final String ACTION_TRIP_PAUSE = "dev.warage.nextstop.action.TRIP_PAUSE";
+  public static final String ACTION_TRIP_RESUME = "dev.warage.nextstop.action.TRIP_RESUME";
+  public static final String ACTION_TRIP_CANCEL = "dev.warage.nextstop.action.TRIP_CANCEL";
+  public static final String ACTION_GPS_SYNC = "dev.warage.nextstop.action.GPS_SYNC";
+  public static final String ACTION_SYNC = "dev.warage.nextstop.action.SYNC";
+
+  public static final String EXTRA_LABEL = "label";
+  public static final String EXTRA_SOURCE = "source";
+  public static final String EXTRA_MESSAGE = "message";
+  public static final String EXTRA_PAUSE_TEXT = "pause_text";
+  public static final String EXTRA_PAUSE_RESULT = "pause_result";
+  public static final String EXTRA_MINUTES = "minutes";
+  public static final String EXTRA_STOPS = "stops";
+  public static final String EXTRA_PRE_MODE = "pre_mode";
+  public static final String EXTRA_PRE_VALUE = "pre_value";
+
+  public static final String BROADCAST_STATE = "dev.warage.nextstop.STATE_CHANGED";
+  public static final String BROADCAST_ALIGHT = "dev.warage.nextstop.ALIGHT";
+  public static final String BROADCAST_PRE = "dev.warage.nextstop.PRE_ALERT";
+
+  // ---- 프로세스 내 공유 상태(UI가 읽는다) ----
+  private static volatile boolean running;
+  private static volatile boolean serverOn;
+  private static volatile int boundPort = -1;
+  private static volatile RideCountdown trip;
+  private static volatile String tripLabel = "";
+  private static volatile String tripWhenText = "";
+  private static volatile long tripTotalMs = 0L;
+  private static volatile String gpsFix = "";
+  private static volatile long gpsFixAt = 0L;
+  private static volatile boolean gpsListening = false;
+
+  private Handler handler;
+  private TriggerServer server;
+  private LocationManager locationManager;
+  private LocationListener locationListener;
+  private boolean tickerScheduled;
+
+  // ---------------------------------------------------------------- static UI helpers
+
+  public static boolean isRunning() { return running; }
+  public static boolean isServerOn() { return serverOn; }
+  public static int serverPort() { return boundPort; }
+  public static boolean tripActive() { return trip != null; }
+  public static String tripLabel() { return tripLabel; }
+  public static long tripTotalMs() { return tripTotalMs; }
+  public static String gpsFixText() { return gpsFix; }
+  public static long gpsFixAt() { return gpsFixAt; }
+  public static boolean gpsListening() { return gpsListening; }
+
+  public static boolean tripPaused() {
+    RideCountdown t = trip;
+    return t != null && t.isStarted() && !t.isRunning() && !t.isAlighted() && !t.isCancelled();
+  }
+
+  public static long tripRemainingMs() {
+    RideCountdown t = trip;
+    return t == null ? 0L : t.remainingMs(SystemClock.elapsedRealtime());
+  }
+
+  public static int tripRemainingStops() {
+    RideCountdown t = trip;
+    return t == null ? 0 : t.remainingStops(SystemClock.elapsedRealtime());
+  }
+
+  public static int tripTotalStops() {
+    RideCountdown t = trip;
+    return t == null ? 0 : t.totalStops();
+  }
+
+  public static String tripPreText() {
+    RideCountdown t = trip;
+    if (t == null) return "";
+    return AlightSettings.preLabel(t.mode(), t.preValue());
+  }
+
+  /** mm:ss 형태의 남은 시간. */
+  public static String formatClock(long ms) {
+    long total = Math.max(0L, ms) / 1000L;
+    long m = total / 60L;
+    long s = total % 60L;
+    return String.format(Locale.US, "%02d:%02d", m, s);
+  }
+
+  /** GPS 프로바이더(하드웨어) 존재 여부. OPD2515처럼 GPS가 없는 기기는 false. */
+  public static boolean hasGpsProvider(Context c) {
+    try {
+      if (!c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS)) return false;
+      LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+      if (lm == null) return false;
+      java.util.List<String> providers = lm.getAllProviders();
+      return providers != null && providers.contains(LocationManager.GPS_PROVIDER);
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  public static GpsSupport.Status computeGpsStatus(Context c) {
+    boolean provider = hasGpsProvider(c);
+    boolean enabled = false;
+    if (provider) {
+      try {
+        LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+        enabled = lm != null && lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+      } catch (RuntimeException e) {
+        enabled = false;
+      }
+    }
+    boolean perm =
+        c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    return GpsSupport.evaluate(provider, enabled, perm);
+  }
+
+  // ---------------------------------------------------------------- static commands
+
+  private static SharedPreferences prefs(Context c) {
+    return c.getApplicationContext().getSharedPreferences(AlightSettings.PREFS, Context.MODE_PRIVATE);
+  }
+
+  /** 설치당 한 번 만드는 32자리 16진 트리거 토큰. */
+  public static String ensureToken(Context c) {
+    SharedPreferences p = prefs(c);
+    String token = p.getString(AlightSettings.KEY_TOKEN, null);
+    if (AlightSettings.isTokenFormat(token)) return token;
+    byte[] raw = new byte[16];
+    new SecureRandom().nextBytes(raw);
+    StringBuilder sb = new StringBuilder(32);
+    for (byte b : raw) {
+      sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+      sb.append(Character.forDigit(b & 0xf, 16));
+    }
+    token = sb.toString();
+    p.edit().putString(AlightSettings.KEY_TOKEN, token).apply();
+    return token;
+  }
+
+  public static void regenerateToken(Context c) {
+    prefs(c).edit().remove(AlightSettings.KEY_TOKEN).apply();
+    ensureToken(c);
+  }
+
+  public static int portOf(Context c) {
+    Object v = prefs(c).getAll().get(AlightSettings.KEY_PORT);
+    return AlightSettings.portOrDefault(v == null ? null : String.valueOf(v));
+  }
+
+  public static boolean serverWanted(Context c) {
+    return AlightSettings.parseBool(prefs(c).getString(AlightSettings.KEY_SERVER_WANTED, null), false);
+  }
+
+  public static boolean gpsWanted(Context c) {
+    return AlightSettings.parseBool(prefs(c).getString(AlightSettings.KEY_GPS, null), AlightSettings.DEFAULT_GPS);
+  }
+
+  private static void launch(Context c, Intent i) {
+    i.setClass(c.getApplicationContext(), NextStopService.class);
+    if (Build.VERSION.SDK_INT >= 26) c.getApplicationContext().startForegroundService(i);
+    else c.getApplicationContext().startService(i);
+  }
+
+  public static void startServer(Context c) {
+    prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
+    launch(c, new Intent(ACTION_SERVER_ON));
+  }
+
+  public static void stopServer(Context c) {
+    prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(false)).apply();
+    if (!running) return;
+    try {
+      launch(c, new Intent(ACTION_SERVER_OFF));
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  public static void startTrip(Context c, String label, int minutes, int stops, int preMode, int preValue) {
+    Intent i = new Intent(ACTION_TRIP_START);
+    i.putExtra(EXTRA_LABEL, label);
+    i.putExtra(EXTRA_MINUTES, Math.max(1, Math.min(600, minutes)));
+    i.putExtra(EXTRA_STOPS, Math.max(0, stops));
+    i.putExtra(EXTRA_PRE_MODE, preMode);
+    i.putExtra(EXTRA_PRE_VALUE, preValue);
+    launch(c, i);
+  }
+
+  public static void pauseTrip(Context c) {
+    launch(c, new Intent(ACTION_TRIP_PAUSE));
+  }
+
+  public static void resumeTrip(Context c) {
+    launch(c, new Intent(ACTION_TRIP_RESUME));
+  }
+
+  public static void cancelTrip(Context c) {
+    launch(c, new Intent(ACTION_TRIP_CANCEL));
+  }
+
+  /** GPS 설정 변경을 서비스에 반영한다(켜져 있으면 서비스도 시작). */
+  public static void syncGps(Context c) {
+    boolean wanted = gpsWanted(c);
+    if (wanted) launch(c, new Intent(ACTION_GPS_SYNC));
+    else if (running) {
+      try {
+        launch(c, new Intent(ACTION_GPS_SYNC));
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- lifecycle
+
+  @Override
+  public void onCreate() {
+    super.onCreate();
+    running = true;
+    handler = new Handler(Looper.getMainLooper());
+    AlightRunner.ensureChannels(this);
+    ensureToken(this);
+  }
+
+  @Override
+  public int onStartCommand(Intent intent, int flags, int startId) {
+    AlightRunner.ensureChannels(this);
+    // 포그라운드 서비스는 onStartCommand 안에서 즉시 알림을 걸어야 한다(Android 8+).
+    promote();
+    String action = intent == null ? null : intent.getAction();
+    if (ACTION_SERVER_ON.equals(action)) {
+      startServerInternal();
+    } else if (ACTION_SERVER_OFF.equals(action)) {
+      stopServerInternal();
+    } else if (ACTION_TRIP_START.equals(action)) {
+      int minutes = intent.getIntExtra(EXTRA_MINUTES, 10);
+      int stops = intent.getIntExtra(EXTRA_STOPS, 0);
+      int preMode = AlightSettings.normalizePreMode(intent.getIntExtra(EXTRA_PRE_MODE, AlightSettings.DEFAULT_PRE_MODE));
+      int preValue = AlightSettings.normalizePreValue(preMode, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
+      if (preMode == RideCountdown.MODE_STOPS && stops <= 0) {
+        // 정거장 수를 모르면 분 단위 미리 알림으로 대체(값은 분으로 해석).
+        preMode = RideCountdown.MODE_MINUTES;
+      }
+      startTripInternal(intent.getStringExtra(EXTRA_LABEL), minutes, stops, preMode, preValue);
+    } else if (ACTION_TRIP_PAUSE.equals(action)) {
+      if (trip != null) trip.pause(SystemClock.elapsedRealtime());
+      broadcastState();
+      updateNotification();
+    } else if (ACTION_TRIP_RESUME.equals(action)) {
+      if (trip != null) trip.resume(SystemClock.elapsedRealtime());
+      broadcastState();
+      updateNotification();
+    } else if (ACTION_TRIP_CANCEL.equals(action)) {
+      if (trip != null) trip.cancel();
+      trip = null;
+      tripLabel = "";
+      broadcastState();
+      updateNotification();
+    } else if (ACTION_GPS_SYNC.equals(action)) {
+      applyGps();
+    } else {
+      // ACTION_SYNC: 저장된 서버 의사에 맞춰 서버만 맞춘다.
+      if (serverWanted(this) && !serverOn) startServerInternal();
+      applyGps();
+    }
+    if (action != null && !ACTION_SERVER_OFF.equals(action) && !ACTION_TRIP_CANCEL.equals(action)) {
+      // 서버 의사가 꺼져 있어도 트립이 끝났을 수 있으니 정리 기회를 준다.
+    }
+    maybeStopSelf();
+    return START_NOT_STICKY;
+  }
+
+  @Override
+  public void onDestroy() {
+    trip = null;
+    tripLabel = "";
+    stopServerInternal();
+    stopGps();
+    if (handler != null) handler.removeCallbacksAndMessages(null);
+    tickerScheduled = false;
+    running = false;
+    broadcastState();
+    super.onDestroy();
+  }
+
+  @Override
+  public IBinder onBind(Intent intent) {
+    return null;
+  }
+
+  // ---------------------------------------------------------------- trip
+
+  private void startTripInternal(String label, int minutes, int stops, int preMode, int preValue) {
+    if (trip != null) trip.cancel();
+    long totalMs = Math.max(1, minutes) * 60000L;
+    RideCountdown t = new RideCountdown(totalMs, preMode, preValue, stops);
+    t.start(SystemClock.elapsedRealtime());
+    tripLabel = label == null || label.trim().isEmpty() ? "하차 지점" : label.trim();
+    tripWhenText = AlightSettings.preLabel(preMode, preValue);
+    tripTotalMs = totalMs;
+    trip = t;
+    broadcastState();
+    updateNotification();
+    scheduleTicker();
+  }
+
+  private void scheduleTicker() {
+    if (handler == null) return;
+    handler.removeCallbacks(ticker);
+    tickerScheduled = true;
+    handler.postDelayed(ticker, 500L);
+  }
+
+  private final Runnable ticker =
+      new Runnable() {
+        @Override
+        public void run() {
+          tickerScheduled = false;
+          RideCountdown t = trip;
+          if (t == null) {
+            updateNotification();
+            maybeStopSelf();
+            return;
+          }
+          RideCountdown.Event e = t.tick(SystemClock.elapsedRealtime());
+          if (e == RideCountdown.Event.PRE_ALERT) {
+            AlightRunner.preAlert(NextStopService.this, tripLabel, tripWhenText);
+            broadcastState();
+            updateNotification();
+          } else if (e == RideCountdown.Event.ALIGHT) {
+            AlightRunner.fire(NextStopService.this, tripLabel, "카운트다운 도착");
+            trip = null;
+            tripLabel = "";
+            broadcastState();
+            updateNotification();
+            maybeStopSelf();
+            return;
+          } else if (t.isRunning()) {
+            updateNotification();
+          }
+          if (trip != null) {
+            tickerScheduled = true;
+            handler.postDelayed(this, 500L);
+          }
+        }
+      };
+
+  // ---------------------------------------------------------------- server
+
+  private void startServerInternal() {
+    if (serverOn && server != null && server.isRunning()) {
+      broadcastState();
+      return;
+    }
+    String token = ensureToken(this);
+    int port = portOf(this);
+    TriggerServer s = new TriggerServer(port, token, (label, source, remote) -> {
+      // 서버 스레드 → 메인 스레드: 하차 알림 실행
+      final String fLabel = label;
+      final String fSource = source;
+      handler.post(() -> AlightRunner.fire(NextStopService.this, fLabel, fSource));
+    });
+    try {
+      boundPort = s.start();
+      server = s;
+      serverOn = true;
+    } catch (Exception e) {
+      server = null;
+      serverOn = false;
+      boundPort = -1;
+    }
+    broadcastState();
+    updateNotification();
+  }
+
+  private void stopServerInternal() {
+    TriggerServer s = server;
+    server = null;
+    serverOn = false;
+    boundPort = -1;
+    if (s != null) {
+      try {
+        s.stop();
+      } catch (RuntimeException ignored) {
+      }
+    }
+    broadcastState();
+  }
+
+  // ---------------------------------------------------------------- GPS (v0.0.1: status/fix display)
+
+  private void applyGps() {
+    boolean wanted = gpsWanted(this);
+    GpsSupport.Status status = computeGpsStatus(this);
+    boolean shouldListen = wanted && status == GpsSupport.Status.OK;
+    if (shouldListen) {
+      if (!gpsListening) startGps();
+    } else {
+      stopGps();
+    }
+    broadcastState();
+    updateNotification();
+  }
+
+  private void startGps() {
+    try {
+      LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+      if (lm == null) return;
+      if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return;
+      locationManager = lm;
+      locationListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location location) {
+          if (location == null) return;
+          gpsFix = GpsSupport.formatFix(location.getLatitude(), location.getLongitude(), location.getAccuracy());
+          gpsFixAt = System.currentTimeMillis();
+          broadcastState();
+        }
+
+        @Override
+        public void onStatusChanged(String provider, int status, Bundle extras) {}
+
+        @Override
+        public void onProviderEnabled(String provider) {
+          broadcastState();
+        }
+
+        @Override
+        public void onProviderDisabled(String provider) {
+          stopGps();
+          broadcastState();
+        }
+      };
+      Location last = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+      if (last != null) {
+        gpsFix = GpsSupport.formatFix(last.getLatitude(), last.getLongitude(), last.getAccuracy());
+        gpsFixAt = System.currentTimeMillis();
+      }
+      lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 0f, locationListener, Looper.getMainLooper());
+      gpsListening = true;
+    } catch (RuntimeException e) {
+      gpsListening = false;
+    }
+  }
+
+  private void stopGps() {
+    if (!gpsListening) return;
+    gpsListening = false;
+    try {
+      if (locationManager != null && locationListener != null) {
+        locationManager.removeUpdates(locationListener);
+      }
+    } catch (RuntimeException ignored) {
+    }
+    locationManager = null;
+    locationListener = null;
+  }
+
+  // ---------------------------------------------------------------- foreground notification
+
+  private boolean shouldStay() {
+    return serverWanted(this) || trip != null || (gpsWanted(this) && computeGpsStatus(this) == GpsSupport.Status.OK);
+  }
+
+  private void maybeStopSelf() {
+    if (!shouldStay()) {
+      try {
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+        else stopForeground(true);
+      } catch (RuntimeException ignored) {
+      }
+      stopSelf();
+    }
+  }
+
+  private void promote() {
+    Notification n = buildForegroundNotification(fgText());
+    try {
+      if (Build.VERSION.SDK_INT >= 34) {
+        startForeground(NOTI_FG, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+      } else {
+        startForeground(NOTI_FG, n);
+      }
+    } catch (RuntimeException e) {
+      // 알림 권한/타입 문제로 승격이 막히면 서비스는 계속 돌지만 알림이 없을 수 있다.
+    }
+  }
+
+  private String fgText() {
+    RideCountdown t = trip;
+    if (t != null) {
+      long rem = t.remainingMs(SystemClock.elapsedRealtime());
+      String clock = formatClock(rem);
+      if (!t.isRunning()) return "하차 카운트다운 일시정지 · " + clock + " · " + tripLabel;
+      return "하차 카운트다운 · " + clock + " 남음 · " + tripLabel;
+    }
+    if (serverOn) return "단축어 트리거 서버 실행 중 · 포트 " + (boundPort > 0 ? boundPort : portOf(this));
+    if (gpsListening) return "GPS 위치 수신 중";
+    return "NextStop 준비됨";
+  }
+
+  private Notification buildForegroundNotification(String text) {
+    Notification.Builder b =
+        Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(this, AlightRunner.CH_SERVICE)
+            : new Notification.Builder(this);
+    b.setSmallIcon(R.drawable.ic_stat_nextstop)
+        .setContentTitle("NextStop")
+        .setContentText(text)
+        .setStyle(new Notification.BigTextStyle().bigText(text))
+        .setContentIntent(AlightRunner.openAppIntent(this))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setShowWhen(false)
+        .setCategory(Notification.CATEGORY_SERVICE)
+        .setPriority(Notification.PRIORITY_LOW);
+    return b.build();
+  }
+
+  private void updateNotification() {
+    if (handler == null) return;
+    NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+    if (nm == null) return;
+    try {
+      nm.notify(NOTI_FG, buildForegroundNotification(fgText()));
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private void broadcastState() {
+    try {
+      Intent i = new Intent(BROADCAST_STATE);
+      i.setPackage(getPackageName());
+      sendBroadcast(i);
+    } catch (RuntimeException ignored) {
+    }
+  }
+}

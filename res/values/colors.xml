@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- NextStop light palette: pure neutral solid background (#F5F6F8) — no gradients, no orbs,
+     no colored background tints. Semantic op_* names mirror the PadCTS/PadFont design system. -->
+<resources>
+  <color name="op_background">#FFF5F6F8</color>
+  <color name="op_surface">#FFFFFFFF</color>
+  <color name="op_surface_high">#FFEDEFF2</color>
+  <color name="op_outline">#FFD5DAE1</color>
+  <color name="op_text">#FF10161D</color>
+  <color name="op_text_secondary">#FF434E5C</color>
+  <color name="op_text_muted">#FF667180</color>
+  <color name="op_primary">#FF1B5FA8</color>
+  <color name="op_on_primary">#FFFFFFFF</color>
+  <color name="op_primary_container">#FFDCE8F7</color>
+  <color name="op_on_primary_container">#FF0D2E55</color>
+  <color name="op_success">#FF1D7A48</color>
+  <color name="op_success_container">#FFDDF3E6</color>
+  <color name="op_danger">#FFB3261E</color>
+  <color name="op_danger_container">#FFFBE3E1</color>
+  <color name="op_warning">#FF8A5A00</color>
+  <color name="op_warning_container">#FFFDF0D5</color>
+  <color name="op_scrim">#80000000</color>
+  <color name="icon_bg">#FF0E1014</color>
+  <!-- Adaptive launcher icon backgrounds for the five selectable icon variants. -->
+  <color name="icon_bg_classic">#FF0E1014</color>
+  <color name="icon_bg_dark">#FF000000</color>
+  <color name="icon_bg_light">#FFF5F6F8</color>
+  <color name="icon_bg_subway">#FF16324F</color>
+  <color name="icon_bg_bus">#FF3A2A1A</color>
+  <color name="op_choice_fill">#FFEBF0F6</color>
+  <color name="op_choice_stroke">#FF74879D</color>
+  <color name="op_slider_track">#FF8C9DB1</color>
+  <color name="op_slider_thumb_ring">#FFFFFFFF</color>
+</resources>

@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.warage.nextstop"
+    android:versionCode="1"
+    android:versionName="0.0.1">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+
+  <!-- Minimal permissions only:
+       INTERNET / ACCESS_NETWORK_STATE — local HTTP trigger server + in-app GitHub update check
+       FOREGROUND_SERVICE / FOREGROUND_SERVICE_SPECIAL_USE — trigger server & countdown keep running
+       POST_NOTIFICATIONS — foreground/alert notifications on Android 13+
+       VIBRATE — alight vibration
+       ACCESS_FINE_LOCATION — optional, requested only when the user turns on GPS detection
+       REQUEST_INSTALL_PACKAGES — only for the in-app updater's system install screen -->
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+
+  <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW"/>
+      <data android:mimeType="application/vnd.android.package-archive"/>
+    </intent>
+  </queries>
+
+  <application
+      android:label="@string/app_name"
+      android:icon="@mipmap/ic_launcher_classic"
+      android:roundIcon="@mipmap/ic_launcher_classic_round"
+      android:allowBackup="false"
+      android:supportsRtl="true"
+      android:theme="@style/AppTheme">
+
+    <!-- UI entry point. The launcher icon is provided by the five <activity-alias> entries below
+         so the user can switch between the five icon variants (LauncherIcons). -->
+    <activity
+        android:name=".MainActivity"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection"/>
+
+    <activity-alias
+        android:name=".LauncherClassic"
+        android:targetActivity=".MainActivity"
+        android:enabled="true"
+        android:exported="true"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher_classic"
+        android:roundIcon="@mipmap/ic_launcher_classic_round">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherDark"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher_dark"
+        android:roundIcon="@mipmap/ic_launcher_dark_round">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherLight"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher_light"
+        android:roundIcon="@mipmap/ic_launcher_light_round">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherSubway"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher_subway"
+        android:roundIcon="@mipmap/ic_launcher_subway_round">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherBus"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher_bus"
+        android:roundIcon="@mipmap/ic_launcher_bus_round">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+
+    <!-- Foreground service: local HTTP trigger server (iPhone Shortcuts) + alight countdown +
+         optional GPS status listener. -->
+    <service
+        android:name=".NextStopService"
+        android:exported="false"
+        android:foregroundServiceType="specialUse">
+      <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="Local HTTP webhook trigger server for iPhone Shortcuts and alight countdown while the user has enabled the trigger server or a ride countdown"/>
+    </service>
+
+    <!-- App-private, non-exported provider that serves only cache/updates/NextStop-*.apk to the
+         system install screen via a temporary read grant (in-app updater). -->
+    <provider
+        android:name=".UpdateProvider"
+        android:authorities="dev.warage.nextstop.updates"
+        android:exported="false"
+        android:grantUriPermissions="true"/>
+  </application>
+</manifest>

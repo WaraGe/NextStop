@@ -1,0 +1,18 @@
+# Build artifacts
+/build/
+/nextstop-unsigned.apk
+/NextStop-*.apk
+/NextStop-*.apk.idsig
+/NextStop-*.apk.sha256
+
+# Local secrets — never commit keystores or env files
+*.jks
+*.keystore
+keystore.properties
+keystore.env
+/keystore/
+
+# IDE
+/.gradle/
+/.idea/
+*.iml

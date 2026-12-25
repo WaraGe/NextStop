@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.warage.nextstop;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+
+/**
+ * 하차 알림 한 번의 전체 동작: (1) 영상·미디어 일시정지, (2) 진동, (3) 고우선 알림 게시,
+ * (4) 앱 내 팝업을 위한 로컬 브로드캐스트. 테스트 버튼과 실제 알림이 같은 경로를 쓴다.
+ */
+final class AlightRunner {
+  private AlightRunner() {}
+
+  static final String CH_ALERTS = "nextstop_alerts";
+  static final String CH_SERVICE = "nextstop_service";
+  static final int NOTI_ALERT_ID = 4302;
+
+  private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+  static void ensureChannels(Context context) {
+    if (Build.VERSION.SDK_INT < 26) return;
+    NotificationManager nm = context.getSystemService(NotificationManager.class);
+    if (nm == null) return;
+    NotificationChannel service =
+        new NotificationChannel(CH_SERVICE, context.getString(R.string.channel_service), NotificationManager.IMPORTANCE_LOW);
+    service.setDescription(context.getString(R.string.channel_service_desc));
+    service.enableVibration(false);
+    service.setShowBadge(false);
+    nm.createNotificationChannel(service);
+
+    NotificationChannel alerts =
+        new NotificationChannel(CH_ALERTS, context.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH);
+    alerts.setDescription(context.getString(R.string.channel_alerts_desc));
+    alerts.enableVibration(false); // 진동은 VIBRATE 권한의 패턴으로 직접 울린다
+    alerts.enableLights(false);
+    alerts.setShowBadge(true);
+    nm.createNotificationChannel(alerts);
+  }
+
+  private static SharedPreferences prefs(Context c) {
+    return c.getApplicationContext().getSharedPreferences(AlightSettings.PREFS, Context.MODE_PRIVATE);
+  }
+
+  static boolean mediaPauseEnabled(Context c) {
+    return AlightSettings.parseBool(
+        prefs(c).getString(AlightSettings.KEY_MEDIA_PAUSE, null), AlightSettings.DEFAULT_MEDIA_PAUSE);
+  }
+
+  static boolean vibratePopupEnabled(Context c) {
+    return AlightSettings.parseBool(
+        prefs(c).getString(AlightSettings.KEY_VIBRATE_POPUP, null), AlightSettings.DEFAULT_VIBRATE_POPUP);
+  }
+
+  /** 하차 알림을 실행하고 영상 일시정지 결과를 돌려준다. */
+  static MediaPause.Result fire(Context context, String label, String source) {
+    final Context ctx = context.getApplicationContext();
+    ensureChannels(ctx);
+    String safeLabel = label == null || label.trim().isEmpty() ? "하차 지점" : label.trim();
+    String safeSource = source == null ? "" : source;
+
+    // 1) 영상·미디어 일시정지
+    boolean mediaOn = mediaPauseEnabled(ctx);
+    final MediaPause mp = new MediaPause(new AndroidMediaOutput(ctx));
+    MediaPause.Result result = mp.pause(mediaOn);
+    if (result == MediaPause.Result.PAUSED_BY_FOCUS) {
+      MAIN.postDelayed(mp::releaseFocus, 2500L);
+    }
+    String pauseText = MediaPause.describe(result);
+
+    // 2) 진동 + 3) 알림
+    boolean vib = vibratePopupEnabled(ctx);
+    if (vib) vibrate(ctx);
+    if (vib) {
+      postAlertNotification(ctx, "하차 알림 · " + safeLabel, safeSource.isEmpty() ? pauseText : safeSource + " · " + pauseText);
+    }
+
+    // 4) 앱 내 팝업/카드 갱신용 브로드캐스트
+    Intent event = new Intent(NextStopService.BROADCAST_ALIGHT);
+    event.setPackage(ctx.getPackageName());
+    event.putExtra(NextStopService.EXTRA_LABEL, safeLabel);
+    event.putExtra(NextStopService.EXTRA_SOURCE, safeSource);
+    event.putExtra(NextStopService.EXTRA_PAUSE_TEXT, pauseText);
+    event.putExtra(NextStopService.EXTRA_PAUSE_RESULT, result.name());
+    event.putExtra(NextStopService.EXTRA_MESSAGE, safeLabel + " · " + pauseText);
+    ctx.sendBroadcast(event);
+
+    return result;
+  }
+
+  /** 미리 알림(1~2정거장 전 / N분 전): 짧은 진동 + 알림 + 앱 내 안내. */
+  static void preAlert(Context context, String label, String whenText) {
+    final Context ctx = context.getApplicationContext();
+    ensureChannels(ctx);
+    String safeLabel = label == null ? "하차 지점" : label;
+    String text = "곧 하차합니다 · " + whenText;
+    if (vibratePopupEnabled(ctx)) {
+      vibrateShort(ctx);
+      postNotification(ctx, 4303, "미리 알림 · " + safeLabel, text);
+    }
+    Intent event = new Intent(NextStopService.BROADCAST_PRE);
+    event.setPackage(ctx.getPackageName());
+    event.putExtra(NextStopService.EXTRA_LABEL, safeLabel);
+    event.putExtra(NextStopService.EXTRA_MESSAGE, text);
+    ctx.sendBroadcast(event);
+  }
+
+  private static void vibrate(Context ctx) {
+    Vibrator v = vibrator(ctx);
+    if (v == null) return;
+    try {
+      long[] pattern = {0L, 420L, 160L, 420L};
+      if (Build.VERSION.SDK_INT >= 26) {
+        v.vibrate(VibrationEffect.createWaveform(pattern, -1));
+      } else {
+        v.vibrate(pattern, -1);
+      }
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private static void vibrateShort(Context ctx) {
+    Vibrator v = vibrator(ctx);
+    if (v == null) return;
+    try {
+      if (Build.VERSION.SDK_INT >= 26) {
+        v.vibrate(VibrationEffect.createOneShot(260L, VibrationEffect.DEFAULT_AMPLITUDE));
+      } else {
+        v.vibrate(260L);
+      }
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private static Vibrator vibrator(Context ctx) {
+    try {
+      if (Build.VERSION.SDK_INT >= 31) {
+        VibratorManager vm = (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+        return vm == null ? null : vm.getDefaultVibrator();
+      }
+      return (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  static PendingIntent openAppIntent(Context ctx) {
+    Intent open = new Intent(ctx, MainActivity.class);
+    open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+    if (Build.VERSION.SDK_INT >= 23) return PendingIntent.getActivity(ctx, 50, open, flags);
+    return PendingIntent.getActivity(ctx, 50, open, PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  private static void postAlertNotification(Context ctx, String title, String text) {
+    if (!notificationsAllowed(ctx)) return;
+    Notification.Builder b =
+        Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(ctx, CH_ALERTS)
+            : new Notification.Builder(ctx);
+    b.setSmallIcon(R.drawable.ic_stat_nextstop)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(new Notification.BigTextStyle().bigText(text))
+        .setContentIntent(openAppIntent(ctx))
+        .setAutoCancel(true)
+        .setCategory(Notification.CATEGORY_ALARM)
+        .setPriority(Notification.PRIORITY_HIGH)
+        .setVisibility(Notification.VISIBILITY_PUBLIC);
+    if (Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_SOUND);
+    NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+    if (nm != null) {
+      try {
+        nm.notify(NOTI_ALERT_ID, b.build());
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  private static void postNotification(Context ctx, int id, String title, String text) {
+    if (!notificationsAllowed(ctx)) return;
+    Notification.Builder b =
+        Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(ctx, CH_ALERTS)
+            : new Notification.Builder(ctx);
+    b.setSmallIcon(R.drawable.ic_stat_nextstop)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setContentIntent(openAppIntent(ctx))
+        .setAutoCancel(true)
+        .setCategory(Notification.CATEGORY_REMINDER)
+        .setPriority(Notification.PRIORITY_HIGH);
+    NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+    if (nm != null) {
+      try {
+        nm.notify(id, b.build());
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  static boolean notificationsAllowed(Context ctx) {
+    if (Build.VERSION.SDK_INT < 33) return true;
+    try {
+      return ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+}

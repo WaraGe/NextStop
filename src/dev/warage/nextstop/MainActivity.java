@@ -1,0 +1,2441 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop v0.0.1 — 부산·양산 하차 알림 & 영상 일시정지.
+// UI: PadFont/PadCTS 계열의 Liquid Glass 프레임(단색 무채색 배경, 플로팅 독, 불투명 다이얼로그).
+package dev.warage.nextstop;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public final class MainActivity extends Activity {
+  private static final int REQ_NOTIF = 5201;
+  private static final int REQ_GPS = 5202;
+
+  private static final String TAB_SUBWAY = "subway";
+  private static final String TAB_BUS = "bus";
+  private static final String TAB_SETTINGS = "settings";
+  private static final String[] TABS = {TAB_SUBWAY, TAB_BUS, TAB_SETTINGS};
+  private static final int[] TAB_ICONS = {
+    R.drawable.op_ic_subway, R.drawable.op_ic_bus, R.drawable.op_ic_settings
+  };
+
+  private static final String PREFS_ROUTES = "routes";
+
+  private String tab = TAB_SUBWAY;
+  private int lastRenderedTabIndex = 0;
+  private boolean animateIndicator;
+  private boolean scrollToTopNext;
+  private int pendingScrollY;
+
+  // 지하철 탭 상태
+  private String selectedLineId = "1";
+  private int boardIdx = -1;
+  private int targetIdx = -1;
+  private String stationQuery = "";
+  private EditText stationSearchEdit;
+  private LinearLayout stationListBox;
+
+  // 버스 탭 상태
+  private String busFilter = "전체";
+  private EditText apiKeyEdit;
+
+  // 설정 탭 상태
+  private EditText portEdit;
+  private EditText triggerLabelEdit;
+  private EditText preMinutesEdit;
+  private String triggerLabel = "하차 지점";
+
+  // 활성 카운트다운 뷰(1초 갱신용)
+  private TextView tripClockView;
+  private TextView tripRemainView;
+  private TextView tripGpsView;
+  private ProgressBar tripProgress;
+
+  // 최근 하차 알림(세션 내)
+  private String lastAlightTitle;
+  private String lastAlightMessage;
+  private String lastAlightPauseText;
+  private long lastAlightAt;
+  /** 테스트 버튼이 직접 결과 다이얼로그를 띄우는 동안 브로드캐스트 쪽 팝업은 건너뛴다. */
+  private boolean testInFlight;
+
+  // 아이콘
+  private String iconChoice = IconChoice.DEFAULT_ID;
+  private String iconNotice;
+  private String iconProblem;
+
+  // 업데이트
+  private boolean updateBusy;
+  private boolean updateChecking;
+  private String updateBusyText = "";
+  private String updateNotice;
+  private boolean updateNoticeError;
+
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private FrameLayout frame;
+  private ScrollView scroll;
+  private boolean resumed;
+  private RouteStore store;
+
+  // ---------------------------------------------------------------- lifecycle
+
+  @Override
+  protected void attachBaseContext(Context base) {
+    super.attachBaseContext(base);
+    applyOverrideConfiguration(ThemePreference.override(base));
+  }
+
+  @Override
+  protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+    frame = new FrameLayout(this);
+    // 단색 무채색 배경만 사용한다 (#F5F6F8 라이트 / #0E1014 다크). 그라데이션·오브 없음.
+    frame.setBackgroundColor(ink(R.color.op_background));
+    if (Build.VERSION.SDK_INT >= 30) {
+      frame.setOnApplyWindowInsetsListener((v, insets) -> {
+        android.graphics.Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        v.setPadding(b.left, b.top, b.right, b.bottom);
+        return insets;
+      });
+    }
+    setContentView(frame);
+
+    if (state != null) {
+      tab = normalizeTab(state.getString("tab"));
+      lastRenderedTabIndex = tabIndex(tab);
+      selectedLineId = state.getString("line", "1");
+      boardIdx = state.getInt("board", -1);
+      targetIdx = state.getInt("target", -1);
+      busFilter = state.getString("busFilter", "전체");
+      triggerLabel = state.getString("triggerLabel", "하차 지점");
+      iconNotice = state.getString("iconNotice");
+      iconProblem = state.getString("iconProblem");
+      lastAlightTitle = state.getString("lastAlightTitle");
+      lastAlightMessage = state.getString("lastAlightMessage");
+      lastAlightPauseText = state.getString("lastAlightPauseText");
+      lastAlightAt = state.getLong("lastAlightAt", 0L);
+      updateNotice = state.getString("updateNotice");
+      updateNoticeError = state.getBoolean("updateNoticeError", false);
+      pendingScrollY = state.getInt("scrollY", 0);
+    }
+    iconChoice = LauncherIcons.selected(this);
+    LauncherIcons.sync(this);
+
+    if (UpdateCenter.isDownloadInFlight()) {
+      updateBusy = true;
+      updateBusyText = "업데이트 내려받는 중…";
+      UpdateCenter.adoptDownload(this::handleUpdateDownloadResult);
+    } else if (UpdateCenter.isCheckInFlight()) {
+      updateChecking = true;
+      updateBusy = true;
+      updateBusyText = "업데이트 확인 중…";
+      UpdateCenter.adoptCheck(this::handleAdoptedCheckResult);
+    }
+    // 저장된 의사(서버 켬)가 있으면 서비스를 다시 깨운다.
+    if (NextStopService.serverWanted(this) && !NextStopService.isServerOn()) {
+      try {
+        NextStopService.startServer(this);
+      } catch (RuntimeException ignored) {
+      }
+    }
+    render();
+    maybeAutoUpdateCheck();
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    out.putString("tab", tab);
+    out.putString("line", selectedLineId);
+    out.putInt("board", boardIdx);
+    out.putInt("target", targetIdx);
+    out.putString("busFilter", busFilter);
+    out.putString("triggerLabel", triggerLabel);
+    out.putString("iconNotice", iconNotice);
+    out.putString("iconProblem", iconProblem);
+    out.putString("lastAlightTitle", lastAlightTitle);
+    out.putString("lastAlightMessage", lastAlightMessage);
+    out.putString("lastAlightPauseText", lastAlightPauseText);
+    out.putLong("lastAlightAt", lastAlightAt);
+    out.putString("updateNotice", updateNotice);
+    out.putBoolean("updateNoticeError", updateNoticeError);
+    out.putInt("scrollY", currentScrollY());
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    resumed = true;
+    registerEvents();
+    if (UpdateCenter.waitingInstallPermission(this)
+        && UpdateCenter.canInstall(this)
+        && !UpdateCenter.pendingApk(this).isEmpty()) {
+      UpdateCenter.setWaitingInstallPermission(this, false);
+      launchPendingInstall();
+    }
+    scheduleTripTick();
+  }
+
+  @Override
+  protected void onPause() {
+    super.onPause();
+    resumed = false;
+    main.removeCallbacks(tripTick);
+    try {
+      unregisterReceiver(events);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    super.onDestroy();
+    main.removeCallbacks(tripTick);
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    render();
+  }
+
+  @Override
+  public void onConfigurationChanged(Configuration newConfig) {
+    super.onConfigurationChanged(newConfig);
+    render();
+  }
+
+  private void registerEvents() {
+    IntentFilter f = new IntentFilter();
+    f.addAction(NextStopService.BROADCAST_STATE);
+    f.addAction(NextStopService.BROADCAST_ALIGHT);
+    f.addAction(NextStopService.BROADCAST_PRE);
+    try {
+      if (Build.VERSION.SDK_INT >= 33) registerReceiver(events, f, Context.RECEIVER_NOT_EXPORTED);
+      else registerReceiver(events, f);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private final BroadcastReceiver events = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+      if (intent == null) return;
+      String action = intent.getAction();
+      if (NextStopService.BROADCAST_ALIGHT.equals(action)) {
+        String label = intent.getStringExtra(NextStopService.EXTRA_LABEL);
+        String message = intent.getStringExtra(NextStopService.EXTRA_MESSAGE);
+        String pauseText = intent.getStringExtra(NextStopService.EXTRA_PAUSE_TEXT);
+        lastAlightTitle = label == null ? "하차 알림" : label;
+        lastAlightMessage = message == null ? "" : message;
+        lastAlightPauseText = pauseText == null ? "" : pauseText;
+        lastAlightAt = System.currentTimeMillis();
+        render();
+        if (testInFlight) {
+          testInFlight = false;
+        } else {
+          showInfoDialog("하차 알림", lastAlightTitle + "\n" + lastAlightMessage);
+        }
+      } else if (NextStopService.BROADCAST_PRE.equals(action)) {
+        String msg = intent.getStringExtra(NextStopService.EXTRA_MESSAGE);
+        if (msg != null) toast(msg);
+        render();
+      } else {
+        render();
+      }
+    }
+  };
+
+  // ---------------------------------------------------------------- prefs
+
+  private SharedPreferences settings() {
+    return getSharedPreferences(AlightSettings.PREFS, Context.MODE_PRIVATE);
+  }
+
+  private boolean boolSetting(String key, boolean fallback) {
+    Object v = settings().getAll().get(key);
+    return AlightSettings.parseBool(v == null ? null : String.valueOf(v), fallback);
+  }
+
+  private void setBoolSetting(String key, boolean value) {
+    settings().edit().putString(key, AlightSettings.storeBool(value)).apply();
+  }
+
+  private int preMode() {
+    return AlightSettings.normalizePreMode(settings().getInt(AlightSettings.KEY_PRE_MODE, AlightSettings.DEFAULT_PRE_MODE));
+  }
+
+  private int preValue() {
+    return AlightSettings.normalizePreValue(preMode(), settings().getInt(AlightSettings.KEY_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
+  }
+
+  private RouteStore routeStore() {
+    if (store == null) {
+      store = new RouteStore(new RouteStore.Storage() {
+        @Override
+        public String get(String key) {
+          return getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).getString(key, null);
+        }
+
+        @Override
+        public void put(String key, String value) {
+          getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+        }
+      });
+    }
+    return store;
+  }
+
+  // ---------------------------------------------------------------- small helpers
+
+  private int ink(int res) {
+    return getColor(res);
+  }
+
+  private int dp(int n) {
+    return Views.dp(this, n);
+  }
+
+  private void toast(String msg) {
+    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+  }
+
+  private boolean alive() {
+    return !isDestroyed() && !isFinishing();
+  }
+
+  private void styleSystemBars() {
+    boolean dark = ThemePreference.dark(this);
+    Window w = getWindow();
+    if (Build.VERSION.SDK_INT >= 30) {
+      WindowInsetsController c = w.getInsetsController();
+      if (c != null) {
+        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+      }
+    } else {
+      w.setStatusBarColor(ink(R.color.op_background));
+      w.setNavigationBarColor(ink(R.color.op_background));
+      View d = w.getDecorView();
+      int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+      int cur = d.getSystemUiVisibility();
+      d.setSystemUiVisibility(dark ? (cur & ~flags) : (cur | flags));
+    }
+  }
+
+  private int currentScrollY() {
+    if (scroll != null && scroll.getHeight() > 0) return scroll.getScrollY();
+    return pendingScrollY;
+  }
+
+  private void copyToClipboard(String text) {
+    try {
+      ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+      if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("NextStop", text));
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private void requestNotifPermissionIfNeeded() {
+    if (Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+      try {
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    if (requestCode == REQ_GPS) {
+      boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+      if (granted) {
+        setBoolSetting(AlightSettings.KEY_GPS, true);
+        NextStopService.syncGps(this);
+      } else {
+        setBoolSetting(AlightSettings.KEY_GPS, false);
+        toast("위치 권한이 필요합니다");
+      }
+      render();
+    } else {
+      render();
+    }
+  }
+
+  // ---------------------------------------------------------------- section / chips
+
+  /** 탭 안의 뚜렷하게 구분되는 섹션 머리글: 보조 라벨 + 제목 + 설명. */
+  private void section(LinearLayout page, String overline, String title, String summary) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(dp(4), dp(16), dp(4), dp(10));
+    TextView ov = new TextView(this);
+    ov.setText(overline);
+    ov.setTextSize(12);
+    ov.setTypeface(Views.medium());
+    ov.setLetterSpacing(0.12f);
+    ov.setTextColor(ink(R.color.op_primary));
+    box.addView(ov);
+    TextView tt = new TextView(this);
+    tt.setText(title);
+    tt.setTextSize(Views.HEADING);
+    tt.setTypeface(Views.medium());
+    tt.setTextColor(ink(R.color.op_text));
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
+    tlp.setMargins(0, dp(2), 0, 0);
+    box.addView(tt, tlp);
+    if (summary != null && !summary.isEmpty()) {
+      TextView ss = new TextView(this);
+      ss.setText(summary);
+      ss.setTextSize(Views.CAPTION);
+      ss.setTextColor(ink(R.color.op_text_secondary));
+      ss.setLineSpacing(0, 1.15f);
+      LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+      slp.setMargins(0, dp(3), 0, 0);
+      box.addView(ss, slp);
+    }
+    page.addView(box, lp);
+  }
+
+  private HorizontalScrollView scrollRow(LinearLayout row) {
+    HorizontalScrollView h = new HorizontalScrollView(this);
+    h.setHorizontalScrollBarEnabled(false);
+    h.setClipToPadding(false);
+    h.addView(row, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+    return h;
+  }
+
+  private LinearLayout chipRow() {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, dp(2), dp(4), dp(2));
+    return row;
+  }
+
+  private TextView choiceChip(String label, boolean selected, Runnable onClick) {
+    TextView t = new TextView(this);
+    t.setText(label);
+    t.setTextSize(14);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(999));
+    if (selected) {
+      bg.setColor(ink(R.color.op_primary));
+      bg.setStroke(dp(1), ink(R.color.op_primary));
+    } else {
+      bg.setColor(ink(R.color.op_choice_fill));
+      bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
+    }
+    t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+    t.setPadding(dp(16), dp(10), dp(16), dp(10));
+    t.setMinHeight(dp(44));
+    t.setGravity(Gravity.CENTER);
+    t.setClickable(true);
+    t.setFocusable(true);
+    t.setOnClickListener(v -> onClick.run());
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    lp.setMargins(0, 0, dp(8), 0);
+    t.setLayoutParams(lp);
+    return t;
+  }
+
+  private TextView tag(String text, int fgRes, int bgRes) {
+    TextView t = new TextView(this);
+    t.setText(text);
+    t.setTextSize(11);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(fgRes));
+    t.setBackground(Views.rounded(this, ink(bgRes), 999));
+    t.setPadding(dp(8), dp(3), dp(8), dp(3));
+    t.setSingleLine(true);
+    return t;
+  }
+
+  private Button smallButton(String label, boolean primary, Runnable action) {
+    Button b = new Button(this);
+    b.setText(label);
+    b.setAllCaps(false);
+    b.setTextSize(13);
+    b.setTypeface(Views.medium());
+    b.setTextColor(ink(primary ? R.color.op_on_primary : R.color.op_on_primary_container));
+    b.setStateListAnimator(null);
+    b.setBackgroundTintList(null);
+    b.setBackground(new RippleDrawable(
+        ColorStateList.valueOf(0x33000000),
+        Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_primary_container), 14),
+        null));
+    b.setMinHeight(dp(44));
+    b.setMinimumHeight(dp(44));
+    b.setMinWidth(dp(56));
+    b.setPadding(dp(14), dp(8), dp(14), dp(8));
+    b.setOnClickListener(v -> action.run());
+    return b;
+  }
+
+  private EditText field(String hint, String value, int inputType) {
+    EditText e = new EditText(this);
+    e.setHint(hint);
+    e.setText(value == null ? "" : value);
+    e.setTextSize(15);
+    e.setTextColor(ink(R.color.op_text));
+    e.setHintTextColor(ink(R.color.op_text_muted));
+    e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
+    e.setPadding(dp(14), dp(12), dp(14), dp(12));
+    e.setInputType(inputType);
+    e.setSingleLine(true);
+    e.setMinHeight(dp(48));
+    return e;
+  }
+  // ---------------------------------------------------------------- render
+
+  private void render() {
+    if (!alive()) return;
+    int oldY = scrollToTopNext ? 0 : currentScrollY();
+    scrollToTopNext = false;
+    pendingScrollY = oldY;
+    styleSystemBars();
+    frame.setBackgroundColor(ink(R.color.op_background));
+    frame.removeAllViews();
+    tripClockView = null;
+    tripRemainView = null;
+    tripGpsView = null;
+    tripProgress = null;
+    stationSearchEdit = null;
+    stationListBox = null;
+    portEdit = null;
+    triggerLabelEdit = null;
+    preMinutesEdit = null;
+    apiKeyEdit = null;
+    urlRowBox = null;
+    urlRowRefs.clear();
+
+    LinearLayout shell = new LinearLayout(this);
+    shell.setOrientation(LinearLayout.VERTICAL);
+    shell.addView(topBar());
+
+    LinearLayout page = Views.page(this);
+    buildPage(page);
+    scroll = Views.scroll(page);
+    scroll.setBackgroundColor(0x00000000);
+    shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+    frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+
+    int navWidth = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(40));
+    FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(navWidth, dp(Views.NAV_BAR_HEIGHT_DP));
+    navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+    navLp.bottomMargin = dp(Views.NAV_BAR_MARGIN_DP);
+    frame.addView(GlassDock.wrap(scroll, bottomNav(), 7), navLp);
+    lastRenderedTabIndex = tabIndex(tab);
+    animateIndicator = false;
+
+    final ScrollView target = scroll;
+    if (oldY > 0) {
+      target.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        @Override
+        public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+          target.removeOnLayoutChangeListener(this);
+          if (target == scroll) target.scrollTo(0, oldY);
+        }
+      });
+    }
+    scheduleTripTick();
+  }
+
+  private View topBar() {
+    LinearLayout bar = new LinearLayout(this);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setPadding(dp(16), dp(8), dp(6), dp(2));
+    ImageView logo = new ImageView(this);
+    logo.setImageResource(logoRes(iconChoice));
+    logo.setContentDescription("NextStop");
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(30));
+    lp.setMargins(0, 0, dp(10), 0);
+    bar.addView(logo, lp);
+    LinearLayout words = new LinearLayout(this);
+    words.setOrientation(LinearLayout.VERTICAL);
+    TextView brand = new TextView(this);
+    brand.setText("NextStop");
+    brand.setTextSize(Views.TITLE);
+    brand.setTypeface(Views.medium());
+    brand.setTextColor(ink(R.color.op_text));
+    words.addView(brand);
+    TextView sub = new TextView(this);
+    sub.setText("부산·양산 하차 알림 & 영상 일시정지");
+    sub.setTextSize(11);
+    sub.setTextColor(ink(R.color.op_text_muted));
+    sub.setSingleLine(true);
+    sub.setEllipsize(TextUtils.TruncateAt.END);
+    words.addView(sub);
+    bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+    final boolean dark = ThemePreference.dark(this);
+    bar.addView(Views.iconButton(
+        this,
+        dark ? R.drawable.op_ic_light_mode : R.drawable.op_ic_dark_mode,
+        dark ? "라이트 모드로 전환" : "다크 모드로 전환",
+        () -> {
+          if (updateBusy || updateChecking) return;
+          ThemePreference.setDark(this, !dark);
+          recreate();
+        }));
+    return bar;
+  }
+
+  private static int logoRes(String id) {
+    switch (IconChoice.normalize(id)) {
+      case "dark":
+        return R.mipmap.ic_launcher_dark_round;
+      case "light":
+        return R.mipmap.ic_launcher_light_round;
+      case "subway":
+        return R.mipmap.ic_launcher_subway_round;
+      case "bus":
+        return R.mipmap.ic_launcher_bus_round;
+      default:
+        return R.mipmap.ic_launcher_classic_round;
+    }
+  }
+
+  private static int iconPreviewRes(String id) {
+    switch (IconChoice.normalize(id)) {
+      case "dark":
+        return R.drawable.ic_icon_preview_dark;
+      case "light":
+        return R.drawable.ic_icon_preview_light;
+      case "subway":
+        return R.drawable.ic_icon_preview_subway;
+      case "bus":
+        return R.drawable.ic_icon_preview_bus;
+      default:
+        return R.drawable.ic_icon_preview_classic;
+    }
+  }
+
+  private static String normalizeTab(String value) {
+    return TAB_BUS.equals(value) || TAB_SETTINGS.equals(value) ? value : TAB_SUBWAY;
+  }
+
+  private static int tabIndex(String value) {
+    for (int i = 0; i < TABS.length; i++) if (TABS[i].equals(value)) return i;
+    return 0;
+  }
+
+  private void selectTab(String next) {
+    String target = normalizeTab(next);
+    if (target.equals(tab)) return;
+    tab = target;
+    scrollToTopNext = true;
+    animateIndicator = true;
+    render();
+  }
+
+  private View bottomNav() {
+    final int current = tabIndex(tab);
+    final LiquidGlassDrawable glass = LiquidGlassDrawable.capsule(this, lastRenderedTabIndex, TABS.length);
+    glass.setIndicator(current, TABS.length, animateIndicator);
+    FrameLayout bar = new FrameLayout(this);
+    bar.setBackground(glass);
+    bar.setClipToPadding(false);
+    bar.setClipChildren(false);
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(dp(4), dp(4), dp(4), dp(4));
+    bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
+    String[] labels = {"지하철", "버스", "연동·설정"};
+    for (int i = 0; i < TABS.length; i++) {
+      final String id = TABS[i];
+      final boolean selected = i == current;
+      LinearLayout cell = new LinearLayout(this);
+      cell.setOrientation(LinearLayout.VERTICAL);
+      cell.setGravity(Gravity.CENTER);
+      cell.setClickable(true);
+      cell.setFocusable(true);
+      cell.setContentDescription(labels[i] + (selected ? " 탭 (선택됨)" : " 탭"));
+      cell.setForeground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 28)));
+      cell.setOnClickListener(v -> selectTab(id));
+      ImageView icon = new ImageView(this);
+      icon.setImageResource(TAB_ICONS[i]);
+      icon.setImageTintList(ColorStateList.valueOf(ink(selected ? R.color.op_primary : R.color.op_text_secondary)));
+      icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      cell.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+      TextView text = new TextView(this);
+      text.setText(labels[i]);
+      text.setTextSize(11);
+      text.setTypeface(Views.medium());
+      text.setSingleLine(true);
+      text.setEllipsize(TextUtils.TruncateAt.END);
+      text.setGravity(Gravity.CENTER);
+      text.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
+      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+      tp.setMargins(0, dp(2), 0, 0);
+      cell.addView(text, tp);
+      row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
+    }
+    return bar;
+  }
+
+  private void buildPage(LinearLayout page) {
+    if (TAB_BUS.equals(tab)) {
+      buildBusPage(page);
+    } else if (TAB_SETTINGS.equals(tab)) {
+      buildSettingsPage(page);
+    } else {
+      buildSubwayPage(page);
+    }
+    footer(page);
+  }
+
+  private void footer(LinearLayout page) {
+    String ver = versionLabel();
+    TextView f = Views.caption(page, "NextStop" + (ver.isEmpty() ? "" : " " + ver) + " · 부산·양산 하차 알림 & 영상 일시정지 · WaraGe");
+    f.setGravity(Gravity.CENTER_HORIZONTAL);
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) f.getLayoutParams();
+    lp.setMargins(0, dp(14), 0, dp(26));
+  }
+
+  private String versionLabel() {
+    try {
+      String v = Build.VERSION.SDK_INT >= 33
+          ? getPackageManager().getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0)).versionName
+          : getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+      return v == null || v.trim().isEmpty() ? "" : "v" + v.trim();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return "";
+    }
+  }
+
+  // ================================================================ TAB 1 — 지하철
+
+  private void buildSubwayPage(LinearLayout page) {
+    Views.header(page, "지하철", "부산·양산 도시철도 7개 노선 · 166개 역. 역 목록에서 승차역과 하차역을 차례로 탭하세요.", null);
+
+    boolean active = NextStopService.tripActive();
+    section(page, "RIDE", active ? "하차 카운트다운" : "탑승 준비",
+        active ? "남은 시간과 정거장 수를 세며 미리 알림·하차 알림을 보냅니다." : "노선을 고르고 승차역 → 하차역을 탭한 뒤 [하차 알림 시작]을 누르세요.");
+    if (active) buildActiveTripCard(page);
+    else buildIdleTripCard(page);
+
+    section(page, "LINE", "노선 선택", "노선을 탭하면 역 목록이 바뀝니다. 양산선과 2호선 양산중앙은 2026-12-31 개통 예정입니다.");
+    buildLineChips(page);
+    MetroData.Line line = MetroData.line(selectedLineId);
+    if (line == null) {
+      line = MetroData.line("1");
+      selectedLineId = line.id;
+    }
+    buildLineInfoCard(page, line);
+
+    section(page, "STATION", "역 선택 · " + line.shortName, "먼저 승차역을, 다음으로 하차역을 탭하세요. 같은 역을 다시 탭하면 선택이 풀립니다.");
+    buildSelectionCard(page, line);
+    buildStationListCard(page, line);
+  }
+
+  private void buildActiveTripCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeaderBadge(
+        card, "COUNTDOWN", tag(NextStopService.tripPaused() ? "일시정지" : "진행 중", R.color.op_primary, R.color.op_primary_container),
+        NextStopService.tripLabel(), "도착하면 영상 일시정지 + 진동 + 알림 팝업이 동작합니다.");
+
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.BOTTOM);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+    rlp.setMargins(0, dp(6), 0, dp(8));
+    card.addView(row, rlp);
+
+    tripClockView = new TextView(this);
+    tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
+    tripClockView.setTextSize(38);
+    tripClockView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    tripClockView.setTextColor(ink(R.color.op_text));
+    row.addView(tripClockView, new LinearLayout.LayoutParams(0, -2, 1f));
+
+    tripRemainView = new TextView(this);
+    tripRemainView.setText(remainLine());
+    tripRemainView.setTextSize(Views.BODY);
+    tripRemainView.setTypeface(Views.medium());
+    tripRemainView.setTextColor(ink(R.color.op_primary));
+    tripRemainView.setGravity(Gravity.END);
+    row.addView(tripRemainView, new LinearLayout.LayoutParams(-2, -2));
+
+    tripProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    tripProgress.setMax(1000);
+    tripProgress.setProgress(progressOf());
+    tripProgress.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    tripProgress.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(10));
+    plp.setMargins(0, 0, 0, dp(10));
+    card.addView(tripProgress, plp);
+
+    if (NextStopService.tripPaused()) {
+      Views.callout(card, Views.Tone.WARNING, "일시정지됨", "재개를 누르면 남은 시간부터 이어서 셉니다.");
+    }
+    Views.caption(card, "미리 알림: " + NextStopService.tripPreText() + " · 정거장 " + NextStopService.tripTotalStops() + "개 구간");
+    if (NextStopService.gpsListening()) {
+      tripGpsView = Views.caption(card, "GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
+    }
+
+    LinearLayout btns = Views.actions(card);
+    if (NextStopService.tripPaused()) {
+      Views.primaryButton(btns, "재개", () -> {
+        NextStopService.resumeTrip(this);
+        main.postDelayed(this::render, 200);
+      });
+    } else {
+      Views.primaryButton(btns, "일시정지", () -> {
+        NextStopService.pauseTrip(this);
+        main.postDelayed(this::render, 200);
+      });
+    }
+    Views.dangerButton(btns, "알림 취소", () -> {
+      NextStopService.cancelTrip(this);
+      main.postDelayed(this::render, 200);
+    });
+  }
+
+  private String remainLine() {
+    int stops = NextStopService.tripRemainingStops();
+    int total = NextStopService.tripTotalStops();
+    if (total > 0) return "남은 " + stops + "정거장";
+    return "남은 " + Math.max(1, (int) Math.ceil(NextStopService.tripRemainingMs() / 60000.0)) + "분";
+  }
+
+  private int progressOf() {
+    long total = NextStopService.tripTotalMs();
+    if (total <= 0) return 0;
+    long rem = NextStopService.tripRemainingMs();
+    return (int) Math.max(0, Math.min(1000, Math.round((total - rem) * 1000.0 / total)));
+  }
+
+  private void buildIdleTripCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "STATUS", "탑승 중인 노선이 없습니다", "아래에서 승차역과 하차역을 고르면 예상 소요 시간과 정거장 수를 계산해 드립니다.");
+    if (lastAlightTitle != null) {
+      Views.callout(card, Views.Tone.SUCCESS, "최근 하차 알림 · " + lastAlightTitle,
+          lastAlightMessage + (lastAlightPauseText == null || lastAlightPauseText.isEmpty() ? "" : "\n" + lastAlightPauseText));
+    } else {
+      Views.caption(card, "미리 알림 설정: " + AlightSettings.preLabel(preMode(), preValue()) + " (연동·설정 탭에서 변경)");
+    }
+  }
+
+  private void buildLineChips(LinearLayout page) {
+    LinearLayout row = chipRow();
+    for (MetroData.Line l : MetroData.lines()) {
+      String label = l.shortName + (l.openingSoon() ? " · 예정" : "");
+      if (l.yangsanCount() > 0 && !l.openingSoon()) label += " · 양산";
+      row.addView(choiceChip(label, l.id.equals(selectedLineId), () -> {
+        if (l.id.equals(selectedLineId)) return;
+        selectedLineId = l.id;
+        boardIdx = -1;
+        targetIdx = -1;
+        stationQuery = "";
+        scrollToTopNext = false;
+        render();
+      }));
+    }
+    page.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  private void buildLineInfoCard(LinearLayout page, MetroData.Line line) {
+    LinearLayout card = Views.card(page);
+    LinearLayout.LayoutParams cp = (LinearLayout.LayoutParams) card.getLayoutParams();
+    cp.setMargins(0, dp(10), 0, dp(18));
+    Views.cardHeaderBadge(card, "LINE · " + line.shortName, tag(line.stations.length + "개 역", R.color.op_primary, R.color.op_primary_container),
+        line.name, line.range + " · " + (line.yangsanCount() > 0 ? "양산 " + line.yangsanCount() + "개 역 포함" : "부산 구간"));
+    if (line.openingSoon()) {
+      Views.callout(card, Views.Tone.WARNING, "개통 예정 노선", line.status);
+    }
+    Views.caption(card, line.note);
+  }
+
+  private void buildSelectionCard(LinearLayout page, MetroData.Line line) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "TRIP", "승차역 → 하차역", null);
+    if (boardIdx < 0 || boardIdx >= line.stations.length) {
+      Views.body(card, "아래 역 목록에서 승차역을 먼저 탭하세요.");
+      return;
+    }
+    MetroData.Station from = line.stations[boardIdx];
+    if (targetIdx < 0 || targetIdx >= line.stations.length) {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      TextView t = new TextView(this);
+      t.setText("승차역 · " + from.name);
+      t.setTextSize(Views.BODY);
+      t.setTypeface(Views.medium());
+      t.setTextColor(ink(R.color.op_text));
+      row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+      row.addView(smallButton("다시 선택", false, () -> {
+        boardIdx = -1;
+        targetIdx = -1;
+        render();
+      }));
+      card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+      Views.caption(card, "이제 역 목록에서 하차역을 탭하세요.");
+      return;
+    }
+    MetroData.Station to = line.stations[targetIdx];
+    MetroData.Trip trip = MetroData.trip(line, boardIdx, targetIdx);
+    if (trip == null) return;
+    Views.title(card, from.name + " → " + to.name);
+    String detail = "정거장 " + trip.stops + "개 · " + String.format(Locale.US, "%.1f", trip.km) + "km · 예상 " + trip.estMinutes + "분";
+    Views.body(card, detail);
+    Views.caption(card, "예상 시간은 평균 0.55km/분 기준 근사치입니다. 미리 알림: " + AlightSettings.preLabel(preMode(), preValue()));
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "하차 알림 시작", () -> {
+      NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, preMode(), preValue());
+      requestNotifPermissionIfNeeded();
+      toast("하차 카운트다운을 시작했습니다");
+      main.postDelayed(this::render, 250);
+    });
+    Views.button(btns, "다시 선택", () -> {
+      boardIdx = -1;
+      targetIdx = -1;
+      render();
+    });
+  }
+
+  private void buildStationListCard(LinearLayout page, MetroData.Line line) {
+    LinearLayout card = Views.card(page);
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView t = Views.title(head, line.name + " 역 목록");
+    t.setPadding(0, 0, 0, 0);
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+    hp.setMargins(0, 0, 0, dp(8));
+    card.addView(head, hp);
+
+    stationSearchEdit = field("역 이름 검색 (예: 노포, 양산, 서면)", stationQuery, InputType.TYPE_CLASS_TEXT);
+    stationSearchEdit.setSingleLine(true);
+    stationSearchEdit.addTextChangedListener(new TextWatcher() {
+      @Override
+      public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+      @Override
+      public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+      @Override
+      public void afterTextChanged(Editable s) {
+        stationQuery = s == null ? "" : s.toString();
+        renderStationList();
+      }
+    });
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+    slp.setMargins(0, 0, 0, dp(10));
+    card.addView(stationSearchEdit, slp);
+
+    stationListBox = new LinearLayout(this);
+    stationListBox.setOrientation(LinearLayout.VERTICAL);
+    card.addView(stationListBox, new LinearLayout.LayoutParams(-1, -2));
+    renderStationList();
+  }
+
+  private void renderStationList() {
+    if (stationListBox == null) return;
+    stationListBox.removeAllViews();
+    String q = stationQuery == null ? "" : stationQuery.trim();
+    if (!q.isEmpty()) {
+      List<MetroData.Hit> hits = MetroData.search(q);
+      if (hits.isEmpty()) {
+        Views.caption(stationListBox, "'" + q + "'에 해당하는 역이 없습니다.");
+        return;
+      }
+      Views.caption(stationListBox, "검색 결과 " + hits.size() + "개 · 탭하면 그 노선에서 선택됩니다");
+      int max = Math.min(hits.size(), 40);
+      for (int k = 0; k < max; k++) {
+        MetroData.Hit hit = hits.get(k);
+        stationListBox.addView(hitRow(hit), new LinearLayout.LayoutParams(-1, -2));
+        if (k < max - 1) stationListBox.addView(hairline());
+      }
+      return;
+    }
+    MetroData.Line line = MetroData.line(selectedLineId);
+    if (line == null) return;
+    MetroData.Station[] stations = line.stations;
+    for (int i = 0; i < stations.length; i++) {
+      stationListBox.addView(stationRow(line, i, stations[i]), new LinearLayout.LayoutParams(-1, -2));
+      if (i < stations.length - 1) stationListBox.addView(hairline());
+    }
+  }
+
+  private View hairline() {
+    View v = new View(this);
+    v.setBackgroundColor(ink(R.color.op_outline));
+    v.setAlpha(0.55f);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
+    lp.setMargins(dp(10), 0, dp(10), 0);
+    v.setLayoutParams(lp);
+    return v;
+  }
+
+  private View stationRow(MetroData.Line line, int i, MetroData.Station s) {
+    boolean isBoard = line.id.equals(selectedLineId) && i == boardIdx;
+    boolean isTarget = line.id.equals(selectedLineId) && i == targetIdx;
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(56));
+    row.setPadding(dp(10), dp(8), dp(10), dp(8));
+    if (isBoard || isTarget) {
+      GradientDrawable bg = new GradientDrawable();
+      bg.setCornerRadius(dp(14));
+      bg.setColor(ink(isBoard ? R.color.op_primary_container : R.color.op_success_container));
+      bg.setStroke(dp(2), ink(R.color.op_primary));
+      row.setBackground(bg);
+      row.setClickable(true);
+    }
+    TextView no = new TextView(this);
+    no.setText(s.no);
+    no.setTextSize(12);
+    no.setTypeface(Typeface.MONOSPACE);
+    no.setTextColor(ink(R.color.op_text_muted));
+    no.setMinWidth(dp(46));
+    no.setMaxWidth(dp(52));
+    row.addView(no);
+
+    LinearLayout words = new LinearLayout(this);
+    words.setOrientation(LinearLayout.VERTICAL);
+    TextView name = new TextView(this);
+    name.setText(s.name);
+    name.setTextSize(Views.BODY);
+    name.setTypeface(Views.medium());
+    name.setTextColor(ink(R.color.op_text));
+    name.setSingleLine(true);
+    name.setEllipsize(TextUtils.TruncateAt.END);
+    words.addView(name, new LinearLayout.LayoutParams(-1, -2));
+    if (s.transfers.length > 0) {
+      TextView tr = new TextView(this);
+      tr.setText("환승 · " + s.transferText());
+      tr.setTextSize(12);
+      tr.setTextColor(ink(R.color.op_primary));
+      words.addView(tr, new LinearLayout.LayoutParams(-1, -2));
+    }
+    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
+    wlp.setMargins(dp(4), 0, dp(8), 0);
+    row.addView(words, wlp);
+
+    LinearLayout tags = new LinearLayout(this);
+    tags.setOrientation(LinearLayout.HORIZONTAL);
+    tags.setGravity(Gravity.CENTER_VERTICAL);
+    if (s.isYangsan()) tags.addView(tag("양산", R.color.op_primary, R.color.op_primary_container));
+    if (s.openingSoon()) {
+      TextView st = tag("개통 예정", R.color.op_warning, R.color.op_warning_container);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+      lp.setMargins(dp(4), 0, 0, 0);
+      tags.addView(st, lp);
+    }
+    if (isBoard) tags.addView(marginLeft(tag("승차", R.color.op_on_primary, R.color.op_primary)));
+    if (isTarget) tags.addView(marginLeft(tag("하차", R.color.op_success, R.color.op_success_container)));
+    row.addView(tags, new LinearLayout.LayoutParams(-2, -2));
+
+    row.setOnClickListener(v -> onStationTap(line, i));
+    return row;
+  }
+
+  private View hitRow(MetroData.Hit hit) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(54));
+    row.setPadding(dp(10), dp(8), dp(10), dp(8));
+    LinearLayout words = new LinearLayout(this);
+    words.setOrientation(LinearLayout.VERTICAL);
+    TextView name = new TextView(this);
+    name.setText(hit.station.name);
+    name.setTextSize(Views.BODY);
+    name.setTypeface(Views.medium());
+    name.setTextColor(ink(R.color.op_text));
+    words.addView(name);
+    TextView sub = new TextView(this);
+    sub.setText(hit.line.shortName + " · " + hit.station.no + (hit.station.transfers.length > 0 ? " · 환승 " + hit.station.transferText() : ""));
+    sub.setTextSize(12);
+    sub.setTextColor(ink(R.color.op_text_secondary));
+    words.addView(sub);
+    row.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+    if (hit.station.isYangsan()) row.addView(tag("양산", R.color.op_primary, R.color.op_primary_container));
+    if (hit.station.openingSoon()) row.addView(marginLeft(tag("개통 예정", R.color.op_warning, R.color.op_warning_container)));
+    row.setOnClickListener(v -> {
+      selectedLineId = hit.line.id;
+      boardIdx = hit.index;
+      targetIdx = -1;
+      stationQuery = "";
+      render();
+    });
+    return row;
+  }
+
+  private View marginLeft(View v) {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+    lp.setMargins(dp(4), 0, 0, 0);
+    v.setLayoutParams(lp);
+    return v;
+  }
+
+  private void onStationTap(MetroData.Line line, int i) {
+    if (!line.id.equals(selectedLineId)) {
+      selectedLineId = line.id;
+      boardIdx = i;
+      targetIdx = -1;
+      stationQuery = "";
+      render();
+      return;
+    }
+    if (boardIdx < 0) {
+      boardIdx = i;
+      targetIdx = -1;
+    } else if (i == boardIdx) {
+      boardIdx = -1;
+      targetIdx = -1;
+    } else if (i == targetIdx) {
+      targetIdx = -1;
+    } else {
+      targetIdx = i;
+    }
+    render();
+  }
+
+  // 1초마다 활성 카운트다운 표시만 가볍게 갱신한다.
+  private void scheduleTripTick() {
+    main.removeCallbacks(tripTick);
+    if (resumed && NextStopService.tripActive()) main.postDelayed(tripTick, 500L);
+  }
+
+  private final Runnable tripTick = new Runnable() {
+    @Override
+    public void run() {
+      if (!resumed || !alive()) return;
+      if (!NextStopService.tripActive()) {
+        render();
+        return;
+      }
+      if (tripClockView != null) tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
+      if (tripRemainView != null) tripRemainView.setText(remainLine());
+      if (tripProgress != null) tripProgress.setProgress(progressOf());
+      if (tripGpsView != null) tripGpsView.setText("GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
+      main.postDelayed(this, 500L);
+    }
+  };
+
+  // ================================================================ TAB 2 — 버스
+
+  private void buildBusPage(LinearLayout page) {
+    Views.header(page, "버스", "부산·양산 시내버스와 노포 출발 시외버스. 대표 노선은 2026-12-26 공개 자료로 확인한 예시이며 내 노선으로 저장·수정할 수 있습니다.", null);
+
+    section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요.");
+    buildSavedRoutesCard(page);
+
+    section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩으로 골라 보세요. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
+    buildBusFilterChips(page);
+    List<BusRoute> curated = BusData.curatedByRegion(busFilter);
+    for (BusRoute r : curated) buildCuratedRouteCard(page, r);
+
+    section(page, "REALTIME API", "실시간 도착정보 API (공공데이터포털 · 선택)", "인증키는 이 기기의 앱 저장소에만 보관합니다. v0.0.1은 키 보관 훅만 제공하며 실시간 조회는 아직 연동하지 않았습니다.");
+    buildApiCard(page);
+  }
+
+  private void buildSavedRoutesCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    final List<BusRoute> saved = routeStore().all();
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView ov = new TextView(this);
+    ov.setText("SAVED · " + saved.size() + "개");
+    ov.setTextSize(12);
+    ov.setTypeface(Views.medium());
+    ov.setLetterSpacing(0.12f);
+    ov.setTextColor(ink(R.color.op_primary));
+    head.addView(ov, new LinearLayout.LayoutParams(0, -2, 1f));
+    head.addView(smallButton("＋ 노선 추가", true, () -> showRouteDialog(null)));
+    card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+    Views.title(card, "저장한 노선");
+    if (saved.isEmpty()) {
+      Views.body(card, "저장한 노선이 없습니다. 아래 대표 노선 카드의 [내 노선에 추가]를 누르거나 [＋ 노선 추가]로 직접 만들어 보세요.");
+    } else {
+      for (int i = 0; i < saved.size(); i++) {
+        if (i > 0) Views.divider(card);
+        addRouteActions(card, saved.get(i), true);
+      }
+    }
+    Views.caption(card, "출발을 누르면 하차 카운트다운과 함께 영상 일시정지·진동·알림 팝업이 동작합니다.");
+  }
+
+  private void addRouteActions(LinearLayout parent, BusRoute r, boolean editable) {
+    LinearLayout tags = new LinearLayout(this);
+    tags.setOrientation(LinearLayout.HORIZONTAL);
+    tags.setGravity(Gravity.CENTER_VERTICAL);
+    tags.addView(tag(r.badge(), R.color.op_primary, R.color.op_primary_container));
+    TextView dur = new TextView(this);
+    dur.setText(" · " + r.durationText());
+    dur.setTextSize(13);
+    dur.setTextColor(ink(R.color.op_text_secondary));
+    tags.addView(dur);
+    parent.addView(tags, new LinearLayout.LayoutParams(-1, -2));
+
+    TextView title = new TextView(this);
+    title.setText(r.title());
+    title.setTextSize(Views.BODY + 1);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    title.setPadding(0, dp(4), 0, 0);
+    parent.addView(title);
+
+    if (!r.keyStops.isEmpty()) {
+      Views.caption(parent, "경유: " + joinStops(r.keyStops));
+    }
+    if (!r.fare.isEmpty()) Views.caption(parent, "요금: " + r.fare);
+    if (!r.note.isEmpty()) Views.caption(parent, r.note);
+
+    LinearLayout btns = Views.actions(parent);
+    Views.primaryButton(btns, "출발", () -> startBusTrip(r));
+    if (editable) {
+      Views.button(btns, "수정", () -> showRouteDialog(r));
+      Views.dangerButton(btns, "삭제", () -> {
+        routeStore().delete(r.id);
+        toast("노선을 삭제했습니다");
+        render();
+      });
+    } else {
+      Views.button(btns, "내 노선에 추가", () -> {
+        BusRoute added = routeStore().addFromCurated(r);
+        toast(added == null ? "이미 저장된 노선입니다" : "내 노선에 추가했습니다");
+        render();
+      });
+    }
+  }
+
+  private String joinStops(List<String> stops) {
+    StringBuilder sb = new StringBuilder();
+    for (String s : stops) {
+      if (sb.length() > 0) sb.append(" → ");
+      sb.append(s);
+    }
+    return sb.toString();
+  }
+
+  private void buildBusFilterChips(LinearLayout page) {
+    LinearLayout row = chipRow();
+    String[] filters = {"전체", "부산", "양산", "시외"};
+    for (String f : filters) {
+      int count = BusData.curatedByRegion(f).size();
+      String label = f + " " + count;
+      row.addView(choiceChip(label, f.equals(busFilter), () -> {
+        if (f.equals(busFilter)) return;
+        busFilter = f;
+        render();
+      }));
+    }
+    page.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
+    TextView c = Views.caption(page, "검증일 " + BusData.VERIFIED_ON + " · 운행 시각·요금은 바뀔 수 있습니다.");
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
+    lp.setMargins(dp(4), dp(4), dp(4), dp(12));
+  }
+
+  private void buildCuratedRouteCard(LinearLayout page, BusRoute r) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeaderBadge(card, "CURATED · " + r.badge(),
+        tag(r.durationText(), R.color.op_primary, R.color.op_primary_container), r.title(), null);
+    if (!r.keyStops.isEmpty()) Views.body(card, "경유: " + joinStops(r.keyStops));
+    if (!r.fare.isEmpty()) Views.caption(card, "요금: " + r.fare);
+    if ("안내".equals(r.routeType)) {
+      // 실제 노선이 아니라 참고 안내(예: 노포↔양산시내 직통 시외버스 없음)는 출발 버튼 없이 안내만 보여 준다.
+      Views.callout(card, Views.Tone.INFO, "참고 안내", r.note);
+      return;
+    }
+    Views.caption(card, r.note);
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "출발", () -> startBusTrip(r));
+    Views.button(btns, "내 노선에 추가", () -> {
+      BusRoute added = routeStore().addFromCurated(r);
+      toast(added == null ? "이미 저장된 노선입니다" : "내 노선에 추가했습니다");
+      render();
+    });
+  }
+
+  private void startBusTrip(BusRoute r) {
+    int stops = r.stopsBetween();
+    int mode = preMode();
+    int value = preValue();
+    if (r.alertBefore > 0 && mode == RideCountdown.MODE_STOPS) value = r.alertBefore;
+    if (mode == RideCountdown.MODE_STOPS && stops <= 0) {
+      mode = RideCountdown.MODE_MINUTES;
+      value = Math.max(2, Math.min(30, value == 1 ? 2 : value));
+    }
+    String label = r.badge() + " · " + r.title();
+    NextStopService.startTrip(this, label, r.estMinutes, stops, mode, value);
+    requestNotifPermissionIfNeeded();
+    toast("출발 · " + r.durationText() + " 카운트다운을 시작했습니다");
+    main.postDelayed(this::render, 250);
+  }
+
+  /** 노선 추가/수정 다이얼로그(불투명 Liquid Glass). existing == null이면 새 노선. */
+  private void showRouteDialog(final BusRoute existing) {
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    final String[] region = {existing == null ? busFilter.equals("전체") ? BusRoute.REGION_BUSAN : BusRoute.normalizeRegion(busFilter) : existing.region};
+
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(24);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView title = new TextView(this);
+    title.setText(existing == null ? "노선 추가" : "노선 수정");
+    title.setTextSize(Views.TITLE);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    box.addView(title);
+
+    ScrollView sc = new ScrollView(this);
+    sc.setVerticalScrollBarEnabled(false);
+    LinearLayout form = new LinearLayout(this);
+    form.setOrientation(LinearLayout.VERTICAL);
+    form.setPadding(0, dp(8), 0, dp(4));
+    sc.addView(form, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, 0, 1f);
+    box.addView(sc, slp);
+
+    final LinearLayout regionRow = new LinearLayout(this);
+    regionRow.setOrientation(LinearLayout.HORIZONTAL);
+    form.addView(label("지역"), formLp(dp(6)));
+    form.addView(regionRow, new LinearLayout.LayoutParams(-1, -2));
+    final TextView[] cells = new TextView[BusRoute.REGIONS.length];
+    for (int i = 0; i < BusRoute.REGIONS.length; i++) {
+      final String reg = BusRoute.REGIONS[i];
+      final int idx = i;
+      cells[i] = choiceChip(reg, reg.equals(region[0]), () -> {
+        region[0] = reg;
+        for (int j = 0; j < BusRoute.REGIONS.length; j++) {
+          boolean sel = BusRoute.REGIONS[j].equals(region[0]);
+          cells[j].setTextColor(ink(sel ? R.color.op_on_primary : R.color.op_text));
+          GradientDrawable bg = new GradientDrawable();
+          bg.setCornerRadius(dp(999));
+          bg.setColor(ink(sel ? R.color.op_primary : R.color.op_choice_fill));
+          bg.setStroke(Math.max(1, dp(1)), ink(sel ? R.color.op_primary : R.color.op_choice_stroke));
+          cells[j].setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+        }
+      });
+      regionRow.addView(cells[i]);
+    }
+
+    final EditText routeNo = field("예: 1003, 17, 2100, 시외", existing == null ? "" : existing.routeNo, InputType.TYPE_CLASS_TEXT);
+    final EditText routeType = field("유형 (간선·급행·일반·직행좌석·시외)", existing == null ? "" : existing.routeType, InputType.TYPE_CLASS_TEXT);
+    final EditText boarding = field("승차 정류장 / 터미널", existing == null ? "" : existing.boardingStop, InputType.TYPE_CLASS_TEXT);
+    final EditText target = field("하차 정류장 / 터미널", existing == null ? "" : existing.targetStop, InputType.TYPE_CLASS_TEXT);
+    final EditText stops = field("경유 정류장 (쉼표로 구분, 선택)", existing == null ? "" : joinStopsComma(existing.keyStops), InputType.TYPE_CLASS_TEXT);
+    final EditText minutes = field("예상 소요 시간 (분)", existing == null ? "20" : String.valueOf(existing.estMinutes), InputType.TYPE_CLASS_NUMBER);
+    final EditText fare = field("요금 안내 (선택)", existing == null ? "" : existing.fare, InputType.TYPE_CLASS_TEXT);
+    final EditText note = field("메모 (선택)", existing == null ? "" : existing.note, InputType.TYPE_CLASS_TEXT);
+
+    addField(form, "노선 번호", routeNo);
+    addField(form, "노선 유형", routeType);
+    addField(form, "승차 정류장", boarding);
+    addField(form, "하차 정류장", target);
+    addField(form, "경유 정류장", stops);
+    addField(form, "예상 소요 시간 (분)", minutes);
+    addField(form, "요금", fare);
+    addField(form, "메모", note);
+
+    final TextView error = new TextView(this);
+    error.setTextSize(13);
+    error.setTextColor(ink(R.color.op_danger));
+    error.setPadding(0, dp(6), 0, 0);
+    error.setVisibility(View.GONE);
+    box.addView(error);
+
+    LinearLayout btns = Views.actions(box);
+    Views.button(btns, "취소", dialog::dismiss);
+    Views.primaryButton(btns, "저장", () -> {
+      String b = boarding.getText().toString().trim();
+      String t = target.getText().toString().trim();
+      if (b.isEmpty() || t.isEmpty()) {
+        error.setText("승차 정류장과 하차 정류장을 모두 입력하세요.");
+        error.setVisibility(View.VISIBLE);
+        return;
+      }
+      if (b.equals(t)) {
+        error.setText("승차 정류장과 하차 정류장이 같습니다.");
+        error.setVisibility(View.VISIBLE);
+        return;
+      }
+      int m = 20;
+      try {
+        int raw = Integer.parseInt(minutes.getText().toString().trim());
+        if (raw >= 1 && raw <= 600) m = raw;
+      } catch (NumberFormatException ignored) {
+      }
+      List<String> stopList = splitStops(stops.getText().toString());
+      BusRoute route = new BusRoute(
+          existing == null ? "" : existing.id, region[0], routeNo.getText().toString().trim(),
+          routeType.getText().toString().trim(), b, t, stopList, m, 0,
+          fare.getText().toString().trim(), note.getText().toString().trim(), false);
+      boolean ok;
+      if (existing == null) ok = routeStore().add(route) != null;
+      else ok = routeStore().update(route) != null;
+      if (!ok) {
+        error.setText("같은 노선(지역·번호·승차·하차)이 이미 저장되어 있습니다.");
+        error.setVisibility(View.VISIBLE);
+        return;
+      }
+      dialog.dismiss();
+      toast(existing == null ? "노선을 저장했습니다" : "노선을 수정했습니다");
+      render();
+    });
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.86);
+      w.setLayout(Math.max(1, width), height);
+    }
+    dialog.show();
+  }
+
+  private LinearLayout.LayoutParams formLp(int top) {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(top), 0, dp(2));
+    return lp;
+  }
+
+  private TextView label(String text) {
+    TextView t = new TextView(this);
+    t.setText(text);
+    t.setTextSize(13);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(R.color.op_text_secondary));
+    return t;
+  }
+
+  private void addField(LinearLayout form, String labelText, EditText input) {
+    form.addView(label(labelText), formLp(10));
+    form.addView(input, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  private String joinStopsComma(List<String> list) {
+    StringBuilder sb = new StringBuilder();
+    for (String s : list) {
+      if (sb.length() > 0) sb.append(", ");
+      sb.append(s);
+    }
+    return sb.toString();
+  }
+
+  private List<String> splitStops(String raw) {
+    List<String> out = new ArrayList<>();
+    if (raw == null) return out;
+    for (String s : raw.split("[,\n>→]")) {
+      String t = s.trim();
+      if (!t.isEmpty()) out.add(t);
+    }
+    return out;
+  }
+
+  private void buildApiCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "PUBLIC DATA", "공공데이터포털 인증키", "TAGO(국가대중교통정보센터) 버스 도착정보 API에 쓸 사용자 인증키입니다.");
+    String saved = settings().getString(AlightSettings.KEY_API_KEY, "");
+    boolean set = AlightSettings.keySet(saved);
+    card.addView(Views.statusRow(card, "API 키 상태", set, set ? "저장됨 · " + AlightSettings.maskKey(saved) : "미설정"), new LinearLayout.LayoutParams(-1, -2));
+    apiKeyEdit = field("서비스 키 입력 (data.go.kr)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, dp(8), 0, dp(6));
+    card.addView(apiKeyEdit, lp);
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "키 저장", () -> {
+      String key = apiKeyEdit == null ? "" : apiKeyEdit.getText().toString().trim();
+      if (key.isEmpty()) {
+        toast("키를 입력하세요");
+        return;
+      }
+      settings().edit().putString(AlightSettings.KEY_API_KEY, key).apply();
+      toast("API 키를 저장했습니다");
+      render();
+    });
+    Views.button(btns, "키 지우기", () -> {
+      settings().edit().remove(AlightSettings.KEY_API_KEY).apply();
+      toast("API 키를 지웠습니다");
+      render();
+    });
+    Views.caption(card, "v0.0.1: 키 보관 훅만 제공하며 실시간 도착 조회는 아직 구현·검증되지 않았습니다.");
+  }
+
+  // ================================================================ TAB 3 — 연동 · 설정
+
+  private void buildSettingsPage(LinearLayout page) {
+    Views.header(page, "연동 · 설정", "iPhone 단축어 트리거, 하차 알림 동작, GPS, 화면 테마, 글래스 투명도, 아이콘, 업데이트를 섹션별로 나눴습니다.", null);
+
+    section(page, "TRIGGER · iPhone 단축어 위치 트리거", "단축어 웹훅 서버", "iPhone 단축어의 '특정 장소 도착'에서 이 서버 주소를 부르면 하차 알림이 울립니다. NextStop을 닫아도 포그라운드 서비스로 계속 듣습니다.");
+    buildServerCard(page);
+    buildAddressCard(page);
+    buildShortcutGuideCard(page);
+
+    section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
+    buildAlertCard(page);
+    buildTestCard(page);
+
+    section(page, "GPS · 직접 감지 (실험적)", "GPS 상태", "GPS가 없는 기기(OPPO Pad Mini OPD2515)에서는 자동으로 잠기고 절대 오류를 내지 않습니다.");
+    buildGpsCard(page);
+
+    section(page, "THEME · 테마", "화면 테마", "배경은 라이트 #F5F6F8 / 다크 #0E1014 단색 무채색만 사용합니다.");
+    buildThemeCard(page);
+
+    section(page, "GLASS · LIQUID GLASS 투명도", "하단 독 · 카드 투명도", "0% 불투명 ~ 100% 완전 투명. 팝업/다이얼로그는 슬라이더와 무관하게 항상 불투명(고정)입니다.");
+    buildGlassCard(page);
+
+    section(page, "ICON · 앱 아이콘", "런처 아이콘 (5종)", "선택하면 홈 화면 아이콘과 앱 안 상단 로고가 함께 바뀝니다.");
+    buildIconCard(page);
+
+    section(page, "UPDATE · 업데이트", "앱 업데이트", "GitHub WaraGe/NextStop Releases에서 새 버전을 확인하고 SHA-256 검증 후 설치 화면을 엽니다.");
+    buildUpdateCard(page);
+  }
+
+  // ---- TRIGGER
+
+  private void buildServerCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "SHORTCUT WEBHOOK", "단축어 트리거 서버", "아래 스위치를 켜면 로컬 HTTP 서버가 켜지고, iPhone 단축어가 보낸 요청을 기다립니다.");
+    final boolean on = NextStopService.isServerOn();
+    final boolean wanted = NextStopService.serverWanted(this);
+    card.addView(Views.statusRow(card, "서버 상태", on,
+        on ? "실행 중 · 포트 " + (NextStopService.serverPort() > 0 ? NextStopService.serverPort() : NextStopService.portOf(this)) : (wanted ? "시작 중…" : "중지됨")),
+        new LinearLayout.LayoutParams(-1, -2));
+    Views.toggleRow(card, "단축어 트리거 서버 켜기", "같은 Wi-Fi·핫스팟에 iPhone이 연결되어 있어야 합니다. 알림 권한이 있으면 상태 알림이 표시됩니다.",
+        wanted, (buttonView, isChecked) -> onServerToggle(isChecked));
+
+    Views.divider(card);
+    TextView hl = Views.heading(card, "포트");
+    hl.setPadding(0, 0, 0, dp(4));
+    LinearLayout portRow = new LinearLayout(this);
+    portRow.setOrientation(LinearLayout.HORIZONTAL);
+    portRow.setGravity(Gravity.CENTER_VERTICAL);
+    portEdit = field("8765", String.valueOf(NextStopService.portOf(this)), InputType.TYPE_CLASS_NUMBER);
+    portRow.addView(portEdit, new LinearLayout.LayoutParams(0, -2, 1f));
+    Button savePort = smallButton("포트 저장", true, () -> onSavePort());
+    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
+    sp.setMargins(dp(8), 0, 0, 0);
+    portRow.addView(savePort, sp);
+    card.addView(portRow, new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(card, "기본 8765 · 범위 1024~65535. 서버가 켜져 있으면 바뀐 포트로 다시 시작합니다.");
+  }
+
+  private void onServerToggle(boolean enable) {
+    if (enable) {
+      requestNotifPermissionIfNeeded();
+      NextStopService.startServer(this);
+    } else {
+      NextStopService.stopServer(this);
+    }
+    main.postDelayed(this::render, 300);
+    main.postDelayed(this::render, 900);
+  }
+
+  private void onSavePort() {
+    if (portEdit == null) return;
+    Integer p = AlightSettings.parsePort(portEdit.getText().toString());
+    if (p == null) {
+      toast("포트는 1024~65535 사이 숫자로 입력하세요");
+      return;
+    }
+    settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
+    boolean wasOn = NextStopService.isServerOn() || NextStopService.serverWanted(this);
+    if (wasOn) {
+      NextStopService.stopServer(this);
+      main.postDelayed(() -> NextStopService.startServer(this), 300);
+    }
+    toast("포트를 " + p + "로 저장했습니다");
+    render();
+  }
+
+  private void buildAddressCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "ADDRESS · TOKEN", "연결 주소와 토큰", "iPhone과 같은 네트워크에 있는 주소의 URL을 단축어에 붙여넣으세요. 주소마다 토큰이 포함된 하차 트리거 URL을 복사할 수 있습니다.");
+
+    final String token = NextStopService.ensureToken(this);
+    final int port = NextStopService.portOf(this);
+
+    LinearLayout labelRow = new LinearLayout(this);
+    labelRow.setOrientation(LinearLayout.VERTICAL);
+    TextView hl = Views.heading(labelRow, "하차 지점 이름 (label)");
+    hl.setPadding(0, 0, 0, dp(4));
+    triggerLabelEdit = field("예: 양산 시외버스터미널", triggerLabel, InputType.TYPE_CLASS_TEXT);
+    triggerLabelEdit.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) {
+        triggerLabel = s == null || s.toString().trim().isEmpty() ? "하차 지점" : s.toString().trim();
+        // 주소 행의 미리보기 글자만 가볍게 바꾼다(전체 다시 그리지 않음).
+        refreshUrlRows();
+      }
+    });
+    labelRow.addView(triggerLabelEdit, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(-1, -2);
+    lrp.setMargins(0, 0, 0, dp(10));
+    card.addView(labelRow, lrp);
+
+    final List<String> addrs = localAddresses();
+    boolean lan = false;
+    for (String a : addrs) if (!a.startsWith("127.")) lan = true;
+    if (!lan) {
+      Views.callout(card, Views.Tone.WARNING, "Wi-Fi/핫스팟에 연결되지 않음",
+          "지금은 이 기기 안(127.0.0.1)에서만 열리는 주소입니다. iPhone이 같은 Wi-Fi 또는 이 기기의 핫스팟에 연결된 뒤 다시 열면 LAN 주소가 표시됩니다.");
+    }
+    urlRowBox = new LinearLayout(this);
+    urlRowBox.setOrientation(LinearLayout.VERTICAL);
+    card.addView(urlRowBox, new LinearLayout.LayoutParams(-1, -2));
+    refreshUrlRows();
+
+    Views.divider(card);
+    TextView tl = Views.heading(card, "비밀 토큰");
+    tl.setPadding(0, 0, 0, dp(4));
+    TextView tokenView = new TextView(this);
+    tokenView.setText(token);
+    tokenView.setTextSize(12);
+    tokenView.setTypeface(Typeface.MONOSPACE);
+    tokenView.setTextIsSelectable(true);
+    tokenView.setTextColor(ink(R.color.op_text_secondary));
+    tokenView.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 10));
+    tokenView.setPadding(dp(12), dp(10), dp(12), dp(10));
+    card.addView(tokenView, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout tokRow = Views.actions(card);
+    Views.button(tokRow, "토큰 복사", () -> {
+      copyToClipboard(token);
+      toast("토큰을 복사했습니다");
+    });
+    Views.button(tokRow, "토큰 새로 만들기", () -> {
+      NextStopService.regenerateToken(this);
+      boolean wasOn = NextStopService.serverWanted(this);
+      if (wasOn) {
+        NextStopService.stopServer(this);
+        main.postDelayed(() -> NextStopService.startServer(this), 300);
+      }
+      toast("토큰을 새로 만들었습니다 — 단축어 URL도 다시 복사하세요");
+      render();
+    });
+    Views.caption(card, "토큰은 이 기기에만 저장되는 무작위 32자리 값입니다. 주소를 아는 다른 기기라도 토큰이 없으면 401로 거절합니다.");
+  }
+
+  private LinearLayout urlRowBox;
+  private final List<String[]> urlRowRefs = new ArrayList<>();
+
+  private void refreshUrlRows() {
+    if (urlRowBox == null) return;
+    urlRowBox.removeAllViews();
+    urlRowRefs.clear();
+    String token = NextStopService.ensureToken(this);
+    int port = NextStopService.portOf(this);
+    List<String> addrs = localAddresses();
+    for (String host : addrs) {
+      final String url = UrlBuilder.triggerUrl(host, port, token, triggerLabel);
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(0, dp(4), 0, dp(4));
+      TextView tv = new TextView(this);
+      tv.setText(url);
+      tv.setTextSize(12);
+      tv.setTypeface(Typeface.MONOSPACE);
+      tv.setTextColor(ink(R.color.op_text_secondary));
+      tv.setSingleLine(true);
+      tv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+      row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+      Button b = smallButton("URL 복사", true, () -> {
+        copyToClipboard(url);
+        toast("트리거 URL을 복사했습니다");
+      });
+      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+      bp.setMargins(dp(8), 0, 0, 0);
+      row.addView(b, bp);
+      urlRowBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
+      urlRowRefs.add(new String[] {host, url});
+    }
+  }
+
+  private void buildShortcutGuideCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "SHORTCUTS GUIDE", "iPhone 단축어 설정 (5단계)", "iPhone '단축어' 앱의 오토메이션으로 장소 도착 시 위 URL을 부르게 합니다.");
+    String[] steps = {
+      "1. iPhone '단축어' 앱 → 하단 '오토메이션' → ＋ 버튼",
+      "2. '특정 장소' 선택 → 하차할 장소와 '도착 시' 지정 → 다음",
+      "3. '동작 추가' → 'URL 내용 가져오기' 검색 → 위 [URL 복사]로 복사한 주소 붙여넣기",
+      "4. 고급 옵션에서 '실행 전에 묻기' 끄기 → 완료",
+      "5. 이 화면에서 '단축어 트리거 서버'를 켜 둔 채 NextStop을 백그라운드로 두세요"
+    };
+    for (String step : steps) {
+      TextView t = new TextView(this);
+      t.setText(step);
+      t.setTextSize(Views.BODY);
+      t.setTextColor(ink(R.color.op_text));
+      t.setLineSpacing(0, 1.18f);
+      t.setPadding(0, dp(6), 0, 0);
+      card.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    }
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+    clp.setMargins(0, dp(10), 0, 0);
+    LinearLayout callout = Views.callout(card, Views.Tone.INFO, "연결 조건",
+        "iPhone과 이 기기가 같은 Wi-Fi 또는 iPhone 핫스팟에 연결되어 있어야 합니다. OPPO Pad Mini(OPD2515)는 GPS가 없어서 iPhone 위치 트리거가 더 확실합니다.");
+    callout.setLayoutParams(clp);
+    LinearLayout btns = Views.actions(card);
+    Button test = Views.primaryButton(btns, "연결 테스트 (127.0.0.1)", () -> {
+      int port = NextStopService.portOf(this);
+      final int code = TriggerServer.probe("127.0.0.1", port, 800);
+      if (code == 200) toast("서버 응답 정상 (200 OK · 포트 " + port + ")");
+      else toast("서버 응답 없음 — [단축어 트리거 서버 켜기]를 먼저 켜세요");
+    });
+    test.setContentDescription("로컬 트리거 서버 연결 테스트");
+  }
+
+  // ---- ALERT
+
+  private void buildAlertCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "ALERT ACTIONS", "하차 알림 동작", "하차 시점과 미리 알림에서 할 일을 정합니다.");
+    Views.toggleRow(card, "영상·미디어 일시정지",
+        "KEYCODE_MEDIA_PAUSE 정지 키를 먼저 보내고, 안 되면 오디오 포커스를 잠깐 가져와 재생을 멈춥니다.",
+        boolSetting(AlightSettings.KEY_MEDIA_PAUSE, AlightSettings.DEFAULT_MEDIA_PAUSE),
+        (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_MEDIA_PAUSE, isChecked));
+    Views.toggleRow(card, "진동 + 알림 팝업",
+        "하차 시 진동과 상단 알림을 띄우고, 앱이 열려 있으면 화면 팝업으로도 알립니다.",
+        boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
+        (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked));
+
+    Views.divider(card);
+    TextView hl = Views.heading(card, "미리 알림");
+    hl.setPadding(0, 0, 0, dp(2));
+    Views.caption(card, "현재 설정: " + AlightSettings.preLabel(preMode(), preValue()));
+    final int mode = preMode();
+    final int value = preValue();
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(dp(3), dp(6), dp(3), 0);
+    card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    Views.langChoiceCell(row, "1정거장 전", mode == RideCountdown.MODE_STOPS && value == 1, () -> setPreAlert(RideCountdown.MODE_STOPS, 1));
+    Views.langChoiceCell(row, "2정거장 전", mode == RideCountdown.MODE_STOPS && value == 2, () -> setPreAlert(RideCountdown.MODE_STOPS, 2));
+    LinearLayout minRow = new LinearLayout(this);
+    minRow.setOrientation(LinearLayout.VERTICAL);
+    minRow.setPadding(dp(3), 0, dp(3), 0);
+    card.addView(minRow, new LinearLayout.LayoutParams(-1, -2));
+    Views.langChoiceCell(minRow, "N분 전" + (mode == RideCountdown.MODE_MINUTES ? " (현재 " + value + "분)" : ""),
+        mode == RideCountdown.MODE_MINUTES && value == settings().getInt(AlightSettings.KEY_PRE_VALUE, 3),
+        () -> setPreAlert(RideCountdown.MODE_MINUTES, Math.max(1, settings().getInt(AlightSettings.KEY_PRE_VALUE, 3))));
+    if (mode == RideCountdown.MODE_MINUTES) {
+      LinearLayout minEditRow = new LinearLayout(this);
+      minEditRow.setOrientation(LinearLayout.HORIZONTAL);
+      minEditRow.setGravity(Gravity.CENTER_VERTICAL);
+      preMinutesEdit = field("몇 분 전 (1~30)", String.valueOf(value), InputType.TYPE_CLASS_NUMBER);
+      minEditRow.addView(preMinutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
+      Button saveMin = smallButton("분 저장", true, () -> {
+        int v = value;
+        try {
+          v = Integer.parseInt(preMinutesEdit.getText().toString().trim());
+        } catch (Exception ignored) {
+        }
+        setPreAlert(RideCountdown.MODE_MINUTES, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, v));
+      });
+      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+      bp.setMargins(dp(8), 0, 0, 0);
+      minEditRow.addView(saveMin, bp);
+      LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+      mlp.setMargins(dp(3), dp(6), dp(3), 0);
+      card.addView(minEditRow, mlp);
+    }
+    Views.caption(card, "구간 정거장 수를 모르는 노선(버스 등)은 분 단위 미리 알림으로 대신합니다.");
+  }
+
+  private void setPreAlert(int mode, int value) {
+    int m = AlightSettings.normalizePreMode(mode);
+    int v = AlightSettings.normalizePreValue(m, value);
+    settings().edit().putInt(AlightSettings.KEY_PRE_MODE, m).putInt(AlightSettings.KEY_PRE_VALUE, v).apply();
+    toast("미리 알림: " + AlightSettings.preLabel(m, v));
+    render();
+  }
+
+  private void buildTestCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "TEST", "하차 알림 테스트", "설치 직후 이 버튼으로 영상 일시정지·진동·알림 팝업을 바로 확인하세요. 재생 중인 영상이 있으면 함께 멈춥니다.");
+    Views.primaryButton(card, "하차 알림 + 영상 정지 테스트", () -> {
+      testInFlight = true;
+      MediaPause.Result result = AlightRunner.fire(this, "테스트 하차 알림", "테스트 버튼");
+      lastAlightTitle = "테스트 하차 알림";
+      lastAlightMessage = MediaPause.describe(result);
+      lastAlightPauseText = MediaPause.describe(result);
+      lastAlightAt = System.currentTimeMillis();
+      render();
+      showInfoDialog("하차 알림 테스트", "영상 일시정지 결과\n" + MediaPause.describe(result) + "\n\n진동·알림이 함께 동작했습니다.");
+    });
+    if (lastAlightPauseText != null && !lastAlightPauseText.isEmpty()) {
+      Views.caption(card, "최근 결과: " + lastAlightPauseText);
+    }
+  }
+
+  // ---- GPS
+
+  private void buildGpsCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    final GpsSupport.Status status = NextStopService.computeGpsStatus(this);
+    final boolean wanted = boolSetting(AlightSettings.KEY_GPS, AlightSettings.DEFAULT_GPS);
+    final boolean can = GpsSupport.canToggle(status);
+    Views.cardHeaderBadge(card, "GPS", tag(GpsSupport.label(status), can ? R.color.op_primary : R.color.op_warning,
+        can ? R.color.op_primary_container : R.color.op_warning_container), "GPS 직접 감지 (실험적)",
+        can ? "GPS 상태와 현재 위치를 보여 줍니다." : "이 기기엔 GPS가 없거나 꺼져 있음 — 토글이 잠깁니다.");
+    android.widget.Switch sw = Views.toggleRow(card, "GPS 직접 감지", GpsSupport.label(status), wanted && can,
+        (buttonView, isChecked) -> onGpsToggle(isChecked, status));
+    if (!can) {
+      sw.setEnabled(false);
+      sw.setAlpha(0.5f);
+    }
+    card.addView(Views.statusRow(card, "GPS 상태", status == GpsSupport.Status.OK, GpsSupport.label(status)),
+        new LinearLayout.LayoutParams(-1, -2));
+    if (status == GpsSupport.Status.OK) {
+      String fix = NextStopService.gpsFixText();
+      if (!fix.isEmpty()) Views.caption(card, "현재 위치: " + fix);
+      else Views.caption(card, "현재 위치: 아직 수신 전 (GPS를 켜면 몇 초 안에 들어옵니다)");
+    }
+    if (status == GpsSupport.Status.NO_PROVIDER) {
+      Views.callout(card, Views.Tone.WARNING, "이 기기엔 GPS가 없거나 꺼져 있음",
+          "OPPO Pad Mini(OPD2515)처럼 GPS 하드웨어가 없는 기기에서는 자동으로 꺼집니다. iPhone 단축어 위치 트리거를 사용하세요.");
+    } else if (GpsSupport.needsLocationSettings(status) && wanted) {
+      LinearLayout btns = Views.actions(card);
+      Views.primaryButton(btns, "위치 설정 열기", () -> {
+        try {
+          startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        } catch (RuntimeException e) {
+          toast("위치 설정을 열 수 없습니다");
+        }
+      });
+    }
+    Views.caption(card, "v0.0.1: GPS 수신 상태·현재 위치 표시까지 제공합니다. 목적지 좌표 기반 자동 하차 알림은 차기 버전에서 지원할 예정입니다.");
+  }
+
+  private void onGpsToggle(boolean enable, GpsSupport.Status status) {
+    if (!enable) {
+      setBoolSetting(AlightSettings.KEY_GPS, false);
+      NextStopService.syncGps(this);
+      render();
+      return;
+    }
+    if (!GpsSupport.canToggle(status)) {
+      toast("이 기기엔 GPS가 없거나 꺼져 있음");
+      render();
+      return;
+    }
+    if (GpsSupport.needsPermissionRequest(status)) {
+      try {
+        requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION}, REQ_GPS);
+      } catch (RuntimeException e) {
+        toast("위치 권한을 요청할 수 없습니다");
+      }
+      return;
+    }
+    setBoolSetting(AlightSettings.KEY_GPS, true);
+    NextStopService.syncGps(this);
+    requestNotifPermissionIfNeeded();
+    render();
+  }
+
+  // ---- THEME
+
+  private void buildThemeCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "THEME", "화면 테마", "라이트는 #F5F6F8, 다크는 #0E1014 단색 배경입니다. 자동은 기기 설정을 따릅니다.");
+    final String mode = ThemePreference.mode(this);
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+    rp.setMargins(0, dp(8), 0, 0);
+    card.addView(row, rp);
+    Views.langChoiceCell(row, "다크", ThemeMode.DARK.equals(mode), () -> onThemeModeChoice(ThemeMode.DARK));
+    Views.langChoiceCell(row, "라이트", ThemeMode.LIGHT.equals(mode), () -> onThemeModeChoice(ThemeMode.LIGHT));
+    LinearLayout autoRow = new LinearLayout(this);
+    autoRow.setOrientation(LinearLayout.VERTICAL);
+    autoRow.setPadding(dp(3), 0, dp(3), 0);
+    card.addView(autoRow, new LinearLayout.LayoutParams(-1, -2));
+    Views.langChoiceCell(autoRow, "자동 (시스템)", ThemeMode.SYSTEM.equals(mode), () -> onThemeModeChoice(ThemeMode.SYSTEM));
+    Views.caption(card, "상단 막대의 해/달 버튼으로도 다크·라이트를 바로 바꿀 수 있습니다.");
+  }
+
+  private void onThemeModeChoice(String mode) {
+    if (updateBusy || updateChecking) return;
+    final String chosen = ThemeMode.normalize(mode);
+    if (ThemePreference.mode(this).equals(chosen)) return;
+    ThemePreference.setMode(this, chosen);
+    recreate();
+  }
+
+  // ---- GLASS
+
+  private void buildGlassCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "LIQUID GLASS", "하단 독 · 카드 투명도", "각 슬라이더는 0%(불투명) ~ 100%(완전 투명)이며 즉시 저장됩니다.");
+    addGlassSlider(card, "하단 독 투명도", LiquidGlassDrawable.currentDockPercent(this), true, true);
+    Views.divider(card);
+    addGlassSlider(card, "카드 투명도", LiquidGlassDrawable.currentCardPercent(this), false, false);
+    Views.caption(card, "팝업·다이얼로그는 두 슬라이더와 무관하게 항상 불투명(0%)입니다.");
+  }
+
+  private void addGlassSlider(LinearLayout card, String labelText, int saved, final boolean dock, boolean first) {
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView name = new TextView(this);
+    name.setText(labelText);
+    name.setTextSize(Views.BODY);
+    name.setTypeface(Views.medium());
+    name.setTextColor(ink(R.color.op_text));
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+    np.setMargins(0, 0, dp(10), 0);
+    head.addView(name, np);
+    final TextView value = new TextView(this);
+    value.setText(GlassOpacity.label(saved));
+    value.setTextSize(Views.BODY + 1);
+    value.setTypeface(Views.medium());
+    value.setTextColor(ink(R.color.op_primary));
+    value.setBackground(Views.rounded(this, ink(R.color.op_primary_container), 999));
+    value.setPadding(dp(10), dp(3), dp(10), dp(3));
+    value.setSingleLine(true);
+    value.setGravity(Gravity.CENTER);
+    head.addView(value, new LinearLayout.LayoutParams(-2, -2));
+    LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+    hp.setMargins(0, dp(first ? 10 : 0), 0, dp(2));
+    card.addView(head, hp);
+
+    final SeekBar bar = new SeekBar(this);
+    Views.styleGlassSlider(this, bar, saved, GlassOpacity.MAX);
+    card.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+
+    LinearLayout ends = new LinearLayout(this);
+    ends.setOrientation(LinearLayout.HORIZONTAL);
+    TextView opaque = new TextView(this);
+    opaque.setText("0% 불투명");
+    opaque.setTextSize(Views.CAPTION);
+    opaque.setTextColor(ink(R.color.op_text_muted));
+    ends.addView(opaque, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView clear = new TextView(this);
+    clear.setText("100% 완전 투명");
+    clear.setTextSize(Views.CAPTION);
+    clear.setTextColor(ink(R.color.op_text_muted));
+    clear.setGravity(Gravity.END);
+    ends.addView(clear, new LinearLayout.LayoutParams(0, -2, 1f));
+    LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
+    ep.setMargins(0, 0, 0, dp(2));
+    card.addView(ends, ep);
+
+    bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      private void apply(int progress) {
+        int pct = GlassOpacity.clamp(progress);
+        value.setText(GlassOpacity.label(pct));
+        if (dock) {
+          LiquidGlassDrawable.saveDockPercent(MainActivity.this, pct);
+          LiquidGlassDrawable.previewDockTransparency(pct);
+          GlassDock.previewTransparency(pct);
+        } else {
+          LiquidGlassDrawable.saveCardPercent(MainActivity.this, pct);
+          LiquidGlassDrawable.previewCardTransparency(pct);
+        }
+      }
+
+      @Override
+      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+        apply(progress);
+      }
+
+      @Override
+      public void onStartTrackingTouch(SeekBar seekBar) {}
+
+      @Override
+      public void onStopTrackingTouch(SeekBar seekBar) {
+        apply(seekBar.getProgress());
+      }
+    });
+  }
+
+  // ---- ICON
+
+  private void buildIconCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "ICON", "런처 아이콘 (5종)", "선택하면 홈 화면 아이콘과 앱 안 상단 로고가 함께 바뀝니다.");
+    final int columns = NarrowLayout.iconColumns(getResources().getConfiguration().screenWidthDp);
+    final List<IconChoice.Option> options = IconChoice.options();
+    for (int start = 0; start < options.size(); start += columns) {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+      rp.setMargins(0, dp(start == 0 ? 6 : 4), 0, 0);
+      card.addView(row, rp);
+      int end = Math.min(start + columns, options.size());
+      for (int i = start; i < end; i++) {
+        final IconChoice.Option option = options.get(i);
+        Views.iconChoiceCell(row, iconPreviewRes(option.id), option.label, option.id.equals(iconChoice), () -> onIconChoice(option.id));
+      }
+      for (int i = end - start; i < columns; i++) {
+        row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
+      }
+    }
+    if (iconProblem != null) {
+      Views.callout(card, Views.Tone.WARNING, "아이콘 전환 실패", iconProblem);
+    } else if (iconNotice != null) {
+      Views.callout(card, Views.Tone.SUCCESS, "아이콘을 바꿨습니다", iconNotice);
+    }
+    Views.caption(card, "현재 아이콘: " + IconChoice.label(iconChoice));
+    Views.caption(card, IconChoice.launcherDelayNote());
+  }
+
+  private void onIconChoice(final String id) {
+    final String chosen = IconChoice.normalize(id);
+    if (chosen.equals(iconChoice) && iconProblem == null) return;
+    LauncherIcons.Result result = LauncherIcons.apply(this, chosen);
+    if (result.ok) {
+      iconChoice = chosen;
+      iconProblem = null;
+      iconNotice = IconChoice.switchNotice(chosen);
+    } else {
+      iconChoice = LauncherIcons.selected(this);
+      iconNotice = null;
+      iconProblem = result.error == null ? "아이콘을 바꾸지 못했습니다" : result.error;
+    }
+    render();
+  }
+
+  // ---- UPDATE
+
+  private void buildUpdateCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "UPDATE", "앱 업데이트", "GitHub WaraGe/NextStop Releases의 최신 버전을 확인합니다.");
+
+    Views.toggleRow(card, "실행 시 업데이트 알림 팝업", "앱을 열 때 새 버전이 있으면 바로 알려 줍니다. 끄면 [업데이트 확인] 버튼만 동작합니다.",
+        UpdateCenter.popupEnabled(this),
+        (buttonView, isChecked) -> UpdateCenter.setPopupEnabled(this, isChecked));
+
+    if (updateChecking || updateBusy) addBusyRow(card, updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+    if (updateNotice != null && !updateNotice.isEmpty()) {
+      Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
+    }
+
+    String cur = "v" + UpdateCenter.currentVersion(this);
+    long last = UpdateCenter.lastCheckedMs(this);
+    String latest = UpdateCenter.latestVersion(this);
+    String err = UpdateCenter.lastError(this);
+    if (last <= 0L) {
+      Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
+    } else {
+      if (UpdateCenter.available(this) && !latest.isEmpty()) Views.body(card, "새 버전 v" + latest + " 있음 (현재 " + cur + ")");
+      else if (!latest.isEmpty()) Views.body(card, "최신 버전입니다 (" + cur + ")");
+      else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
+      Views.caption(card, "마지막 확인: " + formatCheckTime(last));
+    }
+
+    String pending = UpdateCenter.pendingApk(this);
+    if (!pending.isEmpty()) {
+      Views.caption(card, "받아 둔 업데이트: " + pending);
+      String sha = UpdateCenter.pendingSha(this);
+      if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
+      int signer = UpdateCenter.signerState(this, pending);
+      if (signer == UpdateCenter.SIGNER_MISMATCH) {
+        Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",
+            "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.");
+        LinearLayout sr = Views.actions(card);
+        Views.primaryButton(sr, "앱 정보 열기", this::openAppDetails);
+        Views.button(sr, "그래도 설치 시도", () -> launchPendingInstallForce());
+      } else if (!UpdateCenter.canInstall(this)) {
+        Views.callout(card, Views.Tone.WARNING, "설치 권한이 필요합니다", "'알 수 없는 앱 설치'에서 NextStop을 허용하면 업데이트 설치 화면이 열립니다.");
+        LinearLayout pr = Views.actions(card);
+        Views.primaryButton(pr, "설정 열기", this::openInstallPermission);
+      } else {
+        LinearLayout pr = Views.actions(card);
+        Views.primaryButton(pr, "업데이트 설치", this::launchPendingInstall);
+      }
+    } else if (UpdateCenter.available(this) && !latest.isEmpty()) {
+      LinearLayout ir = Views.actions(card);
+      Button installBtn = Views.primaryButton(ir, "v" + latest + " 설치", this::onUpdateInstallClick);
+      boolean enabled = !updateBusy && !updateChecking;
+      installBtn.setEnabled(enabled);
+      installBtn.setAlpha(enabled ? 1f : 0.45f);
+    }
+
+    LinearLayout row = Views.actions(card);
+    Button checkBtn = Views.primaryButton(row,
+        (updateChecking || updateBusy) ? "확인 중…" : "업데이트 확인",
+        this::onUpdateCheckClick);
+    boolean enabled = !updateBusy && !updateChecking;
+    checkBtn.setEnabled(enabled);
+    checkBtn.setAlpha(enabled ? 1f : 0.45f);
+    Views.caption(card, "하루 한 번 자동으로 확인하며, 받은 APK는 SHA-256을 검증한 뒤에만 설치 화면을 엽니다.");
+  }
+
+  private String formatCheckTime(long ms) {
+    try {
+      return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms));
+    } catch (RuntimeException e) {
+      return String.valueOf(ms);
+    }
+  }
+
+  private void maybeAutoUpdateCheck() {
+    if (updateBusy || updateChecking) return;
+    if (!UpdatePopup.shouldCheckOnLaunch(
+        UpdateCenter.popupEnabled(this), UpdateCenter.lastCheckedMs(this), UpdateCenter.lastCheckOk(this), System.currentTimeMillis())) return;
+    UpdateCenter.checkQuiet(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      if (!ok || release == null) return;
+      if (TAB_SETTINGS.equals(tab)) render();
+      if (UpdateCenter.popupEnabled(this)
+          && UpdatePopup.shouldShowDialog(ok, newer, UpdateCenter.isSnoozed(this, release.version))) {
+        showUpdateDialog(release);
+      }
+    });
+  }
+
+  private void onUpdateCheckClick() {
+    if (updateBusy || updateChecking) return;
+    updateChecking = true;
+    updateBusy = true;
+    updateBusyText = "업데이트 확인 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.check(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      updateChecking = false;
+      updateBusy = false;
+      updateBusyText = "";
+      if (!ok) {
+        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNoticeError = true;
+        render();
+      } else if (newer && release != null) {
+        render();
+        showUpdateDialog(release);
+      } else {
+        updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+        updateNoticeError = false;
+        render();
+      }
+    });
+  }
+
+  private void onUpdateInstallClick() {
+    if (updateBusy || updateChecking) return;
+    String pending = UpdateCenter.pendingApk(this);
+    if (!pending.isEmpty()) {
+      launchPendingInstall();
+      return;
+    }
+    updateChecking = true;
+    updateBusy = true;
+    updateBusyText = "업데이트 확인 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.check(this, (ok, release, newer, error) -> {
+      if (!alive()) return;
+      updateChecking = false;
+      updateBusy = false;
+      updateBusyText = "";
+      if (!ok || release == null) {
+        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNoticeError = true;
+        render();
+      } else if (newer) {
+        startUpdateDownload(release);
+      } else {
+        updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+        updateNoticeError = false;
+        render();
+      }
+    });
+  }
+
+  private void showUpdateDialog(final AppUpdater.ReleaseInfo release) {
+    if (!alive() || release == null) return;
+    String cur = "v" + UpdateCenter.currentVersion(this);
+    String newer = "v" + release.version;
+    String msg = "현재 " + cur + " → 새 버전 " + newer + "이 있습니다.";
+    String summary = AppUpdater.summarizeBody(release.body, 700);
+    if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
+    showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
+        () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
+  }
+
+  private void handleAdoptedCheckResult(boolean ok, AppUpdater.ReleaseInfo release, boolean newer, String error) {
+    if (!alive()) return;
+    updateChecking = false;
+    updateBusy = false;
+    updateBusyText = "";
+    if (!ok) {
+      updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+      updateNoticeError = true;
+      render();
+    } else if (newer && release != null) {
+      render();
+      showUpdateDialog(release);
+    } else {
+      updateNotice = "최신 버전입니다 (v" + UpdateCenter.currentVersion(this) + ")";
+      updateNoticeError = false;
+      render();
+    }
+  }
+
+  private void startUpdateDownload(final AppUpdater.ReleaseInfo release) {
+    if (updateBusy) return;
+    updateBusy = true;
+    updateBusyText = "업데이트 내려받는 중…";
+    updateNotice = null;
+    render();
+    UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult);
+  }
+
+  private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
+    if (!alive()) return;
+    updateBusy = false;
+    updateBusyText = "";
+    if (!ok) {
+      updateNotice = "update_sha_failed".equals(reasonKey)
+          ? "SHA-256 검증 실패 — 설치하지 않았습니다"
+          : "다운로드 실패: " + (detail == null ? "" : detail);
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    updateNotice = "SHA-256 검증 완료 — 설치 화면을 엽니다";
+    updateNoticeError = false;
+    render();
+    if (!UpdateCenter.canInstall(this)) {
+      UpdateCenter.setWaitingInstallPermission(this, true);
+      showInstallPermissionDialog();
+    } else {
+      launchPendingInstall();
+    }
+  }
+
+  private void showInstallPermissionDialog() {
+    if (!alive()) return;
+    showGlassDialog("설치 권한이 필요합니다",
+        "'알 수 없는 앱 설치'에서 NextStop을 허용한 뒤 돌아오면 설치가 이어집니다.",
+        "설정 열기", "나중에", this::openInstallPermission,
+        () -> {
+          UpdateCenter.setWaitingInstallPermission(this, false);
+          render();
+        }, false);
+  }
+
+  private void openInstallPermission() {
+    UpdateCenter.setWaitingInstallPermission(this, true);
+    if (UpdateCenter.openInstallPermissionSettings(this)) {
+      updateNotice = "설정에서 NextStop의 설치를 허용해 주세요";
+      updateNoticeError = false;
+    } else {
+      updateNotice = "설정 화면을 열지 못했습니다";
+      updateNoticeError = true;
+    }
+    render();
+  }
+
+  private void launchPendingInstall() {
+    String pending = UpdateCenter.pendingApk(this);
+    if (pending.isEmpty()) {
+      updateNotice = "받아 둔 업데이트 APK가 없습니다";
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    if (UpdateCenter.signerState(this, pending) == UpdateCenter.SIGNER_MISMATCH) {
+      updateNotice = "서명 키가 달라 덮어쓰기 설치가 안 됩니다";
+      updateNoticeError = true;
+      showSignerMismatchDialog();
+      return;
+    }
+    launchPendingInstallForce();
+  }
+
+  private void launchPendingInstallForce() {
+    String pending = UpdateCenter.pendingApk(this);
+    if (pending.isEmpty()) {
+      updateNotice = "받아 둔 업데이트 APK가 없습니다";
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    if (!UpdateCenter.launchInstall(this, pending)) {
+      updateNotice = "설치 화면을 열지 못했습니다: " + pending;
+      updateNoticeError = true;
+      render();
+      return;
+    }
+    updateNotice = "설치 화면을 열었습니다";
+    updateNoticeError = false;
+    render();
+  }
+
+  private void showSignerMismatchDialog() {
+    if (!alive()) return;
+    showGlassDialog("서명 키가 다릅니다",
+        "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.",
+        "앱 정보 열기", "나중에", this::openAppDetails, null, true);
+  }
+
+  private void openAppDetails() {
+    try {
+      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+      i.setData(Uri.parse("package:" + getPackageName()));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    } catch (RuntimeException e) {
+      updateNotice = "앱 정보 화면을 열지 못했습니다";
+      updateNoticeError = true;
+      render();
+    }
+  }
+
+  private void addBusyRow(LinearLayout parent, String text) {
+    LinearLayout busyRow = new LinearLayout(this);
+    busyRow.setGravity(Gravity.CENTER_VERTICAL);
+    busyRow.setPadding(0, dp(6), 0, dp(6));
+    ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+    pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    busyRow.addView(pb, new LinearLayout.LayoutParams(dp(24), dp(24)));
+    TextView bt = new TextView(this);
+    bt.setText(text);
+    bt.setTextSize(Views.BODY);
+    bt.setTypeface(Views.medium());
+    bt.setTextColor(ink(R.color.op_primary));
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+    bp.setMargins(dp(10), 0, 0, 0);
+    busyRow.addView(bt, bp);
+    parent.addView(busyRow);
+  }
+
+  // ---------------------------------------------------------------- dialogs (always opaque)
+
+  private void showInfoDialog(String title, String message) {
+    showGlassDialog(title, message, "확인", null, null, null, false);
+  }
+
+  private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn) {
+    if (!alive()) return;
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = dp(28);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView t = new TextView(this);
+    t.setText(title);
+    t.setTextSize(Views.TITLE);
+    t.setTypeface(Views.medium());
+    t.setTextColor(ink(R.color.op_text));
+    box.addView(t);
+
+    TextView m = new TextView(this);
+    m.setText(message == null ? "" : message);
+    m.setTextSize(Views.BODY);
+    m.setTextColor(ink(R.color.op_text_secondary));
+    m.setLineSpacing(0f, 1.18f);
+    LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
+    mp.setMargins(0, dp(10), 0, 0);
+    box.addView(m, mp);
+
+    boolean twoButtons = negativeLabel != null;
+    LinearLayout row = (twoButtons && !alwaysColumn) ? Views.actions(box) : Views.buttonColumn(box);
+    if (twoButtons) {
+      Views.button(row, negativeLabel, () -> {
+        dialog.dismiss();
+        if (onNegative != null) onNegative.run();
+        if (alive()) render();
+      });
+    }
+    Views.primaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
+      dialog.dismiss();
+      if (onPositive != null) onPositive.run();
+    });
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
+      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  // ---------------------------------------------------------------- addresses
+
+  private List<String> localAddresses() {
+    List<String> out = new ArrayList<>();
+    try {
+      for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+        if (!ni.isUp() || ni.isLoopback()) continue;
+        for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+          if (a instanceof Inet4Address && !a.isLoopbackAddress()) {
+            String host = a.getHostAddress();
+            if (host != null && !out.contains(host)) out.add(host);
+          }
+        }
+      }
+    } catch (Exception ignored) {
+    }
+    if (out.isEmpty()) out.add("127.0.0.1");
+    return out;
+  }
+}

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop — 설정 키·기본값·정규화 규칙(순수 Java).
+package dev.warage.nextstop;
+
+import java.util.Locale;
+
+/** SharedPreferences("settings")에 저장하는 값들의 키, 기본값, 정규화. */
+public final class AlightSettings {
+  private AlightSettings() {}
+
+  public static final String PREFS = "settings";
+
+  public static final String KEY_MEDIA_PAUSE = "media_pause";
+  public static final String KEY_VIBRATE_POPUP = "vibrate_popup";
+  public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전
+  public static final String KEY_PRE_VALUE = "pre_value";
+  public static final String KEY_GPS = "gps_enabled";
+  public static final String KEY_PORT = "server_port";
+  public static final String KEY_TOKEN = "server_token";
+  public static final String KEY_SERVER_WANTED = "server_wanted";
+  public static final String KEY_API_KEY = "api_key";
+
+  public static final int DEFAULT_PORT = 8765;
+  public static final int MIN_PORT = 1024;
+  public static final int MAX_PORT = 65535;
+
+  public static final boolean DEFAULT_MEDIA_PAUSE = true;
+  public static final boolean DEFAULT_VIBRATE_POPUP = true;
+  public static final int DEFAULT_PRE_MODE = RideCountdown.MODE_STOPS;
+  public static final int DEFAULT_PRE_VALUE = 1;
+  public static final boolean DEFAULT_GPS = false;
+
+  /** "1"/"true"/"on" → true. null/빈 값이면 기본값. */
+  public static boolean parseBool(String raw, boolean fallback) {
+    if (raw == null) return fallback;
+    String s = raw.trim().toLowerCase(Locale.ROOT);
+    if (s.isEmpty()) return fallback;
+    if (s.equals("1") || s.equals("true") || s.equals("on") || s.equals("yes")) return true;
+    if (s.equals("0") || s.equals("false") || s.equals("off") || s.equals("no")) return false;
+    return fallback;
+  }
+
+  public static String storeBool(boolean v) {
+    return v ? "1" : "0";
+  }
+
+  /** 포트 문자열을 정규화한다. 범위 밖이거나 숫자가 아니면 null. */
+  public static Integer parsePort(String raw) {
+    if (raw == null) return null;
+    String s = raw.trim();
+    if (s.isEmpty()) return null;
+    try {
+      int p = Integer.parseInt(s);
+      if (p < MIN_PORT || p > MAX_PORT) return null;
+      return p;
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  /** 저장된 포트가 없거나 잘못됐으면 기본 포트. */
+  public static int portOrDefault(String raw) {
+    Integer p = parsePort(raw);
+    return p == null ? DEFAULT_PORT : p;
+  }
+
+  public static int normalizePreMode(int mode) {
+    return mode == RideCountdown.MODE_MINUTES ? RideCountdown.MODE_MINUTES : RideCountdown.MODE_STOPS;
+  }
+
+  /** 미리 알림 값 정규화: 정거장 모드는 1~2, 분 모드는 1~30. */
+  public static int normalizePreValue(int mode, int value) {
+    if (mode == RideCountdown.MODE_MINUTES) return Math.max(1, Math.min(30, value));
+    return Math.max(1, Math.min(2, value));
+  }
+
+  public static String preLabel(int mode, int value) {
+    if (mode == RideCountdown.MODE_MINUTES) return value + "분 전";
+    return value + "정거장 전";
+  }
+
+  /** API 키를 화면에 보여 줄 때 끝 4자리만 남긴다. 비었으면 빈 문자열. */
+  public static String maskKey(String key) {
+    if (key == null || key.trim().isEmpty()) return "";
+    String k = key.trim();
+    if (k.length() <= 4) return "****";
+    return "****" + k.substring(k.length() - 4);
+  }
+
+  public static boolean keySet(String key) {
+    return key != null && !key.trim().isEmpty();
+  }
+
+  /** 32자리 16진 토큰(영문 소문자+숫자)인지. */
+  public static boolean isTokenFormat(String token) {
+    if (token == null || token.length() != 32) return false;
+    for (int i = 0; i < token.length(); i++) {
+      char c = token.charAt(i);
+      boolean ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+      if (!ok) return false;
+    }
+    return true;
+  }
+}

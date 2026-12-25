@@ -1,0 +1,894 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.warage.nextstop;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * NextStop v0.0.1 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
+ * 노선 데이터, 버스 노선 CRUD/영속화, 카운트다운 상태 기계, HTTP 트리거 서버,
+ * 미디어 일시정지/GPS 로직, 무채색 배경 상수, Glass/아이콘/업데이트 규칙을 검사한다.
+ */
+public final class NextStopTest {
+  private static int checks = 0;
+  private static int fails = 0;
+
+  private static void ok(String name, boolean cond) {
+    checks++;
+    if (cond) {
+      System.out.println("  ok: " + name);
+    } else {
+      fails++;
+      System.err.println("  FAIL: " + name);
+    }
+  }
+
+  private static void eq(String name, Object expected, Object actual) {
+    boolean same = expected == null ? actual == null : expected.equals(actual);
+    checks++;
+    if (same) {
+      System.out.println("  ok: " + name);
+    } else {
+      fails++;
+      System.err.println("  FAIL: " + name + " — expected <" + expected + "> got <" + actual + ">");
+    }
+  }
+
+  private static String read(String path) {
+    try {
+      return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return "";
+    }
+  }
+
+  public static void main(String[] args) {
+    paletteAndColors();
+    themeMode();
+    metroData();
+    busDataAndStore();
+    rideCountdown();
+    urlAndTriggerServer();
+    mediaPauseAndGps();
+    settings();
+    iconGlassUpdate();
+
+    System.out.println();
+    System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
+    if (fails > 0) System.exit(1);
+  }
+
+  // ---------------------------------------------------------------- A. palette & colors
+
+  private static void paletteAndColors() {
+    System.out.println("== Palette & neutral background");
+    eq("light bg constant", 0xFFF5F6F8, Palette.LIGHT_BG);
+    eq("dark bg constant", 0xFF0E1014, Palette.DARK_BG);
+    ok("light bg opaque neutral", Palette.isNeutralBackground(Palette.LIGHT_BG));
+    ok("dark bg opaque neutral", Palette.isNeutralBackground(Palette.DARK_BG));
+    ok("saturated colour rejected as background", !Palette.isNeutralBackground(0xFF1B5FA8));
+    ok("translucent colour rejected as background", !Palette.isNeutralBackground(0x80F5F6F8));
+
+    String light = read("res/values/colors.xml");
+    String dark = read("res/values-night/colors.xml");
+    ok("values/colors.xml op_background == #FFF5F6F8", light.contains("<color name=\"op_background\">#FFF5F6F8</color>"));
+    ok("values-night/colors.xml op_background == #FF0E1014", dark.contains("<color name=\"op_background\">#FF0E1014</color>"));
+    Set<String> lightNames = colorNames(light);
+    Set<String> darkNames = colorNames(dark);
+    ok("both themes define colors", lightNames.size() > 20);
+    eq("light and dark define the same colour names", lightNames, darkNames);
+    ok("no gradient element in any resource drawable", !anyDrawableHasGradient());
+    ok("no AmbientBackground/orb source file", !new File("src/dev/warage/nextstop/AmbientBackground.java").exists());
+
+    System.out.println("== GlassOpacity (dialog always opaque)");
+    eq("DIALOG_PERCENT is 0", 0, GlassOpacity.DIALOG_PERCENT);
+    eq("dialog fill alpha 255 at 0%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_DIALOG, 0));
+    eq("dialog fill alpha 255 at 50%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_DIALOG, 50));
+    eq("dialog fill alpha 255 at 100%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_DIALOG, 100));
+    ok("dialog never follows sliders", !GlassOpacity.followsSlider(GlassOpacity.STYLE_DIALOG));
+    ok("card follows sliders", GlassOpacity.followsSlider(GlassOpacity.STYLE_CARD));
+    ok("dialog not a preview target (card channel)", !GlassOpacity.previewTargets(false, GlassOpacity.STYLE_DIALOG, false));
+    ok("dialog not a preview target (dock channel)", !GlassOpacity.previewTargets(true, GlassOpacity.STYLE_DIALOG, true));
+    ok("capsule is dock-channel preview target", GlassOpacity.previewTargets(true, GlassOpacity.STYLE_CAPSULE, true));
+    ok("capsule is not card-channel preview target", !GlassOpacity.previewTargets(true, GlassOpacity.STYLE_CAPSULE, false));
+    eq("card alpha 255 at 0%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CARD, 0));
+    eq("card alpha 0 at 100% (true clear glass)", 0, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CARD, 100));
+    eq("capsule alpha 255 at 0%", 255, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CAPSULE, 0));
+    eq("capsule alpha 0 at 100%", 0, GlassOpacity.fillAlpha(GlassOpacity.STYLE_CAPSULE, 100));
+    ok("card alpha monotonic decreasing", GlassOpacity.fillAlpha(GlassOpacity.STYLE_CARD, 20) >= GlassOpacity.fillAlpha(GlassOpacity.STYLE_CARD, 80));
+    ok("dialog gloss fixed", Math.abs(GlassOpacity.highlightScale(GlassOpacity.STYLE_DIALOG, 100) - GlassOpacity.DIALOG_GLOSS) < 1e-9);
+    eq("clamp(-5)=0", 0, GlassOpacity.clamp(-5));
+    eq("clamp(120)=100", 100, GlassOpacity.clamp(120));
+    eq("default dock 50", 50, GlassOpacity.dockFromStored(null, null, null));
+    eq("default card 20", 20, GlassOpacity.cardFromStored(null));
+    eq("label 45", "45%", GlassOpacity.label(45));
+    eq("backdropAlpha 100% is 0", 0.0f, GlassOpacity.backdropAlpha(100));
+  }
+
+  private static Set<String> colorNames(String xml) {
+    Set<String> out = new HashSet<>();
+    Matcher m = Pattern.compile("<color name=\"([a-z0-9_]+)\">").matcher(xml);
+    while (m.find()) out.add(m.group(1));
+    return out;
+  }
+
+  private static boolean anyDrawableHasGradient() {
+    File dir = new File("res/drawable");
+    File[] files = dir.listFiles();
+    if (files == null) return false;
+    for (File f : files) {
+      if (f.getName().endsWith(".xml")) {
+        String s = read(f.getPath());
+        if (s.contains("<gradient") || s.contains("GradientDrawable")) return true;
+      }
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- B. ThemeMode
+
+  private static void themeMode() {
+    System.out.println("== ThemeMode");
+    eq("unknown mode falls back to dark", ThemeMode.DARK, ThemeMode.normalize("sepia"));
+    eq("light mode kept", ThemeMode.LIGHT, ThemeMode.normalize("light"));
+    eq("system mode kept", ThemeMode.SYSTEM, ThemeMode.normalize("system"));
+    ok("system + night yes is dark", ThemeMode.isDark(ThemeMode.SYSTEM, ThemeMode.NIGHT_YES));
+    ok("system + night no is light", !ThemeMode.isDark(ThemeMode.SYSTEM, ThemeMode.NIGHT_NO));
+    ok("explicit light ignores night yes", !ThemeMode.isDark(ThemeMode.LIGHT, ThemeMode.NIGHT_YES));
+    ok("explicit dark ignores night no", ThemeMode.isDark(ThemeMode.DARK, ThemeMode.NIGHT_NO));
+    eq("system mode override uiMode is 0 (follow device)", 0, ThemeMode.overrideUiMode(ThemeMode.SYSTEM, ThemeMode.NIGHT_NO));
+    ok("light override sets NIGHT_NO", (ThemeMode.overrideUiMode(ThemeMode.LIGHT, ThemeMode.NIGHT_YES) & ThemeMode.NIGHT_MASK) == ThemeMode.NIGHT_NO);
+    ok("dark override sets NIGHT_YES", (ThemeMode.overrideUiMode(ThemeMode.DARK, ThemeMode.NIGHT_NO) & ThemeMode.NIGHT_MASK) == ThemeMode.NIGHT_YES);
+  }
+
+  // ---------------------------------------------------------------- C. MetroData
+
+  private static void metroData() {
+    System.out.println("== MetroData (Busan & Yangsan subway)");
+    MetroData.Line[] lines = MetroData.lines();
+    eq("7 lines", 7, lines.length);
+    eq("line 1 count", 40, MetroData.line("1").stations.length);
+    eq("line 2 count (incl. 양산중앙)", 44, MetroData.line("2").stations.length);
+    eq("line 3 count", 17, MetroData.line("3").stations.length);
+    eq("line 4 count", 14, MetroData.line("4").stations.length);
+    eq("donghae count (부전~태화강)", 23, MetroData.line("donghae").stations.length);
+    eq("glrt count", 21, MetroData.line("glrt").stations.length);
+    eq("yangsan line count", 7, MetroData.line("yangsan").stations.length);
+    eq("total station entries", 166, MetroData.totalStationCount());
+    eq("line lookup by short name", "yangsan", MetroData.line("양산선").id);
+    eq("line lookup by name", "3", MetroData.line("부산 도시철도 3호선").id);
+    eq("unknown line is null", null, MetroData.line("9"));
+
+    boolean noDup = true, positivePrev = true, monotonic = true, firstOk = true, numbersUnique = true;
+    for (MetroData.Line l : lines) {
+      Set<String> names = new HashSet<>();
+      Set<String> nos = new HashSet<>();
+      for (int i = 0; i < l.stations.length; i++) {
+        MetroData.Station s = l.stations[i];
+        if (s.name.isEmpty() || s.no.isEmpty() || !names.add(s.name)) noDup = false;
+        if (!nos.add(s.no)) numbersUnique = false;
+        if (i == 0) {
+          if (s.prevKm > 0.0) firstOk = false;
+        } else {
+          if (s.prevKm <= 0.0) positivePrev = false;
+          if (s.cumKm <= l.stations[i - 1].cumKm) monotonic = false;
+        }
+      }
+    }
+    ok("no empty/duplicate station name within a line", noDup);
+    ok("station numbers unique within a line", numbersUnique);
+    ok("non-first stations have positive inter-station distance", positivePrev);
+    ok("cumulative distance strictly increases", monotonic);
+    ok("first station has no positive prev distance", firstOk);
+
+    MetroData.Line l2 = MetroData.line("2");
+    eq("line 2 Yangsan stations = 6", 6, l2.yangsanCount());
+    ok("line 2 has 양산역", l2.indexOf("양산") >= 0);
+    ok("line 2 has 남양산역", l2.indexOf("남양산") >= 0);
+    ok("line 2 has 부산대양산캠퍼스역", l2.indexOf("부산대양산캠퍼스") >= 0);
+    ok("line 2 has 양산중앙역", l2.indexOf("양산중앙") >= 0);
+    ok("line 2 호포 is Yangsan", l2.stations[l2.indexOf("호포")].isYangsan());
+    ok("line 2 금곡 is Busan", !l2.stations[l2.indexOf("금곡")].isYangsan());
+
+    MetroData.Line ys = MetroData.line("yangsan");
+    eq("Yangsan line Yangsan stations = 6", 6, ys.yangsanCount());
+    eq("Yangsan line first station 노포", "노포", ys.stations[0].name);
+    eq("Yangsan line last station 북정", "북정", ys.stations[6].name);
+    ok("Yangsan line order 노포→사송→내송→양산시청→양산중앙→신기→북정",
+        ys.stations[1].name.equals("사송") && ys.stations[2].name.equals("내송") && ys.stations[3].name.equals("양산시청")
+            && ys.stations[4].name.equals("양산중앙") && ys.stations[5].name.equals("신기"));
+    ok("Yangsan line status mentions 2026-12-31 opening", ys.openingSoon() && ys.status.contains("2026-12-31"));
+    ok("all Yangsan line stations marked opening", allOpening(ys));
+    ok("line 2 양산중앙 is opening soon", l2.stations[l2.indexOf("양산중앙")].openingSoon());
+    ok("line 2 양산 is not opening soon", !l2.stations[l2.indexOf("양산")].openingSoon());
+    ok("line 1 not opening soon", !MetroData.line("1").openingSoon());
+    ok("donghae not opening soon", !MetroData.line("donghae").openingSoon());
+    eq("donghae 태화강 region", "울산", MetroData.line("donghae").stations[MetroData.line("donghae").indexOf("태화강")].region);
+    eq("donghae 북울산 excluded (not in revenue list)", -1, MetroData.line("donghae").indexOf("북울산"));
+
+    // transfer symmetry
+    ok("1호선 서면 ↔ 2호선 서면", hasTransfer("1", "서면", "2호선") && hasTransfer("2", "서면", "1호선"));
+    ok("1호선 연산 ↔ 3호선 연산", hasTransfer("1", "연산", "3호선") && hasTransfer("3", "연산", "1호선"));
+    ok("1호선 동래 ↔ 4호선 동래", hasTransfer("1", "동래", "4호선") && hasTransfer("4", "동래", "1호선"));
+    ok("1호선 부전 ↔ 동해선 부전", hasTransfer("1", "부전", "동해선") && hasTransfer("donghae", "부전", "1호선"));
+    ok("1호선 교대 ↔ 동해선 교대", hasTransfer("1", "교대", "동해선") && hasTransfer("donghae", "교대", "1호선"));
+    ok("2호선 수영 ↔ 3호선 수영", hasTransfer("2", "수영", "3호선") && hasTransfer("3", "수영", "2호선"));
+    ok("2호선 덕천 ↔ 3호선 덕천", hasTransfer("2", "덕천", "3호선") && hasTransfer("3", "덕천", "2호선"));
+    ok("3호선 미남 ↔ 4호선 미남", hasTransfer("3", "미남", "4호선") && hasTransfer("4", "미남", "3호선"));
+    ok("2호선 벡스코 ↔ 동해선 벡스코", hasTransfer("2", "벡스코", "동해선") && hasTransfer("donghae", "벡스코", "2호선"));
+    ok("2호선 사상 ↔ 김해경전철 사상", hasTransfer("2", "사상", "김해경전철") && hasTransfer("glrt", "사상", "2호선"));
+    ok("3호선 대저 ↔ 김해경전철 대저", hasTransfer("3", "대저", "김해경전철") && hasTransfer("glrt", "대저", "3호선"));
+    ok("1호선 노포 ↔ 양산선 노포", hasTransfer("1", "노포", "양산선") && hasTransfer("yangsan", "노포", "1호선"));
+    ok("2호선 양산중앙 ↔ 양산선 양산중앙", hasTransfer("2", "양산중앙", "양산선") && hasTransfer("yangsan", "양산중앙", "2호선"));
+
+    // trips
+    MetroData.Line l1 = MetroData.line("1");
+    MetroData.Trip t = MetroData.trip(l1, l1.indexOf("서면"), l1.indexOf("노포"));
+    ok("line 1 서면→노포 trip exists", t != null);
+    eq("서면→노포 stops", 15, t.stops);
+    ok("서면→노포 km ~15.0", Math.abs(t.km - 15.0) < 1e-6);
+    eq("서면→노포 est minutes", 27, t.estMinutes);
+    ok("trip label has line and both stations", t.label.contains("1호선") && t.label.contains("서면") && t.label.contains("노포"));
+    MetroData.Trip rev = MetroData.trip(l1, l1.indexOf("노포"), l1.indexOf("서면"));
+    eq("direction-independent stops", t.stops, rev.stops);
+    eq("same station trip is null", null, MetroData.trip(l1, 3, 3));
+    eq("out of range trip is null", null, MetroData.trip(l1, -1, 3));
+    MetroData.Trip yt = MetroData.trip(ys, ys.indexOf("노포"), ys.indexOf("북정"));
+    eq("양산선 노포→북정 stops", 6, yt.stops);
+    ok("양산선 노포→북정 km 12.5", Math.abs(yt.km - 12.5) < 1e-6);
+    ok("양산선 노포→북정 est minutes 20..30 (official ~25)", yt.estMinutes >= 20 && yt.estMinutes <= 30);
+    eq("estimateMinutes min 2", 2, MetroData.estimateMinutes(0.2));
+    eq("estimateMinutes 12.5km", 23, MetroData.estimateMinutes(12.5));
+
+    // search
+    List<MetroData.Hit> yangsanHits = MetroData.search("양산");
+    ok("search 양산 returns >= 5 hits", yangsanHits.size() >= 5);
+    boolean hitYangsanLine = false, hitYangsanStation = false;
+    for (MetroData.Hit h : yangsanHits) {
+      if (h.line.id.equals("yangsan")) hitYangsanLine = true;
+      if (h.line.id.equals("2") && h.station.name.equals("양산")) hitYangsanStation = true;
+    }
+    ok("search 양산 finds Yangsan line stations", hitYangsanLine);
+    ok("search 양산 finds line 2 양산역", hitYangsanStation);
+    List<MetroData.Hit> nopo = MetroData.search("노포");
+    ok("search 노포 finds line 1 index 39", findsHit(nopo, "1", 39));
+    ok("search 노포 finds Yangsan line index 0", findsHit(nopo, "yangsan", 0));
+    eq("search empty returns empty list", 0, MetroData.search("  ").size());
+    eq("search unknown returns empty list", 0, MetroData.search("없는역이름").size());
+    eq("indexDistance works on stop lists", 2, MetroData.indexDistance(Arrays.asList("A", "B", "C", "D"), "A", "C"));
+    eq("indexDistance unknown is 0", 0, MetroData.indexDistance(Arrays.asList("A", "B"), "A", "Z"));
+  }
+
+  private static boolean allOpening(MetroData.Line l) {
+    for (MetroData.Station s : l.stations) if (!s.openingSoon()) return false;
+    return true;
+  }
+
+  private static boolean hasTransfer(String lineId, String station, String label) {
+    MetroData.Line l = MetroData.line(lineId);
+    if (l == null) return false;
+    int i = l.indexOf(station);
+    if (i < 0) return false;
+    for (String tr : l.stations[i].transfers) if (tr.equals(label)) return true;
+    return false;
+  }
+
+  private static boolean findsHit(List<MetroData.Hit> hits, String lineId, int index) {
+    for (MetroData.Hit h : hits) if (h.line.id.equals(lineId) && h.index == index) return true;
+    return false;
+  }
+
+  // ---------------------------------------------------------------- D. Bus data / codec / store
+
+  private static void busDataAndStore() {
+    System.out.println("== BusData (Busan / Yangsan / Intercity)");
+    List<BusRoute> all = BusData.curated();
+    ok("curated list >= 15", all.size() >= 15);
+    eq("Busan curated count", 6, BusData.curatedByRegion("부산").size());
+    eq("Yangsan curated count", 4, BusData.curatedByRegion("양산").size());
+    eq("Intercity curated count", 5, BusData.curatedByRegion("시외").size());
+    eq("전체 filter returns all", all.size(), BusData.curatedByRegion("전체").size());
+    eq("null filter returns all", all.size(), BusData.curatedByRegion(null).size());
+    ok("all curated have boarding/target/minutes", allValid(all));
+    ok("all curated stop lists contain boarding & target", allStopsMatch(all));
+    ok("all curated ids unique", uniqueIds(all));
+
+    BusRoute tongdosa = BusData.curatedById("c-intercity-tongdosa");
+    ok("Nopo→Tongdosa intercity exists", tongdosa != null);
+    eq("Nopo→Tongdosa minutes 25", 25, tongdosa.estMinutes);
+    ok("Nopo→Tongdosa fare 3,000", tongdosa.fare.contains("3,000"));
+    ok("Nopo→Tongdosa note mentions 24 runs", tongdosa.note.contains("24회"));
+    ok("Nopo→Tongdosa is in 시외 region", tongdosa.region.equals(BusRoute.REGION_INTERCITY));
+    eq("Nopo→Tongdosa badge", "시외 일반 통도사(하북)", tongdosa.badge());
+    BusRoute seokgye = BusData.curatedById("c-intercity-seokgye");
+    eq("Nopo→Seokgye minutes 14", 14, seokgye.estMinutes);
+    ok("Nopo→Seokgye fare 1,900", seokgye.fare.contains("1,900"));
+    BusRoute haeundae = BusData.curatedById("c-intercity-haeundae");
+    ok("Yangsan→Haeundae intercity 50 min", haeundae.estMinutes == 50 && haeundae.region.equals("시외"));
+    BusRoute ulsan = BusData.curatedById("c-intercity-ulsan");
+    ok("Yangsan→Ulsan intercity 60 min", ulsan.estMinutes == 60);
+    BusRoute info = BusData.curatedById("c-intercity-nopo-yangsan-info");
+    ok("Nopo↔Yangsan direct intercity info card exists", info != null && info.routeType.equals("안내"));
+    ok("info card explains no direct intercity bus + 17 bus alternative", info.note.contains("운행하지 않습니다") && info.note.contains("17번"));
+    eq("info card badge", "안내", info.badge());
+
+    BusRoute y17 = BusData.curatedById("c-yangsan-17");
+    eq("Yangsan 17 minutes 28", 28, y17.estMinutes);
+    ok("Yangsan 17 from 시외버스터미널 to 노포", y17.boardingStop.equals("양산시외버스터미널") && y17.targetStop.contains("노포"));
+    ok("Yangsan 17 stopsBetween 4 (both stops found)", y17.stopsBetween() == 4);
+    BusRoute y2100 = BusData.curatedById("c-yangsan-2100");
+    ok("Yangsan 2100 is 직행좌석 from Nopo to 덕계", y2100.routeType.equals("직행좌석") && y2100.boardingStop.contains("노포역") && y2100.targetStop.equals("덕계상설시장"));
+    ok("Yangsan 2100 fare 2,050", y2100.fare.contains("2,050"));
+    BusRoute b1002 = BusData.curatedById("c-busan-1002");
+    ok("Busan 1002 is 급행 via 노포역 to 센텀시티역", b1002.routeType.equals("급행") && b1002.keyStops.contains("부산종합터미널·노포역") && b1002.targetStop.equals("센텀시티역"));
+    ok("Busan 1002 stopsBetween >= 3", b1002.stopsBetween() >= 3);
+    ok("curatedByNo(\"1003\") finds 1003", BusData.curatedByNo("1003") != null);
+    ok("curatedByNo(\"없음\") is null", BusData.curatedByNo("없음") == null);
+
+    eq("normalizeRegion intercity → 시외", "시외", BusRoute.normalizeRegion("intercity"));
+    eq("normalizeRegion unknown → 부산", "부산", BusRoute.normalizeRegion("어딘가"));
+    eq("normalizeRegion null → 부산", "부산", BusRoute.normalizeRegion(null));
+    eq("Busan badge", "부산 · 간선 1003", BusData.curatedById("c-busan-1003").badge());
+    eq("Yangsan badge", "양산 · 직행좌석 2100", y2100.badge());
+
+    System.out.println("== RouteCodec");
+    BusRoute tricky = new BusRoute("u-x", "양산", "17", "일반", "A|B", "C;D", Arrays.asList("정류장1", "정류장2(합)", "50%할인"), 33, 2, "1,900원", "메모\n줄바꿈 | 파이프", false);
+    BusRoute plain = new BusRoute("u-y", "시외", "통도사", "시외 일반", "노포", "통도사", Arrays.asList("노포", "석계", "통도사"), 25, 0, "", "", false);
+    String enc = RouteCodec.encode(Arrays.asList(tricky, plain));
+    List<BusRoute> dec = RouteCodec.decode(enc);
+    eq("codec roundtrip count", 2, dec.size());
+    eq("codec keeps id/region", "u-x|양산", dec.get(0).id + "|" + dec.get(0).region);
+    eq("codec keeps pipe in text", "A|B", dec.get(0).boardingStop);
+    eq("codec keeps semicolon in text", "C;D", dec.get(0).targetStop);
+    eq("codec keeps stops with parens/percent", Arrays.asList("정류장1", "정류장2(합)", "50%할인"), dec.get(0).keyStops);
+    eq("codec keeps minutes/alertBefore", 33 + "/" + 2, dec.get(0).estMinutes + "/" + dec.get(0).alertBefore);
+    eq("codec keeps newline+pipe in note", "메모\n줄바꿈 | 파이프", dec.get(0).note);
+    eq("codec keeps curated flag false", false, dec.get(0).curated);
+    eq("codec roundtrip second route fare empty", "", dec.get(1).fare);
+    ok("decode null/empty safe", RouteCodec.decode(null).isEmpty() && RouteCodec.decode("").isEmpty());
+    ok("decode garbage returns empty", RouteCodec.decode("garbage line\n|||").isEmpty());
+    String mixed = "broken|line\n" + enc.split("\n")[1];
+    eq("decode skips corrupted line, keeps good line", 1, RouteCodec.decode(mixed).size());
+    eq("enc/dec text roundtrip", "한글 100% | ok;", RouteCodec.dec(RouteCodec.enc("한글 100% | ok;")));
+
+    System.out.println("== RouteStore (CRUD + persistence)");
+    MapStorage mem = new MapStorage();
+    RouteStore store = new RouteStore(mem);
+    eq("new store empty", 0, store.size());
+    BusRoute added = store.add(new BusRoute("", "부산", "1002", "급행", "노포", "센텀", Arrays.asList("노포", "센텀"), 30, 1, "", "", false));
+    ok("add returns route with id", added != null && !added.id.isEmpty());
+    eq("size after add", 1, store.size());
+    ok("duplicate add rejected", store.add(new BusRoute("", "부산", "1002", "급행", "노포", "센텀", null, 30, 1, "", "", false)) == null);
+    RouteStore reopened = new RouteStore(mem);
+    eq("persisted across instances", 1, reopened.size());
+    eq("persisted route number", "1002", reopened.all().get(0).routeNo);
+    BusRoute updated = reopened.update(new BusRoute(added.id, "부산", "1002", "급행", "노포", "센텀시티", Arrays.asList("노포", "센텀시티"), 35, 2, "1,600원", "수정", false));
+    ok("update succeeds", updated != null && reopened.size() == 1);
+    store = reopened;
+    eq("updated target persisted", "센텀시티", new RouteStore(mem).all().get(0).targetStop);
+    eq("update unknown id null", null, reopened.update(new BusRoute("nope", "부산", "1", "", "a", "b", null, 5, 0, "", "", false)));
+    ok("delete works", reopened.delete(added.id));
+    eq("size after delete", 0, new RouteStore(mem).size());
+    ok("delete unknown false", !reopened.delete("nope"));
+    BusRoute fromCurated = store.addFromCurated(BusData.curatedById("c-intercity-tongdosa"));
+    ok("addFromCurated copies as user route", fromCurated != null && !fromCurated.curated && !fromCurated.id.startsWith("c-"));
+    ok("addFromCurated duplicate rejected", store.addFromCurated(BusData.curatedById("c-intercity-tongdosa")) == null);
+    store.addFromCurated(BusData.curatedById("c-busan-1003"));
+    eq("byRegion filter on saved", 1, store.byRegion("시외").size());
+    eq("byRegion 전체 returns all", 2, store.byRegion("전체").size());
+    eq("find by id", "통도사(하북)", store.find(fromCurated.id).routeNo);
+  }
+
+  private static boolean allValid(List<BusRoute> all) {
+    for (BusRoute r : all) {
+      if (r.boardingStop.isEmpty() || r.targetStop.isEmpty() || r.estMinutes < 1 || r.estMinutes > 600) return false;
+      if (r.boardingStop.equals(r.targetStop)) return false;
+    }
+    return true;
+  }
+
+  private static boolean allStopsMatch(List<BusRoute> all) {
+    for (BusRoute r : all) {
+      if (!r.keyStops.contains(r.boardingStop) || !r.keyStops.contains(r.targetStop)) return false;
+    }
+    return true;
+  }
+
+  private static boolean uniqueIds(List<BusRoute> all) {
+    Set<String> ids = new HashSet<>();
+    for (BusRoute r : all) if (!ids.add(r.id)) return false;
+    return true;
+  }
+
+  static final class MapStorage implements RouteStore.Storage {
+    final Map<String, String> map = new HashMap<>();
+    @Override public String get(String key) { return map.get(key); }
+    @Override public void put(String key, String value) { map.put(key, value); }
+  }
+
+  // ---------------------------------------------------------------- E. RideCountdown
+
+  private static void rideCountdown() {
+    System.out.println("== RideCountdown state machine");
+    long min = 60000L;
+    RideCountdown c1 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    eq("tick before start → NONE", RideCountdown.Event.NONE, c1.tick(1000));
+    ok("not started", !c1.isStarted());
+    c1.start(0);
+    ok("running after start", c1.isRunning());
+    eq("initial remainingMs", 10 * min, c1.remainingMs(0));
+    eq("initial remainingStops", 5, c1.remainingStops(0));
+    eq("tick at 5min → NONE", RideCountdown.Event.NONE, c1.tick(5 * min));
+    eq("remainingStops at half = 3 (ceil 2.5)", 3, c1.remainingStops(5 * min));
+    eq("pre-alert fires at 1 stop before (8.5min)", RideCountdown.Event.PRE_ALERT, c1.tick((long) (8.5 * min)));
+    ok("preAlertFired", c1.preAlertFired());
+    eq("pre-alert fires once", RideCountdown.Event.NONE, c1.tick((long) (9.0 * min)));
+    eq("alight at 10min", RideCountdown.Event.ALIGHT, c1.tick(10 * min));
+    ok("alighted flag", c1.isAlighted() && !c1.isRunning());
+    eq("no events after alight", RideCountdown.Event.NONE, c1.tick(11 * min));
+    eq("remainingStops at end 0", 0, c1.remainingStops(10 * min));
+
+    RideCountdown c2 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 2, 5);
+    c2.start(0);
+    eq("2-stop pre-alert: 5min (3 stops left) → NONE", RideCountdown.Event.NONE, c2.tick(5 * min));
+    eq("2-stop pre-alert: 6min (2 stops left) → PRE_ALERT", RideCountdown.Event.PRE_ALERT, c2.tick(6 * min));
+    eq("2-stop pre-alert: then ALIGHT at 10min", RideCountdown.Event.ALIGHT, c2.tick(10 * min));
+
+    RideCountdown c3 = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 3, 0);
+    c3.start(0);
+    eq("N-min mode: at remaining 3m+1s → NONE", RideCountdown.Event.NONE, c3.tick(7 * min - 1000));
+    eq("N-min mode: at remaining 3m → PRE_ALERT", RideCountdown.Event.PRE_ALERT, c3.tick(7 * min));
+    eq("N-min mode: ALIGHT at 10min", RideCountdown.Event.ALIGHT, c3.tick(10 * min));
+
+    RideCountdown c4 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    c4.start(0);
+    c4.cancel();
+    ok("cancelled flag", c4.isCancelled() && !c4.isRunning());
+    eq("no event after cancel", RideCountdown.Event.NONE, c4.tick(20 * min));
+    eq("remainingMs after cancel is 0", 0L, c4.remainingMs(20 * min));
+
+    RideCountdown c5 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    c5.start(0);
+    c5.pause(5 * min);
+    ok("paused → not running", !c5.isRunning() && c5.isStarted());
+    eq("paused remaining frozen", 5 * min, c5.remainingMs(25 * min));
+    eq("tick while paused doesn't alight", RideCountdown.Event.NONE, c5.tick(25 * min));
+    c5.resume(25 * min);
+    ok("resumed running", c5.isRunning());
+    eq("remaining after resume still 5min", 5 * min, c5.remainingMs(25 * min));
+    eq("resumed: at 29min PRE_ALERT", RideCountdown.Event.PRE_ALERT, c5.tick(29 * min));
+    eq("resumed: at 30min ALIGHT", RideCountdown.Event.ALIGHT, c5.tick(30 * min));
+
+    RideCountdown c6 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 2, 0);
+    c6.start(0);
+    eq("stops mode without stop count falls back to minutes: 7.9min NONE", RideCountdown.Event.NONE, c6.tick((long) (7.9 * min)));
+    eq("stops mode without stop count: 8.0min PRE_ALERT", RideCountdown.Event.PRE_ALERT, c6.tick(8 * min));
+
+    eq("totalMs floor 1000", 1000L, new RideCountdown(0, RideCountdown.MODE_MINUTES, 1, 0).totalMs());
+    RideCountdown c7 = new RideCountdown(10 * min, RideCountdown.MODE_MINUTES, 0, 0);
+    c7.start(0);
+    eq("preValue 0 → no pre-alert", RideCountdown.Event.NONE, c7.tick(9 * min + 59000L));
+    eq("preValue 0 → alight at end", RideCountdown.Event.ALIGHT, c7.tick(10 * min));
+    RideCountdown c7b = new RideCountdown(61 * 1000L, RideCountdown.MODE_MINUTES, 1, 0);
+    c7b.start(0);
+    eq("remainingMinutesCeil(rem 61s)", 2, c7b.remainingMinutesCeil(0));
+    eq("remainingMinutesCeil(rem 0 at end)", 0, c7b.remainingMinutesCeil(61 * 1000L));
+
+    RideCountdown c8 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 1);
+    c8.start(0);
+    eq("1-stop trip: pre-alert on first tick (already 1 stop away)", RideCountdown.Event.PRE_ALERT, c8.tick(1000));
+    eq("1-stop trip: ALIGHT at 10min", RideCountdown.Event.ALIGHT, c8.tick(10 * min));
+  }
+
+  // ---------------------------------------------------------------- F. UrlBuilder & TriggerServer
+
+  private static void urlAndTriggerServer() {
+    System.out.println("== UrlBuilder");
+    String label = "양산 시외버스터미널 & 1번 출구";
+    String encoded = UrlBuilder.encode(label);
+    ok("encode has no raw space", !encoded.contains(" "));
+    ok("encode uses %20 for space", encoded.contains("%20"));
+    ok("encode escapes &", encoded.contains("%26"));
+    eq("decode roundtrip", label, UrlBuilder.decodeQueryValue(encoded));
+    eq("plus decodes as space", "a b", UrlBuilder.decodeQueryValue("a+b"));
+    Map<String, String> q = UrlBuilder.parseQuery("token=abc&label=%EA%B0%95%EB%82%A8&pre=1");
+    eq("parseQuery token", "abc", q.get("token"));
+    eq("parseQuery Korean label", "강남", q.get("label"));
+    eq("parseQuery pre", "1", q.get("pre"));
+    String token = "0123456789abcdef0123456789abcdef";
+    String url = UrlBuilder.triggerUrl("192.168.0.5", 8765, token, label);
+    ok("trigger url shape", url.startsWith("http://192.168.0.5:8765/alight?token=" + token + "&label="));
+    String query = url.substring(url.indexOf('?') + 1);
+    eq("trigger url label roundtrip", label, UrlBuilder.parseQuery(query).get("label"));
+    ok("triggerUrlWithPre adds pre", UrlBuilder.triggerUrlWithPre("h", 1, token, "x", 1, 0).endsWith("&pre=1"));
+    ok("triggerUrlWithPre adds preMin", UrlBuilder.triggerUrlWithPre("h", 1, token, "x", 0, 3).endsWith("&preMin=3"));
+    eq("ping url", "http://127.0.0.1:8765/ping", UrlBuilder.pingUrl("127.0.0.1", 8765));
+    ok("isSafeToken 32 hex", UrlBuilder.isSafeToken(token));
+    ok("isSafeToken rejects short", !UrlBuilder.isSafeToken("abc"));
+    ok("isSafeToken rejects space", !UrlBuilder.isSafeToken("0123456789abcdef 1234567890abcde"));
+    ok("default label when empty", UrlBuilder.triggerUrl("h", 1, token, "").endsWith("label=%ED%95%98%EC%B0%A8%20%EC%A7%80%EC%A0%90"));
+
+    System.out.println("== TriggerServer.respond (pure)");
+    TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
+    eq("GET /ping 200", 200, ping.response.status);
+    ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
+    eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
+    eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
+    eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
+    eq("401 has no trigger", null, TriggerServer.respond("GET", "/alight?token=wrong", "", "", token).triggerLabel);
+    TriggerServer.Result okGet = TriggerServer.respond("GET", "/alight?token=" + token + "&label=%EA%B0%95%EB%82%A8&pre=1", "", "", token);
+    eq("valid GET /alight 200", 200, okGet.response.status);
+    eq("valid GET trigger label decoded", "강남", okGet.triggerLabel);
+    ok("valid GET source mentions 1정거장 전", okGet.source.contains("1정거장 전"));
+    ok("200 body has label", okGet.response.body.contains("\"ok\":true") && okGet.response.body.contains("강남"));
+    TriggerServer.Result okPost = TriggerServer.respond("POST", "/alight", "token=" + token + "&label=%EC%96%91%EC%82%B0&preMin=3", "application/x-www-form-urlencoded", token);
+    eq("valid POST form /alight 200", 200, okPost.response.status);
+    eq("valid POST trigger label", "양산", okPost.triggerLabel);
+    ok("POST source mentions 분 전", okPost.source.contains("3분 전"));
+    TriggerServer.Result noLabel = TriggerServer.respond("GET", "/alight?token=" + token, "", "", token);
+    eq("missing label defaults to 하차 지점", "하차 지점", noLabel.triggerLabel);
+    String longLabel = repeat("가", 80);
+    TriggerServer.Result longRes = TriggerServer.respond("GET", "/alight?token=" + token + "&label=" + UrlBuilder.encode(longLabel), "", "", token);
+    eq("label truncated to 60 chars", 60, longRes.triggerLabel.length());
+    TriggerServer.Result nl = TriggerServer.respond("GET", "/alight?token=" + token + "&label=a%0Ab", "", "", token);
+    eq("label newline sanitized", "a b", nl.triggerLabel);
+    eq("unknown path 404", 404, TriggerServer.respond("GET", "/nope", "", "", token).response.status);
+    eq("PUT /alight 405", 405, TriggerServer.respond("PUT", "/alight?token=" + token, "", "", token).response.status);
+    eq("empty target is 404 (live socket sends 400 for malformed line)", 404, TriggerServer.respond("GET", "", "", "", token).response.status);
+    ok("constantTimeEquals true", TriggerServer.constantTimeEquals(token, token));
+    ok("constantTimeEquals false", !TriggerServer.constantTimeEquals(token, token + "x"));
+    ok("constantTimeEquals null safe", !TriggerServer.constantTimeEquals(token, null));
+
+    System.out.println("== TriggerServer (live sockets)");
+    final List<String> labels = new CopyOnWriteArrayList<>();
+    final List<String> sources = new CopyOnWriteArrayList<>();
+    TriggerServer server = new TriggerServer(0, token, (l, s, remote) -> {
+      labels.add(l);
+      sources.add(s);
+    });
+    try {
+      int port = server.start();
+      ok("server bound ephemeral port", port > 0);
+      ok("server isRunning", server.isRunning() && server.port() == port);
+      eq("probe /ping returns 200", 200, TriggerServer.probe("127.0.0.1", port, 2000));
+      String r401 = raw(port, "GET /alight?token=bad&label=x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("live wrong token → 401", r401.startsWith("HTTP/1.1 401"));
+      String r404 = raw(port, "GET /other HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("live unknown path → 404", r404.startsWith("HTTP/1.1 404"));
+      String r400 = raw(port, "GARBAGE\r\n\r\n");
+      ok("live malformed request → 400", r400.startsWith("HTTP/1.1 400"));
+      String rOk = raw(port, "GET " + urlPath(UrlBuilder.triggerUrl("127.0.0.1", port, token, "양산 시외버스터미널")) + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("live valid GET → 200", rOk.startsWith("HTTP/1.1 200"));
+      ok("live body has UTF-8 label", rOk.contains("양산 시외버스터미널"));
+      Thread.sleep(200);
+      eq("callback invoked once", 1, labels.size());
+      eq("callback label is decoded Korean", "양산 시외버스터미널", labels.get(0));
+      ok("callback source is iPhone 단축어", sources.get(0).contains("iPhone 단축어"));
+      String body = "token=" + token + "&label=" + UrlBuilder.encode("통도사");
+      String rPost = raw(port, "POST /alight HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + body.getBytes(StandardCharsets.UTF_8).length + "\r\n\r\n" + body);
+      ok("live POST form → 200", rPost.startsWith("HTTP/1.1 200"));
+      Thread.sleep(200);
+      eq("POST callback label", "통도사", labels.get(1));
+      eq("probe /ping again 200", 200, TriggerServer.probe("127.0.0.1", port, 2000));
+    } catch (Exception e) {
+      ok("live server exception: " + e, false);
+    } finally {
+      server.stop();
+    }
+    ok("server stopped", !server.isRunning());
+    server.stop(); // idempotent
+    int released = -1;
+    try {
+      // re-bind test needs the previous port; probe captured via a new server on the same port
+      released = rebindCheck();
+    } catch (Exception ignored) {
+    }
+    ok("stop() releases the socket cleanly (rebind another server ok)", released == 1);
+  }
+
+  private static int rebindCheck() throws Exception {
+    TriggerServer s = new TriggerServer(0, "fedcba9876543210fedcba9876543210", null);
+    int port = s.start();
+    s.stop();
+    ServerSocket probe = new ServerSocket();
+    probe.setReuseAddress(true);
+    probe.bind(new InetSocketAddress("127.0.0.1", port));
+    probe.close();
+    return 1;
+  }
+
+  private static String urlPath(String full) {
+    int scheme = full.indexOf("://");
+    int slash = full.indexOf('/', scheme + 3);
+    return full.substring(slash);
+  }
+
+  private static String raw(int port, String request) {
+    try (Socket s = new Socket()) {
+      s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+      s.setSoTimeout(3000);
+      OutputStream out = s.getOutputStream();
+      out.write(request.getBytes(StandardCharsets.UTF_8));
+      out.flush();
+      InputStream in = s.getInputStream();
+      ByteArrayOutputStream buf = new ByteArrayOutputStream();
+      byte[] b = new byte[1024];
+      int n;
+      while ((n = in.read(b)) >= 0) buf.write(b, 0, n);
+      return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      return "ERROR " + e.getMessage();
+    }
+  }
+
+  // ---------------------------------------------------------------- G. MediaPause & GPS
+
+  private static void mediaPauseAndGps() {
+    System.out.println("== MediaPause");
+    final int[] calls = new int[3];
+    MediaPause.Output bothOk = new MediaPause.Output() {
+      @Override public boolean sendPauseKey() { calls[0]++; return true; }
+      @Override public boolean requestTransientFocus() { calls[1]++; return true; }
+      @Override public void abandonFocus() { calls[2]++; }
+    };
+    MediaPause mp1 = new MediaPause(bothOk);
+    eq("disabled → SKIPPED", MediaPause.Result.SKIPPED, mp1.pause(false));
+    eq("disabled calls nothing", "0/0/0", calls[0] + "/" + calls[1] + "/" + calls[2]);
+
+    MediaPause mp2 = new MediaPause(bothOk);
+    eq("key success → PAUSED_BY_KEY", MediaPause.Result.PAUSED_BY_KEY, mp2.pause(true));
+    eq("key success does not request focus", 0, calls[1]);
+    ok("key success no focus held", !mp2.focusHeld());
+
+    final int[] f = new int[3];
+    MediaPause.Output keyFails = new MediaPause.Output() {
+      @Override public boolean sendPauseKey() { f[0]++; return false; }
+      @Override public boolean requestTransientFocus() { f[1]++; return true; }
+      @Override public void abandonFocus() { f[2]++; }
+    };
+    MediaPause mp3 = new MediaPause(keyFails);
+    eq("key fails, focus ok → PAUSED_BY_FOCUS", MediaPause.Result.PAUSED_BY_FOCUS, mp3.pause(true));
+    ok("focus held after fallback", mp3.focusHeld());
+    mp3.releaseFocus();
+    mp3.releaseFocus();
+    eq("releaseFocus abandons exactly once", 1, f[2]);
+    ok("focus no longer held", !mp3.focusHeld());
+
+    MediaPause.Output allFail = new MediaPause.Output() {
+      @Override public boolean sendPauseKey() { return false; }
+      @Override public boolean requestTransientFocus() { return false; }
+      @Override public void abandonFocus() {}
+    };
+    MediaPause mp4 = new MediaPause(allFail);
+    eq("both fail → FAILED", MediaPause.Result.FAILED, mp4.pause(true));
+    ok("no focus held on failure", !mp4.focusHeld());
+    MediaPause.Output throwsOut = new MediaPause.Output() {
+      @Override public boolean sendPauseKey() { throw new RuntimeException("x"); }
+      @Override public boolean requestTransientFocus() { throw new RuntimeException("y"); }
+      @Override public void abandonFocus() {}
+    };
+    eq("exceptions handled → FAILED", MediaPause.Result.FAILED, new MediaPause(throwsOut).pause(true));
+    ok("describe PAUSED_BY_KEY mentions 키", MediaPause.describe(MediaPause.Result.PAUSED_BY_KEY).contains("키"));
+    ok("describe PAUSED_BY_FOCUS mentions 폴백", MediaPause.describe(MediaPause.Result.PAUSED_BY_FOCUS).contains("폴백"));
+    ok("describe SKIPPED mentions 꺼짐", MediaPause.describe(MediaPause.Result.SKIPPED).contains("꺼짐"));
+    ok("describe FAILED mentions 실패", MediaPause.describe(MediaPause.Result.FAILED).contains("실패"));
+
+    System.out.println("== GpsSupport (OPD2515: no GPS)");
+    eq("no provider → NO_PROVIDER", GpsSupport.Status.NO_PROVIDER, GpsSupport.evaluate(false, false, false));
+    eq("no provider label", "이 기기엔 GPS가 없거나 꺼져 있음", GpsSupport.label(GpsSupport.Status.NO_PROVIDER));
+    ok("NO_PROVIDER cannot toggle", !GpsSupport.canToggle(GpsSupport.Status.NO_PROVIDER));
+    eq("no permission → NO_PERMISSION", GpsSupport.Status.NO_PERMISSION, GpsSupport.evaluate(true, true, false));
+    ok("NO_PERMISSION needs request", GpsSupport.needsPermissionRequest(GpsSupport.Status.NO_PERMISSION));
+    ok("NO_PERMISSION can toggle", GpsSupport.canToggle(GpsSupport.Status.NO_PERMISSION));
+    eq("location off → LOCATION_OFF", GpsSupport.Status.LOCATION_OFF, GpsSupport.evaluate(true, false, true));
+    ok("LOCATION_OFF needs settings", GpsSupport.needsLocationSettings(GpsSupport.Status.LOCATION_OFF));
+    eq("all ok → OK", GpsSupport.Status.OK, GpsSupport.evaluate(true, true, true));
+    ok("OK label", GpsSupport.label(GpsSupport.Status.OK).contains("GPS"));
+    eq("formatFix", "35.12346, 129.01235 (±12m)", GpsSupport.formatFix(35.123456, 129.012345, 12f));
+    eq("formatFix NaN empty", "", GpsSupport.formatFix(Double.NaN, 129.0, 5f));
+    eq("formatFix zero empty", "", GpsSupport.formatFix(0.0, 0.0, 5f));
+  }
+
+  // ---------------------------------------------------------------- H. AlightSettings
+
+  private static void settings() {
+    System.out.println("== AlightSettings");
+    eq("default port 8765", 8765, AlightSettings.DEFAULT_PORT);
+    eq("parsePort 8765", Integer.valueOf(8765), AlightSettings.parsePort("8765"));
+    eq("parsePort trims", Integer.valueOf(9000), AlightSettings.parsePort(" 9000 "));
+    eq("parsePort below 1024 rejected", null, AlightSettings.parsePort("80"));
+    eq("parsePort above 65535 rejected", null, AlightSettings.parsePort("70000"));
+    eq("parsePort non-numeric rejected", null, AlightSettings.parsePort("abc"));
+    eq("parsePort empty rejected", null, AlightSettings.parsePort(""));
+    eq("portOrDefault fallback", 8765, AlightSettings.portOrDefault(null));
+    eq("portOrDefault keeps valid", 9999, AlightSettings.portOrDefault("9999"));
+    ok("parseBool 1 true", AlightSettings.parseBool("1", false));
+    ok("parseBool 0 false", !AlightSettings.parseBool("0", true));
+    ok("parseBool null fallback true", AlightSettings.parseBool(null, true));
+    ok("parseBool garbage fallback false", !AlightSettings.parseBool("maybe", false));
+    eq("storeBool true", "1", AlightSettings.storeBool(true));
+    eq("storeBool false", "0", AlightSettings.storeBool(false));
+    eq("normalizePreMode unknown → stops", RideCountdown.MODE_STOPS, AlightSettings.normalizePreMode(7));
+    eq("normalizePreMode minutes kept", RideCountdown.MODE_MINUTES, AlightSettings.normalizePreMode(1));
+    eq("normalizePreValue stops max 2", 2, AlightSettings.normalizePreValue(RideCountdown.MODE_STOPS, 5));
+    eq("normalizePreValue stops min 1", 1, AlightSettings.normalizePreValue(RideCountdown.MODE_STOPS, 0));
+    eq("normalizePreValue minutes max 30", 30, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, 99));
+    eq("normalizePreValue minutes min 1", 1, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, -3));
+    eq("preLabel stops", "1정거장 전", AlightSettings.preLabel(RideCountdown.MODE_STOPS, 1));
+    eq("preLabel minutes", "3분 전", AlightSettings.preLabel(RideCountdown.MODE_MINUTES, 3));
+    eq("maskKey last4", "****1234", AlightSettings.maskKey("abcd1234"));
+    eq("maskKey short", "****", AlightSettings.maskKey("ab"));
+    eq("maskKey empty", "", AlightSettings.maskKey(""));
+    ok("keySet true", AlightSettings.keySet("x"));
+    ok("keySet blank false", !AlightSettings.keySet("  "));
+    ok("token format 32 hex", AlightSettings.isTokenFormat("0123456789abcdef0123456789abcdef"));
+    ok("token format rejects short", !AlightSettings.isTokenFormat("abc"));
+    ok("token format rejects non-hex", !AlightSettings.isTokenFormat("0123456789abcdef0123456789abcdeg"));
+    eq("defaults: media true", true, AlightSettings.DEFAULT_MEDIA_PAUSE);
+    eq("defaults: vibrate true", true, AlightSettings.DEFAULT_VIBRATE_POPUP);
+    eq("defaults: pre mode stops / 1", "0/1", AlightSettings.DEFAULT_PRE_MODE + "/" + AlightSettings.DEFAULT_PRE_VALUE);
+  }
+
+  // ---------------------------------------------------------------- I. Icon, Glass slider, Update
+
+  private static void iconGlassUpdate() {
+    System.out.println("== IconChoice (5 selectable launcher icons)");
+    List<IconChoice.Option> opts = IconChoice.options();
+    eq("5 icon options", 5, opts.size());
+    List<String> ids = new ArrayList<>();
+    Set<String> aliases = new HashSet<>();
+    boolean labelsOk = true;
+    for (IconChoice.Option o : opts) {
+      ids.add(o.id);
+      aliases.add(o.aliasClassName);
+      if (o.label.isEmpty()) labelsOk = false;
+    }
+    eq("icon ids", "[classic, dark, light, subway, bus]", ids.toString());
+    eq("5 unique alias class names", 5, aliases.size());
+    ok("all options labelled", labelsOk);
+    eq("default icon classic", "classic", IconChoice.DEFAULT_ID);
+    eq("normalize unknown → classic", "classic", IconChoice.normalize("nope"));
+    eq("classic alias", "dev.warage.nextstop.LauncherClassic", IconChoice.aliasClassName("classic"));
+    eq("subway alias", "dev.warage.nextstop.LauncherSubway", IconChoice.aliasClassName("subway"));
+    Map<String, Boolean> states = IconChoice.statesFor("dark");
+    int enabledCount = 0;
+    for (Boolean b : states.values()) if (b) enabledCount++;
+    eq("exactly one alias enabled", 1, enabledCount);
+    eq("dark alias enabled", Boolean.TRUE, states.get("dev.warage.nextstop.LauncherDark"));
+    eq("classic alias disabled when dark chosen", Boolean.FALSE, states.get("dev.warage.nextstop.LauncherClassic"));
+    List<String> order = IconChoice.enableOrder("bus");
+    eq("enable order starts with chosen alias", "dev.warage.nextstop.LauncherBus", order.get(0));
+    eq("enable order covers all 5", 5, order.size());
+    eq("logo res name follows icon", "ic_launcher_light_round", IconChoice.logoResName("light"));
+    eq("preview res name", "ic_icon_preview_subway", IconChoice.option("subway").previewResName());
+    ok("switch notice mentions label", IconChoice.switchNotice("classic").contains("클래식 스탑"));
+
+    String manifest = read("AndroidManifest.xml");
+    int aliasCount = 0;
+    Matcher m = Pattern.compile("<activity-alias\\s").matcher(manifest);
+    while (m.find()) aliasCount++;
+    eq("manifest declares 5 activity-alias entries", 5, aliasCount);
+    ok("manifest alias names match IconChoice", manifest.contains(".LauncherClassic") && manifest.contains(".LauncherDark")
+        && manifest.contains(".LauncherLight") && manifest.contains(".LauncherSubway") && manifest.contains(".LauncherBus"));
+    ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
+        && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
+    ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
+    ok("package is dev.warage.nextstop / versionName 0.0.1 / versionCode 1",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.1\"") && manifest.contains("android:versionCode=\"1\""));
+    ok("adaptive icon xml for each variant exists",
+        new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
+            && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
+            && new File("res/mipmap-anydpi-v26/ic_launcher_light.xml").exists()
+            && new File("res/mipmap-anydpi-v26/ic_launcher_subway.xml").exists()
+            && new File("res/mipmap-anydpi-v26/ic_launcher_bus.xml").exists());
+    ok("preview drawable for each variant exists",
+        new File("res/drawable-nodpi/ic_icon_preview_classic.png").exists()
+            && new File("res/drawable-nodpi/ic_icon_preview_dark.png").exists()
+            && new File("res/drawable-nodpi/ic_icon_preview_light.png").exists()
+            && new File("res/drawable-nodpi/ic_icon_preview_subway.png").exists()
+            && new File("res/drawable-nodpi/ic_icon_preview_bus.png").exists());
+    for (IconChoice.Option o : opts) {
+      ok("logo round bitmap exists for " + o.id, new File("res/mipmap-xxhdpi/" + o.logoResName() + ".png").exists());
+    }
+
+    System.out.println("== GlassSliderTrack");
+    eq("thickness bounds 0 → 0", 0.0f, GlassSliderTrack.thickness(0f, 8f));
+    eq("thickness clamped to design 8", 8.0f, GlassSliderTrack.thickness(26f, 8f));
+    eq("top centres 8 in 26", 9.0f, GlassSliderTrack.top(0f, 26f, 8f));
+    eq("radius half thickness", 4.0f, GlassSliderTrack.radius(26f, 8f));
+    eq("fillRight at 0 is left", 0.0f, GlassSliderTrack.fillRight(0f, 100f, 0, 26f, 8f));
+    eq("fillRight at 50% is mid", 50.0f, GlassSliderTrack.fillRight(0f, 100f, 5000, 26f, 8f));
+    ok("fillRight small stub at least one thickness", GlassSliderTrack.fillRight(0f, 100f, 100, 26f, 8f) >= 8.0f);
+    eq("fillRight zero level is left", 0.0f, GlassSliderTrack.fillRight(0f, 100f, 0, 26f, 8f));
+    eq("fillRight clamps at right", 100.0f, GlassSliderTrack.fillRight(0f, 100f, 10000, 26f, 8f));
+
+    System.out.println("== AppUpdater (WaraGe/NextStop)");
+    eq("repo", "WaraGe/NextStop", AppUpdater.REPO);
+    eq("latest API endpoint", "https://api.github.com/repos/WaraGe/NextStop/releases/latest", AppUpdater.API_LATEST);
+    eq("latest web endpoint", "https://github.com/WaraGe/NextStop/releases/latest", AppUpdater.RELEASES_LATEST);
+    eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
+    eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
+    ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
+    ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
+    ok("compareVersions 0.1.0 > 0.0.9", AppUpdater.compareVersions("0.1.0", "0.0.9") > 0);
+    ok("isNewer 0.0.1→0.0.2", AppUpdater.isNewer("0.0.1", "0.0.2"));
+    ok("isNewer same false", !AppUpdater.isNewer("0.0.1", "0.0.1"));
+    ok("isNewer older false", !AppUpdater.isNewer("0.0.2", "0.0.1"));
+    ok("versionFromApkName", "0.0.1".equals(AppUpdater.versionFromApkName("NextStop-0.0.1.apk")));
+    ok("shouldAutoCheck first time", AppUpdater.shouldAutoCheck(0L, true, 1000L));
+    String signerA = sha256("signer-a"), signerB = sha256("signer-b");
+    ok("sameSignerSets equal", AppUpdater.sameSignerSets(new String[] {signerA, signerB}, new String[] {signerB, signerA}));
+    ok("sameSignerSets different", !AppUpdater.sameSignerSets(new String[] {signerA}, new String[] {signerB}));
+    ok("signerSetCoveredBy accepts rotation lineage", AppUpdater.signerSetCoveredBy(new String[] {signerA}, new String[] {signerB, signerA}));
+
+    String json = "{\"tag_name\":\"v0.0.2\",\"name\":\"NextStop v0.0.2\",\"body\":\"첫 줄\\n둘째 줄\",\"html_url\":\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.2\",\"prerelease\":false,\"draft\":false,"
+        + "\"assets\":[{\"name\":\"NextStop-0.0.2.apk\",\"browser_download_url\":\"https://example.invalid/NextStop-0.0.2.apk\",\"size\":500000,\"digest\":\"sha256:" + sha256("abc") + "\"},"
+        + "{\"name\":\"NextStop-0.0.2.apk.sha256\",\"browser_download_url\":\"https://example.invalid/NextStop-0.0.2.apk.sha256\",\"size\":90}]}";
+    AppUpdater.ReleaseInfo rel = AppUpdater.parseReleaseJson(json);
+    ok("parseReleaseJson ok", rel != null && rel.tag.equals("v0.0.2") && rel.version.equals("0.0.2"));
+    eq("parsed asset count", 2, rel.assets.size());
+    AppUpdater.Asset apk = AppUpdater.pickApkAsset(rel, "0.0.2");
+    ok("pickApkAsset", apk != null && apk.name.equals("NextStop-0.0.2.apk"));
+    AppUpdater.Asset sha = AppUpdater.pickShaAsset(rel, apk);
+    ok("pickShaAsset", sha != null && sha.name.equals("NextStop-0.0.2.apk.sha256"));
+    eq("expectedSha from API digest", sha256("abc"), AppUpdater.expectedSha(apk, null));
+    eq("reconcileSha both agree", sha256("abc"), AppUpdater.reconcileSha(sha256("abc"), sha256("abc") + "  NextStop-0.0.2.apk"));
+    eq("reconcileSha disagree → null", null, AppUpdater.reconcileSha(sha256("abc"), sha256("abd")));
+    eq("reconcileSha file only", sha256("abc"), AppUpdater.reconcileSha(null, sha256("abc") + "  NextStop-0.0.2.apk"));
+    eq("tagFromReleaseLocation", "v1.2.3", AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/NextStop/releases/tag/v1.2.3?x=1"));
+    AppUpdater.ReleaseInfo fb = AppUpdater.fallbackRelease("v0.0.1");
+    ok("fallbackRelease builds asset urls", fb != null && fb.version.equals("0.0.1")
+        && fb.assets.get(0).url.equals("https://github.com/WaraGe/NextStop/releases/download/v0.0.1/NextStop-0.0.1.apk"));
+    ok("fallbackRelease includes sha asset", fb.assets.get(1).name.equals("NextStop-0.0.1.apk.sha256"));
+    ok("isSafeApkName accepts NextStop-0.0.1.apk", AppUpdater.isSafeApkName("NextStop-0.0.1.apk"));
+    ok("isSafeApkName rejects traversal", !AppUpdater.isSafeApkName("../NextStop-0.0.1.apk"));
+    ok("isSafeApkName rejects other prefix", !AppUpdater.isSafeApkName("Evil-0.0.1.apk"));
+    ok("sha256Hex abc known vector", sha256("abc").equals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    ok("verifySha256 true", AppUpdater.verifySha256("abc".getBytes(StandardCharsets.UTF_8), sha256("abc")));
+    ok("verifySha256 false on mismatch", !AppUpdater.verifySha256("abc".getBytes(StandardCharsets.UTF_8), sha256("abd")));
+    eq("summarizeBody short body kept", "첫 줄\n둘째 줄", AppUpdater.summarizeBody("첫 줄\n둘째 줄", 100));
+    ok("summarizeBody truncates", AppUpdater.summarizeBody(repeat("가", 200), 20).length() <= 21);
+    ok("RELEASES_DOWNLOAD_BASE points to NextStop", AppUpdater.RELEASES_DOWNLOAD_BASE.equals("https://github.com/WaraGe/NextStop/releases/download/"));
+
+    System.out.println("== UpdatePopup");
+    ok("popup enabled by default", UpdatePopup.enabled(null));
+    ok("popup disabled by 0", !UpdatePopup.enabled("0"));
+    ok("popup store 1/0", UpdatePopup.store(true).equals("1") && UpdatePopup.store(false).equals("0"));
+    ok("no launch check when toggle off", !UpdatePopup.shouldCheckOnLaunch(false, 0L, true, 1000L));
+    ok("launch check when enabled and never checked", UpdatePopup.shouldCheckOnLaunch(true, 0L, true, 1000L));
+    ok("launch cooldown blocks immediate recheck", !UpdatePopup.shouldCheckOnLaunch(true, 1000L, true, 1000L + 30_000L));
+    ok("shouldShowDialog only when ok+newer+not snoozed", UpdatePopup.shouldShowDialog(true, true, false)
+        && !UpdatePopup.shouldShowDialog(true, true, true) && !UpdatePopup.shouldShowDialog(false, true, false));
+    ok("UpdateProvider authority matches manifest", AppUpdater.PROVIDER_AUTHORITY.equals("dev.warage.nextstop.updates")
+        && read("AndroidManifest.xml").contains("android:authorities=\"dev.warage.nextstop.updates\""));
+  }
+
+  private static String sha256(String s) {
+    return AppUpdater.sha256Hex(s.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static String repeat(String s, int n) {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < n; i++) sb.append(s);
+    return sb.toString();
+  }
+}

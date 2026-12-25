@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources>
+  <string name="app_name">NextStop</string>
+  <string name="app_tagline">하차 알림 &amp; 영상 일시정지</string>
+  <string name="channel_service">NextStop 실행 상태</string>
+  <string name="channel_service_desc">단축어 트리거 서버와 하차 카운트다운이 켜져 있는 동안 표시됩니다</string>
+  <string name="channel_alerts">하차 알림</string>
+  <string name="channel_alerts_desc">하차 시점과 미리 알림을 진동·팝업으로 알립니다</string>
+</resources>
