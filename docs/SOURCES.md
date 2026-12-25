@@ -209,3 +209,16 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
   MainActivity 상태 23키·configChanges·팔레트 변경 다이얼로그 닫기, WCAG 새 대비 16쌍(라이트/다크), 6개 언어 README 구조/링크/문구.
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `zipalign -c 4`, `apksigner verify --verbose`,
   `aapt dump badging`. 실제 기기·실제 GitHub 릴리스 HTML·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.7과 같은 한계).
+
+## 14. v0.0.9 감사·개선 확인 (2026-12-26)
+
+- 새 기능(SAF 파일 백업)은 외부 데이터가 필요 없고, 기존 백업 JSON 형식(schema 1)을 그대로 쓴다. 시스템 파일 선택 화면(SAF)은 Android 공개 API다.
+- v0.0.9 감사에서 재현한 결함: `AppUpdater.readHtmlTag`가 2MB 스캔 예산이 링크 태그 중간에서 끝날 때 잘린 태그(`v`, `v0.0`)를 버전으로
+  돌려줌(태그를 끝내는 구분 글자까지 읽었을 때만 인정하도록 수정), `BackupCodec` 중첩 깊이 상한이 `AppUpdater`(64)와 어긋남(32 → 64로 정렬).
+- 함께 확인한 경계: BackupFiles 제안 파일명(UTC/KST)·4MB 상한(조기 중단·청크 경계)·엄격 UTF-8·빈/공백/BOM·파일 왕복·최악 크기 자기 백업,
+  BackupCodec 최상위 멤버만 읽음(중첩 meta 오독 방어)·깊이 64/65 경계·이스케이프/원문 짝 없는 서로게이트, AppUpdater 깊이 64 경계·prerelease/draft
+  거절(웹 폴백 없음)·parseSha256File 추가 경계·cleanupStaleApks 경로 안전, TriggerServer 408/413/431 경계·헤더/본문 한계값·동시 폼/헤더 요청·
+  HEAD·utf8Line(CESU-8 등), RideCountdown ±조정 경계·일시정지/재개/취소, MainActivity SAF 결과 가드·다이얼로그/테마 계약, NextStopService 늦은
+  콜백 가드, WCAG 새 대비 25쌍(라이트/다크)·360dp 버튼 예산·6개 언어 README 전환 링크/구조/문구.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2153 체크), `zipalign -c 4`, `apksigner verify --verbose`,
+  `aapt dump badging`. 실제 기기의 SAF 파일 선택 화면·실제 GitHub 릴리스 HTML·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.8과 같은 한계).

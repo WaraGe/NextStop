@@ -27,6 +27,10 @@ import java.util.Set;
  *
  * <p>방어 규칙: 앞의 UTF-8 BOM({@code \uFEFF})은 건너뛰고, 원문 길이는 {@link #MAX_CHARS}자로 제한한다.
  * 최상위는 객체여야 하며 {@code app}은 {@code NextStop}, {@code schema}는 1~{@link #SCHEMA_VERSION}만 받는다.
+ * v0.0.9: {@code app}·{@code schema}·{@code routes}·{@code rides}·{@code aliases}·{@code exportedAt}은
+ * <b>최상위 객체의 멤버만</b> 읽는다 — {@code {"meta":{"app":"OtherApp","routes":[…]}}}처럼 다른
+ * 객체 안에 중첩된 같은 이름은 보지 않으므로 그런 JSON은 app 항목이 없는 백업으로 거절된다.
+ * 중첩 깊이는 {@link #MAX_DEPTH}(64)까지 허용하고 그보다 깊으면 구문 오류로 거절한다.
  * 더 새 버전의 schema는 “앱을 업데이트하세요”로 거절한다. 항목 하나가 잘못돼도 나머지는 살리되 몇 개를 왜
  * 건너뛰었는지 {@link Result#message}에 적는다. 가져온 노선은 항상 편집 가능한 내 노선({@code curated=false})이
  * 되고, 노선 id가 이상하면 새 id를 붙인다. 문자열 필드는 길이를 잘라 저장소·알림이 넘치지 않게 한다.
@@ -62,6 +66,15 @@ public final class BackupCodec {
   public static final int MAX_NOTE = 500;
   /** 한 백업에서 읽어 들이는 최대 노선 항목 수(초과분은 건너뜀 안내). */
   public static final int MAX_PARSED_ROUTES = 300;
+
+  /**
+   * JSON 중첩 깊이 상한(최상위 객체가 깊이 1).
+   *
+   * <p>v0.0.6은 32였는데, v0.0.9에서 {@code AppUpdater}의 JSON 파서와 같은 64로 맞췄다. 이보다 깊은
+   * 입력은 값의 내용과 무관하게 {@code bad_json}(중첩이 너무 깊습니다)으로 곧바로 거절해 깊은 중첩이
+   * 스택을 넘치게 하지 않는다.
+   */
+  public static final int MAX_DEPTH = 64;
 
   public enum Mode {
     /** 지금 데이터에 더한다(같은 노선·구간은 합치고 중복 노선은 건너뜀). */
@@ -672,7 +685,7 @@ public final class BackupCodec {
 
   /** 최소 재귀 하강 JSON 읽기(객체 → LinkedHashMap, 배열 → ArrayList). 깊이 제한으로 스택 넘침을 막는다. */
   private static final class JsonReader {
-    private static final int MAX_DEPTH = 32;
+    private static final int MAX_DEPTH = BackupCodec.MAX_DEPTH;
     private final String s;
     private int i;
     private int depth;

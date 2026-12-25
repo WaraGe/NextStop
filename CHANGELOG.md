@@ -1,5 +1,37 @@
 # NextStop — Changelog
 
+## v0.0.9 — 2026-12-26
+
+`versionCode 9` · `versionName 0.0.9` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 새 기능 — SAF 파일로 백업 내보내기 / 파일에서 불러오기 (`BackupFiles`, `MainActivity`)
+- 버스 탭 `백업 · 복원 (JSON)` 카드에 **[파일로 내보내기]** 와 **[파일에서 불러오기]** 를 추가했습니다. 기존 클립보드 **[백업 복사] · [붙여넣기 복원]** 은 그대로 유지합니다.
+- 내보내기는 시스템 저장 화면(`ACTION_CREATE_DOCUMENT`)만 빌려 현재 백업 JSON을 UTF-8 파일로 쓰며 **추가 권한 0개**, 제안 파일명은 `NextStop-backup-YYYYMMDD-HHmm.json`(기기 시간대 기준)입니다. 불러오기는 시스템 문서 선택 화면(`ACTION_OPEN_DOCUMENT`)으로 고른 파일을 **최대 4MB**(`BackupFiles.MAX_FILE_BYTES`)까지 읽어 엄격한 UTF-8로 풀고, 상한을 넘으면 나머지를 읽지 않고 거절하며, UTF-8이 아닌 파일·빈 파일은 각각의 이유를 카드에 표시합니다. 읽은 JSON은 미리 검증한 뒤 기존 복원 다이얼로그(합치기/덮어쓰기)에 미리 채워 열어 흐름이 클립보드와 같습니다.
+- 파일 선택 결과는 요청 코드(`REQ_SAF_EXPORT 5203` / `REQ_SAF_IMPORT 5204`)로 구분해 회전·재생성 뒤에도 이어지고, `onActivityResult`는 `alive()`·`RESULT_OK`·null URI를 확인한 뒤에만 동작하며 스트림은 try-with-resources로 닫습니다. 다이얼로그 4개·`recreate()` 2곳은 그대로입니다.
+- 순수 Java `BackupFiles`: `suggestedName` · `limitLabel()`("4MB") · 상한 초과 시 조기 중단 `read(InputStream, maxBytes)` · 엄격 UTF-8 `decode`. 최악 크기 자기 백업(UTF-8 약 1.7MB)도 4MB 안에서 파일 왕복이 됩니다.
+- 단축어 설정 가이드에 실제 URL 예시(`…/alight?token=<토큰>&label=%EB%85%B8%ED%8F%AC%EC%97%AD&pre=1`, `&pre=1(또는 &preMin=3)`)를 추가했습니다.
+
+### 심층 회귀 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`AppUpdater.readHtmlTag` 예산에 잘린 태그 반환**: 2MB 스캔 예산이 링크 태그 중간에서 끝나면 모은 조각(`v`, `v0.0`)을 태그로 돌려주던 결함을 고쳤습니다. 이제 태그를 끝내는 구분 글자(인용부호·공백·문서 끝)까지 실제로 읽었을 때만 인정합니다. 선형 시간(O(n)) 스캔도 함께 고정했습니다.
+- **`BackupCodec` 깊이 상한 64 정렬**: 32였던 중첩 깊이 상한을 `AppUpdater`와 같은 `BackupCodec.MAX_DEPTH`(64)로 맞췄습니다. 깊이 64는 허용하고 65 이상(객체·배열·미완성 배열 포함)은 `bad_json`으로 거절합니다.
+- **`BackupCodec` 최상위 멤버 전용 확인**: `app`·`schema`·`routes`·`rides`·`aliases`·`exportedAt`은 최상위 객체의 멤버만 읽습니다. 중첩된 `{"meta":{"app":"OtherApp","routes":[…]}}` 는 `wrong_app`으로 거절되고, 중첩된 `app:NextStop`·`routes`는 백업으로 읽히지 않습니다. 객체/배열 `app`, 객체 `routes`, 중복 키(마지막 값 우선)도 회귀 테스트로 고정했습니다.
+- **`BackupCodec` 짝 없는 서로게이트 UTF-8**: 이스케이프(`\uD83D`/`\uDE00`)든 원문이든 짝 없는 서로게이트가 모든 노선 필드·별칭에서 제거되고, 올바른 서로게이트 쌍(이모지)은 유지됩니다. 적용·재열기·재내보내기 텍스트가 UTF-16 정상 형식이며 짝 없는 서로게이트 이스케이프가 남지 않습니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `BackupFiles`: 제안 파일명(UTC·Asia/Seoul 날짜 넘김·null 시간대·음수 시각·형식·길이 34), 4MB 상한(정확히 허용·+1 거절·청크 경계·상한 뒤 미읽음), 빈 파일·공백만·BOM만 → `empty`, 잘못된/잘린 UTF-8 → `bad_encoding`, null/IOException → `io`, BOM 유지·`BackupCodec.parse` 연계, 파일 왕복 바이트 동일, 최악 크기 자기 백업 < 4MB.
+- `AppUpdater`: `parseReleaseJson` 깊이 64 경계·최상위 `tag_name`/`prerelease`/`draft`만 읽음·prerelease/draft 응답이 웹 폴백 없이도 `ok=false`(사유에 각각 `prerelease release`/`draft release`), `parseSha256File` 추가 경계, `pendingState`(validName=false·null 버전)·`isSafeApkName`·`cleanupStaleApks` 경로 형태 대기 이름(디렉터리 밖 불변)·유지/삭제 목록·소문자 접두 무시.
+- `TriggerServer`: 헤더 바이트 정확히 `MAX_HEADER_BYTES` 200 / +1 431(본문), Content-Length 4096 200 / 4097 413 / 앞자리 0 42개 200, 유휴·본문 도중 멈춤 → 408, 폼 POST 8 + 헤더 토큰 GET 8 동시(200 또는 503·콜백=200 수·라벨 보존), HEAD `/ping` 200 본문 없음·콜백 없음, `respond` 경계(소문자 메서드·HEAD `/alight` 405·`/alight/` 404·PUT 405·공백 라벨·60 코드 포인트 절단·줄바꿈 치환·`pre`/`preMin` 범위), `utf8Line`(한국어·이모지+U+FFFD·CESU-8·과장 인코딩·잘린 3바이트·빈 문자열·null).
+- `RideCountdown`: ±60분 호출/누적 상한·남은 시간보다 큰 단축은 남은 시간만큼(0 클램프)·0에서 +조정·일시정지 중 조정·0에서 재개 → ALIGHT·취소/도착 뒤 조정 0·도착 우선·정거장/분 계산 연계.
+- `MainActivity`/`NextStopService` 소스 계약: SAF 버튼·캡션·요청 코드·`onActivityResult` 가드·try-with-resources·임시 필드 없음, 다이얼로그 4개/`dialog.show()` 1곳/`presentDialog` 4곳/`recreate()` 2곳 유지, 야간/주간 전환·`onDestroy` 정리·`backupNotice` 상태 저장, 매니페스트 권한 정확히 8개·저장소/문서 권한 없음, 서비스 `destroyed`/`handler`/현재 서버 가드·`onDestroy` 1회 설정·티커 재예약 조건.
+- WCAG/360dp: 텍스트 18쌍 4.5:1 이상·비텍스트 7쌍 3:1 이상(라이트/다크), 무채색 배경·불투명 다이얼로그·8dp 트랙 유지, SAF 라벨 8·9자가 360dp 버튼 예산 248dp 안에 들어감.
+- 6개 언어 README: H2 7개, 정확한 6개 언어 전환 링크(현재 언어 굵게), v0.0.9/v0.0.8/v0.0.7 링크·로컬 링크 해석, 각 언어 SAF 문구와 이전 기능 문구 유지.
+
+### 테스트
+- `sh tests/run-tests.sh`: **2153 체크** (v0.0.8 1861 + v0.0.9 292).
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.0.9.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.8 — 2026-12-26
 
 `versionCode 8` · `versionName 0.0.8` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).

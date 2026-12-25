@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.8";
+  public static final String VERSION = "0.0.9";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1199,6 +1199,11 @@ public final class AppUpdater {
    * 돌려주든 태그·속성·인용부호가 청크 경계에서 잘리지 않는다. 페이지 전체를 메모리에 올리지 않고,
    * {@code maxBytes} 안에서 찾은 최선의 후보를 돌려준다(없으면 null). HTML 주석({@code <!-- … -->})과
    * {@code <!DOCTYPE>}·{@code <?…?>}는 태그 후보에서 제외한다.
+   *
+   * <p>v0.0.9: 예산({@code maxBytes})이 링크 태그(<code>/releases/tag/v0.0…</code>) 한가운데서 끝나면
+   * 그동안 모은 잘린 조각을 태그로 돌려주지 않는다. v0.0.7까지는 2MB 예산이 태그 중간을 자르면
+   * {@code v0.0} 같은 잘린 태그를 업데이트 버전으로 받아들일 수 있었다 — 이제는 태그를 끝내는 구분
+   * 글자(인용부호·공백·문서 끝)까지 실제로 읽었을 때만 후보로 인정한다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
@@ -1214,6 +1219,7 @@ public final class AppUpdater {
     String twitterTag = null;
 
     long total = 0L;
+    boolean budgetStopped = false;
     byte[] buf = new byte[8 * 1024];
 
     boolean inTag = false;
@@ -1232,6 +1238,7 @@ public final class AppUpdater {
       for (int k = 0; k < n; k++) {
         if (total >= maxBytes) {
           stop = true;
+          budgetStopped = true;
           break;
         }
         total++;
@@ -1367,7 +1374,9 @@ public final class AppUpdater {
     if (ogTag != null) return ogTag;
     if (twitterTag != null) return twitterTag;
     if (fallbackTag != null) return fallbackTag;
-    if (tagBuf != null && tagBuf.length() > 0 && isReleaseTag(tagBuf.toString())) {
+    // v0.0.9: 예산이 태그 중간에서 끝났으면(budgetStopped) 모은 조각은 잘린 태그이므로 버린다.
+    // 파일 끝(EOF)까지 읽어 태그가 끝난 경우에만 마지막 후보를 인정한다.
+    if (!budgetStopped && tagBuf != null && tagBuf.length() > 0 && isReleaseTag(tagBuf.toString())) {
       return tagBuf.toString();
     }
     return null;

@@ -17,6 +17,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -26,6 +27,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -49,9 +51,13 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,6 +70,12 @@ import java.util.TimeZone;
 public final class MainActivity extends Activity {
   private static final int REQ_NOTIF = 5201;
   private static final int REQ_GPS = 5202;
+  /**
+   * v0.0.9: SAF(시스템 파일 선택 화면) 요청 코드. 결과의 종류를 요청 코드가 담으므로 파일 선택 중
+   * 화면이 재생성되어도 onActivityResult가 같은 동작을 이어 간다(별도 필드 없음).
+   */
+  private static final int REQ_SAF_EXPORT = 5203;
+  private static final int REQ_SAF_IMPORT = 5204;
 
   private static final String TAB_SUBWAY = "subway";
   private static final String TAB_BUS = "bus";
@@ -1713,12 +1725,14 @@ public final class MainActivity extends Activity {
   /**
    * v0.0.6: 내 노선·최근 탑승/즐겨찾기·별칭을 하나의 JSON으로 복사(백업)하거나, 붙여넣은 JSON으로
    * 합치기/덮어쓰기 복원하는 카드. MY ROUTES 섹션 안에 둔다.
+   * v0.0.9: 클립보드 복사/붙여넣기와 함께 SAF 파일로 내보내기 / 파일에서 불러오기를 추가했다
+   * (추가 권한 없음, 제안 파일명 NextStop-backup-YYYYMMDD-HHmm.json, 불러오기 최대 4MB).
    */
   private void buildBackupCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "BACKUP · JSON", "백업 · 복원 (JSON)",
         "내 노선 " + routeStore().size() + "개 · 즐겨찾기/최근 " + rideBook().quickList().size()
-            + "개 · 별칭 " + rideBook().aliasCount() + "개를 하나의 JSON으로 복사하거나, 붙여넣은 JSON으로 복원합니다.");
+            + "개 · 별칭 " + rideBook().aliasCount() + "개를 하나의 JSON으로 복사하거나 파일로 내보내고, 붙여넣거나 불러온 JSON으로 복원합니다.");
     if (backupNotice != null && !backupNotice.isEmpty()) {
       Views.callout(card, backupNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS,
           backupNoticeError ? "복원 문제" : "백업 결과", backupNotice);
@@ -1726,9 +1740,15 @@ public final class MainActivity extends Activity {
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "백업 복사", this::doBackupCopy);
     Views.button(btns, "붙여넣기 복원", this::showBackupRestoreDialog);
+    // v0.0.9: SAF 파일 내보내기·불러오기 — 시스템 파일 선택 화면만 빌리고 저장소 권한은 요구하지 않는다.
+    LinearLayout fileBtns = Views.actions(card);
+    Views.button(fileBtns, "파일로 내보내기", this::onBackupExportFileClick);
+    Views.button(fileBtns, "파일에서 불러오기", this::onBackupImportFileClick);
     Views.caption(card, "복사한 JSON은 클립보드·메모에 보관하세요. 최대 " + BackupCodec.limitLabel()
         + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
         + " · 복원은 [합치기] 또는 [덮어쓰기]를 고릅니다.");
+    Views.caption(card, "파일로 내보내기·불러오기는 추가 권한 없이 시스템 파일 선택 화면을 씁니다 · 제안 파일명 "
+        + BackupFiles.NAME_PATTERN + " · 불러오기 최대 " + BackupFiles.limitLabel() + ".");
   }
 
   private void doBackupCopy() {
@@ -1754,8 +1774,166 @@ public final class MainActivity extends Activity {
     }
   }
 
+  // ---------------------------------------------------------------- SAF backup files (v0.0.9)
+
+  /**
+   * v0.0.9: SAF로 백업 JSON을 파일로 내보낸다. 시스템 저장 화면(ACTION_CREATE_DOCUMENT)만 빌리므로
+   * 저장소 권한이 필요 없고, 제안 파일명은 NextStop-backup-YYYYMMDD-HHmm.json이다.
+   */
+  private void onBackupExportFileClick() {
+    if (!alive()) return;
+    Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    i.setType("application/json");
+    i.putExtra(Intent.EXTRA_TITLE, BackupFiles.suggestedName(System.currentTimeMillis(), TimeZone.getDefault()));
+    try {
+      startActivityForResult(i, REQ_SAF_EXPORT);
+    } catch (ActivityNotFoundException e) {
+      backupFileUnavailable("파일 선택 화면을 열 수 없습니다 — 클립보드 [백업 복사]를 이용하세요");
+    } catch (RuntimeException e) {
+      backupFileUnavailable("파일 선택 화면을 열 수 없습니다 — 클립보드 [백업 복사]를 이용하세요");
+    }
+  }
+
+  /**
+   * v0.0.9: SAF로 백업 JSON 파일을 불러온다. 시스템 문서 선택 화면(ACTION_OPEN_DOCUMENT)만 빌리므로
+   * 저장소 권한이 필요 없다. 고른 파일은 최대 4MB까지 읽어 복원 다이얼로그에 채운다.
+   */
+  private void onBackupImportFileClick() {
+    if (!alive()) return;
+    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    i.addCategory(Intent.CATEGORY_OPENABLE);
+    // 일부 파일 관리자는 .json을 text/plain·octet-stream으로 보고하므로 후보 MIME을 넓게 받는다.
+    i.setType("*/*");
+    i.putExtra(
+        Intent.EXTRA_MIME_TYPES,
+        new String[] {"application/json", "text/plain", "application/octet-stream"});
+    try {
+      startActivityForResult(i, REQ_SAF_IMPORT);
+    } catch (ActivityNotFoundException e) {
+      backupFileUnavailable("파일 선택 화면을 열 수 없습니다 — 클립보드 [붙여넣기 복원]을 이용하세요");
+    } catch (RuntimeException e) {
+      backupFileUnavailable("파일 선택 화면을 열 수 없습니다 — 클립보드 [붙여넣기 복원]을 이용하세요");
+    }
+  }
+
+  private void backupFileUnavailable(String message) {
+    backupNotice = message;
+    backupNoticeError = true;
+    toast("파일 선택 화면을 열 수 없습니다");
+    render();
+  }
+
+  /**
+   * v0.0.9: SAF 파일 선택 결과. 요청 코드가 결과의 종류를 담으므로 화면이 재생성된 뒤 결과가 와도
+   * 그대로 동작하고, 파괴·종료된 화면(alive()==false)에서는 아무것도 하지 않는다. 사용자가 취소하면
+   * (resultCode != RESULT_OK 또는 uri 없음) 조용히 돌아간다.
+   */
+  @Override
+  protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+    if (requestCode != REQ_SAF_EXPORT && requestCode != REQ_SAF_IMPORT) return;
+    if (!alive()) return;
+    Uri uri = (resultCode == RESULT_OK && data != null) ? data.getData() : null;
+    if (uri == null) return;
+    if (requestCode == REQ_SAF_EXPORT) writeBackupToUri(uri);
+    else readBackupFromUri(uri);
+  }
+
+  /** 문서 URI의 표시 이름(없으면 경로 마지막 조각) — 결과 안내 문구용. */
+  private String displayNameOf(Uri uri) {
+    if (uri == null) return "백업 파일";
+    try (Cursor c =
+        getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if (c != null && c.moveToFirst()) {
+        int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+        if (idx >= 0) {
+          String n = c.getString(idx);
+          if (n != null && !n.trim().isEmpty()) return n.trim();
+        }
+      }
+    } catch (RuntimeException ignored) {
+    }
+    String last = uri.getLastPathSegment();
+    return last == null || last.trim().isEmpty() ? "백업 파일" : last.trim();
+  }
+
+  /** v0.0.9: 고른 문서 URI에 현재 백업 JSON을 UTF-8로 쓴다. 실패해도 예외로 화면이 죽지 않는다. */
+  private void writeBackupToUri(Uri uri) {
+    final String name = displayNameOf(uri);
+    String json = BackupCodec.exportJson(routeStore(), rideBook(), System.currentTimeMillis());
+    try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+      if (out == null) throw new IOException("openOutputStream returned null");
+      out.write(json.getBytes(StandardCharsets.UTF_8));
+      out.flush();
+    } catch (IOException | RuntimeException e) {
+      backupNotice = "백업 파일을 저장하지 못했습니다 — 다른 위치를 고르거나 클립보드 [백업 복사]를 이용하세요";
+      backupNoticeError = true;
+      toast("백업 파일을 저장하지 못했습니다");
+      render();
+      return;
+    }
+    backupNotice = "백업 파일을 저장했습니다 — " + name + " · 노선 " + routeStore().size() + "개 · 구간 "
+        + rideBook().quickList().size() + "개 · 별칭 " + rideBook().aliasCount() + "개 (" + json.length() + "자)";
+    backupNoticeError = false;
+    toast("백업 파일을 저장했습니다");
+    render();
+  }
+
+  /**
+   * v0.0.9: 고른 문서 URI에서 백업 JSON을 읽어(최대 4MB) 검증한 뒤 복원 다이얼로그를 연다.
+   * 읽기·인코딩·검증 실패는 카드 안내(backupNotice)로 이유를 보여 준다.
+   */
+  private void readBackupFromUri(Uri uri) {
+    final String name = displayNameOf(uri);
+    BackupFiles.ReadResult read;
+    try (InputStream in = getContentResolver().openInputStream(uri)) {
+      if (in == null) {
+        backupNotice = "선택한 파일을 열 수 없습니다 — 다른 파일을 고르거나 클립보드 [붙여넣기 복원]을 이용하세요";
+        backupNoticeError = true;
+        toast("파일을 열 수 없습니다");
+        render();
+        return;
+      }
+      read = BackupFiles.read(in, BackupFiles.MAX_FILE_BYTES);
+    } catch (IOException | RuntimeException e) {
+      backupNotice = "백업 파일을 읽지 못했습니다 — 다른 파일을 고르거나 클립보드 [붙여넣기 복원]을 이용하세요";
+      backupNoticeError = true;
+      toast("백업 파일을 읽지 못했습니다");
+      render();
+      return;
+    }
+    if (!read.ok) {
+      backupNotice = read.message;
+      backupNoticeError = true;
+      toast("백업 파일을 불러오지 못했습니다");
+      render();
+      return;
+    }
+    BackupCodec.Result parsed = BackupCodec.parse(read.text);
+    if (!parsed.ok) {
+      backupNotice = "백업 파일을 복원할 수 없습니다 — " + parsed.message;
+      backupNoticeError = true;
+      toast("백업 파일을 확인하지 못했습니다");
+      render();
+      return;
+    }
+    String note = "파일 '" + name + "'에서 백업 JSON을 불러왔습니다 ("
+        + String.format(Locale.US, "%,d", read.text.length())
+        + "자 · " + parsed.message + "). 내용을 확인하고 [합치기] 또는 [덮어쓰기]를 고르세요.";
+    showBackupRestoreDialog(read.text, note);
+  }
+
   /** 붙여넣기 복원 다이얼로그(불투명 Liquid Glass): 여러 줄 입력칸 + [취소] [합치기] [덮어쓰기]. */
   private void showBackupRestoreDialog() {
+    showBackupRestoreDialog(null, null);
+  }
+
+  /**
+   * v0.0.9: 복원 다이얼로그. prefillText가 null이면 예전처럼 클립보드 내용을 읽어 채우고,
+   * 파일에서 불러온 경우에는 그 파일 텍스트와 안내 문구(prefillNote)를 미리 채운다.
+   */
+  private void showBackupRestoreDialog(String prefillText, String prefillNote) {
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = new LinearLayout(this);
@@ -1771,17 +1949,22 @@ public final class MainActivity extends Activity {
     title.setTextColor(ink(R.color.op_text));
     box.addView(title);
 
-    String clip = readClipboardText();
     String prefill = "";
     String clipNote = null;
-    if (!clip.trim().isEmpty()) {
-      if (clip.length() > BackupCodec.MAX_CHARS) {
-        clipNote = "클립보드 내용이 너무 큽니다 (" + String.format(Locale.US, "%,d", clip.length())
-            + "자 · 최대 " + String.format(Locale.US, "%,d", BackupCodec.MAX_CHARS)
-            + "자). 백업 JSON을 아래 칸에 직접 붙여넣으세요.";
-      } else {
-        prefill = clip.trim();
-        clipNote = "클립보드에서 백업 JSON을 불러왔습니다. 내용을 확인하고 [합치기] 또는 [덮어쓰기]를 고르세요.";
+    if (prefillText != null) {
+      prefill = prefillText.trim();
+      clipNote = prefillNote;
+    } else {
+      String clip = readClipboardText();
+      if (!clip.trim().isEmpty()) {
+        if (clip.length() > BackupCodec.MAX_CHARS) {
+          clipNote = "클립보드 내용이 너무 큽니다 (" + String.format(Locale.US, "%,d", clip.length())
+              + "자 · 최대 " + String.format(Locale.US, "%,d", BackupCodec.MAX_CHARS)
+              + "자). 백업 JSON을 아래 칸에 직접 붙여넣으세요.";
+        } else {
+          prefill = clip.trim();
+          clipNote = "클립보드에서 백업 JSON을 불러왔습니다. 내용을 확인하고 [합치기] 또는 [덮어쓰기]를 고르세요.";
+        }
       }
     }
     if (clipNote != null) Views.caption(box, clipNote);
@@ -2503,6 +2686,10 @@ public final class MainActivity extends Activity {
       t.setPadding(0, dp(6), 0, 0);
       card.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
+    // v0.0.9: 단계만으로는 URL이 어떻게 완성되는지 보이지 않아 실제 예시를 짧게 덧붙인다.
+    Views.caption(card, "예: 하차 지점 '노포역' · 미리 알림 '1정거장 전'을 고르면 위 도우미가 "
+        + "…/alight?token=<토큰>&label=%EB%85%B8%ED%8F%AC%EC%97%AD&pre=1 처럼 한글 라벨을 인코딩하고 "
+        + "&pre=1(또는 &preMin=3)을 붙인 완성 URL을 보여 줍니다. 미리 알림이 '없음'이면 &pre 파라미터는 붙지 않습니다.");
     LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
     clp.setMargins(0, dp(10), 0, 0);
     LinearLayout callout = Views.callout(card, Views.Tone.INFO, "연결 조건",

@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop v0.0.9 — 백업 JSON 파일(SAF 내보내기/불러오기) 도우미 · 순수 Java(Android 의존 없음).
+package dev.warage.nextstop;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+
+/**
+ * v0.0.9: 백업 JSON을 <b>파일로 내보내기 / 파일에서 불러오기</b>할 때 쓰는 순수 Java 도우미.
+ *
+ * <p>Android 쪽({@code MainActivity})은 SAF(Storage Access Framework)의 {@code ACTION_CREATE_DOCUMENT} ·
+ * {@code ACTION_OPEN_DOCUMENT}로 사용자가 고른 문서 URI만 읽고 쓰므로 저장소 권한을 하나도 요청하지
+ * 않는다. 이 클래스는 기기에 독립적인 부분 — 제안 파일명({@code NextStop-backup-YYYYMMDD-HHmm.json}),
+ * 파일 크기 상한({@link #MAX_FILE_BYTES} = 4MB), 상한을 넘는 파일을 끝까지 읽지 않고 거절하는
+ * 스트림 읽기, 엄격한 UTF-8 디코딩 — 을 단위 테스트할 수 있게 따로 둔다.
+ *
+ * <p>불러온 텍스트는 그대로 {@link BackupCodec#parse(String)}에 넘긴다(schema·app·항목 검증, 2MB
+ * 문자 상한, 짝 없는 서로게이트 정리는 모두 백업 코덱이 맡는다).
+ */
+public final class BackupFiles {
+  private BackupFiles() {}
+
+  /**
+   * 파일에서 불러올 때 읽는 최대 바이트 수(4MB).
+   *
+   * <p>앱 상한을 꽉 채운 합법적인 자기 백업(노선 100개 × 경유지 60개 × 80자 + 메모 500자, 한글 UTF-8
+   * 기준 약 1.7MB)보다 넉넉히 크게 잡아, 앱이 내보낸 백업 파일은 항상 다시 불러올 수 있게 한다.
+   */
+  public static final int MAX_FILE_BYTES = 4 * 1024 * 1024;
+
+  public static final String PREFIX = "NextStop-backup-";
+  public static final String SUFFIX = ".json";
+
+  /** 내보내기 파일 선택 화면에 보여 주는 제안 파일명 형식(설명용 상수). */
+  public static final String NAME_PATTERN = PREFIX + "YYYYMMDD-HHmm" + SUFFIX;
+
+  private static final String STAMP_PATTERN = "yyyyMMdd-HHmm";
+
+  /** 화면·안내 문구용 상한 표기("4MB"). */
+  public static String limitLabel() {
+    return (MAX_FILE_BYTES / (1024 * 1024)) + "MB";
+  }
+
+  /**
+   * 내보내기 파일의 제안 이름 {@code NextStop-backup-YYYYMMDD-HHmm.json}.
+   * 시각은 {@code zone}(null이면 UTC) 기준이며 음수 시각은 0으로 본다.
+   */
+  public static String suggestedName(long nowMs, TimeZone zone) {
+    SimpleDateFormat f = new SimpleDateFormat(STAMP_PATTERN, Locale.US);
+    f.setTimeZone(zone == null ? TimeZone.getTimeZone("UTC") : zone);
+    return PREFIX + f.format(new Date(Math.max(0L, nowMs))) + SUFFIX;
+  }
+
+  /** 파일 읽기 결과. ok=false면 code·message에 사람이 읽을 사유가 있다. */
+  public static final class ReadResult {
+    public final boolean ok;
+    public final String text;
+    public final String code;
+    public final String message;
+
+    private ReadResult(boolean ok, String text, String code, String message) {
+      this.ok = ok;
+      this.text = text == null ? "" : text;
+      this.code = code == null ? "" : code;
+      this.message = message == null ? "" : message;
+    }
+
+    static ReadResult ok(String text) {
+      return new ReadResult(true, text, "", "");
+    }
+
+    static ReadResult error(String code, String message) {
+      return new ReadResult(false, "", code, message);
+    }
+  }
+
+  /**
+   * 백업 파일 스트림을 최대 {@code maxBytes} 바이트까지 읽어 UTF-8 텍스트로 푼다.
+   *
+   * <p>상한을 넘는 파일은 나머지를 더 읽지 않고 곧바로 {@code too_large}로 거절한다(큰 파일을 메모리에
+   * 다 올리지 않는다). 스트림은 닫지 않는다(호출자의 try-with-resources가 닫는다). 실패해도 예외를
+   * 던지지 않고 {@link ReadResult}로 사유를 돌려준다.
+   */
+  public static ReadResult read(InputStream in, int maxBytes) {
+    if (in == null) return ReadResult.error("io", "백업 파일을 열 수 없습니다. 다시 선택해 주세요.");
+    if (maxBytes <= 0) return tooLarge();
+    ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(64 * 1024, maxBytes));
+    byte[] buf = new byte[16 * 1024];
+    try {
+      int n;
+      while ((n = in.read(buf)) != -1) {
+        if (n == 0) continue;
+        if ((long) out.size() + (long) n > (long) maxBytes) return tooLarge();
+        out.write(buf, 0, n);
+      }
+    } catch (IOException | RuntimeException e) {
+      return ReadResult.error("io", "백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다.");
+    }
+    return decode(out.toByteArray());
+  }
+
+  /** 파일 바이트를 엄격한 UTF-8로 풀고 비어 있는지(BOM·공백만 있는지) 확인한다. */
+  public static ReadResult decode(byte[] bytes) {
+    if (bytes == null || bytes.length == 0) return empty();
+    String text;
+    try {
+      CharsetDecoder decoder =
+          StandardCharsets.UTF_8
+              .newDecoder()
+              .onMalformedInput(CodingErrorAction.REPORT)
+              .onUnmappableCharacter(CodingErrorAction.REPORT);
+      text = decoder.decode(ByteBuffer.wrap(bytes)).toString();
+    } catch (CharacterCodingException | RuntimeException e) {
+      return ReadResult.error(
+          "bad_encoding",
+          "UTF-8 텍스트로 읽을 수 없는 파일입니다. NextStop에서 [파일로 내보내기]로 저장한 JSON 파일인지 확인하세요.");
+    }
+    String body = text.startsWith("\uFEFF") ? text.substring(1) : text;
+    if (body.trim().isEmpty()) return empty();
+    return ReadResult.ok(text);
+  }
+
+  private static ReadResult empty() {
+    return ReadResult.error("empty", "선택한 파일이 비어 있습니다. NextStop 백업 JSON 파일인지 확인하세요.");
+  }
+
+  private static ReadResult tooLarge() {
+    return ReadResult.error(
+        "too_large",
+        "백업 파일이 너무 큽니다 (최대 " + limitLabel() + "). NextStop에서 내보낸 백업 파일인지 확인하세요.");
+  }
+}
