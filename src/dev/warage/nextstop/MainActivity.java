@@ -92,6 +92,8 @@ public final class MainActivity extends Activity {
 
   // 버스 탭 상태
   private String busFilter = "전체";
+  private String busQuery = "";
+  private LinearLayout busListBox;
   private EditText apiKeyEdit;
 
   // 설정 탭 상태
@@ -165,6 +167,7 @@ public final class MainActivity extends Activity {
       boardIdx = state.getInt("board", -1);
       targetIdx = state.getInt("target", -1);
       busFilter = state.getString("busFilter", "전체");
+      busQuery = state.getString("busQuery", "");
       stationQuery = state.getString("stationQuery", "");
       triggerLabel = state.getString("triggerLabel", "하차 지점");
       iconNotice = state.getString("iconNotice");
@@ -209,6 +212,7 @@ public final class MainActivity extends Activity {
     out.putInt("board", boardIdx);
     out.putInt("target", targetIdx);
     out.putString("busFilter", busFilter);
+    out.putString("busQuery", busQuery);
     out.putString("stationQuery", stationQuery);
     out.putString("triggerLabel", triggerLabel);
     out.putString("iconNotice", iconNotice);
@@ -591,6 +595,7 @@ public final class MainActivity extends Activity {
     tripProgress = null;
     stationSearchEdit = null;
     stationListBox = null;
+    busListBox = null;
     portEdit = null;
     triggerLabelEdit = null;
     preMinutesEdit = null;
@@ -999,13 +1004,16 @@ public final class MainActivity extends Activity {
 
     String meta = (preset ? "추천 · " : "") + line.shortName + " · 정거장 " + trip.stops + "개 · 약 " + trip.estMinutes + "분";
     if (line.openingSoon()) meta += " · 개통 예정";
+    // v0.0.3: 양산선은 1호선(노포)·2호선(양산중앙) 환승 노선임을 메타에 분명히 적는다.
+    if ("yangsan".equals(line.id)) meta += " · 노포(1호선)·양산중앙(2호선) 환승";
     Views.caption(box, meta);
 
     LinearLayout btns = new LinearLayout(this);
     btns.setOrientation(LinearLayout.HORIZONTAL);
     btns.setGravity(Gravity.CENTER_VERTICAL);
     btns.setPadding(0, dp(4), 0, 0);
-    box.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+    // v0.0.3: 360dp 창·큰 글꼴에서도 세 버튼이 잘리지 않게 가로 스크롤 안에 둔다.
+    box.addView(scrollRow(btns), new LinearLayout.LayoutParams(-1, -2));
 
     Button start = smallButton("시작", true, () -> startSubwayTrip(line, from, to));
     start.setContentDescription(ride.title() + " 하차 알림 시작");
@@ -1107,7 +1115,9 @@ public final class MainActivity extends Activity {
     Views.title(card, from.name + " → " + to.name);
     String detail = "정거장 " + trip.stops + "개 · " + String.format(Locale.US, "%.1f", trip.km) + "km · 예상 " + trip.estMinutes + "분 · " + etaForMinutes(trip.estMinutes);
     Views.body(card, detail);
-    Views.caption(card, "예상 시간은 평균 0.55km/분 기준 근사치입니다. 미리 알림: " + AlightSettings.preLabel(preMode(), preValue()));
+    Views.caption(card, "예상 시간은 " + line.shortName + " 평균 " + MetroData.speedText(line) + "km/분 기준 근사치이며 환승·대기 시간은 포함하지 않습니다. 미리 알림: " + AlightSettings.preLabel(preMode(), preValue()));
+    String transferNote = MetroData.transferNote(line, boardIdx, targetIdx);
+    if (!transferNote.isEmpty()) Views.caption(card, transferNote);
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "하차 알림 시작", () -> startSubwayTrip(line, boardIdx, targetIdx));
     Views.button(btns, "↔ 출발·도착 바꾸기", () -> {
@@ -1354,13 +1364,45 @@ public final class MainActivity extends Activity {
     section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요.");
     buildSavedRoutesCard(page);
 
-    section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩으로 골라 보세요. 왕복 시내버스는 [↔ 반대]로 반대 방향도 바로 출발합니다. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
+    section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩과 검색으로 골라 보세요. 왕복 시내버스는 [↔ 반대]로 반대 방향도 바로 출발합니다. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
     buildBusFilterChips(page);
-    List<BusRoute> curated = BusData.curatedByRegion(busFilter);
-    for (BusRoute r : curated) buildCuratedRouteCard(page, r);
+    // v0.0.3: 부산↔양산 버스 노선을 번호·정류장 이름으로 바로 찾는다. 입력 중에는 목록만 다시 그린다.
+    EditText routeSearch = field("노선 번호·정류장 검색 (예: 17, 노포, 통도사)", busQuery, InputType.TYPE_CLASS_TEXT);
+    routeSearch.setSingleLine(true);
+    routeSearch.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) {
+        busQuery = s == null ? "" : s.toString();
+        renderBusList();
+      }
+    });
+    LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+    qlp.setMargins(0, dp(2), 0, dp(8));
+    page.addView(routeSearch, qlp);
+    busListBox = new LinearLayout(this);
+    busListBox.setOrientation(LinearLayout.VERTICAL);
+    page.addView(busListBox, new LinearLayout.LayoutParams(-1, -2));
+    renderBusList();
 
     section(page, "REALTIME API", "실시간 도착정보 API (공공데이터포털 · 선택)", "인증키는 이 기기의 앱 저장소에만 보관합니다. v0.0.1은 키 보관 훅만 제공하며 실시간 조회는 아직 연동하지 않았습니다.");
     buildApiCard(page);
+  }
+
+  /** v0.0.3: 대표 노선 목록만 다시 그린다(검색 입력의 포커스를 유지하기 위해 페이지 전체를 다시 그리지 않는다). */
+  private void renderBusList() {
+    if (busListBox == null) return;
+    busListBox.removeAllViews();
+    List<BusRoute> curated = BusData.search(busFilter, busQuery);
+    if (curated.isEmpty()) {
+      String q = busQuery == null ? "" : busQuery.trim();
+      Views.caption(busListBox, "'" + q + "'에 해당하는 대표 노선이 없습니다.");
+      return;
+    }
+    if (busQuery != null && !busQuery.trim().isEmpty()) {
+      Views.caption(busListBox, "검색 결과 " + curated.size() + "개 · " + busFilter);
+    }
+    for (BusRoute r : curated) buildCuratedRouteCard(busListBox, r);
   }
 
   private void buildSavedRoutesCard(LinearLayout page) {
@@ -1726,7 +1768,7 @@ public final class MainActivity extends Activity {
     buildAddressCard(page);
     buildShortcutGuideCard(page);
 
-    section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
+    section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 · 알림 소리 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
     buildAlertCard(page);
     buildTestCard(page);
 
@@ -1962,6 +2004,10 @@ public final class MainActivity extends Activity {
         "하차 시 진동과 상단 알림을 띄우고, 앱이 열려 있으면 화면 팝업으로도 알립니다.",
         boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
         (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked));
+    Views.toggleRow(card, "알림 소리",
+        "끄면 소리 없이 진동·알림 팝업만 울립니다(무음 알림 채널을 사용).",
+        boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
+        (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked));
 
     Views.divider(card);
     TextView hl = Views.heading(card, "미리 알림");

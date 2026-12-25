@@ -93,10 +93,40 @@ Durations shown for these city routes are **estimates** (marked "예상") and ar
 - Background colours #F5F6F8 (light) / #0E1014 (dark), neutral-only surfaces, opaque dialogs, dock/card
   opacity sliders and the 5-icon picker follow the user's stated preferences and the PadFont/PadCTS frame.
 
-## 6. Not verified at v0.0.1
+## 6. v0.0.3 노선별 표정 속도·환승 안내 검증 (2026-12-26)
+
+v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소요 시간과 비교해 노선별 평균 표정 속도를
+따로 두었다(MetroData.Line.kmPerMin, tools/gen_metro.py).
+
+| 노선 | 거리(역 표 합) | 근거 소요 시간 | 적용 km/분 | 전 구간 추정 |
+| --- | --- | --- | --- | --- |
+| 1호선 | 40.4 km | 다대포해수욕장→부산역 약 38분 (19.9 km, exa.ai 2026-12-26) | 0.52 | 78분 |
+| 2호선 | 46.1 km (양산중앙 포함) | 장산→양산(중앙) 약 90~91분 (metro-map.net·atlasbig 2026 참고 추정) | 0.51 | 90분 |
+| 3호선 | 18.1 km | 수영→대저 약 36분 (같은 참고 추정) | 0.50 | 36분 |
+| 4호선 | 12.0 km | 미남→안평 약 23~24분 (같은 참고 추정) | 0.52 | 23분 |
+| 동해선 | 63.8 km (부전~태화강) | 부전→태화강 76분 (정책브리핑 2022-04-20·위키백과, 2021-12-28 개통 보도 1시간 16분) | 0.84 | 76분 |
+| 김해경전철 | 22.6 km (역 표 합) | 표정속도 38 km/h 이상 (위키백과 부산-김해 경전철 차량) | 0.60 | 38분 |
+| 양산선 | 12.5 km (역 표 합) | 노포→북정 약 25분 (뉴시스 2026-12-24·부산일보 2026-12-24) | 0.50 | 25분 |
+
+참고: 뉴시스·부산일보·연합뉴스는 양산선 길이를 11.43 km(2호선 양산~양산중앙 연결 0.55 km)로 보도했지만,
+위키백과 양산 도시철도·2호선 역 표의 역간 거리 합은 각각 12.5 km·0.9 km다. NextStop은 역 표의 누적 거리를
+그대로 쓰고 전 구간 소요 시간(25분)에 맞춘 속도만 적용한다. 예상 시간은 평균 속도 근사치이며 실제 환승·대기
+시간은 포함하지 않는다.
+
+환승역 표시(접속 노선)는 각 노선 위키백과 역 표의 접속 노선을 2026-12-26 다시 대조해 대칭을 확인했다:
+서면(1↔2), 연산(1↔3), 동래(1↔4), 부전·교대(1↔동해선), 수영(2↔3), 덕천(2↔3), 벡스코(2↔동해선),
+사상(2↔김해경전철), 미남(3↔4), 거제(3↔동해선), 대저(3↔김해경전철), 노포(1↔양산선), 양산중앙(2↔양산선).
+양산선 노포·양산중앙은 개찰구를 통과하지 않고 환승한다(부산교통공사 2026-12-24 보도, 뉴시스·부산일보).
+부산교통공사 구간(서면·연산·동래·수영·덕천·미남)은 환승통로 직접환승, 동해선·김해경전철 접속역은
+환승 게이트 없는 간접환승이라는 공개 정리도 있으나, NextStop은 환승 방식 문구를 추측하지 않고 역·노선만 보여 준다.
+
+## 7. Not verified at v0.0.3
 
 - Physical OPD2515 runtime (install, foreground service behaviour under ColorOS 17, media-key pause on real
   video apps, actual notifications/vibration).
 - A real iPhone Shortcuts "특정 장소 도착 → URL 내용 가져오기" automation hitting the server over Wi-Fi/hotspot.
 - Live 공공데이터포털 / TAGO arrival API (only the API-key storage hook exists; no request is made yet).
 - GPS coordinate-based automatic alighting (v0.0.1 reports GPS status/current fix only).
+- v0.0.3: the quiet notification channel (`nextstop_alerts_quiet`) producing no sound on a real device while
+  keeping vibration/popup, the bus search field / transfer caption / horizontally scrolling quick-start row at
+  360 dp on device, and the light/dark contrast changes as rendered pixels (JVM/source-contract tests only).

@@ -45,7 +45,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.2";
+  public static final String VERSION = "0.0.3";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -592,7 +592,13 @@ public final class AppUpdater {
         fallback = a;
       }
     }
-    return fallback != null && !fallback.url.isEmpty() ? fallback : null;
+    // v0.0.3: 이름만 비슷한 다른 버전의 APK를 대신 고르지 않는다(버전이 정확히 같을 때만 대체).
+    if (fallback != null && !fallback.url.isEmpty()) {
+      String expectedVersion = normalizeVersion(version == null || version.isEmpty() ? release.version : version);
+      String assetVersion = normalizeVersion(versionFromApkName(fallback.name));
+      if (expectedVersion.equals(assetVersion)) return fallback;
+    }
+    return null;
   }
 
   /** Picks the ".apk.sha256" companion asset, if the release includes one. */
@@ -654,26 +660,30 @@ public final class AppUpdater {
     int i = l.indexOf("/releases/tag/");
     if (i < 0) return null;
     String t = l.substring(i + "/releases/tag/".length());
-    int cut = t.length();
-    for (char stop : new char[] {'?', '#', '/'}) {
-      int k = t.indexOf(stop);
-      if (k >= 0 && k < cut) cut = k;
-    }
-    t = t.substring(0, cut).trim();
-    if (t.isEmpty()) return null;
-    for (int k = 0; k < t.length(); k++) {
-      char ch = t.charAt(k);
-      boolean ok =
-          (ch >= 'a' && ch <= 'z')
-              || (ch >= 'A' && ch <= 'Z')
-              || (ch >= '0' && ch <= '9')
-              || ch == '.'
-              || ch == '_'
-              || ch == '-'
-              || ch == '+';
-      if (!ok) return null;
-    }
-    return t;
+    // v0.0.3: 허용 문자만 읽고 나머지(따옴표·공백·<·?·#·/ 등)에서 멈춘다. HTML 본문에서
+    // /releases/tag/v0.0.3" class=... 뒤의 따옴표까지 붙어 오던 문제를 고쳤다.
+    int end = 0;
+    while (end < t.length() && isReleaseTagChar(t.charAt(end))) end++;
+    t = t.substring(0, end);
+    return t.isEmpty() ? null : t;
+  }
+
+  /** 릴리스 태그에 허용되는 문자(a-z A-Z 0-9 . _ - +). */
+  private static boolean isReleaseTagChar(char ch) {
+    return (ch >= 'a' && ch <= 'z')
+        || (ch >= 'A' && ch <= 'Z')
+        || (ch >= '0' && ch <= '9')
+        || ch == '.'
+        || ch == '_'
+        || ch == '-'
+        || ch == '+';
+  }
+
+  /** v0.0.3: fallbackRelease가 경로·공백이 섞인 태그를 URL에 넣지 않도록 검증한다. */
+  private static boolean isReleaseTag(String tag) {
+    if (tag == null || tag.isEmpty() || tag.length() > 64) return false;
+    for (int i = 0; i < tag.length(); i++) if (!isReleaseTagChar(tag.charAt(i))) return false;
+    return true;
   }
 
   /**
@@ -683,8 +693,9 @@ public final class AppUpdater {
    * still downloaded and checked before installing.
    */
   public static ReleaseInfo fallbackRelease(String tag) {
-    if (tag == null || tag.trim().isEmpty()) return null;
+    if (tag == null) return null;
     String t = tag.trim();
+    if (!isReleaseTag(t)) return null;
     String version = normalizeVersion(t);
     if (version.isEmpty()) return null;
     String apkName = apkFileName(version);

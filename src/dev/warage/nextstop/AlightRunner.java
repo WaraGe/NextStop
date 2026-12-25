@@ -22,7 +22,8 @@ import android.os.VibratorManager;
 final class AlightRunner {
   private AlightRunner() {}
 
-  static final String CH_ALERTS = "nextstop_alerts";
+  static final String CH_ALERTS = AlightSettings.CHANNEL_ALERTS;
+  static final String CH_ALERTS_QUIET = AlightSettings.CHANNEL_ALERTS_QUIET;
   static final String CH_SERVICE = "nextstop_service";
   static final int NOTI_ALERT_ID = 4302;
 
@@ -46,6 +47,19 @@ final class AlightRunner {
     alerts.enableLights(false);
     alerts.setShowBadge(true);
     nm.createNotificationChannel(alerts);
+
+    // v0.0.3: 알림 소리 꺼짐 모드 — 소리 없는 별도 채널(진동·팝업은 그대로).
+    NotificationChannel quiet =
+        new NotificationChannel(
+            CH_ALERTS_QUIET,
+            context.getString(R.string.channel_alerts_quiet),
+            NotificationManager.IMPORTANCE_HIGH);
+    quiet.setDescription(context.getString(R.string.channel_alerts_quiet_desc));
+    quiet.setSound(null, null);
+    quiet.enableVibration(false);
+    quiet.enableLights(false);
+    quiet.setShowBadge(true);
+    nm.createNotificationChannel(quiet);
   }
 
   private static SharedPreferences prefs(Context c) {
@@ -60,6 +74,17 @@ final class AlightRunner {
   static boolean vibratePopupEnabled(Context c) {
     return AlightSettings.parseBool(
         prefs(c).getString(AlightSettings.KEY_VIBRATE_POPUP, null), AlightSettings.DEFAULT_VIBRATE_POPUP);
+  }
+
+  /** v0.0.3: 알림 소리 설정(기본 켜짐). 꺼져 있으면 무음 알림 채널을 쓴다. */
+  static boolean alertSoundEnabled(Context c) {
+    return AlightSettings.parseBool(
+        prefs(c).getString(AlightSettings.KEY_ALERT_SOUND, null), AlightSettings.DEFAULT_ALERT_SOUND);
+  }
+
+  /** 지금 게시할 알림 채널 ID. 소리 설정이 꺼져 있으면 무음 채널. */
+  static String alertChannelId(Context c) {
+    return AlightSettings.alertChannel(alertSoundEnabled(c));
   }
 
   /** 하차 알림을 실행하고 영상 일시정지 결과를 돌려준다. */
@@ -174,9 +199,10 @@ final class AlightRunner {
 
   private static void postAlertNotification(Context ctx, String title, String text) {
     if (!notificationsAllowed(ctx)) return;
+    boolean sound = alertSoundEnabled(ctx);
     Notification.Builder b =
         Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(ctx, CH_ALERTS)
+            ? new Notification.Builder(ctx, alertChannelId(ctx))
             : new Notification.Builder(ctx);
     b.setSmallIcon(R.drawable.ic_stat_nextstop)
         .setContentTitle(title)
@@ -187,7 +213,7 @@ final class AlightRunner {
         .setCategory(Notification.CATEGORY_ALARM)
         .setPriority(Notification.PRIORITY_HIGH)
         .setVisibility(Notification.VISIBILITY_PUBLIC);
-    if (Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_SOUND);
+    if (Build.VERSION.SDK_INT < 26) b.setDefaults(sound ? Notification.DEFAULT_SOUND : 0);
     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) {
       try {
@@ -199,9 +225,10 @@ final class AlightRunner {
 
   private static void postNotification(Context ctx, int id, String title, String text) {
     if (!notificationsAllowed(ctx)) return;
+    boolean sound = alertSoundEnabled(ctx);
     Notification.Builder b =
         Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(ctx, CH_ALERTS)
+            ? new Notification.Builder(ctx, alertChannelId(ctx))
             : new Notification.Builder(ctx);
     b.setSmallIcon(R.drawable.ic_stat_nextstop)
         .setContentTitle(title)
@@ -210,6 +237,7 @@ final class AlightRunner {
         .setAutoCancel(true)
         .setCategory(Notification.CATEGORY_REMINDER)
         .setPriority(Notification.PRIORITY_HIGH);
+    if (Build.VERSION.SDK_INT < 26) b.setDefaults(sound ? Notification.DEFAULT_SOUND : 0);
     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) {
       try {

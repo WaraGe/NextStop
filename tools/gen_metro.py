@@ -12,22 +12,23 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = json.loads((ROOT / "tools" / "data" / "stations.json").read_text(encoding="utf-8"))
 
 META = [
-    # id, shortName, name, range, lineStatus, note, key in json
+    # id, shortName, name, range, lineStatus, note, kmPerMin, key in json
+    # kmPerMin = 노선별 평균 표정 속도(km/분). 공개된 전 구간 소요 시간을 근거로 정한다(docs/SOURCES.md v0.0.3).
     ("1", "1호선", "부산 도시철도 1호선", "다대포해수욕장 ↔ 노포", None,
-     "다대포해수욕장 ↔ 노포 · 40개 역 · 노포에서 양산선(2026-12-31 개통 예정) 환승", "1"),
+     "다대포해수욕장 ↔ 노포 · 40개 역 · 노포에서 양산선(2026-12-31 개통 예정) 환승", 0.52, "1"),
     ("2", "2호선", "부산 도시철도 2호선", "장산 ↔ 양산", None,
-     "장산 ↔ 양산 · 43개 역 (+ 양산중앙 2026-12-31 개통 예정) · 호포~양산 6개 역이 양산시", "2"),
+     "장산 ↔ 양산 · 43개 역 (+ 양산중앙 2026-12-31 개통 예정) · 호포~양산 6개 역이 양산시 · 양산중앙에서 양산선 환승", 0.51, "2"),
     ("3", "3호선", "부산 도시철도 3호선", "수영 ↔ 대저", None,
-     "수영 ↔ 대저 · 17개 역 · 수영(2)·연산(1)·미남(4)·덕천(2)·대저(김해경전철) 환승", "3"),
+     "수영 ↔ 대저 · 17개 역 · 수영(2)·연산(1)·거제(동해선)·미남(4)·덕천(2)·대저(김해경전철) 환승", 0.50, "3"),
     ("4", "4호선", "부산 도시철도 4호선", "미남 ↔ 안평", None,
-     "미남 ↔ 안평 · 14개 역 · 미남(3)·동래(1) 환승", "4"),
+     "미남 ↔ 안평 · 14개 역 · 미남(3)·동래(1) 환승", 0.52, "4"),
     ("donghae", "동해선", "동해선 광역전철", "부전 ↔ 태화강", None,
-     "부전 ↔ 태화강 · 23개 역 (부산 17 · 울산 6) · 부전(1)·교대(1)·거제(3)·벡스코(2) 환승", "donghae"),
+     "부전 ↔ 태화강 · 23개 역 (부산 17 · 울산 6) · 부전(1)·교대(1)·거제(3)·벡스코(2) 환승 · 전 구간 약 76분", 0.84, "donghae"),
     ("glrt", "김해경전철", "부산-김해 경전철", "사상 ↔ 가야대", None,
-     "사상 ↔ 가야대 · 21개 역 (부산 9 · 김해 12) · 사상(2)·대저(3) 환승", "glrt"),
+     "사상 ↔ 가야대 · 21개 역 (부산 9 · 김해 12) · 사상(2)·대저(3) 환승", 0.60, "glrt"),
     ("yangsan", "양산선", "부산 도시철도 양산선", "노포 ↔ 북정",
      "2026-12-31 개통 예정 · 약 25분 · 7개 역 (개통식 12/30)",
-     "노포 ↔ 북정 · 7개 역 (부산 1 · 양산 6) · 2026-12-31 개통 예정 · 노포(1호선)·양산중앙(2호선) 환승", "yangsan"),
+     "노포 ↔ 북정 · 7개 역 (부산 1 · 양산 6) · 2026-12-31 개통 예정 · 노포(1호선)·양산중앙(2호선) 환승", 0.50, "yangsan"),
 ]
 
 
@@ -98,7 +99,7 @@ public final class MetroData {
     public String transferText() { return transfers.length == 0 ? "" : String.join("·", transfers); }
   }
 
-  /** 노선 한 개와 역 목록(기점→종점 순). */
+  /** 노선 한 개와 역 목록(기점→종점 순). kmPerMin은 이 노선의 평균 표정 속도(km/분). */
   public static final class Line {
     public final String id;
     public final String shortName;
@@ -106,15 +107,21 @@ public final class MetroData {
     public final String range;
     public final String status; // null이면 운행 중
     public final String note;
+    public final double kmPerMin;
     public final Station[] stations;
 
     public Line(String id, String shortName, String name, String range, String status, String note, Station[] stations) {
+      this(id, shortName, name, range, status, note, KM_PER_MIN, stations);
+    }
+
+    public Line(String id, String shortName, String name, String range, String status, String note, double kmPerMin, Station[] stations) {
       this.id = id;
       this.shortName = shortName;
       this.name = name;
       this.range = range;
       this.status = status;
       this.note = note;
+      this.kmPerMin = kmPerMin > 0 ? kmPerMin : KM_PER_MIN;
       this.stations = stations;
     }
 
@@ -156,16 +163,32 @@ public final class MetroData {
     }
   }
 
-  /** 예상 표정 속도: 0.55 km/분 (부산 1호선 40.4 km ≈ 73분, 양산선 12.5 km ≈ 23분 근사). */
+  /**
+   * 기본 예상 표정 속도(km/분). v0.0.3부터 노선마다 {@link Line#kmPerMin}을 쓴다.
+   * (1호선 0.52 · 2호선 0.51 · 3호선 0.50 · 4호선 0.52 · 동해선 0.84 · 김해경전철 0.60 · 양산선 0.50)
+   */
   public static final double KM_PER_MIN = 0.55;
 
-  public static int estimateMinutes(double km) {
+  /** 노선별 표정 속도로 예상 소요 시간(분)을 계산한다. 거리 0 이하는 최소 2분. */
+  public static int estimateMinutes(Line line, double km) {
     if (km <= 0) return 2;
-    return Math.max(2, (int) Math.round(km / KM_PER_MIN));
+    double speed = line != null && line.kmPerMin > 0 ? line.kmPerMin : KM_PER_MIN;
+    return Math.max(2, (int) Math.round(km / speed));
+  }
+
+  /** 기본 속도(0.55 km/분)로 계산한 예상 소요 시간(분). 노선을 모를 때 쓴다. */
+  public static int estimateMinutes(double km) {
+    return estimateMinutes(null, km);
+  }
+
+  /** 화면 문구용 노선 표정 속도("0.52" 형식). */
+  public static String speedText(Line line) {
+    double speed = line != null && line.kmPerMin > 0 ? line.kmPerMin : KM_PER_MIN;
+    return String.format(Locale.US, "%.2f", speed);
   }
 """)
 
-    for i, (lid, short_name, name, rng, status, note, key) in enumerate(META, start=1):
+    for i, (lid, short_name, name, rng, status, note, speed, key) in enumerate(META, start=1):
         arr = lines[key]
         out.append(f"  // ---- {name} · {rng} · {len(arr)}개 역")
         out.append(f"  private static final Station[] ST_{i} = {{")
@@ -184,7 +207,7 @@ public final class MetroData {
         st_java = "null" if status is None else f'"{esc(status)}"'
         out.append(
             f'  public static final Line LINE_{i} = new Line("{esc(lid)}", "{esc(short_name)}", '
-            f'"{esc(name)}", "{esc(rng)}", {st_java}, "{esc(note)}", ST_{i});')
+            f'"{esc(name)}", "{esc(rng)}", {st_java}, "{esc(note)}", {speed:.2f}d, ST_{i});')
         out.append("")
 
     names = ", ".join(f"LINE_{i}" for i in range(1, len(META) + 1))
@@ -250,9 +273,34 @@ public final class MetroData {
     if (from == to) return null;
     int stops = stopsBetween(from, to);
     double km = kmBetween(line, from, to);
-    int mins = estimateMinutes(km);
+    int mins = estimateMinutes(line, km);
     String label = line.shortName + " · " + line.stations[from].name + " → " + line.stations[to].name;
     return new Trip(line, from, to, stops, km, mins, label);
+  }
+
+  /**
+   * v0.0.3: 같은 노선 구간의 승차역·하차역이 환승역일 때 보여 줄 짧은 환승 안내.
+   * 환승역이 아니면 ""(빈 문자열). 노선을 갈아타는 구간의 소요 시간은 계산하지 않으며,
+   * 예상 소요 시간에는 환승·대기 시간이 포함되지 않는다.
+   */
+  public static String transferNote(Line line, int from, int to) {
+    if (line == null || from < 0 || to < 0 || from >= line.stations.length || to >= line.stations.length) return "";
+    List<String> parts = new ArrayList<>();
+    Station a = line.stations[from];
+    Station b = line.stations[to];
+    addTransferPart(parts, line, a);
+    if (to != from) addTransferPart(parts, line, b);
+    if (parts.isEmpty()) return "";
+    String note = "환승역: " + String.join(" · ", parts);
+    if ("yangsan".equals(line.id)) {
+      note += " — 노포·양산중앙은 개찰구를 통과하지 않고 환승 (2026-12-31 개통 예정)";
+    }
+    return note;
+  }
+
+  private static void addTransferPart(List<String> parts, Line line, Station s) {
+    if (s.transfers.length == 0) return;
+    parts.add(s.name + "(" + line.shortName + " ↔ " + s.transferText() + ")");
   }}
 
   /** 같은 노선의 두 역 사이 정거장 수(부산 1002번처럼 정류장 목록이 있는 버스에도 쓰는 공용 규칙). */

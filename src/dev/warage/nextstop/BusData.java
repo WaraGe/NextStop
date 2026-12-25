@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 public final class BusData {
   private BusData() {}
@@ -255,5 +256,35 @@ public final class BusData {
     if (routeNo == null) return null;
     for (BusRoute r : CURATED) if (r.routeNo.equals(routeNo.trim())) return r;
     return null;
+  }
+
+  /**
+   * v0.0.3: 지역 필터 + 검색어로 대표 노선을 찾는다. 검색어는 노선 번호·유형·승차/하차/경유
+   * 정류장·요금·메모 어디에든 부분 일치(대소문자 무시). 빈 검색어면 {@link #curatedByRegion}과 같다.
+   */
+  public static List<BusRoute> search(String region, String query) {
+    List<BusRoute> base = curatedByRegion(region);
+    String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    if (q.isEmpty()) return base;
+    List<BusRoute> out = new ArrayList<>();
+    for (BusRoute r : base) if (matches(r, q)) out.add(r);
+    return out;
+  }
+
+  /** 대표 노선 한 개가 검색어(소문자 정규화)를 포함하는지. */
+  public static boolean matches(BusRoute r, String q) {
+    if (r == null) return false;
+    String needle = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+    if (needle.isEmpty()) return true;
+    StringBuilder hay = new StringBuilder();
+    hay.append(r.routeNo).append(' ')
+        .append(r.routeType).append(' ')
+        .append(r.badge()).append(' ')
+        .append(r.boardingStop).append(' ')
+        .append(r.targetStop).append(' ')
+        .append(r.fare).append(' ')
+        .append(r.note);
+    for (String s : r.keyStops) hay.append(' ').append(s);
+    return hay.toString().toLowerCase(Locale.ROOT).contains(needle);
   }
 }

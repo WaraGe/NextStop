@@ -305,6 +305,8 @@ public final class NextStopService extends Service {
       if (trip != null) trip.cancel();
       trip = null;
       tripLabel = "";
+      tripWhenText = "";
+      tripTotalMs = 0L;
       broadcastState();
       updateNotification();
     } else if (ACTION_GPS_SYNC.equals(action)) {
@@ -325,6 +327,8 @@ public final class NextStopService extends Service {
   public void onDestroy() {
     trip = null;
     tripLabel = "";
+    tripWhenText = "";
+    tripTotalMs = 0L;
     stopServerInternal();
     stopGps();
     if (handler != null) handler.removeCallbacksAndMessages(null);
@@ -382,6 +386,8 @@ public final class NextStopService extends Service {
             AlightRunner.fire(NextStopService.this, tripLabel, "카운트다운 도착");
             trip = null;
             tripLabel = "";
+            tripWhenText = "";
+            tripTotalMs = 0L;
             broadcastState();
             updateNotification();
             maybeStopSelf();

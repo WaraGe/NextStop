@@ -114,13 +114,18 @@ public final class RouteCodec {
     return sb.toString();
   }
 
-  /** 퍼센트 디코딩(UTF-8). 잘못된 % 시퀀스는 글자 그대로 둔다. */
+  /**
+   * 퍼센트 디코딩(UTF-8). 잘못된 % 시퀀스는 글자 그대로 둔다.
+   * v0.0.3: 이스케이프되지 않은 보조 문자(이모지 등 서로게이트 쌍)를 한 글자씩 인코딩해
+   * "??"로 깨뜨리던 문제를 고쳐, 코드 포인트 단위로 원문 그대로 보존한다.
+   */
   public static String dec(String s) {
     if (s == null || s.isEmpty()) return "";
     ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
-    for (int i = 0; i < s.length(); i++) {
+    int len = s.length();
+    for (int i = 0; i < len; i++) {
       char ch = s.charAt(i);
-      if (ch == '%' && i + 2 < s.length()) {
+      if (ch == '%' && i + 2 < len) {
         int hi = Character.digit(s.charAt(i + 1), 16);
         int lo = Character.digit(s.charAt(i + 2), 16);
         if (hi >= 0 && lo >= 0) {
@@ -129,8 +134,11 @@ public final class RouteCodec {
           continue;
         }
       }
-      byte[] utf8 = String.valueOf(ch).getBytes(StandardCharsets.UTF_8);
+      int cp = s.codePointAt(i);
+      int chars = Character.charCount(cp);
+      byte[] utf8 = s.substring(i, i + chars).getBytes(StandardCharsets.UTF_8);
       out.write(utf8, 0, utf8.length);
+      i += chars - 1;
     }
     return new String(out.toByteArray(), StandardCharsets.UTF_8);
   }

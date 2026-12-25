@@ -29,15 +29,19 @@ public final class UrlBuilder {
     return sb.toString();
   }
 
-  /** 쿼리 값 디코딩(UTF-8). '+'는 공백으로 해석한다(application/x-www-form-urlencoded 호환). */
+  /**
+   * 쿼리 값 디코딩(UTF-8). '+'는 공백으로 해석한다(application/x-www-form-urlencoded 호환).
+   * v0.0.3: 이스케이프되지 않은 서로게이트 쌍(이모지 등)도 코드 포인트 단위로 보존한다.
+   */
   public static String decodeQueryValue(String raw) {
     if (raw == null || raw.isEmpty()) return "";
     ByteArrayOutputStream out = new ByteArrayOutputStream(raw.length());
-    for (int i = 0; i < raw.length(); i++) {
+    int len = raw.length();
+    for (int i = 0; i < len; i++) {
       char ch = raw.charAt(i);
       if (ch == '+') {
         out.write(' ');
-      } else if (ch == '%' && i + 2 < raw.length()) {
+      } else if (ch == '%' && i + 2 < len) {
         int hi = Character.digit(raw.charAt(i + 1), 16);
         int lo = Character.digit(raw.charAt(i + 2), 16);
         if (hi >= 0 && lo >= 0) {
@@ -48,8 +52,11 @@ public final class UrlBuilder {
           out.write(b, 0, b.length);
         }
       } else {
-        byte[] b = String.valueOf(ch).getBytes(StandardCharsets.UTF_8);
+        int cp = raw.codePointAt(i);
+        int chars = Character.charCount(cp);
+        byte[] b = raw.substring(i, i + chars).getBytes(StandardCharsets.UTF_8);
         out.write(b, 0, b.length);
+        i += chars - 1;
       }
     }
     return new String(out.toByteArray(), StandardCharsets.UTF_8);

@@ -7,4 +7,6 @@
   <string name="channel_service_desc">단축어 트리거 서버와 하차 카운트다운이 켜져 있는 동안 표시됩니다</string>
   <string name="channel_alerts">하차 알림</string>
   <string name="channel_alerts_desc">하차 시점과 미리 알림을 진동·팝업으로 알립니다</string>
+  <string name="channel_alerts_quiet">하차 알림 (무음)</string>
+  <string name="channel_alerts_quiet_desc">소리 없이 진동·팝업으로만 알립니다 — 연동·설정의 ‘알림 소리’를 끈 경우</string>
 </resources>

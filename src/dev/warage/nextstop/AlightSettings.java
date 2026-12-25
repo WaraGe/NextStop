@@ -12,6 +12,8 @@ public final class AlightSettings {
 
   public static final String KEY_MEDIA_PAUSE = "media_pause";
   public static final String KEY_VIBRATE_POPUP = "vibrate_popup";
+  /** v0.0.3: 하차 알림 소리(켜면 알림 채널 소리, 끄면 진동·팝업만). */
+  public static final String KEY_ALERT_SOUND = "alert_sound";
   public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전
   public static final String KEY_PRE_VALUE = "pre_value";
   public static final String KEY_GPS = "gps_enabled";
@@ -26,6 +28,7 @@ public final class AlightSettings {
 
   public static final boolean DEFAULT_MEDIA_PAUSE = true;
   public static final boolean DEFAULT_VIBRATE_POPUP = true;
+  public static final boolean DEFAULT_ALERT_SOUND = true;
   public static final int DEFAULT_PRE_MODE = RideCountdown.MODE_STOPS;
   public static final int DEFAULT_PRE_VALUE = 1;
   public static final boolean DEFAULT_GPS = false;
@@ -89,6 +92,16 @@ public final class AlightSettings {
 
   public static boolean keySet(String key) {
     return key != null && !key.trim().isEmpty();
+  }
+
+  // ---- v0.0.3: 알림 소리 채널 ----
+  /** Android 알림 채널 ID(소리 있음/조용함). 채널 설정은 사용자가 OS 설정에서도 바꿀 수 있다. */
+  public static final String CHANNEL_ALERTS = "nextstop_alerts";
+  public static final String CHANNEL_ALERTS_QUIET = "nextstop_alerts_quiet";
+
+  /** 알림 소리 설정에 따라 게시할 채널 ID. 꺼져 있으면 무음 채널(진동·팝업은 유지)을 고른다. */
+  public static String alertChannel(boolean sound) {
+    return sound ? CHANNEL_ALERTS : CHANNEL_ALERTS_QUIET;
   }
 
   /** 32자리 16진 토큰(영문 소문자+숫자)인지. */

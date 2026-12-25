@@ -35,7 +35,7 @@ public final class UpdatePopup {
     if (raw == null) return true;
     String s = raw.trim().toLowerCase(java.util.Locale.ROOT);
     if (s.isEmpty()) return true;
-    return !("0".equals(s) || "false".equals(s) || "off".equals(s));
+    return !("0".equals(s) || "false".equals(s) || "off".equals(s) || "no".equals(s));
   }
 
   /**

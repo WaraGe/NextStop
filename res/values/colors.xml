@@ -9,12 +9,12 @@
   <color name="op_outline">#FFD5DAE1</color>
   <color name="op_text">#FF10161D</color>
   <color name="op_text_secondary">#FF434E5C</color>
-  <color name="op_text_muted">#FF667180</color>
+  <color name="op_text_muted">#FF5B6675</color>
   <color name="op_primary">#FF1B5FA8</color>
   <color name="op_on_primary">#FFFFFFFF</color>
   <color name="op_primary_container">#FFDCE8F7</color>
   <color name="op_on_primary_container">#FF0D2E55</color>
-  <color name="op_success">#FF1D7A48</color>
+  <color name="op_success">#FF176B3E</color>
   <color name="op_success_container">#FFDDF3E6</color>
   <color name="op_danger">#FFB3261E</color>
   <color name="op_danger_container">#FFFBE3E1</color>

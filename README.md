@@ -3,28 +3,29 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.0.2 릴리스 노트](docs/releases/v0.0.2.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.0.3 릴리스 노트](docs/releases/v0.0.3.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.0.2** (`versionCode 2`).
+현재 버전: **v0.0.3** (`versionCode 3`).
 
-> **v0.0.2 — 빠른 시작 · 1탭 반대 방향 · 도착 예정 시각**
-> - 지하철 탭 `RIDE` 맨 위에 **빠른 시작** 카드: 최근 탑승 자동 기록(4개), ★ 고정(즐겨찾기, 4개), 기록이 없으면 추천 프리셋 **노포→양산중앙(양산선) · 서면→노포(1호선) · 서면→해운대(2호선)**. [시작] 한 번으로 바로 출발.
-> - **1탭 반대 방향**: 지하철 빠른 시작의 [↔ 반대로]·구간 선택의 [↔ 출발·도착 바꾸기], 부산/양산 시내버스 카드의 [↔ 반대]. (시외버스는 방향별 운행이 달라 제외)
-> - 카운트다운 옆에 **도착 예정 시각(HH:MM)**, 구간 선택 카드에도 "지금 출발하면 도착 예정 HH:MM".
-> - 감사에서 고친 버그: 서버 포트/토큰 변경 시 중지→지연 시작 경합(한 번의 재시작으로 원자화), 메인 스레드를 막던 `TriggerServer.stop()`, 느린 연결 하나가 다른 요청을 막던 문제(연결별 스레드), 정지 키를 무시하는 앱에서 오디오 포커스 폴백이 안 되던 문제(사후 확인), 손상된 노선 저장소 복구·백업, 화면 재생성 시 역 검색어 유실.
-> - **README 6개 언어**(한국어 우선 · English · 简体中文 · 繁體中文 · 日本語 · ไทย). 서명키·권한은 v0.0.1과 동일.
+> **v0.0.3 — 노선별 속도·환승 안내 · 버스 검색 · 알림 소리 · 감사 수정**
+> - **노선별 표정 속도**: 1호선 0.52 · 2호선 0.51 · 3호선 0.50 · 4호선 0.52 · **동해선 0.84** · 김해경전철 0.60 · 양산선 0.50 km/분. 동해선 부전→태화강 116분 → **76분**, 양산선 노포→북정 25분·노포→양산중앙 19분.
+> - **환승역 안내**: 노선을 갈아타는 구간은 한 노선 시간으로 계산하지 않고, 승차·하차역이 환승역이면 카드에 안내(서면 1↔2, 덕천 2↔3, 미남 3↔4, 연산 1↔3, 벡스코 2↔동해선, 사상 2↔김해경전철, 대저 3↔김해경전철, 노포↔양산선, 양산중앙↔양산선). "환승·대기 시간은 포함하지 않습니다" 명시.
+> - **버스 대표 노선 검색**: 버스 탭 `CURATED`에서 번호·정류장 이름으로 바로 찾기(예: `17`, `노포`, `통도사`). **빠른 시작**·최근 탑승·★즐겨찾기·1탭 반대 방향·도착 예정 HH:MM은 그대로.
+> - **알림 소리 스위치**: 끄면 무음 채널로 소리 없이 진동·알림 팝업만 동작.
+> - 감사 수정: TriggerServer 16 연결 포화 시 **503** JSON·`MessageDigest.isEqual`·431, 카운트다운 `elapsedRealtime` 단조 시계 고정, RideBook 손상 UTF-8/5필드/고정 해제, 이모지 디코딩, BusRoute 15개 전수 반대 방향 감사, AppUpdater HTML 태그·폴백·버전 APK 선택, 라이트 대비 보강, 360dp 빠른 시작 가로 스크롤.
+> - **README 6개 언어**(한국어 우선 · English · 简体中文 · 繁體中文 · 日本語 · ไทย). 서명키·권한은 v0.0.1과 동일(8개).
 
 ## 탭 구성
 
 | 탭 | 섹션 | 하는 일 |
 | --- | --- | --- |
-| **지하철** | `RIDE` · `LINE` · `STATION` | **빠른 시작**(최근 탑승·★즐겨찾기·추천 프리셋, 1탭 시작·↔ 반대), 진행 중 카운트다운(남은 시간·정거장 수·**도착 예정 HH:MM**·일시정지/재개/취소), 7개 노선 166개 역: 부산 도시철도 1~4호선, 동해선(부전–태화강), 부산–김해 경전철, 양산선(노포–북정, **2026-12-31 개통 예정**, 2호선 양산중앙 연장도 개통 예정 표시). 승차역 → 하차역 선택, [↔ 출발·도착 바꾸기], 전체 노선 역 검색. |
-| **버스** | `MY ROUTES` · `CURATED` · `REALTIME API` | 내 노선(추가/수정/삭제, 저장, 중복 방지), 대표 노선 15개 + 필터 칩 **전체 / 부산 / 양산 / 시외**(2026-12-26 확인, 노포 → 통도사신평/석계 시외버스, 노포↔양산시내 직통 시외버스 없음 안내 포함), 왕복 시내버스는 **[↔ 반대]**로 반대 방향 출발, 공공데이터포털 API 키 보관 훅(실시간 조회는 아직 미연동). |
-| **연동·설정** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` | iPhone 단축어 웹훅 서버(포트 + 설치별 비밀 토큰 + 복사용 URL + 5단계 한국어 안내, 시작 실패 사유 표시), 영상 일시정지 / 진동·팝업 / 미리 알림(1~2정거장 또는 N분 전), `[하차 알림 + 영상 정지 테스트]`, GPS 상태(GPS 없는 기기에서는 잠금), 자동/라이트/다크 테마, Liquid Glass 투명도 슬라이더 2개(독·카드 0~100%), 런처 아이콘 5종, 앱 내 업데이트(GitHub `WaraGe/NextStop`, SHA-256 검증). |
+| **지하철** | `RIDE` · `LINE` · `STATION` | **빠른 시작**(최근 탑승·★즐겨찾기·추천 프리셋, 1탭 시작·↔ 반대), 진행 중 카운트다운(남은 시간·정거장 수·**도착 예정 HH:MM**·일시정지/재개/취소), 7개 노선 166개 역: 부산 도시철도 1~4호선, 동해선(부전–태화강), 부산–김해 경전철, 양산선(노포–북정, **2026-12-31 개통 예정**, 2호선 양산중앙 연장도 개통 예정 표시). 승차역 → 하차역 선택, [↔ 출발·도착 바꾸기], 노선별 표정 속도·**환승역 안내**, 전체 노선 역 검색. |
+| **버스** | `MY ROUTES` · `CURATED` · `REALTIME API` | 내 노선(추가/수정/삭제, 저장, 중복 방지), 대표 노선 15개 + 필터 칩 **전체 / 부산 / 양산 / 시외** + **노선 번호·정류장 검색**(2026-12-26 확인, 노포 → 통도사신평/석계 시외버스, 노포↔양산시내 직통 시외버스 없음 안내 포함), 왕복 시내버스 10개만 **[↔ 반대]**로 반대 방향 출발, 공공데이터포털 API 키 보관 훅(실시간 조회는 아직 미연동). |
+| **연동·설정** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` | iPhone 단축어 웹훅 서버(포트 + 설치별 비밀 토큰 + 복사용 URL + 5단계 한국어 안내, 시작 실패 사유 표시), 영상 일시정지 / 진동·팝업 / **알림 소리** / 미리 알림(1~2정거장 또는 N분 전), `[하차 알림 + 영상 정지 테스트]`, GPS 상태(GPS 없는 기기에서는 잠금), 자동/라이트/다크 테마, Liquid Glass 투명도 슬라이더 2개(독·카드 0~100%), 런처 아이콘 5종, 앱 내 업데이트(GitHub `WaraGe/NextStop`, SHA-256 검증). |
 
 ## 디자인 규칙
 
@@ -32,7 +33,7 @@ NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·�
 - **Liquid Glass 프레임**: PadFont/PadCTS와 같은 플로팅 하단 독, `dock_glass_pct`·`card_glass_pct` 슬라이더(0% 불투명 → 100% 맑은 유리), 그림자는 유리 바깥에만.
 - **다이얼로그는 항상 불투명**(`GlassOpacity.DIALOG_PERCENT = 0`) — 두 슬라이더와 무관.
 - 슬라이더는 플랫폼 `SeekBar`(스크롤 컨테이너 안에서 세로 스와이프를 양보하고 터치 슬롭 뒤에만 드래그) + 8 dp 얇은 트랙(`GlassSliderTrack`).
-- 명확한 섹션 머리글, 카드당 하나의 책임, 터치 대상 44~48 dp 이상, 좁은 창에서 버튼 세로 배치, 아이콘 선택 타일은 같은 크기 그리드 + 체크 배지.
+- 명확한 섹션 머리글, 카드당 하나의 책임, 터치 대상 44~48 dp 이상, 좁은 창에서 버튼 세로 배치, 아이콘 선택 타일은 같은 크기 그리드 + 체크 배지, 라이트/다크 텍스트 대비 WCAG AA(4.5:1) 이상.
 
 ## 권한 (최소)
 
@@ -48,7 +49,7 @@ NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (633 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (844 체크)
 ```
 
 서명(APK Signature Scheme v3 전용, minSdk 28):
@@ -58,7 +59,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.2.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.0.3.apk nextstop-unsigned.apk
 ```
 
 릴리스 keystore는 저장소 밖 `/workspace/nextstop-keystore/`에 있습니다(`*.jks`·`keystore.env` 커밋 금지).
@@ -70,17 +71,17 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 <activity-alias> 런처 아이콘
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 · 반대 방향 · 도착 예정 시각)
-  NextStopService.java     포그라운드 서비스: TriggerServer + RideCountdown + GPS 상태 (원자적 서버 재시작)
-  AlightRunner.java        영상 일시정지 + 진동 + 알림 + 앱 내 이벤트 (정지 키 사후 확인)
+  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 · 반대 방향 · 도착 예정 · 버스 검색 · 알림 소리)
+  NextStopService.java     포그라운드 서비스: TriggerServer + RideCountdown + GPS 상태 (단조 시계 elapsedRealtime)
+  AlightRunner.java        영상 일시정지 + 진동 + 알림 + 앱 내 이벤트 (소리/무음 채널)
   AndroidMediaOutput.java  KEYCODE_MEDIA_PAUSE + 임시 오디오 포커스 폴백 + isMusicActive
-  MetroData.java           부산/양산 도시철도 노선·역 (tools/gen_metro.py 생성)
-  BusData.java             부산/양산/시외 대표 버스 노선
+  MetroData.java           부산/양산 도시철도 노선·역·노선별 속도·환승 안내 (tools/gen_metro.py 생성)
+  BusData.java             부산/양산/시외 대표 버스 노선 + 검색 (v0.0.3)
   BusRoute/RouteCodec/RouteStore.java  모델(반대 방향 사본), 퍼센트 인코딩, 손상 복구 CRUD 저장
-  RideBook.java            최근 탑승 · ★즐겨찾기 · 추천 프리셋 (v0.0.2)
+  RideBook.java            최근 탑승 · ★즐겨찾기 · 추천 프리셋 (v0.0.2, 손상 처리 보강 v0.0.3)
   ClockText.java           도착 예정 시각 HH:MM (v0.0.2)
   RideCountdown.java       카운트다운 상태 기계 (미리 알림 / 하차 / 정지 / 취소)
-  TriggerServer/UrlBuilder.java  로컬 HTTP 웹훅 + URL 이스케이프 (연결별 스레드, 비차단 stopAsync)
+  TriggerServer/UrlBuilder.java  로컬 HTTP 웹훅 + URL 이스케이프 (16 연결 상한 503, MessageDigest.isEqual)
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  순수 Java 코어 (단위 테스트)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  공용 Liquid Glass 프레임
   AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  앱 내 업데이트 (GitHub Releases + SHA-256)
@@ -89,21 +90,24 @@ res/                       values(-night) colors/styles, 벡터 아이콘, 5종 
 tests/                     NextStopTest.java + run-tests.sh
 tools/                     make_icons.py (5종 아이콘), gen_metro.py + data/stations.json
 docs/SOURCES.md            데이터 출처·확인 날짜·알려진 한계
-docs/BENCHMARK.md          하차 알림 앱 벤치마크와 반영한 개선 (v0.0.2)
+docs/BENCHMARK.md          하차 알림 앱 벤치마크와 반영한 개선 (v0.0.3)
 docs/releases/             버전별 릴리스 노트
 ```
 
 ## 데이터와 정직함
 
 지하철 역 목록은 각 노선의 한국어 위키백과 역 목록 표에서 가져왔고, 양산선·2호선 양산중앙 개통 상태
-(2026-12-31)는 2026-12-11~24일 보도된 부산교통공사·부산시 발표를 따랐습니다. 버스·시외버스 예시는
-2026-12-26 공개 자료로 확인했으며 출처는 [docs/SOURCES.md](docs/SOURCES.md)에 있습니다. 시간표와 요금은
-바뀔 수 있으니 탑승 전 운영기관의 공식 안내를 확인하세요.
+(2026-12-31)는 2026-12-11~24일 보도된 부산교통공사·부산시 발표를 따랐습니다. 노선별 예상 소요 시간은
+공개된 전 구간 소요 시간을 노선 평균 속도로 환산한 근사치(1호선 0.52 · 2호선 0.51 · 3호선 0.50 · 4호선 0.52 ·
+동해선 0.84 · 김해경전철 0.60 · 양산선 0.50 km/분)이며 환승·대기 시간은 포함하지 않습니다. 환승역 안내는
+역 표의 접속 노선을 대칭 확인한 것이고, 양산선 노포·양산중앙의 개찰구 통과 없는 환승은 부산교통공사 보도
+근거입니다. 버스·시외버스 예시는 2026-12-26 공개 자료로 확인했으며 출처는 [docs/SOURCES.md](docs/SOURCES.md)에
+있습니다. 시간표와 요금은 바뀔 수 있으니 탑승 전 운영기관의 공식 안내를 확인하세요.
 
-v0.0.2에서 실기기로 확인하지 못한 것: OPPO Pad Mini(OPD2515) 또는 다른 기기에서의 설치·실행, 실제 iPhone
-단축어 자동화가 서버를 호출하는지, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공), 슬라이더 터치·반대 방향
-버튼·도착 예정 시각의 실기기 화면 확인(정적·JVM 테스트만 수행), 정지 키를 무시하는 앱에서의 오디오 포커스
-폴백(플랫폼 동작으로 설계·단위 테스트만 확인).
+v0.0.3에서 실기기로 확인하지 못한 것: OPPO Pad Mini(OPD2515) 또는 다른 기기에서의 설치·실행, 실제 iPhone
+단축어 자동화가 서버를 호출하는지, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공), **알림 소리 끄기(무음
+채널)가 실제 기기에서 소리 없이 진동·팝업만 띄우는지**, 버스 검색 입력·환승 안내 캡션·360dp 가로 스크롤·대비
+조정의 실기기 화면(정적·JVM·소켓 테스트만 수행).
 
 ## 라이선스
 

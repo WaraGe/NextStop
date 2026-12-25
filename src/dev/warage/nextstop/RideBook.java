@@ -169,7 +169,8 @@ public final class RideBook {
     String s = line.trim();
     if (s.isEmpty()) return null;
     String[] p = s.split("\\|", -1);
-    if (p.length < 5) return null;
+    // v0.0.3: 저장 형식은 정확히 5필드(lineId|from|to|pinned|lastAt)다. 필드가 더 붙은 깨진 줄은 받지 않는다.
+    if (p.length != 5) return null;
     try {
       String lineId = RouteCodec.dec(p[0]);
       String from = RouteCodec.dec(p[1]);
@@ -293,9 +294,12 @@ public final class RideBook {
     if (prev == null) {
       rides.add(new Ride(candidate.lineId, candidate.from, candidate.to, true, now));
     } else {
+      // v0.0.3: 고정을 풀면 "최근 탑승"의 맨 앞으로 온다(최근이 4개로 가득 차 있어도 사라지지 않게).
+      // 고정할 때도 시각을 갱신해 방금 고정한 항목이 즐겨찾기 맨 앞에 오게 한다.
+      long touchedAt = Math.max(0L, Math.max(prev.lastAt, now));
       rides.set(
           rides.indexOf(prev),
-          new Ride(prev.lineId, prev.from, prev.to, !prev.pinned, prev.lastAt > 0L ? prev.lastAt : now));
+          new Ride(prev.lineId, prev.from, prev.to, !prev.pinned, touchedAt));
     }
     trim();
     persist();

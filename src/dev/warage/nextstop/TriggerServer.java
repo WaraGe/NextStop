@@ -15,6 +15,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -66,7 +67,7 @@ public final class TriggerServer {
 
   public static final int MAX_HEADER_BYTES = 16 * 1024;
   public static final int MAX_BODY_BYTES = 4096;
-  /** v0.0.2: 동시에 처리할 연결 수 상한(로컬 네트워크용). 초과하면 연결을 바로 닫는다. */
+  /** v0.0.2: 동시에 처리할 연결 수 상한(로컬 네트워크용). v0.0.3: 초과하면 503으로 정중히 거절한다. */
   public static final int MAX_CONNECTIONS = 16;
 
   private final int requestedPort;
@@ -166,10 +167,8 @@ public final class TriggerServer {
       // v0.0.2: 연결마다 데몬 스레드로 처리한다. 예전에는 accept 스레드가 요청 하나를 끝까지
       // 읽느라(느린 클라이언트는 최대 3초) 그동안 다른 단말의 /ping·/alight 요청을 받지 못했다.
       if (activeConnections.get() >= MAX_CONNECTIONS) {
-        try {
-          socket.close();
-        } catch (IOException ignored) {
-        }
+        // v0.0.3: 연결을 그냥 끊지 않고 503 JSON으로 거절한다(단축어가 실패 원인을 알 수 있게).
+        rejectBusy(socket);
         continue;
       }
       final Socket conn = socket;
@@ -186,6 +185,23 @@ public final class TriggerServer {
     }
   }
 
+  /** v0.0.3: 16개 연결이 모두 느린 클라이언트로 차 있을 때 새 연결에 503을 보내고 닫는다. */
+  private static void rejectBusy(Socket socket) {
+    try {
+      socket.setSoTimeout(500);
+      writeResponse(
+          socket.getOutputStream(),
+          new Response(503, "Service Unavailable",
+              "{\"ok\":false,\"error\":\"too_many_connections\"}"));
+    } catch (IOException | RuntimeException ignored) {
+    } finally {
+      try {
+        socket.close();
+      } catch (IOException ignored) {
+      }
+    }
+  }
+
   private void handleConnection(Socket socket) {
     try {
       socket.setSoTimeout(3000);
@@ -197,6 +213,11 @@ public final class TriggerServer {
       InputStream in = socket.getInputStream();
       String requestLine = readLine(in, MAX_HEADER_BYTES);
       if (requestLine == null || requestLine.isEmpty()) return;
+      if (requestLine.length() > MAX_HEADER_BYTES) {
+        writeResponse(socket.getOutputStream(), new Response(431, "Request Header Fields Too Large",
+            "{\"ok\":false,\"error\":\"header_too_large\"}"));
+        return;
+      }
       int headerBytes = requestLine.length();
       int contentLength = 0;
       String contentType = "";
@@ -355,15 +376,14 @@ public final class TriggerServer {
     return s;
   }
 
-  /** 길이가 같은 동안 항상 전체를 비교해 타이밍 차이를 없앤다. */
+  /**
+   * v0.0.3: 토큰 비교는 JDK의 상수 시간 비교({@link MessageDigest#isEqual(byte[], byte[])})를 쓴다.
+   * 이전의 직접 루프는 길이가 다르면 짧은 쪽만 비교해 길이 차이를 드러냈다.
+   */
   static boolean constantTimeEquals(String expected, String supplied) {
     if (expected == null || supplied == null) return false;
-    byte[] a = expected.getBytes(StandardCharsets.UTF_8);
-    byte[] b = supplied.getBytes(StandardCharsets.UTF_8);
-    int diff = a.length ^ b.length;
-    int n = Math.min(a.length, b.length);
-    for (int i = 0; i < n; i++) diff |= (a[i] ^ b[i]);
-    return diff == 0;
+    return MessageDigest.isEqual(
+        expected.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8));
   }
 
   private static String jsonEscape(String s) {
