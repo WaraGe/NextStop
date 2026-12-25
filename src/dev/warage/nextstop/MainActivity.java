@@ -137,6 +137,15 @@ public final class MainActivity extends Activity {
   private int shortcutPreOption;
   private TextView shortcutSummaryView;
 
+  // v0.0.8: 빠른 시작(지하철 최근·즐겨찾기)과 내 노선(저장 버스) 검색·필터 상태.
+  private String quickQuery = "";
+  private String quickScope = QuickFilter.SCOPE_ALL;
+  private LinearLayout quickRidesBox;
+  private String savedQuery = "";
+  private LinearLayout savedRoutesBox;
+  /** v0.0.8: 마지막으로 그린 팔레트(다크 여부). 야간/주간이 바뀌면 열려 있는 다이얼로그를 닫는다. */
+  private boolean lastDark;
+
   /**
    * v0.0.7: 지금 떠 있는 다이얼로그 한 개. 새 다이얼로그를 열 때 이전 것을 닫아 겹침·중복을 막고,
    * onDestroy에서 닫아 창 누수(WindowLeaked)를 막는다.
@@ -196,8 +205,12 @@ public final class MainActivity extends Activity {
       backupNoticeError = state.getBoolean("backupNoticeError", false);
       shortcutPreOption = state.getInt("shortcutPreOption", 0);
       if (shortcutPreOption < 0 || shortcutPreOption >= UrlBuilder.PRE_OPTION_STOPS.length) shortcutPreOption = 0;
+      quickQuery = state.getString("quickQuery", "");
+      quickScope = QuickFilter.normalizeScope(state.getString("quickScope", QuickFilter.SCOPE_ALL));
+      savedQuery = state.getString("savedQuery", "");
       pendingScrollY = state.getInt("scrollY", 0);
     }
+    lastDark = ThemePreference.dark(this);
     iconChoice = LauncherIcons.selected(this);
     LauncherIcons.sync(this);
 
@@ -244,6 +257,9 @@ public final class MainActivity extends Activity {
     out.putString("backupNotice", backupNotice);
     out.putBoolean("backupNoticeError", backupNoticeError);
     out.putInt("shortcutPreOption", shortcutPreOption);
+    out.putString("quickQuery", quickQuery);
+    out.putString("quickScope", quickScope);
+    out.putString("savedQuery", savedQuery);
     out.putInt("scrollY", currentScrollY());
   }
 
@@ -291,6 +307,13 @@ public final class MainActivity extends Activity {
   @Override
   public void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
+    // v0.0.8: 시스템 야간/주간이 바뀌면(uiMode) 열려 있는 다이얼로그는 옛 팔레트로 그려져 있으므로 닫고
+    // 다시 그린다. 회전만 바뀔 때는 다이얼로그와 입력을 그대로 둔다(재생성·recreate 없음).
+    boolean darkNow = ThemePreference.dark(this);
+    if (darkNow != lastDark) {
+      dismissActiveDialog();
+      lastDark = darkNow;
+    }
     render();
   }
 
@@ -662,6 +685,8 @@ public final class MainActivity extends Activity {
     urlRowBox = null;
     urlRowRefs.clear();
     shortcutSummaryView = null;
+    quickRidesBox = null;
+    savedRoutesBox = null;
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -860,7 +885,7 @@ public final class MainActivity extends Activity {
   // ================================================================ TAB 1 — 지하철
 
   private void buildSubwayPage(LinearLayout page) {
-    Views.header(page, "지하철", "부산·양산 도시철도 7개 노선 · 166개 역. 빠른 시작으로 바로 출발하거나, 역 목록에서 승차역과 하차역을 차례로 탭하세요.", null);
+    Views.header(page, "지하철", "부산·양산 도시철도 7개 노선 · 166개 역. 빠른 시작으로 바로 출발하거나(최근·즐겨찾기 검색·필터), 역 목록에서 승차역과 하차역을 차례로 탭하세요.", null);
 
     boolean active = NextStopService.tripActive();
     section(page, "RIDE", active ? "하차 카운트다운" : "탑승 준비",
@@ -1045,25 +1070,90 @@ public final class MainActivity extends Activity {
 
     if (quick.isEmpty()) {
       for (RideBook.Ride r : RideBook.presets()) addQuickRideRow(card, r, true);
-    } else {
-      for (int i = 0; i < quick.size(); i++) {
-        if (i > 0) Views.divider(card);
-        addQuickRideRow(card, quick.get(i), false);
+      return;
+    }
+    // v0.0.8: 최근·즐겨찾기 구간 빠른 검색(별칭·역 이름 부분 일치) + 범위 필터(전체 / ★ 즐겨찾기 / 최근).
+    boolean hasPinned = false;
+    boolean hasUnpinned = false;
+    for (RideBook.Ride r : quick) {
+      if (r.pinned) hasPinned = true;
+      else hasUnpinned = true;
+    }
+    String[] scopes = {QuickFilter.SCOPE_ALL, QuickFilter.SCOPE_PINNED, QuickFilter.SCOPE_RECENT};
+    LinearLayout scopeRow = chipRow();
+    for (String sc : scopes) {
+      if (QuickFilter.SCOPE_PINNED.equals(sc) && !hasPinned) continue;
+      if (QuickFilter.SCOPE_RECENT.equals(sc) && !hasUnpinned) continue;
+      scopeRow.addView(choiceChip(QuickFilter.scopeLabel(sc), sc.equals(QuickFilter.normalizeScope(quickScope)), () -> {
+        quickScope = QuickFilter.normalizeScope(sc);
+        render();
+      }));
+    }
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+    slp.setMargins(0, dp(2), 0, dp(6));
+    card.addView(scrollRow(scopeRow), slp);
+
+    EditText quickSearch = field("빠른 시작 검색 (별칭·역)", quickQuery, InputType.TYPE_CLASS_TEXT);
+    quickSearch.setSingleLine(true);
+    quickSearch.setContentDescription("빠른 시작 구간 검색 · 별칭과 역 이름");
+    quickSearch.addTextChangedListener(new TextWatcher() {
+      @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+      @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+      @Override public void afterTextChanged(Editable s) {
+        quickQuery = s == null ? "" : s.toString();
+        renderQuickRides();
       }
-      boolean hasUnpinned = false;
-      for (RideBook.Ride r : quick) if (!r.pinned) hasUnpinned = true;
-      if (hasUnpinned) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-        rp.setMargins(0, dp(8), 0, 0);
-        card.addView(row, rp);
-        row.addView(smallButton("최근 기록 지우기", false, () -> {
-          rideBook().clearRecent();
-          render();
-        }));
-      }
-      Views.caption(card, "최근 탑승은 " + RideBook.MAX_RECENT + "개, 고정한 즐겨찾기는 " + RideBook.MAX_PINNED + "개까지 보관합니다.");
+    });
+    LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+    qlp.setMargins(0, 0, 0, dp(8));
+    card.addView(quickSearch, qlp);
+
+    quickRidesBox = new LinearLayout(this);
+    quickRidesBox.setOrientation(LinearLayout.VERTICAL);
+    card.addView(quickRidesBox, new LinearLayout.LayoutParams(-1, -2));
+    renderQuickRides();
+
+    if (hasUnpinned) {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+      rp.setMargins(0, dp(8), 0, 0);
+      card.addView(row, rp);
+      row.addView(smallButton("최근 기록 지우기", false, () -> {
+        rideBook().clearRecent();
+        render();
+      }));
+    }
+    Views.caption(card, "최근 탑승은 " + RideBook.MAX_RECENT + "개, 고정한 즐겨찾기는 " + RideBook.MAX_PINNED + "개까지 보관합니다. 검색은 별칭·역 이름 부분 일치입니다.");
+  }
+
+  /** v0.0.8: 빠른 시작 목록만 다시 그린다(검색 입력의 포커스를 유지하기 위해 카드 전체를 다시 그리지 않는다). */
+  private void renderQuickRides() {
+    if (quickRidesBox == null) return;
+    quickRidesBox.removeAllViews();
+    List<RideBook.Ride> all = rideBook().quickList();
+    String scope = QuickFilter.normalizeScope(quickScope);
+    List<RideBook.Ride> shown = QuickFilter.filterRides(all, rideBook(), quickQuery, scope);
+    String q = quickQuery == null ? "" : quickQuery.trim();
+    boolean filtered = !q.isEmpty() || !QuickFilter.SCOPE_ALL.equals(scope);
+    if (shown.isEmpty()) {
+      Views.caption(quickRidesBox, q.isEmpty()
+          ? "이 범위에 보여 줄 구간이 없습니다."
+          : "'" + q + "'에 해당하는 최근·즐겨찾기 구간이 없습니다.");
+      LinearLayout clearRow = Views.actions(quickRidesBox);
+      Views.button(clearRow, "검색·필터 지우기", () -> {
+        quickQuery = "";
+        quickScope = QuickFilter.SCOPE_ALL;
+        render();
+      });
+      return;
+    }
+    if (filtered) {
+      Views.caption(quickRidesBox, "검색 결과 " + shown.size() + "개 · 전체 " + all.size() + "개 · " + QuickFilter.scopeLabel(scope));
+    }
+    for (int i = 0; i < shown.size(); i++) {
+      if (i > 0) Views.divider(quickRidesBox);
+      addQuickRideRow(quickRidesBox, shown.get(i), false);
     }
   }
 
@@ -1510,7 +1600,7 @@ public final class MainActivity extends Activity {
   private void buildBusPage(LinearLayout page) {
     Views.header(page, "버스", "부산·양산 시내버스와 노포 출발 시외버스. 대표 노선은 2026-12-26 공개 자료로 확인한 예시이며 내 노선으로 저장·수정할 수 있습니다.", null);
 
-    section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요. 즐겨찾기·별칭과 함께 JSON으로 백업·복원할 수 있습니다.");
+    section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요. 노선 번호·정류장으로 빠르게 검색하고, 즐겨찾기·별칭과 함께 JSON으로 백업·복원할 수 있습니다.");
     buildSavedRoutesCard(page);
     buildBackupCard(page);
 
@@ -1574,12 +1664,50 @@ public final class MainActivity extends Activity {
     if (saved.isEmpty()) {
       Views.body(card, "저장한 노선이 없습니다. 아래 대표 노선 카드의 [내 노선에 추가]를 누르거나 [＋ 노선 추가]로 직접 만들어 보세요.");
     } else {
-      for (int i = 0; i < saved.size(); i++) {
-        if (i > 0) Views.divider(card);
-        addRouteActions(card, saved.get(i), true);
-      }
+      // v0.0.8: 저장 노선 빠른 검색 — 노선 번호·승하차/경유 정류장·유형·요금·메모 부분 일치.
+      EditText savedSearch = field("내 노선 검색 (번호·정류장)", savedQuery, InputType.TYPE_CLASS_TEXT);
+      savedSearch.setSingleLine(true);
+      savedSearch.setContentDescription("내 노선 검색 · 노선 번호와 정류장");
+      savedSearch.addTextChangedListener(new TextWatcher() {
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+        @Override public void afterTextChanged(Editable s) {
+          savedQuery = s == null ? "" : s.toString();
+          renderSavedRoutes();
+        }
+      });
+      LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+      qlp.setMargins(0, dp(4), 0, dp(8));
+      card.addView(savedSearch, qlp);
+      savedRoutesBox = new LinearLayout(this);
+      savedRoutesBox.setOrientation(LinearLayout.VERTICAL);
+      card.addView(savedRoutesBox, new LinearLayout.LayoutParams(-1, -2));
+      renderSavedRoutes();
     }
     Views.caption(card, "출발을 누르면 하차 카운트다운과 함께 영상 일시정지·진동·알림 팝업이 동작합니다.");
+  }
+
+  /** v0.0.8: 내 노선 목록만 다시 그린다(검색 입력의 포커스를 유지). */
+  private void renderSavedRoutes() {
+    if (savedRoutesBox == null) return;
+    savedRoutesBox.removeAllViews();
+    List<BusRoute> all = routeStore().all();
+    List<BusRoute> shown = QuickFilter.filterRoutes(all, savedQuery);
+    String q = savedQuery == null ? "" : savedQuery.trim();
+    if (shown.isEmpty()) {
+      Views.caption(savedRoutesBox, "'" + q + "'에 해당하는 내 노선이 없습니다.");
+      LinearLayout clearRow = Views.actions(savedRoutesBox);
+      Views.button(clearRow, "검색 지우기", () -> {
+        savedQuery = "";
+        render();
+      });
+      return;
+    }
+    if (!q.isEmpty()) Views.caption(savedRoutesBox, "검색 결과 " + shown.size() + "개 · 전체 " + all.size() + "개");
+    for (int i = 0; i < shown.size(); i++) {
+      if (i > 0) Views.divider(savedRoutesBox);
+      addRouteActions(savedRoutesBox, shown.get(i), true);
+    }
   }
 
   /**

@@ -54,20 +54,21 @@ public final class BusRoute {
       String fare,
       String note,
       boolean curated) {
-    this.id = id == null ? "" : id;
+    this.id = RouteCodec.stripLoneSurrogates(id == null ? "" : id);
     this.region = normalizeRegion(region);
-    this.routeNo = routeNo == null ? "" : routeNo.trim();
-    this.routeType = routeType == null ? "" : routeType.trim();
-    this.boardingStop = boardingStop == null ? "" : boardingStop.trim();
-    this.targetStop = targetStop == null ? "" : targetStop.trim();
-    this.keyStops =
-        keyStops == null
-            ? Collections.<String>emptyList()
-            : Collections.unmodifiableList(new ArrayList<>(keyStops));
+    this.routeNo = RouteCodec.stripLoneSurrogates(routeNo == null ? "" : routeNo).trim();
+    this.routeType = RouteCodec.stripLoneSurrogates(routeType == null ? "" : routeType).trim();
+    this.boardingStop = RouteCodec.stripLoneSurrogates(boardingStop == null ? "" : boardingStop).trim();
+    this.targetStop = RouteCodec.stripLoneSurrogates(targetStop == null ? "" : targetStop).trim();
+    List<String> cleanStops = new ArrayList<>();
+    if (keyStops != null) {
+      for (String s : keyStops) cleanStops.add(RouteCodec.stripLoneSurrogates(s == null ? "" : s));
+    }
+    this.keyStops = Collections.unmodifiableList(cleanStops);
     this.estMinutes = Math.max(1, Math.min(600, estMinutes));
     this.alertBefore = Math.max(0, Math.min(9, alertBefore));
-    this.fare = fare == null ? "" : fare.trim();
-    this.note = note == null ? "" : note.trim();
+    this.fare = RouteCodec.stripLoneSurrogates(fare == null ? "" : fare).trim();
+    this.note = RouteCodec.stripLoneSurrogates(note == null ? "" : note).trim();
     this.curated = curated;
   }
 

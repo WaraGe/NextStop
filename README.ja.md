@@ -3,26 +3,25 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.0.7 リリースノート](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.0.8 リリースノート](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.0.7**（`versionCode 7`）。
+現在のバージョン：**v0.0.8**（`versionCode 8`）。
 
-> **v0.0.7 — ショートカット URL ヘルパー · リーク・スレッド安全性監査 · 正式リリース**
-> - **iPhone ショートカット URL ヘルパー**: 「連携・設定」タブの `ADDRESS · TOKEN` カードで、最近・お気に入り区間／保存路線の**降車地点クイック選択**と**事前アラート選択肢**（なし・1/2/3駅前・3/5/10分前）を選ぶと、アドレスごとの **[URL コピー]** が `&pre=` / `&preMin=` を含む完成した Webhook URL をプレビューしてコピーします。選択は画面回転後も保持されます。
-> - **リーク・スレッド安全性監査**: `MainActivity` のダイアログを一度に1つだけ（`activeDialog` — 新しく開くとき前のものを閉じる）にし `onDestroy` で閉じてウィンドウリークを解消、遅延再描画は `alive()` ガード付きの `postRender()` に統一、`onDestroy` でハンドラのコールバックをすべて解除; `NextStopService` は破棄・再起動後に遅れて届いたサーバーコールバックを無視するようガード。
-> - **精密監査修正（再現 + 回帰テスト）**: `AppUpdater.readHtmlTag` バイト増分スキャナ（1〜Nバイトのチャンク境界でタグが切れない）+ JSON ネスト深さ制限; `BackupCodec` 入力上限を **2MB** に上げ、上限いっぱいの自身のバックアップ（約57万文字）も復元可能に（上書きのスキップ数・重複反映数の正確な報告）; `RideBook.importRide` が上限外へ押し出されて消えた区間を反映と数えない; `TriggerServer` 長いリクエスト行の GET 431 応答本文欠落・不正ポートのソケットリーク・U+FFFD を含む正当な UTF-8 の誤判定を修正; 路線入力がバックアップのフィールド上限と同じ検証を実施。
-> - **検証**: `sh tests/run-tests.sh`（JVM + 実ソケット + ローカル HTTP スタブ、**1571 チェック**）、`zipalign -c 4`、`apksigner verify`（既存 v3-only キー）、`aapt dump badging`（versionCode 7、権限8個）。README 6言語（韓国語優先）。
+> **v0.0.8 — 最近・お気に入り区間とマイ路線のクイック検索/フィルター · 精密回帰監査 · 正式リリース**
+> - **クイック検索/フィルター（`QuickFilter`）**: 地下鉄**クイックスタート**カードに**クイック検索**欄（ニックネーム・乗車/降車駅・路線名の部分一致）と範囲チップ **全体 / ★お気に入り / 最近**、バス**マイ路線**カードに**マイ路線検索**欄（路線番号・乗降/経由停留所・種別・運賃・メモの部分一致）を追加しました。複数語（すべて一致）・NFD 韓国語・英字の大文字小文字無視に対応し、入力中はリストだけを再描画してフォーカスを保ちます。結果がなければ案内と **[検索をクリア]** を表示し、検索語と範囲は回転・再作成・昼夜切替の後も保持されます。
+> - **精密回帰監査の修正（再現 + 回帰テスト）**: `AppUpdater.readHtmlTag` は `<link rel="canonical">` → `og:url` → `twitter:url` → 最初のリンクの優先順位に（チャンク境界安全、コメント/DOCTYPE 無視）。`parseSha256File` は**1行目の最初のトークンだけ**を認める厳格な sha256sum 形式。`isIntactApk`・`pendingState(intact)`・`cleanupStaleApks` で破損・古い APK を整理。`BackupCodec`・`BusRoute`・`RouteCodec` は孤立サロゲートを除去して UTF-8 往復の整合性を維持。昼夜（uiMode）切替時は旧パレットで描かれたダイアログを閉じて再描画。
+> - **検証**: `sh tests/run-tests.sh`（JVM + 実ソケット + ローカル HTTP スタブ、**1861 チェック**）、`zipalign -c 4`、`apksigner verify`（既存 v3-only キー）、`aapt dump badging`（versionCode 8、権限8個）。README 6言語（韓国語優先）。
 ## タブ構成
 
 | タブ | セクション | 機能 |
 | --- | --- | --- |
-| **地下鉄** | `RIDE` · `LINE` · `STATION` | **クイックスタート**（最近の乗車・★お気に入り・プリセット、ワンタップ開始・↔逆方向・**✎ ニックネーム**）、進行中のカウントダウン（残り時間・駅数・**到着予定 HH:MM**・**±1分/±2分 微調整**・一時停止/再開/取消）、7路線 166駅：釜山都市鉄道 1〜4号線、東海線（釜田–太和江）、釜山–金海軽電鉄、梁山線（老圃–北亭、**2026-12-31 開通予定**、2号線梁山中央延伸も開通予定表示）。乗車駅→降車駅の順にタップ、[↔ 出発・到着を入れ替え]、**路線別平均速度・乗換駅案内**、全路線の駅検索。 |
-| **バス** | `MY ROUTES` · `CURATED` · `REALTIME API` | マイ路線（追加/編集/削除、保存、重複防止）、厳選 15 路線 + フィルター **全体 / 釜山 / 梁山 / 市外** + **路線番号・停留所検索**（2026-12-26 確認、老圃 → 通度寺新坪/石渓の市外バス、老圃↔梁山市内の直通市外バスなしの案内を含む）、往復の市内バス10路線だけ **[↔ 逆方向]**、公共データポータル API キー保存フック（リアルタイム照会は未実装）、**JSON バックアップ・復元**（バックアップをコピー・貼り付けて復元、統合/上書き、schema 1、最大 2MB、詳細エラー案内）。 |
+| **地下鉄** | `RIDE` · `LINE` · `STATION` | **クイックスタート**（最近の乗車・★お気に入り・プリセット、ワンタップ開始・↔逆方向・**✎ ニックネーム**、**クイック検索・フィルター**（ニックネーム・駅名の部分一致、全体/★お気に入り/最近））、進行中のカウントダウン（残り時間・駅数・**到着予定 HH:MM**・**±1分/±2分 微調整**・一時停止/再開/取消）、7路線 166駅：釜山都市鉄道 1〜4号線、東海線（釜田–太和江）、釜山–金海軽電鉄、梁山線（老圃–北亭、**2026-12-31 開通予定**、2号線梁山中央延伸も開通予定表示）。乗車駅→降車駅の順にタップ、[↔ 出発・到着を入れ替え]、**路線別平均速度・乗換駅案内**、全路線の駅検索。 |
+| **バス** | `MY ROUTES` · `CURATED` · `REALTIME API` | マイ路線（追加/編集/削除、保存、重複防止、**マイ路線検索**（路線番号・停留所・種別・メモの部分一致））、厳選 15 路線 + フィルター **全体 / 釜山 / 梁山 / 市外** + **路線番号・停留所検索**（2026-12-26 確認、老圃 → 通度寺新坪/石渓の市外バス、老圃↔梁山市内の直通市外バスなしの案内を含む）、往復の市内バス10路線だけ **[↔ 逆方向]**、公共データポータル API キー保存フック（リアルタイム照会は未実装）、**JSON バックアップ・復元**（バックアップをコピー・貼り付けて復元、統合/上書き、schema 1、最大 2MB、詳細エラー案内）。 |
 | **連携・設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` | iPhone ショートカット Webhook サーバー（ポート + インストールごとの秘密トークン + コピー用 URL + **ショートカット URL ヘルパー**（クイック降車地点・事前アラート選択 → 完成 URL のプレビューとコピー） + 5手順の韓国語ガイド、起動失敗理由の表示）、動画一時停止 / 振動・ポップアップ / **到着振動パターン**（標準・強め・長め・短め） / **通知音** / 事前アラート（1〜2駅前または N 分前）、`[降車アラート + 動画一時停止テスト]`、GPS 状態（GPS のない端末ではロック）、自動/ライト/ダークテーマ、Liquid Glass 透明度スライダー2本（ドック・カード 0〜100%）、起動アイコン5種、アプリ内アップデート（GitHub `WaraGe/NextStop`、SHA-256 検証）。 |
 
 ## デザイン規則
@@ -47,7 +46,7 @@ Webhook を呼び出せます。
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1571 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（1861 チェック）
 ```
 
 署名（APK Signature Scheme v3 のみ、minSdk 28）：
@@ -57,7 +56,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.6.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.0.8.apk nextstop-unsigned.apk
 ```
 
 リリース用 keystore はリポジトリ外の `/workspace/nextstop-keystore/` にあります（`*.jks`・`keystore.env` はコミットしない）。
@@ -69,7 +68,8 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 つの <activity-alias> 起動アイコン
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3タブ Liquid Glass UI（クイックスタート · 逆方向 · 到着時刻 · バス検索 · 通知音）
+  MainActivity.java        3タブ Liquid Glass UI（クイックスタート検索 · 逆方向 · 到着時刻 · バス検索 · 通知音 · ショートカット URL ヘルパー）
+  QuickFilter.java         最近・お気に入り区間（ニックネーム·駅·路線）と保存路線（番号·停留所·メモ）のクイック検索・範囲フィルター — 純 Java（v0.0.8）
   NextStopService.java     フォアグラウンドサービス：TriggerServer + RideCountdown + GPS（単調 elapsedRealtime）
   AlightRunner.java        メディア一時停止 + 振動（選択パターン） + 通知 + アプリ内イベント（音あり/無音チャンネル）
   AndroidMediaOutput.java  KEYCODE_MEDIA_PAUSE + 一時的な音声フォーカスフォールバック + isMusicActive
@@ -84,7 +84,7 @@ src/dev/warage/nextstop/
   TriggerServer/UrlBuilder.java  ローカル HTTP Webhook + URL エスケープ（16接続上限 503、MessageDigest.isEqual）
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  純 Java コア（単体テスト）
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  共通 Liquid Glass フレーム
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  アプリ内アップデート（GitHub Releases + SHA-256）
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  アプリ内アップデート（GitHub Releases + SHA-256、canonical/og:url タグ優先、厳格 sha256sum パーサ、破損·古い APK の整理 v0.0.8）
   IconChoice/LauncherIcons.java  5種の起動アイコン
 res/                       values(-night) 色/スタイル、ベクターアイコン、5セットの mipmap アイコン
 tests/                     NextStopTest.java + run-tests.sh
@@ -98,7 +98,7 @@ docs/releases/             バージョン別リリースノート
 
 地下鉄の駅リストは各路線の韓国語版 Wikipedia の駅一覧表から取得し、梁山線・2号線梁山中央の開通状況（2026-12-31）は 2026-12-11〜24 日に報じられた釜山交通公社・釜山市の発表に従いました。予想時間は公開された全線所要時間を路線別平均速度に換算した近似値（1号線 0.52 · 2号線 0.51 · 3号線 0.50 · 4号線 0.52 · 東海線 0.84 · 釜山–金海軽電鉄 0.60 · 梁山線 0.50 km/分）で、乗換・待ち時間は含みません。乗換案内は駅表の接続路線を対称確認したもので、梁山線老圃・梁山中央の改札を通らずに乗換は釜山交通公社 2026-12-24 発表に基づきます。バス・市外バスの例は 2026-12-26 に公開資料で確認し、出典は [docs/SOURCES.md](docs/SOURCES.md) にあります。時刻表や運賃は変わるため、乗車前に運行事業者の公式情報を確認してください。
 
-v0.0.7 で実機確認していないもの：OPPO Pad Mini（OPD2515）や他端末でのインストール・実行、「連携・設定」の**ショートカット URL ヘルパー**（クイック降車地点チップ・事前アラートチップ → [URL コピー] に `&pre=`/`&preMin=` を含む）と画面回転後の選択保持、実際の iPhone ショートカットがその URL を呼ぶこと、同一 Wi‑Fi/ホットスポットでの LAN アドレス別 [接続テスト]、単一ダイアログ / `onDestroy` 清理 / 遅延再描画ガード（ソース契約テストのみ）、360dp 狭幅・大きな文字・ダーク/ライトでのヘルパーチップ行（横スクロール）・URL 行と 2MB バックアップ案内の描画（静的幅計算とソース契約テストのみ）、実際の動画アプリでのメディア一時停止・通知音/無音チャンネル・振動の体感、公共データポータルのリアルタイム到着 API（キー保存フックのみ）。
+v0.0.8 で実機確認していないもの：OPPO Pad Mini（OPD2515）や他端末でのインストール・実行と **クイックスタート検索·範囲チップ**（地下鉄の最近・お気に入りのニックネーム・駅の部分一致、入力中のリスト更新とフォーカス保持、空状態ボタン）および **マイ路線検索**（路線番号・停留所・メモ）、回転・再作成後の検索語・範囲保持、昼夜（システム uiMode）切替時のダイアログ閉鎖・再描画、360dp 狭幅・大きな文字・ダーク/ライトでの検索欄・範囲チップ行・空状態ボタンの描画（静的幅計算とソース契約テストのみ）、実際の GitHub リリース HTML からの canonical/og:url 抽出と破損 APK 整理（ローカル HTTP スタブと一時ファイルのテストのみ）、実際の iPhone ショートカットが完成 URL を呼ぶことと同一 Wi‑Fi/ホットスポットでの LAN アドレス別 [接続テスト]、実際の動画アプリでのメディア一時停止・通知音/無音チャンネル・振動の体感、公共データポータルのリアルタイム到着 API（キー保存フックのみ）。
 
 ## ライセンス
 

@@ -197,3 +197,15 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
   덮어쓰기 중복 건너뜀 보고, 별칭 16개 상한, 360dp 가로 스크롤 칩 행·기존 `choiceChip` 대비 재사용, 6개 언어 README 구조/링크/2MB/도우미 문구.
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `zipalign -c 4`, `apksigner verify --verbose`,
   `aapt dump badging`. 실제 기기·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.6과 같은 한계).
+
+## 13. v0.0.8 감사·개선 확인 (2026-12-26)
+
+- 새 기능(빠른 검색/필터)은 외부 데이터가 필요 없고, 기존 저장 데이터(최근·즐겨찾기 구간, 별칭, 내 노선)만 사용했다.
+- v0.0.8 감사에서 재현한 결함: `AppUpdater.readHtmlTag`가 릴리스 HTML의 첫 `/releases/tag/…` 링크를 그대로 씀(머리·탐색에 다른 릴리스 링크가 먼저 나오면 엉뚱한 태그),
+  `.sha256` 파서가 문서 어디든 64자리 16진수 조각을 잡음(둘째 줄·파일 이름 안 16진수 수용), `pendingState`가 손상된(0바이트·잘린) 대기 APK나 지난 APK 찌꺼기를 남김,
+  백업 JSON의 짝 없는 서로게이트가 `RouteCodec.enc`에서 `?`로 바뀌어 왕복이 깨짐, 야간/주간 전환 시 열려 있던 다이얼로그가 옛 팔레트로 남음.
+- 함께 확인한 경계: QuickFilter 토큰/NFC/범위, readHtmlTag canonical>og:url>twitter:url>첫 링크와 속성·주석·청크 경계, parseSha256File 24경계,
+  isIntactApk·cleanupStaleApks, BackupCodec 100노선+50중복·깊이 32/33/20만·서로게이트 왕복, TriggerServer 혼합 동시 요청·동시 start()·트래픽 중 재시작,
+  MainActivity 상태 23키·configChanges·팔레트 변경 다이얼로그 닫기, WCAG 새 대비 16쌍(라이트/다크), 6개 언어 README 구조/링크/문구.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁), `zipalign -c 4`, `apksigner verify --verbose`,
+  `aapt dump badging`. 실제 기기·실제 GitHub 릴리스 HTML·실제 iPhone 단축어·실제 영상 앱 동작은 미검증(v0.0.7과 같은 한계).

@@ -1,5 +1,37 @@
 # NextStop — Changelog
 
+## v0.0.8 — 2026-12-26
+
+`versionCode 8` · `versionName 0.0.8` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).
+
+### 새 기능 — 최근·즐겨찾기 구간 · 내 노선 빠른 검색/필터 (`QuickFilter`, `MainActivity`)
+- 지하철 탭 **빠른 시작** 카드(최근 탑승·★즐겨찾기가 있을 때)에 **빠른 시작 검색** 입력칸과 범위 칩 **전체 · ★ 즐겨찾기 · 최근**을 추가했습니다. 검색어를 공백으로 나눈 모든 토큰이 **별칭 · 출발역 · 도착역 · 노선 이름** 중 어디에든 부분 일치하면 남습니다(예: `출근`, `노포`, `1호선 노포`, `2호선 주말`). 입력 중에는 목록만 다시 그려 키보드 포커스를 유지하고, 결과가 없으면 이유와 **[검색·필터 지우기]** 버튼을 보여 줍니다.
+- 버스 탭 **내 노선** 카드에 **내 노선 검색** 입력칸을 추가했습니다 — **노선 번호 · 승차/하차/경유 정류장 · 유형 · 지역 · 요금 · 메모** 부분 일치(예: `1003`, `17`, `노포`, `수영`, `양산 17`). 검색 결과 수(`검색 결과 N개 · 전체 M개`)를 표시하고, 결과가 없으면 **[검색 지우기]** 버튼을 보여 줍니다.
+- 두 검색어와 범위 칩 선택은 화면 재생성·회전·야간/주간 전환 뒤에도 유지됩니다(`onSaveInstanceState` → `onCreate`). 순수 Java `QuickFilter`가 NFC 정규화·대소문자 무시·토큰 AND 일치·범위 필터를 담당해 JVM 테스트로 고정했습니다.
+
+### 심층 회귀 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`AppUpdater.readHtmlTag` canonical 우선**: 릴리스 HTML 폴백이 문서에서 첫 `/releases/tag/…` 링크를 그대로 쓰던 것을 `<link rel="canonical" href=…>` → `<meta property="og:url" content=…>` → `<meta name="twitter:url" content=…>` → (없을 때만) 첫 링크 폴백 순으로 고쳤습니다. 태그·속성 이름 대소문자, 속성 순서, `"…"`/`'…'`/따옴표 없는 속성, 여러 rel 토큰, `>`가 든 인용 값, HTML 주석·DOCTYPE·`<?…?>` 건너뛰기를 처리하는 바이트 증분 스캐너(1~N바이트 청크 경계 안전, 4KB 초과 태그 건너뜀, 페이지 전체 미버퍼링, canonical을 찾는 즉시 중단).
+- **`AppUpdater.parseSha256File` 엄격 sha256sum 형식**: 정규식으로 문서 어디든 64자리 16진수 조각을 잡던 것을 **첫 줄의 첫 토큰만** 인정하도록 바꿨습니다(둘째 줄·빈 첫 줄·파일 이름 안의 16진수·토큰 뒤 잔여 문자 거절, `sha256:` 접두·대문자·BOM·CRLF·앞 공백·공백/탭 구분 허용). `expectedSha`·`reconcileSha`가 이 파서를 씁니다.
+- **`AppUpdater` 오래된·손상 APK 정리**: `pendingState`에 `intact` 검사(5인자)를 추가하고 `isIntactApk(File)`(22바이트 미만·ZIP 헤더 아님·`AndroidManifest.xml`/`classes.dex` 누락·0바이트 항목·잘린 ZIP 거절)과 `cleanupStaleApks(dir, pendingName, currentVersion)`를 넣었습니다. `UpdateCenter.pendingApk`는 손상된 기록 파일·이미 설치된 버전·지난 APK를 지우고, 쓸 수 있는 대기 APK만 남기며 나머지 `NextStop-*.apk` 찌꺼기를 정리합니다(`.part`는 진행 중 저장과 경합하므로 건드리지 않음).
+- **`BackupCodec` / `BusRoute` / `RouteCodec` 짝 없는 서로게이트**: 백업 JSON의 `\uD800` 같은 짝 없는 서로게이트가 저장(`RouteCodec.enc`)에서 `?`로 바뀌어 왕복이 깨지던 것을 복원 파싱·노선 생성·퍼센트 인코딩에서 짝 없는 서로게이트를 버려 고쳤습니다(올바른 서로게이트 쌍·이모지는 유지).
+- **`MainActivity` 야간/주간 전환 시 다이얼로그 팔레트**: `uiMode` 변경은 `onConfigurationChanged`에서 다시 그리는데, 열려 있던 다이얼로그는 옛 팔레트로 그려져 있던 것을 팔레트가 바뀔 때만 닫도록 고쳤습니다(`lastDark`). 회전만으로는 다이얼로그·입력을 유지하고 재생성·`recreate()`는 하지 않습니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `QuickFilter`: 별칭·역·노선·다중 토큰·NFD 한글·범위 3종·잘못된 범위·null 안전; 저장 노선 번호·정류장·경유지·유형·요금·메모·지역 부분 일치.
+- `AppUpdater.readHtmlTag`: 우선순위 4단계, 속성 순서·인용 3종·대소문자·여러 rel·주석/DOCTYPE·4KB 초과 태그, 모든 바이트 경계 분할, `maxBytes` 예산, `fetchLatestTag` HTTP 스텁. `parseSha256File` 24개 경계.
+- `isIntactApk` 9종(정상·dex/매니페스트 누락·0바이트 dex·비ZIP·0바이트·잘림·null/없음/디렉터리), `pendingState(intact)`, `cleanupStaleApks`(유지/삭제 목록·멱등·손상 대기·설치된 버전·없는 디렉터리).
+- `BackupCodec`/`RideBook`/`RouteStore`: 100노선+50중복 덮어쓰기(100 추가·50 건너뜀)·재열기 100·가득 찬 저장소 합치기(150 건너뜀)·300개 파싱 상한(10 건너뜀+10초과분 200 건너뜀)·깊이 32/33/20만 중첩 JSON(빠른 거절)·짝 없는 서로게이트 제거 후 저장/재열기/내보내기 바이트 동일·고정/최근/별칭 상한과 오래된 항목 거절.
+- `TriggerServer`: 16 `/alight` + 8 `/ping` + 4 `HEAD /ping` 동시 혼합(전부 200 또는 503, HEAD 본문 없음, 콜백=200 수), `HEAD /alight` 405·`HEAD` 404/413 본문 없음·`HEAD /ping` Content-Length, 8스레드 동시 `start()`(같은 포트·accept 스레드 1개), 트래픽 중 `stopAsync()`→같은 포트 `start()` 5회, `utf8Line` 이모지·잘못된 바이트·null.
+- `MainActivity` 소스 계약: 검색 UI·빈 상태, 상태 23키 저장/복원, `configChanges`의 `uiMode|orientation|screenSize`, `onConfigurationChanged` 재생성 없음·팔레트 변경 시 다이얼로그 닫기, 재생성 뒤 업데이트 진행 상태 인계, 다이얼로그 4개·`dialog.show()` 1곳·`onDestroy` 정리 유지, `recreate()` 2곳.
+- WCAG 대비: 텍스트 9쌍(선택 칸·배경·카드 표면·경고 컨테이너) 4.5:1, 비텍스트 7쌍(선택 칩 테두리·주요 버튼·슬라이더 트랙) 3:1 — 라이트/다크 모두.
+- 6개 언어 README: H2 7개 구조, v0.0.8/v0.0.7/v0.0.6 릴리스 노트 링크(구 v0.0.5 링크 없음), 로컬 링크 해석, 각 언어 검색 기능 문구.
+
+### 테스트
+- `sh tests/run-tests.sh`: **1861 체크** (v0.0.7 1571 + v0.0.8 290).
+
+### 문서
+- `README.md` + 5개 언어 README, `docs/releases/v0.0.8.md`, `docs/BENCHMARK.md`, `docs/SOURCES.md` 갱신.
+
 ## v0.0.7 — 2026-12-26
 
 `versionCode 7` · `versionName 0.0.7` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선).

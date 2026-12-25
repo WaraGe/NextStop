@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * NextStop v0.0.7 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
+ * NextStop v0.0.8 데스크톱 JVM 단위 테스트(프레임워크 없음, 실패 시 종료 코드 1).
  * 노선 데이터·노선별 속도·환승 안내, 버스 노선 CRUD/검색/역방향 감사, 카운트다운 상태 기계,
  * HTTP 트리거 서버(16 연결 포화 503·MessageDigest.isEqual), 미디어 일시정지/GPS 로직,
  * 무채색 배경·대비 상수, Glass/아이콘/업데이트 규칙, RideBook·ClockText·BusRoute.reversed·
@@ -92,6 +92,7 @@ public final class NextStopTest {
     v005Audit();
     v006Audit();
     v007Audit();
+    v008Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -552,7 +553,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.0.7", ping.response.body.contains("\"version\":\"0.0.7\""));
+    ok("ping body reports version 0.0.8", ping.response.body.contains("\"version\":\"0.0.8\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -833,8 +834,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.0.7 / versionCode 7",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.7\"") && manifest.contains("android:versionCode=\"7\""));
+    ok("package is dev.warage.nextstop / versionName 0.0.8 / versionCode 8",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.0.8\"") && manifest.contains("android:versionCode=\"8\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -869,8 +870,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.0.7", "0.0.7", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.0.7", "NextStop/0.0.7", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.0.8", "0.0.8", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.0.8", "NextStop/0.0.8", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -3656,6 +3657,709 @@ public final class NextStopTest {
     String rel707 = read("docs/releases/v0.0.7.md");
     ok("docs/releases/v0.0.7.md names versionCode 7 and the v0.0.7 work",
         rel707.contains("versionCode 7") && rel707.contains("단축어 URL 도우미") && rel707.contains("readHtmlTag"));
+  }
+
+  // ---------------------------------------------------------------- Z. v0.0.8 — quick filter + deep audit
+
+  /** v0.0.8: 테스트용 최소 APK(ZIP). AndroidManifest.xml · classes.dex 항목을 넣거나 뺄 수 있다. */
+  private static File writeTestApk(File dir, String name, boolean manifest, boolean dex, boolean emptyDex) throws IOException {
+    File f = new File(dir, name);
+    try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(f))) {
+      if (manifest) {
+        java.util.zip.ZipEntry e = new java.util.zip.ZipEntry("AndroidManifest.xml");
+        z.putNextEntry(e);
+        z.write(new byte[] {0x03, 0x00, 0x08, 0x00, 0x10, 0x00});
+        z.closeEntry();
+      }
+      if (dex) {
+        java.util.zip.ZipEntry e = new java.util.zip.ZipEntry("classes.dex");
+        z.putNextEntry(e);
+        if (!emptyDex) z.write("dex\n035\u0000".getBytes(StandardCharsets.US_ASCII));
+        z.closeEntry();
+      }
+      java.util.zip.ZipEntry r = new java.util.zip.ZipEntry("resources.arsc");
+      z.putNextEntry(r);
+      z.write(new byte[] {1, 2, 3});
+      z.closeEntry();
+    }
+    return f;
+  }
+
+  private static void v008Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+
+    System.out.println("== v0.0.8 QuickFilter: recent/favorite rides + saved bus routes search & scope filter");
+    MetroData.Line line1 = MetroData.line("1");
+    String sa = line1.stations[0].name, sb = line1.stations[1].name, sc = line1.stations[2].name, sd = line1.stations[3].name;
+    MapStorage qfMem = new MapStorage();
+    RideBook qf = new RideBook(qfMem);
+    qf.record("1", "서면", "노포", 100L);
+    qf.togglePin("1", "서면", "노포", 100L);
+    qf.setAlias("1", "서면", "노포", "출근길");
+    qf.record("1", "노포", "서면", 200L);
+    qf.togglePin("1", "노포", "서면", 200L);
+    qf.setAlias("1", "노포", "서면", "퇴근길");
+    qf.record("2", "서면", "해운대", 300L);
+    qf.setAlias("2", "서면", "해운대", "주말 나들이");
+    qf.record("1", "부산역", "서대신", 400L);
+    List<RideBook.Ride> qall = qf.quickList();
+    eq("quick list has 4 rides", 4, qall.size());
+    eq("empty query keeps all in order", 4, QuickFilter.filterRides(qall, qf, "", QuickFilter.SCOPE_ALL).size());
+    eq("null query keeps all", 4, QuickFilter.filterRides(qall, qf, null, "all").size());
+    eq("alias partial '출근' matches one", 1, QuickFilter.filterRides(qall, qf, "출근", "all").size());
+    eq("alias partial '출근' keeps the ride order (pinned first)", "서면 → 노포", QuickFilter.filterRides(qall, qf, "출근", "all").get(0).title());
+    eq("station partial '노포' matches two (from/to)", 2, QuickFilter.filterRides(qall, qf, "노포", "all").size());
+    eq("station partial '해운' matches one", 1, QuickFilter.filterRides(qall, qf, "해운", "all").size());
+    eq("multi-token '2호선 주말' matches one", 1, QuickFilter.filterRides(qall, qf, "2호선 주말", "all").size());
+    eq("multi-token '1호선 노포' matches two", 2, QuickFilter.filterRides(qall, qf, "1호선 노포", "all").size());
+    eq("multi-token '1호선 해운대' matches none", 0, QuickFilter.filterRides(qall, qf, "1호선 해운대", "all").size());
+    eq("scope pinned keeps 2 favorites", 2, QuickFilter.filterRides(qall, qf, "", QuickFilter.SCOPE_PINNED).size());
+    eq("scope recent keeps 2 recent", 2, QuickFilter.filterRides(qall, qf, "", QuickFilter.SCOPE_RECENT).size());
+    eq("scope pinned + query '퇴근' matches 1", 1, QuickFilter.filterRides(qall, qf, "퇴근", QuickFilter.SCOPE_PINNED).size());
+    eq("scope recent + query '퇴근' matches 0 (pinned excluded)", 0, QuickFilter.filterRides(qall, qf, "퇴근", QuickFilter.SCOPE_RECENT).size());
+    eq("scope recent + query '주말' matches 1", 1, QuickFilter.filterRides(qall, qf, "주말", QuickFilter.SCOPE_RECENT).size());
+    eq("unknown scope falls back to all", 4, QuickFilter.filterRides(qall, qf, "", "bogus").size());
+    eq("normalizeScope unknown → all", QuickFilter.SCOPE_ALL, QuickFilter.normalizeScope("??"));
+    eq("normalizeScope pinned kept", QuickFilter.SCOPE_PINNED, QuickFilter.normalizeScope("pinned"));
+    eq("normalizeScope recent kept", QuickFilter.SCOPE_RECENT, QuickFilter.normalizeScope("recent"));
+    eq("normalizeScope null → all", QuickFilter.SCOPE_ALL, QuickFilter.normalizeScope(null));
+    eq("scope labels", "전체 / ★ 즐겨찾기 / 최근", QuickFilter.scopeLabel("all") + " / " + QuickFilter.scopeLabel("pinned") + " / " + QuickFilter.scopeLabel("recent"));
+    String nfd = java.text.Normalizer.normalize("출근길", java.text.Normalizer.Form.NFD);
+    ok("NFD-decomposed Korean query matches the NFC alias", !nfd.equals("출근길") && QuickFilter.filterRides(qall, qf, nfd, "all").size() == 1);
+    eq("query with surrounding spaces is trimmed", 1, QuickFilter.filterRides(qall, qf, "   출근길   ", "all").size());
+    eq("query '없는역' matches none", 0, QuickFilter.filterRides(qall, qf, "없는역", "all").size());
+    eq("null source is empty", 0, QuickFilter.filterRides(null, qf, "x", "all").size());
+    eq("null book still matches stations", 2, QuickFilter.filterRides(qall, null, "노포", "all").size());
+    eq("tokens split on whitespace/tab", 2, QuickFilter.tokens("  양산\t17 ").length);
+    eq("tokens empty for blank", 0, QuickFilter.tokens("   ").length);
+    eq("tokens empty for null", 0, QuickFilter.tokens(null).length);
+
+    List<BusRoute> savedRoutes = new ArrayList<>();
+    savedRoutes.add(new BusRoute("u-1", "양산", "17", "일반", "양산시외버스터미널", "부산종합버스터미널(노포역)", Arrays.asList("양산역", "사송"), 28, 1, "", "하루 4회 운행", false));
+    savedRoutes.add(new BusRoute("u-2", "부산", "1003", "간선", "해운대해수욕장", "부산역", Arrays.asList("수영역", "부산진역"), 25, 1, "카드 1,600원", "기장교리 방면", false));
+    savedRoutes.add(new BusRoute("u-3", "시외", "통도사(하북)", "시외 일반", "부산종합버스터미널(노포)", "통도사신평버스터미널", Arrays.asList("석계(경남)"), 25, 1, "일반 3,000원", "하루 24회", false));
+    eq("route query empty returns all", 3, QuickFilter.filterRoutes(savedRoutes, "").size());
+    eq("route query null returns all", 3, QuickFilter.filterRoutes(savedRoutes, null).size());
+    eq("route number partial '100' matches 1003", 1, QuickFilter.filterRoutes(savedRoutes, "100").size());
+    eq("route number partial '17' matches 17", 1, QuickFilter.filterRoutes(savedRoutes, "17").size());
+    eq("route stop partial '노포' matches 2 (17 target + 통도사 boarding)", 2, QuickFilter.filterRoutes(savedRoutes, "노포").size());
+    eq("route key stop partial '수영' matches 1003", 1, QuickFilter.filterRoutes(savedRoutes, "수영").size());
+    eq("route query '시외' matches 17 (stop name has 시외버스터미널) and 통도사", 2, QuickFilter.filterRoutes(savedRoutes, "시외").size());
+    eq("route multi-token '시외 일반 통도사' matches 통도사 only", 1, QuickFilter.filterRoutes(savedRoutes, "시외 일반 통도사").size());
+    eq("route note partial '24회' matches 통도사", 1, QuickFilter.filterRoutes(savedRoutes, "24회").size());
+    eq("route fare partial '1,600' matches 1003", 1, QuickFilter.filterRoutes(savedRoutes, "1,600").size());
+    eq("route multi-token '양산 17' matches 1", 1, QuickFilter.filterRoutes(savedRoutes, "양산 17").size());
+    eq("route multi-token '양산 1003' matches 0", 0, QuickFilter.filterRoutes(savedRoutes, "양산 1003").size());
+    eq("route region/stop '부산' matches all 3", 3, QuickFilter.filterRoutes(savedRoutes, "부산").size());
+    eq("route query '없음' matches 0", 0, QuickFilter.filterRoutes(savedRoutes, "없음").size());
+    eq("route null source is empty", 0, QuickFilter.filterRoutes(null, "17").size());
+    eq("matchesRoute null route false", false, QuickFilter.matchesRoute(null, ""));
+    eq("matchesRoute keeps order when filtering", "17", QuickFilter.filterRoutes(savedRoutes, "부산").get(0).routeNo);
+    ok("matchesRoute ignores Latin case", QuickFilter.matchesRoute(new BusRoute("x", "부산", "BUS101", "급행", "A", "B", null, 10, 0, "", "", false), "bus101"));
+
+    System.out.println("== v0.0.8 AppUpdater.readHtmlTag: canonical > og:url > twitter:url > first link");
+    String prevScript = "<html><head><script>var prev='/releases/tag/v0.0.6';</script>";
+    String pageAll = prevScript
+        + "<meta name=\"twitter:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.9\">"
+        + "<meta property=\"og:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.7\">"
+        + "<link rel=\"canonical\" href=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.8\">"
+        + "</head><body><a href=\"/WaraGe/NextStop/releases/tag/v0.0.6\">prev</a></body></html>";
+    byte[] pageAllBytes = pageAll.getBytes(StandardCharsets.UTF_8);
+    eq("canonical wins over og:url, twitter:url and an earlier raw link", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream(pageAllBytes, new int[] {9}), 100000));
+    boolean canonicalEverySplit = true;
+    for (int cut = 1; cut < pageAllBytes.length; cut += 3) {
+      String got = readHtmlTagSafe(new ChunkedInputStream(pageAllBytes, new int[] {cut, pageAllBytes.length - cut, 1}), pageAllBytes.length + 10);
+      if (!"v0.0.8".equals(got)) canonicalEverySplit = false;
+    }
+    ok("canonical survives chunk splits across the page", canonicalEverySplit);
+    String pageNoCanonical = prevScript
+        + "<meta name=\"twitter:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.9\">"
+        + "<meta property=\"og:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.7\">"
+        + "</head><body></body></html>";
+    eq("without canonical, og:url beats twitter:url and the earlier raw link", "v0.0.7",
+        readHtmlTagSafe(new ChunkedInputStream(pageNoCanonical.getBytes(StandardCharsets.UTF_8), new int[] {5}), 100000));
+    String pageTwitterOnly = prevScript
+        + "<meta name=\"twitter:url\" content=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.9\">"
+        + "</head></html>";
+    eq("without canonical/og:url, twitter:url is used", "v0.0.9",
+        readHtmlTagSafe(new ChunkedInputStream(pageTwitterOnly.getBytes(StandardCharsets.UTF_8), new int[] {3}), 100000));
+    eq("with none of canonical/og/twitter the first link is the fallback", "v0.0.6",
+        readHtmlTagSafe(new ChunkedInputStream(prevScript.getBytes(StandardCharsets.UTF_8), new int[] {1}), 100000));
+    eq("single-quoted uppercase LINK REL=Canonical", "v1.2.3",
+        readHtmlTagSafe(new ChunkedInputStream("<LINK REL='Canonical' HREF='/WaraGe/NextStop/releases/tag/v1.2.3'>".getBytes(StandardCharsets.UTF_8), new int[] {2}), 10000));
+    eq("href before rel", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<link href=\"https://github.com/WaraGe/NextStop/releases/tag/v0.0.8\" rel=\"canonical\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("rel with multiple tokens (alternate canonical)", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<link rel=\"alternate canonical\" href=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {4}), 10000));
+    eq("newline between attributes", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<link rel=\"canonical\"\n  href=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("unquoted href", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<link rel=canonical href=https://github.com/WaraGe/NextStop/releases/tag/v0.0.8>".getBytes(StandardCharsets.UTF_8), new int[] {3}), 10000));
+    eq("meta content before property (og:url)", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<meta content=\"/releases/tag/v0.0.8\" property=\"og:url\"/>".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("quoted '>' inside an earlier attribute does not end the tag", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<link title=\"a > b\" rel=\"canonical\" href=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("commented canonical is ignored; og:url is used", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<!-- <link rel=\"canonical\" href=\"/releases/tag/v0.0.5\"> --><meta property=\"og:url\" content=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {2}), 10000));
+    eq("canonical href without a release tag falls back to og:url", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<link rel=\"canonical\" href=\"https://github.com/WaraGe/NextStop/releases\"><meta property=\"og:url\" content=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("tag overflowing the 4096-char buffer is skipped and canonical found later", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream(("<link title=\"" + repeat("x", 5000) + "\"><link rel=\"canonical\" href=\"/releases/tag/v0.0.8\">").getBytes(StandardCharsets.UTF_8), new int[] {17}), 100000));
+    eq("canonical beyond maxBytes leaves the fallback found within the budget", "v0.0.6",
+        readHtmlTagSafe(new ChunkedInputStream(pageAllBytes, new int[] {1}), 60));
+    eq("DOCTYPE is skipped and canonical after it is read", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<!DOCTYPE html><link rel=\"canonical\" href=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+    eq("meta name=og:url (name instead of property) also accepted", "v0.0.8",
+        readHtmlTagSafe(new ChunkedInputStream("<meta name=\"og:url\" content=\"/releases/tag/v0.0.8\">".getBytes(StandardCharsets.UTF_8), new int[] {1}), 10000));
+
+    HttpServer canonStub = null;
+    try {
+      canonStub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      final byte[] body808 = pageAllBytes;
+      canonStub.createContext("/release", ex -> {
+        ex.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
+        ex.sendResponseHeaders(200, body808.length);
+        ex.getResponseBody().write(body808);
+        ex.close();
+      });
+      canonStub.start();
+      String got = AppUpdater.fetchLatestTag("http://127.0.0.1:" + canonStub.getAddress().getPort() + "/release");
+      eq("fetchLatestTag returns the canonical tag, not the first body link", "v0.0.8", got);
+    } catch (Exception e) {
+      ok("v0.0.8 canonical fetchLatestTag stub exception: " + e, false);
+    } finally {
+      if (canonStub != null) canonStub.stop(0);
+    }
+
+    System.out.println("== v0.0.8 AppUpdater.parseSha256File: first line, first token only (strict sha256sum)");
+    String H = repeat("a", 64);
+    eq("parseSha256File plain hex EOF", H, AppUpdater.parseSha256File(H));
+    eq("parseSha256File sha256sum '  file'", H, AppUpdater.parseSha256File(H + "  NextStop-0.0.8.apk\n"));
+    eq("parseSha256File sha256sum ' *file'", H, AppUpdater.parseSha256File(H + " *NextStop-0.0.8.apk"));
+    eq("parseSha256File uppercase → lowercase", H, AppUpdater.parseSha256File(repeat("A", 64) + "  f"));
+    eq("parseSha256File sha256: prefix", H, AppUpdater.parseSha256File("sha256:" + H + "  f"));
+    eq("parseSha256File uppercase SHA256: prefix", H, AppUpdater.parseSha256File("SHA256:" + H));
+    eq("parseSha256File CRLF", H, AppUpdater.parseSha256File(H + "  f\r\nsecond line\r\n"));
+    eq("parseSha256File leading BOM", H, AppUpdater.parseSha256File("\uFEFF" + H + "  f\n"));
+    eq("parseSha256File leading spaces before the first token", H, AppUpdater.parseSha256File("   " + H + "  f"));
+    eq("parseSha256File tab separator", H, AppUpdater.parseSha256File(H + "\tNextStop-0.0.8.apk"));
+    eq("parseSha256File rejects a hash only on the second line", null, AppUpdater.parseSha256File("NextStop-0.0.8.apk\n" + H + "  NextStop-0.0.8.apk\n"));
+    eq("parseSha256File rejects an empty first line even if the second has hex", null, AppUpdater.parseSha256File("\n" + H + "  f\n"));
+    eq("parseSha256File rejects hex inside a filename token", null, AppUpdater.parseSha256File("NextStop-" + H + ".apk"));
+    eq("parseSha256File rejects a token with trailing garbage", null, AppUpdater.parseSha256File(H + "garbage"));
+    eq("parseSha256File rejects 63 hex", null, AppUpdater.parseSha256File(repeat("a", 63) + "  f"));
+    eq("parseSha256File rejects 65 hex", null, AppUpdater.parseSha256File(repeat("a", 65) + "  f"));
+    eq("parseSha256File rejects a non-hex token", null, AppUpdater.parseSha256File(repeat("g", 64) + "  f"));
+    eq("parseSha256File null → null", null, AppUpdater.parseSha256File(null));
+    eq("parseSha256File empty → null", null, AppUpdater.parseSha256File(""));
+    eq("parseSha256File blank line → null", null, AppUpdater.parseSha256File("   \n" + H));
+    eq("parseSha256File second line is ignored (first wins)", H, AppUpdater.parseSha256File(H + "  f\n" + repeat("b", 64) + "  g\n"));
+    eq("reconcileSha uses the strict parser (hex on line 2 rejected)", null, AppUpdater.reconcileSha(null, "NextStop-0.0.8.apk\n" + H));
+    eq("expectedSha uses the strict parser (filename token rejected)", null, AppUpdater.expectedSha(null, "NextStop-" + H + ".apk"));
+    eq("expectedSha still prefers the API digest", repeat("b", 64), AppUpdater.expectedSha(new AppUpdater.Asset("NextStop-0.0.8.apk", "u", 1, "sha256:" + repeat("b", 64)), repeat("B", 64) + "  file"));
+    eq("reconcileSha rejects disagreement after strict parsing", null, AppUpdater.reconcileSha(H, repeat("c", 64) + "  f"));
+    eq("reconcileSha agrees with the strict sha256sum line", H, AppUpdater.reconcileSha(H, H + "  NextStop-0.0.8.apk\n"));
+
+    System.out.println("== v0.0.8 AppUpdater.isIntactApk / pendingState(intact) / cleanupStaleApks");
+    File tmpDir = null;
+    try {
+      tmpDir = Files.createTempDirectory("nextstop-v008").toFile();
+      File validApk = writeTestApk(tmpDir, "NextStop-0.0.7.apk", true, true, false);
+      ok("isIntactApk accepts a complete test APK", AppUpdater.isIntactApk(validApk));
+      ok("isIntactApk rejects an APK without classes.dex", !AppUpdater.isIntactApk(writeTestApk(tmpDir, "nodex.apk", true, false, false)));
+      ok("isIntactApk rejects an APK without AndroidManifest.xml", !AppUpdater.isIntactApk(writeTestApk(tmpDir, "nomanifest.apk", false, true, false)));
+      ok("isIntactApk rejects a zero-length dex entry", !AppUpdater.isIntactApk(writeTestApk(tmpDir, "emptydex.apk", true, true, true)));
+      File garbage = new File(tmpDir, "NextStop-0.0.5.apk");
+      Files.write(garbage.toPath(), "not a zip".getBytes(StandardCharsets.UTF_8));
+      ok("isIntactApk rejects a non-ZIP file", !AppUpdater.isIntactApk(garbage));
+      File zero = new File(tmpDir, "zero.apk");
+      Files.write(zero.toPath(), new byte[0]);
+      ok("isIntactApk rejects a 0-byte file", !AppUpdater.isIntactApk(zero));
+      File truncated = writeTestApk(tmpDir, "NextStop-0.0.4.apk", true, true, false);
+      byte[] full = Files.readAllBytes(truncated.toPath());
+      Files.write(truncated.toPath(), Arrays.copyOf(full, Math.min(30, full.length)));
+      ok("isIntactApk rejects a truncated archive", !AppUpdater.isIntactApk(truncated));
+      ok("isIntactApk rejects null/missing/directory", !AppUpdater.isIntactApk(null) && !AppUpdater.isIntactApk(new File(tmpDir, "missing.apk")) && !AppUpdater.isIntactApk(tmpDir));
+      eq("pendingState with intact=false → CLEAR", AppUpdater.PENDING_CLEAR, AppUpdater.pendingState("NextStop-0.0.7.apk", true, true, false, "0.0.6"));
+      eq("pendingState with intact=true and newer → USE", AppUpdater.PENDING_USE, AppUpdater.pendingState("NextStop-0.0.7.apk", true, true, true, "0.0.6"));
+      eq("pendingState with intact=true but already installed → CLEAR", AppUpdater.PENDING_CLEAR, AppUpdater.pendingState("NextStop-0.0.7.apk", true, true, true, "0.0.7"));
+
+      File cleanDir = new File(tmpDir, "updates");
+      ok("updates test dir created", cleanDir.mkdirs());
+      writeTestApk(cleanDir, "NextStop-0.0.6.apk", true, true, false);
+      writeTestApk(cleanDir, "NextStop-0.0.7.apk", true, true, false);
+      Files.write(new File(cleanDir, "NextStop-0.0.5.apk").toPath(), "corrupt".getBytes(StandardCharsets.UTF_8));
+      writeTestApk(cleanDir, "NextStop-0.0.9.apk", true, true, false);
+      Files.write(new File(cleanDir, "NextStop-0.0.7.apk.part").toPath(), new byte[] {1});
+      Files.write(new File(cleanDir, "notes.txt").toPath(), new byte[] {1});
+      List<String> removed = AppUpdater.cleanupStaleApks(cleanDir, "NextStop-0.0.7.apk", "0.0.6");
+      eq("cleanup removes old, corrupt and extra APKs but keeps the usable pending one",
+          Arrays.asList("NextStop-0.0.5.apk", "NextStop-0.0.6.apk", "NextStop-0.0.9.apk"), removed);
+      ok("pending APK survives cleanup", new File(cleanDir, "NextStop-0.0.7.apk").isFile());
+      ok("cleanup leaves .part and unrelated files alone", new File(cleanDir, "NextStop-0.0.7.apk.part").isFile() && new File(cleanDir, "notes.txt").isFile());
+      eq("cleanup is idempotent (nothing left to remove)", 0, AppUpdater.cleanupStaleApks(cleanDir, "NextStop-0.0.7.apk", "0.0.6").size());
+      Files.write(new File(cleanDir, "NextStop-0.0.7.apk").toPath(), "corrupt now".getBytes(StandardCharsets.UTF_8));
+      List<String> removedCorrupt = AppUpdater.cleanupStaleApks(cleanDir, "NextStop-0.0.7.apk", "0.0.6");
+      ok("cleanup deletes a corrupt pending APK", removedCorrupt.contains("NextStop-0.0.7.apk") && !new File(cleanDir, "NextStop-0.0.7.apk").isFile());
+      writeTestApk(cleanDir, "NextStop-0.0.8.apk", true, true, false);
+      List<String> removedStale = AppUpdater.cleanupStaleApks(cleanDir, "NextStop-0.0.8.apk", "0.0.8");
+      ok("cleanup deletes a pending APK that is not newer than the installed version", removedStale.contains("NextStop-0.0.8.apk"));
+      eq("cleanup on a missing dir returns empty", 0, AppUpdater.cleanupStaleApks(new File(tmpDir, "nope"), "x", "0.0.6").size());
+      eq("cleanup on null dir returns empty", 0, AppUpdater.cleanupStaleApks(null, "x", "0.0.6").size());
+    } catch (Exception e) {
+      ok("v0.0.8 apk helper exception: " + e, false);
+    } finally {
+      if (tmpDir != null) {
+        File[] left = tmpDir.listFiles();
+        if (left != null) {
+          for (File f : left) {
+            if (f.isDirectory()) {
+              File[] inner = f.listFiles();
+              if (inner != null) for (File g : inner) g.delete();
+            }
+            f.delete();
+          }
+        }
+        tmpDir.delete();
+      }
+    }
+    String updateCenter8 = read("src/dev/warage/nextstop/UpdateCenter.java");
+    ok("UpdateCenter.pendingApk checks APK integrity before offering install",
+        updateCenter8.contains("AppUpdater.isIntactApk(file)") && updateCenter8.contains("AppUpdater.pendingState(name, safe, exists, intact, currentVersion(c))"));
+    ok("UpdateCenter.pendingApk cleans stale APKs on both clear and use",
+        updateCenter8.contains("AppUpdater.cleanupStaleApks(dir, \"\", currentVersion(c));")
+            && updateCenter8.contains("AppUpdater.cleanupStaleApks(dir, name, currentVersion(c));"));
+
+    System.out.println("== v0.0.8 BackupCodec / RideBook / RouteStore: 100-route bulk + duplicates + deep JSON + lone surrogates");
+    List<BusRoute> bulk = new ArrayList<>();
+    List<BusRoute> bulkWithDup = new ArrayList<>();
+    for (int i = 0; i < RouteStore.MAX_ROUTES; i++) {
+      BusRoute r = new BusRoute("u-bulk-" + i, "부산", String.valueOf(2000 + i), "간선", "승차" + i, "하차" + i, Arrays.asList("경유" + i), 10 + (i % 30), i % 3, "1,600원", "메모 " + i, false);
+      bulk.add(r);
+      bulkWithDup.add(r);
+      if (i % 2 == 0) bulkWithDup.add(new BusRoute("dup-" + i, r.region, r.routeNo, r.routeType, r.boardingStop, r.targetStop, null, 99, 0, "", "중복", false));
+    }
+    String bulkJson = BackupCodec.exportJson(bulkWithDup, new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 7L);
+    BackupCodec.Result bulkParsed = BackupCodec.parse(bulkJson);
+    ok("bulk backup parses 150 route entries", bulkParsed.ok && bulkParsed.parsed != null && bulkParsed.parsed.routes.size() == 150);
+    MapStorage bulkMem = new MapStorage();
+    RouteStore bulkStore = new RouteStore(bulkMem);
+    BackupCodec.Result bulkApplied = BackupCodec.apply(bulkParsed.parsed, BackupCodec.Mode.OVERWRITE, bulkStore, new RideBook(new MapStorage()));
+    eq("bulk overwrite keeps 100 unique routes", 100, bulkStore.size());
+    eq("bulk overwrite counts 100 added", 100, bulkApplied.routesAdded);
+    eq("bulk overwrite counts 50 duplicate skips", 50, bulkApplied.routesSkipped);
+    ok("bulk overwrite message reports the 50 duplicate skips", bulkApplied.message.contains("노선 50"));
+    eq("bulk store reopens with the same 100 routes", 100, new RouteStore(bulkMem).size());
+    List<BusRoute> bulkSecond = BackupCodec.parse(BackupCodec.exportJson(new RouteStore(bulkMem), new RideBook(new MapStorage()), 7L)).parsed.routes;
+    eq("bulk re-export parses 100 routes", 100, bulkSecond.size());
+    RouteStore bulkMerge = new RouteStore(bulkMem);
+    BackupCodec.Result bulkMergeRes = BackupCodec.apply(bulkParsed.parsed, BackupCodec.Mode.MERGE, bulkMerge, new RideBook(new MapStorage()));
+    eq("merge into a full store adds 0", 0, bulkMergeRes.routesAdded);
+    eq("merge into a full store counts all 150 as skipped", 150, bulkMergeRes.routesSkipped);
+    eq("merge leaves the full store at 100", 100, bulkMerge.size());
+    StringBuilder over = new StringBuilder("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[");
+    for (int i = 0; i < BackupCodec.MAX_PARSED_ROUTES + 10; i++) {
+      if (i > 0) over.append(',');
+      over.append("{\"region\":\"부산\",\"routeNo\":\"X").append(i).append("\",\"boardingStop\":\"A\",\"targetStop\":\"B\"}");
+    }
+    over.append("]}");
+    BackupCodec.Result overParsed = BackupCodec.parse(over.toString());
+    ok("backup over 300 route entries reads 300 and reports 10 skipped",
+        overParsed.ok && overParsed.parsed.routes.size() == BackupCodec.MAX_PARSED_ROUTES && overParsed.parsed.skippedRoutes == 10
+            && overParsed.parsed.firstSkipReason.contains("너무 많아"));
+    RouteStore overStore = new RouteStore(new MapStorage());
+    BackupCodec.Result overApplied = BackupCodec.apply(overParsed.parsed, BackupCodec.Mode.OVERWRITE, overStore, new RideBook(new MapStorage()));
+    eq("over-300 backup applies the 100 cap and reports 200 skipped", true, overStore.size() == 100 && overApplied.routesSkipped == 200);
+
+    String deep31 = "{\"app\":\"NextStop\",\"schema\":1,\"x\":" + repeat("[", 31) + repeat("]", 31) + "}";
+    ok("31 nested arrays inside the root object (depth 32) are accepted", BackupCodec.parse(deep31).ok);
+    String deep32 = "{\"app\":\"NextStop\",\"schema\":1,\"x\":" + repeat("[", 32) + repeat("]", 32) + "}";
+    BackupCodec.Result deep32Res = BackupCodec.parse(deep32);
+    ok("32 nested arrays inside the root (depth 33) are rejected as bad_json", !deep32Res.ok && "bad_json".equals(deep32Res.code) && deep32Res.message.contains("중첩"));
+    long deepStart = System.currentTimeMillis();
+    BackupCodec.Result deepBigRes = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"x\":" + repeat("[", 200000) + repeat("]", 200000) + "}");
+    ok("200k-deep nested JSON is rejected as bad_json without StackOverflowError", !deepBigRes.ok && "bad_json".equals(deepBigRes.code));
+    ok("200k-deep rejection finishes in under 2 seconds", System.currentTimeMillis() - deepStart < 2000L);
+    ok("40-deep nested inside routes is rejected", !BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":" + repeat("[", 40) + repeat("]", 40) + "}").ok);
+
+    String surroJson = "{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"id\":\"u-s\",\"region\":\"부산\",\"routeNo\":\"S\\uD83D1\",\"routeType\":\"간선\",\"boardingStop\":\"승차\\uD83D역\",\"targetStop\":\"하차\\uDE00역\",\"keyStops\":[\"경유\\uD83D\",\"이모지🚇\"],\"estMinutes\":10,\"alertBefore\":1,\"fare\":\"요금\\uD83D\",\"note\":\"메모\\uD83D\\uDE00끝\"}],"
+        + "\"rides\":[{\"lineId\":\"1\",\"from\":\"없\\uD83D는역\",\"to\":\"노포\",\"pinned\":false,\"lastAt\":1}],"
+        + "\"aliases\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"alias\":\"\\uD83D출근\\uDE00\"}]}";
+    BackupCodec.Result surroParsed = BackupCodec.parse(surroJson);
+    ok("surrogate backup parses one route", surroParsed.ok && surroParsed.parsed != null && surroParsed.parsed.routes.size() == 1);
+    BusRoute sRoute = surroParsed.parsed.routes.get(0);
+    ok("parsed route fields are well-formed UTF-16",
+        wellFormedUtf16(sRoute.id) && wellFormedUtf16(sRoute.routeNo) && wellFormedUtf16(sRoute.boardingStop)
+            && wellFormedUtf16(sRoute.targetStop) && wellFormedUtf16(sRoute.fare) && wellFormedUtf16(sRoute.note)
+            && wellFormedUtf16(sRoute.keyStops.get(0)) && wellFormedUtf16(sRoute.keyStops.get(1)));
+    eq("lone high surrogate dropped from boardingStop", "승차역", sRoute.boardingStop);
+    eq("lone low surrogate dropped from targetStop", "하차역", sRoute.targetStop);
+    eq("lone surrogate dropped from routeNo", "S1", sRoute.routeNo);
+    ok("valid emoji pair kept in keyStops", sRoute.keyStops.contains("이모지🚇"));
+    ok("lone surrogate dropped from keyStop", sRoute.keyStops.contains("경유"));
+    eq("lone high + lone low in note collapse to the valid pair", "메모😀끝", sRoute.note);
+    eq("ride with lone surrogate station is skipped, not corrupted", 0, surroParsed.parsed.rides.size());
+    eq("alias with lone surrogates is sanitized", "출근", surroParsed.parsed.aliases.get(0).alias);
+    MapStorage surroMem = new MapStorage();
+    RouteStore surroStore = new RouteStore(surroMem);
+    RideBook surroBook = new RideBook(new MapStorage());
+    BackupCodec.Result surroApplied = BackupCodec.apply(surroParsed.parsed, BackupCodec.Mode.OVERWRITE, surroStore, surroBook);
+    ok("surrogate route applied", surroApplied.ok && surroStore.size() == 1);
+    String storedRaw = surroMem.get(RouteStore.KEY);
+    ok("stored routes_v1 text is well-formed and never contains %3F from a lone surrogate",
+        storedRaw != null && wellFormedUtf16(storedRaw) && !storedRaw.contains("%3F") && storedRaw.contains(RouteCodec.enc("메모😀끝")));
+    RouteStore surroReopen = new RouteStore(surroMem);
+    BusRoute re = surroReopen.all().get(0);
+    ok("route survives store reopen with the same clean fields",
+        "승차역".equals(re.boardingStop) && "하차역".equals(re.targetStop) && "메모😀끝".equals(re.note) && re.keyStops.contains("이모지🚇"));
+    String surroExport1 = BackupCodec.exportJson(surroReopen, new RideBook(new MapStorage()), 7L);
+    ok("export of the reopened route is well-formed UTF-16", wellFormedUtf16(surroExport1) && !surroExport1.contains("\\ud83d\\udd"));
+    BusRoute reparsed = BackupCodec.parse(surroExport1).parsed.routes.get(0);
+    ok("export → parse keeps the cleaned fields", "승차역".equals(reparsed.boardingStop) && "메모😀끝".equals(reparsed.note));
+    eq("export → parse → export is byte-identical after cleaning", surroExport1, BackupCodec.exportJson(Arrays.asList(reparsed), new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 7L));
+    eq("RouteCodec.enc drops a lone surrogate instead of writing '?'", "a%EB%B0%A9", RouteCodec.enc("a\uD83D방"));
+    eq("RouteCodec.stripLoneSurrogates keeps valid pairs", "a🚇b", RouteCodec.stripLoneSurrogates("a\uD83D🚇\uDE00b"));
+    eq("RouteCodec.stripLoneSurrogates null → empty", "", RouteCodec.stripLoneSurrogates(null));
+    BusRoute direct = new BusRoute("u\uD83D", "부산", "1\uD83D", "간선", "승차\uD83D역", "하차\uDE00역", Arrays.asList("경\uD83D유"), 10, 1, "요금\uD83D", "메모\uD83D", false);
+    ok("BusRoute constructor strips lone surrogates from every field",
+        "u".equals(direct.id) && "1".equals(direct.routeNo) && "승차역".equals(direct.boardingStop)
+            && "하차역".equals(direct.targetStop) && "경유".equals(direct.keyStops.get(0)) && "요금".equals(direct.fare) && "메모".equals(direct.note));
+    ok("BusRoute keeps a valid emoji pair", "🚇역".equals(new BusRoute("u", "부산", "1", "간선", "🚇역", "B", null, 10, 0, "", "", false).boardingStop));
+
+    MapStorage bulkRideMem = new MapStorage();
+    RideBook bulkBook = new RideBook(bulkRideMem);
+    int pinnedImported = 0;
+    for (int i = 0; i < 6; i++) {
+      if (bulkBook.importRide("1", line1.stations[i].name, line1.stations[i + 1].name, true, 100L + i)) pinnedImported++;
+    }
+    eq("6 pinned imports into a 4-slot pinned list all return true (newest kept)", 6, pinnedImported);
+    eq("pinned list capped at 4", 4, bulkBook.pinned().size());
+    ok("importing an older pinned ride when pinned is full returns false (trimmed away)",
+        !bulkBook.importRide("1", line1.stations[0].name, line1.stations[1].name, true, 1L));
+    eq("pinned list stays at 4 after the dropped import", 4, bulkBook.pinned().size());
+    int recentImported = 0;
+    for (int i = 10; i < 14; i++) {
+      if (bulkBook.importRide("2", line2Station(i), line2Station(i + 1), false, 200L + i)) recentImported++;
+    }
+    eq("4 recent imports all kept", 4, recentImported);
+    eq("recent list capped at 4", 4, bulkBook.recent().size());
+    ok("importing an older recent ride when recent is full returns false",
+        !bulkBook.importRide("2", line2Station(20), line2Station(21), false, 1L));
+    eq("reopen keeps 4 pinned + 4 recent", 8, new RideBook(bulkRideMem).size());
+    MapStorage aliasBulkMem = new MapStorage();
+    RideBook aliasBulk = new RideBook(aliasBulkMem);
+    int aliasesImported = 0;
+    for (int i = 0; i < 20; i++) {
+      if (aliasBulk.importAlias("1", line1.stations[i].name, line1.stations[i + 1].name, "별칭" + i)) aliasesImported++;
+    }
+    eq("20 alias imports keep the newest 16", 16, aliasBulk.aliasCount());
+    eq("every importAlias keeps the new alias at the newest end and returns true", 20, aliasesImported);
+    eq("the oldest alias was evicted", "", aliasBulk.alias("1", line1.stations[0].name, line1.stations[1].name));
+    eq("the newest alias is kept", "별칭19", aliasBulk.alias("1", line1.stations[19].name, line1.stations[20].name));
+    eq("reopen keeps 16 aliases", 16, new RideBook(aliasBulkMem).aliasCount());
+    MapStorage dupLinesMem = new MapStorage();
+    List<BusRoute> dupLines = new ArrayList<>();
+    for (int i = 0; i < 130; i++) {
+      int n = i % 110; // 110 unique + 20 duplicates, then over the 100 cap
+      dupLines.add(new BusRoute("u-" + i, "부산", "D" + n, "간선", "승" + n, "하" + n, null, 10, 0, "", "", false));
+    }
+    dupLinesMem.put(RouteStore.KEY, RouteCodec.encode(dupLines));
+    RouteStore dupLineStore = new RouteStore(dupLinesMem);
+    eq("130-line store with duplicates loads exactly 100 unique routes", 100, dupLineStore.size());
+    Set<String> dupNos = new HashSet<>();
+    for (BusRoute r : dupLineStore.all()) dupNos.add(r.routeNo);
+    eq("all loaded routes are unique", 100, dupNos.size());
+
+    System.out.println("== v0.0.8 TriggerServer: mixed /alight + /ping + HEAD wave, concurrent start(), restart under traffic");
+    final List<String> mixedLabels = new CopyOnWriteArrayList<>();
+    TriggerServer mix = new TriggerServer(0, token, (l, s, r) -> mixedLabels.add(l));
+    try {
+      final int port = mix.start();
+      final java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+      final List<String> alightRes = new CopyOnWriteArrayList<>();
+      final List<String> pingRes = new CopyOnWriteArrayList<>();
+      final List<String> headRes = new CopyOnWriteArrayList<>();
+      List<Thread> threads = new ArrayList<>();
+      for (int i = 0; i < 16; i++) {
+        final int idx = i;
+        threads.add(new Thread(() -> {
+          try { gate.await(); } catch (InterruptedException ignored) {}
+          alightRes.add(raw(port, "GET /alight?token=" + token + "&label=" + UrlBuilder.encode("혼합-" + idx) + "&pre=1 HTTP/1.1\r\nHost: x\r\n\r\n"));
+        }));
+      }
+      for (int i = 0; i < 8; i++) {
+        threads.add(new Thread(() -> {
+          try { gate.await(); } catch (InterruptedException ignored) {}
+          pingRes.add(raw(port, "GET /ping HTTP/1.1\r\nHost: x\r\n\r\n"));
+        }));
+      }
+      for (int i = 0; i < 4; i++) {
+        threads.add(new Thread(() -> {
+          try { gate.await(); } catch (InterruptedException ignored) {}
+          headRes.add(raw(port, "HEAD /ping HTTP/1.1\r\nHost: x\r\n\r\n"));
+        }));
+      }
+      for (Thread t : threads) t.start();
+      gate.countDown();
+      for (Thread t : threads) t.join(8000);
+      eq("mixed wave: all 28 clients got a response", 28, alightRes.size() + pingRes.size() + headRes.size());
+      int alightOk = 0, alightBusy = 0;
+      for (String r : alightRes) {
+        if (r.startsWith("HTTP/1.1 200")) alightOk++;
+        else if (r.startsWith("HTTP/1.1 503") && r.contains("too_many_connections")) alightBusy++;
+      }
+      eq("mixed wave: every /alight answered 200 or 503", 16, alightOk + alightBusy);
+      int pingOk = 0, pingBusy = 0;
+      for (String r : pingRes) {
+        if (r.startsWith("HTTP/1.1 200")) pingOk++;
+        else if (r.startsWith("HTTP/1.1 503") && r.contains("too_many_connections")) pingBusy++;
+      }
+      eq("mixed wave: every /ping answered 200 or 503", 8, pingOk + pingBusy);
+      int headAnswered = 0;
+      boolean headNoBody = true;
+      for (String r : headRes) {
+        if (r.startsWith("HTTP/1.1 200") || (r.startsWith("HTTP/1.1 503") && r.contains("too_many_connections"))) headAnswered++;
+        int sep = r.indexOf("\r\n\r\n");
+        if (sep < 0 || r.length() != sep + 4) headNoBody = false;
+      }
+      eq("mixed wave: every HEAD answered 200 or 503", 4, headAnswered);
+      ok("mixed wave: HEAD responses carry no body", headNoBody);
+      eq("mixed wave: /alight callbacks equal the 200 /alight responses", alightOk, mixedLabels.size());
+      eq("mixed wave: all triggered labels are unique", mixedLabels.size(), new HashSet<>(mixedLabels).size());
+      eq("server answers /ping after the mixed wave", 200, TriggerServer.probe("127.0.0.1", port, 1500));
+      String headAlight401 = raw(port, "HEAD /alight?label=x HTTP/1.1\r\nHost: x\r\n\r\n");
+      int s401 = headAlight401.indexOf("\r\n\r\n");
+      ok("HEAD /alight is 405 (only GET/POST) with no body", headAlight401.startsWith("HTTP/1.1 405") && s401 > 0 && headAlight401.length() == s401 + 4 && headAlight401.contains("Content-Length: "));
+      String head404 = raw(port, "HEAD /nope HTTP/1.1\r\nHost: x\r\n\r\n");
+      int s404 = head404.indexOf("\r\n\r\n");
+      ok("HEAD unknown path → 404 with no body", head404.startsWith("HTTP/1.1 404") && s404 > 0 && head404.length() == s404 + 4);
+      String head413 = raw(port, "HEAD /alight HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n");
+      int s413 = head413.indexOf("\r\n\r\n");
+      ok("HEAD oversized Content-Length → 413 with no body", head413.startsWith("HTTP/1.1 413") && s413 > 0 && head413.length() == s413 + 4);
+      String headPing = raw(port, "HEAD /ping HTTP/1.1\r\nHost: x\r\n\r\n");
+      int sp = headPing.indexOf("\r\n\r\n");
+      int pingBodyLen = TriggerServer.respond("GET", "/ping", "", "", token).response.body.getBytes(StandardCharsets.UTF_8).length;
+      ok("HEAD /ping 200 keeps Content-Length of the JSON body and sends no body",
+          headPing.startsWith("HTTP/1.1 200") && sp > 0 && headPing.length() == sp + 4 && headPing.contains("Content-Length: " + pingBodyLen));
+    } catch (Exception e) {
+      ok("v0.0.8 TriggerServer mixed wave exception: " + e, false);
+    } finally {
+      mix.stop();
+    }
+
+    TriggerServer conc = new TriggerServer(0, token, null);
+    try {
+      final int[] ports = new int[8];
+      final List<Throwable> startErrs = new CopyOnWriteArrayList<>();
+      final java.util.concurrent.CountDownLatch gate2 = new java.util.concurrent.CountDownLatch(1);
+      List<Thread> starters = new ArrayList<>();
+      for (int i = 0; i < 8; i++) {
+        final int idx = i;
+        Thread t = new Thread(() -> {
+          try {
+            gate2.await();
+            ports[idx] = conc.start();
+          } catch (Throwable e) {
+            startErrs.add(e);
+          }
+        });
+        t.start();
+        starters.add(t);
+      }
+      gate2.countDown();
+      for (Thread t : starters) t.join(5000);
+      eq("8 concurrent start() calls raise no error", 0, startErrs.size());
+      boolean samePort = true;
+      for (int p : ports) if (p <= 0 || p != ports[0]) samePort = false;
+      ok("8 concurrent start() calls return the same bound port", samePort && ports[0] > 0);
+      eq("concurrent start() leaves exactly one accept thread", 1, liveThreads("NextStopTriggerServer"));
+      eq("server answers /ping after concurrent start()", 200, TriggerServer.probe("127.0.0.1", ports[0], 1500));
+    } catch (Exception e) {
+      ok("v0.0.8 TriggerServer concurrent start exception: " + e, false);
+    } finally {
+      conc.stop();
+    }
+
+    int fixedPort;
+    try (ServerSocket probeSock = new ServerSocket(0)) {
+      fixedPort = probeSock.getLocalPort();
+    } catch (IOException e) {
+      fixedPort = 0;
+    }
+    TriggerServer fixed = new TriggerServer(fixedPort, token, null);
+    final int fp = fixedPort;
+    try {
+      eq("fixed-port server starts", fixedPort, fixed.start());
+      boolean allCycles = true;
+      for (int i = 0; i < 5; i++) {
+        Thread t = new Thread(() -> raw(fp, "GET /alight?token=" + token + "&label=cycle HTTP/1.1\r\nHost: x\r\n\r\n"));
+        t.start();
+        fixed.stopAsync();
+        t.join(4000);
+        int again = fixed.start();
+        if (again != fixedPort) allCycles = false;
+        if (TriggerServer.probe("127.0.0.1", fixedPort, 1500) != 200) allCycles = false;
+      }
+      ok("stopAsync + immediate start() on the same port works 5 times under traffic", allCycles);
+      long deadline = System.currentTimeMillis() + 1500L;
+      while (liveThreads("NextStopTriggerServer") > 1 && System.currentTimeMillis() < deadline) Thread.sleep(20L);
+      eq("exactly one accept thread after the restart cycles", 1, liveThreads("NextStopTriggerServer"));
+      eq("server still answers after the restart cycles", 200, TriggerServer.probe("127.0.0.1", fixedPort, 1500));
+    } catch (Exception e) {
+      ok("v0.0.8 TriggerServer restart-under-traffic exception: " + e, false);
+    } finally {
+      fixed.stop();
+    }
+    eq("utf8Line keeps pure ASCII", "GET /ping HTTP/1.1", TriggerServer.utf8Line("GET /ping HTTP/1.1"));
+    String emojiLine = "GET /alight?label=🚇 HTTP/1.1";
+    eq("utf8Line decodes a 4-byte emoji", emojiLine, TriggerServer.utf8Line(new String(emojiLine.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1)));
+    eq("utf8Line returns the raw line for invalid UTF-8 bytes", "a\u00FFb", TriggerServer.utf8Line("a\u00FFb"));
+    eq("utf8Line null → null", null, TriggerServer.utf8Line(null));
+
+    System.out.println("== v0.0.8 MainActivity: quick search/filter UI + state preservation + night/day dialog palette");
+    String main8 = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest8 = read("AndroidManifest.xml");
+    ok("subway quick start has a search field wired to QuickFilter",
+        main8.contains("field(\"빠른 시작 검색 (별칭·역)\", quickQuery")
+            && main8.contains("QuickFilter.filterRides(all, rideBook(), quickQuery, scope)"));
+    ok("subway quick start has scope filter chips (전체/★ 즐겨찾기/최근) through QuickFilter.scopeLabel",
+        main8.contains("String[] scopes = {QuickFilter.SCOPE_ALL, QuickFilter.SCOPE_PINNED, QuickFilter.SCOPE_RECENT};")
+            && main8.contains("choiceChip(QuickFilter.scopeLabel(sc), sc.equals(QuickFilter.normalizeScope(quickScope))"));
+    ok("quick ride list re-renders alone while typing (focus kept)",
+        main8.contains("private void renderQuickRides()") && main8.contains("quickQuery = s == null ? \"\" : s.toString();\n        renderQuickRides();"));
+    ok("quick search has an empty state with a clear button",
+        main8.contains("에 해당하는 최근·즐겨찾기 구간이 없습니다.") && main8.contains("검색·필터 지우기"));
+    ok("saved bus routes card has a search field wired to QuickFilter.filterRoutes",
+        main8.contains("field(\"내 노선 검색 (번호·정류장)\", savedQuery")
+            && main8.contains("QuickFilter.filterRoutes(all, savedQuery)") && main8.contains("private void renderSavedRoutes()"));
+    ok("saved bus route search re-renders alone and has an empty state with clear",
+        main8.contains("savedQuery = s == null ? \"\" : s.toString();") && main8.contains("renderSavedRoutes();")
+            && main8.contains("에 해당하는 내 노선이 없습니다.") && main8.contains("\"검색 지우기\""));
+    ok("both search fields carry content descriptions",
+        main8.contains("setContentDescription(\"빠른 시작 구간 검색 · 별칭과 역 이름\")")
+            && main8.contains("setContentDescription(\"내 노선 검색 · 노선 번호와 정류장\")"));
+    ok("search hints stay short enough for a 360dp field",
+        "빠른 시작 검색 (별칭·역)".length() <= 16 && "내 노선 검색 (번호·정류장)".length() <= 16);
+    ok("list boxes are reset on every render like the other view refs",
+        main8.contains("quickRidesBox = null;\n    savedRoutesBox = null;"));
+    String[] savedKeys = {
+      "tab", "line", "board", "target", "busFilter", "busQuery", "stationQuery", "triggerLabel",
+      "iconNotice", "iconProblem", "lastAlightTitle", "lastAlightMessage", "lastAlightPauseText", "lastAlightAt",
+      "updateNotice", "updateNoticeError", "backupNotice", "backupNoticeError", "shortcutPreOption",
+      "quickQuery", "quickScope", "savedQuery", "scrollY"
+    };
+    boolean allSaved = true;
+    boolean allRestored = true;
+    List<String> missingSaved = new ArrayList<>();
+    List<String> missingRestored = new ArrayList<>();
+    for (String k : savedKeys) {
+      if (!main8.contains("\"" + k + "\"")) {
+        allSaved = false;
+        missingSaved.add(k);
+      }
+    }
+    String saveBlock = block(main8, "protected void onSaveInstanceState(Bundle out)");
+    for (String k : savedKeys) {
+      if (!saveBlock.contains("out.put") || !saveBlock.contains("\"" + k + "\"")) {
+        allRestored = false;
+        missingRestored.add(k);
+      }
+    }
+    ok("all " + savedKeys.length + " UI state fields are saved in onSaveInstanceState (missing: " + missingSaved + ")",
+        allSaved && missingSaved.isEmpty());
+    String createBlock = block(main8, "protected void onCreate(Bundle state)");
+    for (String k : savedKeys) {
+      if (!createBlock.contains("\"" + k + "\"")) {
+        allRestored = false;
+        missingRestored.add(k);
+      }
+    }
+    ok("all " + savedKeys.length + " UI state fields are restored in onCreate (missing: " + missingRestored + ")", allRestored && missingRestored.isEmpty());
+    ok("manifest handles rotation/uiMode in-place so those fields survive without recreation",
+        manifest8.contains("android:configChanges=\"uiMode|orientation|screenSize|"));
+    ok("onConfigurationChanged re-renders and never recreates mid-ride",
+        main8.contains("public void onConfigurationChanged(Configuration newConfig)") && !block(main8, "public void onConfigurationChanged(Configuration newConfig)").contains("recreate(")
+            && block(main8, "public void onConfigurationChanged(Configuration newConfig)").contains("render();"));
+    ok("night/day (uiMode) change closes a dialog drawn with the old palette",
+        main8.contains("private boolean lastDark;") && main8.contains("lastDark = ThemePreference.dark(this);")
+            && main8.contains("boolean darkNow = ThemePreference.dark(this);\n    if (darkNow != lastDark) {\n      dismissActiveDialog();\n      lastDark = darkNow;\n    }\n    render();"));
+    ok("in-flight update state is adopted after recreation",
+        createBlock.contains("UpdateCenter.isDownloadInFlight()") && createBlock.contains("UpdateCenter.adoptDownload(this::handleUpdateDownloadResult)")
+            && createBlock.contains("UpdateCenter.isCheckInFlight()") && createBlock.contains("UpdateCenter.adoptCheck(this::handleAdoptedCheckResult)"));
+    ok("trip countdown state lives in the service (survives activity recreation)",
+        main8.contains("boolean active = NextStopService.tripActive();") && main8.contains("NextStopService.tripRemainingMs()"));
+    eq("still exactly four dialogs (no new dialog added)", 4, count(main8, "new Dialog(this)"));
+    eq("only presentDialog calls dialog.show()", 1, count(main8, "dialog.show();"));
+    ok("onDestroy dismisses the active dialog and clears handler callbacks",
+        main8.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
+    eq("theme switches use recreate() only in the two theme flows", 2, count(main8, "recreate();"));
+
+    System.out.println("== v0.0.8 WCAG contrast: search field / chips / non-text controls");
+    Map<String, String> light = colorMap(read("res/values/colors.xml"));
+    Map<String, String> dark = colorMap(read("res/values-night/colors.xml"));
+    String[][] textPairs = {
+      {"op_text", "op_choice_fill"}, {"op_text_secondary", "op_choice_fill"}, {"op_text_muted", "op_choice_fill"},
+      {"op_primary", "op_choice_fill"}, {"op_on_primary_container", "op_choice_fill"},
+      {"op_primary", "op_background"}, {"op_primary", "op_surface"},
+      {"op_text", "op_warning_container"}, {"op_text_secondary", "op_choice_fill"}
+    };
+    for (int i = 0; i < textPairs.length; i++) {
+      String fg = textPairs[i][0], bg = textPairs[i][1];
+      double rl = contrastRatio(light.get(fg), light.get(bg));
+      ok("light " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rl) + " >= 4.5", rl >= 4.5);
+      double rd = contrastRatio(dark.get(fg), dark.get(bg));
+      ok("dark " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rd) + " >= 4.5", rd >= 4.5);
+    }
+    String[][] nonTextPairs = {
+      {"op_choice_stroke", "op_choice_fill"}, {"op_choice_stroke", "op_background"}, {"op_choice_stroke", "op_surface"},
+      {"op_primary", "op_background"}, {"op_primary", "op_surface"}, {"op_slider_track", "op_surface"}, {"op_slider_track", "op_background"}
+    };
+    for (int i = 0; i < nonTextPairs.length; i++) {
+      String fg = nonTextPairs[i][0], bg = nonTextPairs[i][1];
+      double rl = contrastRatio(light.get(fg), light.get(bg));
+      ok("light non-text " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rl) + " >= 3.0", rl >= 3.0);
+      double rd = contrastRatio(dark.get(fg), dark.get(bg));
+      ok("dark non-text " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rd) + " >= 3.0", rd >= 3.0);
+    }
+    ok("360dp card content still 288dp and quick search field fits", NarrowLayout.cardContentWidthDp(360) == 288f && NarrowLayout.cardContentWidthDp(360) - 28f >= 250f);
+    ok("scope chips stay in a horizontal scroll row (no 360dp overflow)", main8.contains("card.addView(scrollRow(scopeRow), slp);"));
+
+    System.out.println("== v0.0.8 docs: 6-language README parity + CHANGELOG/release notes");
+    String[] files808 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    Pattern link808 = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
+    for (String f : files808) {
+      String s = read(f);
+      eq(f + " keeps 7 H2 sections (v0.0.8 parity)", 7, count(s, "\n## "));
+      ok(f + " mentions v0.0.8", s.contains("0.0.8"));
+      ok(f + " links release notes v0.0.8", s.contains("(docs/releases/v0.0.8.md)"));
+      ok(f + " keeps the v0.0.7 release-notes link", s.contains("(docs/releases/v0.0.7.md)"));
+      ok(f + " keeps the v0.0.6 release-notes link", s.contains("(docs/releases/v0.0.6.md)"));
+      ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
+      boolean localOk = true;
+      Matcher m = link808.matcher(s);
+      while (m.find()) {
+        String target = m.group(1);
+        if (target.startsWith("http")) continue;
+        if (!new File(target).isFile()) localOk = false;
+      }
+      ok(f + " local markdown links resolve", localOk);
+    }
+    ok("all 6 READMEs describe the quick search/filter in their language",
+        read("README.md").contains("빠른 검색") && read("README.en.md").contains("Quick search")
+            && read("README.zh-CN.md").contains("快速搜索") && read("README.zh-TW.md").contains("快速搜尋")
+            && read("README.ja.md").contains("クイック検索") && read("README.th.md").contains("ค้นหาเร็ว"));
+    ok("CHANGELOG has a v0.0.8 section before v0.0.7",
+        read("CHANGELOG.md").indexOf("## v0.0.8 —") >= 0 && read("CHANGELOG.md").indexOf("## v0.0.8 —") < read("CHANGELOG.md").indexOf("## v0.0.7 —"));
+    String rel808 = read("docs/releases/v0.0.8.md");
+    ok("docs/releases/v0.0.8.md names versionCode 8 and the v0.0.8 work",
+        rel808.contains("versionCode 8") && rel808.contains("QuickFilter") && rel808.contains("parseSha256File")
+            && rel808.contains("canonical") && rel808.contains("isIntactApk"));
+  }
+
+  private static String line2Station(int i) {
+    MetroData.Line line2 = MetroData.line("2");
+    return line2.stations[i].name;
   }
 
   private static String readHtmlTagSafe(InputStream in, int maxBytes) {

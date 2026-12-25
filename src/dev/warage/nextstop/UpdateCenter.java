@@ -245,15 +245,26 @@ final class UpdateCenter {
   static String pendingApk(Context c) {
     String name = prefs(c).getString(KEY_PENDING_APK, "");
     boolean safe = UpdateProvider.isSafeName(name);
-    boolean exists = safe && new File(UpdateProvider.updatesDir(c), name).isFile();
+    File dir = UpdateProvider.updatesDir(c);
+    File file = safe ? new File(dir, name) : null;
+    boolean exists = file != null && file.isFile();
+    // v0.0.8: 이름만 남고 내용이 깨진(0바이트·잘린) APK는 설치 화면을 열기 전에 걸러 낸다.
+    boolean intact = exists && AppUpdater.isIntactApk(file);
     // v1.1.6: a recorded name whose file is gone (cache cleared, file deleted) or that is not a
     // safe name is forgotten together with its SHA key — not only the stale installed version.
-    int state = AppUpdater.pendingState(name, safe, exists, currentVersion(c));
+    int state = AppUpdater.pendingState(name, safe, exists, intact, currentVersion(c));
     if (state == AppUpdater.PENDING_CLEAR) {
       prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      // v0.0.8: 손상되었거나 이미 설치된 버전의 APK · 지난 다운로드 찌꺼기를 함께 정리한다.
+      AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
       return "";
     }
-    return state == AppUpdater.PENDING_USE ? name : "";
+    if (state == AppUpdater.PENDING_USE) {
+      // v0.0.8: 남겨 둔 APK는 그대로 두고, 그 밖의 오래된 APK만 치운다.
+      AppUpdater.cleanupStaleApks(dir, name, currentVersion(c));
+      return name;
+    }
+    return "";
   }
 
   static String pendingSha(Context c) {

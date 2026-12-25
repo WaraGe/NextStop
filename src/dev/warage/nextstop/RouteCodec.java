@@ -97,10 +97,56 @@ public final class RouteCodec {
     return out;
   }
 
-  /** UTF-8 퍼센트 인코딩: A-Z a-z 0-9 - _ . ~ 만 그대로 둔다. */
+  /**
+   * v0.0.8: 짝 없는 서로게이트(UTF-16 반쪽)를 버린다. 이런 문자가 남아 있으면 UTF-8 인코딩이
+   * '?'(0x3F)로 바꿔 저장해 값이 왕복에서 깨지므로 저장·내보내기 전에 미리 지운다
+   * ({@link RideBook#sanitizeAlias(String)}와 같은 규칙). 올바른 서로게이트 쌍(이모지 등)은 그대로 둔다.
+   */
+  public static String stripLoneSurrogates(String s) {
+    if (s == null) return "";
+    boolean clean = true;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+          i++;
+          continue;
+        }
+        clean = false;
+        break;
+      }
+      if (Character.isLowSurrogate(c)) {
+        clean = false;
+        break;
+      }
+    }
+    if (clean) return s;
+    StringBuilder sb = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); ) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+          sb.append(c).append(s.charAt(i + 1));
+          i += 2;
+        } else {
+          i++;
+        }
+        continue;
+      }
+      if (Character.isLowSurrogate(c)) {
+        i++;
+        continue;
+      }
+      sb.append(c);
+      i++;
+    }
+    return sb.toString();
+  }
+
+  /** UTF-8 퍼센트 인코딩: A-Z a-z 0-9 - _ . ~ 만 그대로 둔다. v0.0.8: 짝 없는 서로게이트는 버린다. */
   public static String enc(String s) {
     if (s == null) return "";
-    byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
+    byte[] bytes = stripLoneSurrogates(s).getBytes(StandardCharsets.UTF_8);
     StringBuilder sb = new StringBuilder(bytes.length + 8);
     for (byte b : bytes) {
       int c = b & 0xff;

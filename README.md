@@ -3,25 +3,24 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.0.7 릴리스 노트](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.0.8 릴리스 노트](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.0.7** (`versionCode 7`).
+현재 버전: **v0.0.8** (`versionCode 8`).
 
-> **v0.0.7 — 단축어 URL 도우미 · 누수·스레드 안전성 감사 · 정식 릴리스**
-> - **iPhone 단축어 URL 도우미**: 연동·설정 `ADDRESS · TOKEN` 카드에서 최근·즐겨찾기 구간/저장 노선의 **하차 지점 빠른 선택**과 **미리 알림 선택지**(없음·1/2/3정거장·3/5/10분)를 고르면, 주소별 **[URL 복사]**가 `&pre=` / `&preMin=`까지 포함한 완성된 웹훅 URL을 미리 보여 주고 복사합니다. 선택은 화면 회전 뒤에도 유지됩니다.
-> - **누수·스레드 안전성 감사**: `MainActivity` 다이얼로그를 한 번에 하나만(`activeDialog` — 새로 열 때 이전 것 닫기)으로 묶고 `onDestroy`에서 닫아 창 누수 제거, 지연 렌더는 `alive()` 가드가 있는 `postRender()`로 통일, `onDestroy`에서 핸들러 콜백 전부 제거; `NextStopService`는 서버 콜백이 파괴·재시작 뒤 늦게 도착해도 무시하도록 가드.
-> - **심층 감사 수정(재현 + 회귀 테스트)**: `AppUpdater.readHtmlTag` 바이트 증분 스캐너(1~N바이트 청크 경계에서 태그가 잘리지 않음) + JSON 중첩 깊이 제한; `BackupCodec` 입력 상한을 **2MB**로 올려 상한을 꽉 채운 자기 백업(약 57만 자)도 복원 가능(덮어쓰기 건너뜀·중복 반영 개수 정확히 보고); `RideBook.importRide`가 상한 밖으로 밀려 사라진 구간을 반영으로 세지 않음; `TriggerServer` 긴 요청 줄 GET 431 응답 본문 누락·잘못된 포트 소켓 누수·U+FFFD가 든 정상 UTF-8 오판 수정; 노선 입력이 백업 필드 상한과 동일하게 검증.
-> - **검증**: `sh tests/run-tests.sh` (JVM + 실소켓 + 로컬 HTTP 스텁, **1571 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 7, 권한 8개). README 6개 언어(한국어 우선).
+> **v0.0.8 — 최근·즐겨찾기 구간 · 내 노선 빠른 검색/필터 · 심층 회귀 감사 · 정식 릴리스**
+> - **빠른 검색/필터 (`QuickFilter`)**: 지하철 **빠른 시작** 카드에 **빠른 시작 검색**(별칭·출발/도착역·노선 이름 부분 일치)과 범위 칩 **전체 / ★ 즐겨찾기 / 최근**, 버스 **내 노선** 카드에 **내 노선 검색**(노선 번호·승하차/경유 정류장·유형·요금·메모 부분 일치)을 추가했습니다. 다중 토큰·NFD 한글·대소문자 무시, 입력 중 목록만 다시 그려 포커스 유지, 결과 없음 안내와 **[검색 지우기]**. 검색어·범위는 회전·재생성·야간/주간 전환 뒤에도 유지됩니다.
+> - **심층 회귀 감사 수정(재현 + 회귀 테스트)**: `AppUpdater.readHtmlTag`가 `<link rel="canonical">` → `og:url` → `twitter:url` → 첫 링크 순으로 태그를 고르도록(청크 경계 안전, 주석/DOCTYPE 무시); `parseSha256File`은 **첫 줄 첫 토큰만** 인정하는 엄격 sha256sum 형식; `isIntactApk`·`pendingState(intact)`·`cleanupStaleApks`로 손상·오래된 APK 정리; `BackupCodec`·`BusRoute`·`RouteCodec`가 짝 없는 서로게이트를 버려 UTF-8 왕복 무결성 유지; 야간/주간 전환 시 옛 팔레트 다이얼로그를 닫아 다시 그리기.
+> - **검증**: `sh tests/run-tests.sh` (JVM + 실소켓 + 로컬 HTTP 스텁, **1861 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 8, 권한 8개). README 6개 언어(한국어 우선).
 ## 탭 구성
 
 | 탭 | 섹션 | 하는 일 |
 | --- | --- | --- |
-| **지하철** | `RIDE` · `LINE` · `STATION` | **빠른 시작**(최근 탑승·★즐겨찾기·추천 프리셋, 1탭 시작·↔ 반대·**✎ 별칭**), 진행 중 카운트다운(남은 시간·정거장 수·**도착 예정 HH:MM**·**±1분/±2분 미세 조정**·일시정지/재개/취소), 7개 노선 166개 역: 부산 도시철도 1~4호선, 동해선(부전–태화강), 부산–김해 경전철, 양산선(노포–북정, **2026-12-31 개통 예정**, 2호선 양산중앙 연장도 개통 예정 표시). 승차역 → 하차역 선택, [↔ 출발·도착 바꾸기], 노선별 표정 속도·**환승역 안내**, 전체 노선 역 검색. |
-| **버스** | `MY ROUTES` · `CURATED` · `REALTIME API` | 내 노선(추가/수정/삭제, 저장, 중복 방지), 대표 노선 15개 + 필터 칩 **전체 / 부산 / 양산 / 시외** + **노선 번호·정류장 검색**(2026-12-26 확인, 노포 → 통도사신평/석계 시외버스, 노포↔양산시내 직통 시외버스 없음 안내 포함), 왕복 시내버스 10개만 **[↔ 반대]**로 반대 방향 출발, 공공데이터포털 API 키 보관 훅(실시간 조회는 아직 미연동), **JSON 백업·복원**(백업 복사·붙여넣기 복원, 합치기/덮어쓰기, schema 1, 최대 2MB, 상세 오류 안내). |
+| **지하철** | `RIDE` · `LINE` · `STATION` | **빠른 시작**(최근 탑승·★즐겨찾기·추천 프리셋, 1탭 시작·↔ 반대·**✎ 별칭**, **빠른 검색·필터**(별칭·역 이름 부분 일치, 전체/★즐겨찾기/최근 범위 칩)), 진행 중 카운트다운(남은 시간·정거장 수·**도착 예정 HH:MM**·**±1분/±2분 미세 조정**·일시정지/재개/취소), 7개 노선 166개 역: 부산 도시철도 1~4호선, 동해선(부전–태화강), 부산–김해 경전철, 양산선(노포–북정, **2026-12-31 개통 예정**, 2호선 양산중앙 연장도 개통 예정 표시). 승차역 → 하차역 선택, [↔ 출발·도착 바꾸기], 노선별 표정 속도·**환승역 안내**, 전체 노선 역 검색. |
+| **버스** | `MY ROUTES` · `CURATED` · `REALTIME API` | 내 노선(추가/수정/삭제, 저장, 중복 방지, **내 노선 검색**(노선 번호·승하차/경유 정류장·유형·메모 부분 일치)), 대표 노선 15개 + 필터 칩 **전체 / 부산 / 양산 / 시외** + **노선 번호·정류장 검색**(2026-12-26 확인, 노포 → 통도사신평/석계 시외버스, 노포↔양산시내 직통 시외버스 없음 안내 포함), 왕복 시내버스 10개만 **[↔ 반대]**로 반대 방향 출발, 공공데이터포털 API 키 보관 훅(실시간 조회는 아직 미연동), **JSON 백업·복원**(백업 복사·붙여넣기 복원, 합치기/덮어쓰기, schema 1, 최대 2MB, 상세 오류 안내). |
 | **연동·설정** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` | iPhone 단축어 웹훅 서버(포트 + 설치별 비밀 토큰 + 복사용 URL + **단축어 URL 도우미**(빠른 하차 지점·미리 알림 선택 → 완성 URL 미리보기·복사) + 주소별/전체 **[연결 테스트]** + 5단계 한국어 안내, 시작 실패 사유 표시), 영상 일시정지 / 진동·팝업 / **도착 진동 패턴**(기본·강하게·길게·짧게) / **알림 소리** / 미리 알림(1~2정거장 또는 N분 전), `[하차 알림 + 영상 정지 테스트]`, GPS 상태(GPS 없는 기기에서는 잠금), 자동/라이트/다크 테마, Liquid Glass 투명도 슬라이더 2개(독·카드 0~100%), 런처 아이콘 5종, 앱 내 업데이트(GitHub `WaraGe/NextStop`, SHA-256 검증). |
 
 ## 디자인 규칙
@@ -46,7 +45,7 @@ NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1571 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (1861 체크)
 ```
 
 서명(APK Signature Scheme v3 전용, minSdk 28):
@@ -56,7 +55,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.0.6.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.0.8.apk nextstop-unsigned.apk
 ```
 
 릴리스 keystore는 저장소 밖 `/workspace/nextstop-keystore/`에 있습니다(`*.jks`·`keystore.env` 커밋 금지).
@@ -68,7 +67,8 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 <activity-alias> 런처 아이콘
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 · 반대 방향 · 도착 예정 · 버스 검색 · 알림 소리)
+  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 검색·반대 방향·도착 예정·버스 검색·알림 소리·단축어 URL 도우미)
+  QuickFilter.java         최근·즐겨찾기 구간(별칭·역·노선)·저장 노선(번호·정류장·메모) 빠른 검색·범위 필터 — 순수 Java (v0.0.8)
   NextStopService.java     포그라운드 서비스: TriggerServer + RideCountdown + GPS 상태 (단조 시계 elapsedRealtime)
   AlightRunner.java        영상 일시정지 + 진동(패턴 선택) + 알림 + 앱 내 이벤트 (소리/무음 채널)
   AndroidMediaOutput.java  KEYCODE_MEDIA_PAUSE + 임시 오디오 포커스 폴백 + isMusicActive
@@ -83,7 +83,7 @@ src/dev/warage/nextstop/
   TriggerServer/UrlBuilder.java  로컬 HTTP 웹훅 + URL 이스케이프 (16 연결 상한 503, MessageDigest.isEqual)
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  순수 Java 코어 (단위 테스트)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  공용 Liquid Glass 프레임
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  앱 내 업데이트 (GitHub Releases + SHA-256)
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  앱 내 업데이트 (GitHub Releases + SHA-256, canonical/og:url 태그 우선, 엄격 sha256sum 파서, 손상·오래된 APK 정리 v0.0.8)
   IconChoice/LauncherIcons.java  런처 아이콘 5종
 res/                       values(-night) colors/styles, 벡터 아이콘, 5종 mipmap 아이콘
 tests/                     NextStopTest.java + run-tests.sh
@@ -103,7 +103,7 @@ docs/releases/             버전별 릴리스 노트
 근거입니다. 버스·시외버스 예시는 2026-12-26 공개 자료로 확인했으며 출처는 [docs/SOURCES.md](docs/SOURCES.md)에
 있습니다. 시간표와 요금은 바뀔 수 있으니 탑승 전 운영기관의 공식 안내를 확인하세요.
 
-v0.0.7에서 실기기로 확인하지 못한 것: OPPO Pad Mini(OPD2515)나 다른 기기에서의 설치·실행, 연동·설정의 **단축어 URL 도우미**(빠른 하차 지점 칩·미리 알림 칩 선택 → [URL 복사]로 `&pre=`/`&preMin=` URL 복사)와 화면 회전 후 선택 유지, 실제 iPhone 단축어가 그 URL을 호출했을 때의 동작과 같은 Wi-Fi/핫스팟에서 LAN 주소별 [연결 테스트] 성공 여부, 다이얼로그 1개 유지·`onDestroy` 정리·지연 렌더 가드(소스 계약 테스트만), 360dp 좁은 화면·큰 글꼴·다크/라이트에서의 도우미 칩 행(가로 스크롤)·URL 행과 2MB 백업 안내 문구 렌더링(정적 폭 계산·소스 계약 테스트만), 실제 영상 앱에서의 미디어 일시정지·알림 소리/무음 채널·진동 패턴 체감, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공).
+v0.0.8에서 실기기로 확인하지 못한 것: OPPO Pad Mini(OPD2515)나 다른 기기에서의 설치·실행과 **빠른 시작 검색·범위 칩**(지하철 최근·즐겨찾기 별칭·역 부분 일치, 입력 중 목록 갱신·포커스 유지, 빈 상태 버튼) 및 **내 노선 검색**(노선 번호·정류장·메모), 회전·재생성 후 검색어·범위 유지, 야간/주간(시스템 uiMode) 전환 시 다이얼로그 닫힘·재그리기, 360dp 좁은 화면·큰 글꼴·다크/라이트에서의 검색 입력칸·범위 칩 행·빈 상태 버튼 렌더링(정적 폭 계산·소스 계약 테스트만), 실제 GitHub 릴리스 HTML의 canonical/og:url 추출과 손상 APK 정리(로컬 HTTP 스텁·임시 파일 테스트만), 실제 iPhone 단축어가 완성 URL을 호출했을 때의 동작과 같은 Wi-Fi/핫스팟에서 LAN 주소별 [연결 테스트] 성공 여부, 실제 영상 앱에서의 미디어 일시정지·알림 소리/무음 채널·진동 패턴 체감, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공).
 
 ## 라이선스
 

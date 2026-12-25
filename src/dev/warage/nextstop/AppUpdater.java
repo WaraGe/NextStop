@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -47,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.0.7";
+  public static final String VERSION = "0.0.8";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -69,8 +68,6 @@ public final class AppUpdater {
   /** Authority of the app-private ContentProvider that serves only cache/updates/*.apk. */
   public static final String PROVIDER_AUTHORITY = "dev.warage.nextstop.updates";
   public static final String APK_MIME = "application/vnd.android.package-archive";
-
-  private static final Pattern SHA256_HEX = Pattern.compile("\\b[0-9a-fA-F]{64}\\b");
 
   // ---------------------------------------------------------------- data
 
@@ -350,10 +347,87 @@ public final class AppUpdater {
    */
   public static int pendingState(
       String pendingFileName, boolean validName, boolean fileExists, String currentVersion) {
+    return pendingState(pendingFileName, validName, fileExists, true, currentVersion);
+  }
+
+  /**
+   * v0.0.8: 파일이 존재하는지({@code fileExists})뿐 아니라 실제로 온전한 APK인지({@code intact})까지
+   * 본다. 이름만 남고 내용이 0바이트이거나 ZIP 서명이 깨진(다운로드 중단·손상) 파일은 설치 화면을
+   * 열어 봐야 실패하므로 지금 지우도록 PENDING_CLEAR를 돌려준다.
+   */
+  public static int pendingState(
+      String pendingFileName, boolean validName, boolean fileExists, boolean intact, String currentVersion) {
     if (pendingFileName == null || pendingFileName.isEmpty()) return PENDING_NONE;
-    if (!validName || !fileExists) return PENDING_CLEAR;
+    if (!validName || !fileExists || !intact) return PENDING_CLEAR;
     if (!pendingStillUseful(pendingFileName, currentVersion)) return PENDING_CLEAR;
     return PENDING_USE;
+  }
+
+  /**
+   * v0.0.8: 받아 둔 APK 한 개가 온전한지 싸게 확인한다. 22바이트 미만·ZIP 로컬 헤더(PK\u0003\u0004)가
+   * 아닌 파일은 거절하고, ZIP을 열어 {@code AndroidManifest.xml}과 {@code classes.dex} 항목이
+   * 비어 있지 않고 실제로 첫 바이트를 읽을 수 있어야 한다(잘린 APK 거절).
+   */
+  public static boolean isIntactApk(File file) {
+    if (file == null || !file.isFile() || file.length() < 22L) return false;
+    byte[] magic = new byte[4];
+    try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+      int read = 0;
+      while (read < 4) {
+        int k = in.read(magic, read, 4 - read);
+        if (k < 0) return false;
+        read += k;
+      }
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+    if (magic[0] != 'P' || magic[1] != 'K' || magic[2] != 3 || magic[3] != 4) return false;
+    try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file)) {
+      java.util.zip.ZipEntry manifest = zip.getEntry("AndroidManifest.xml");
+      java.util.zip.ZipEntry dex = zip.getEntry("classes.dex");
+      if (manifest == null || dex == null) return false;
+      if (manifest.getSize() == 0L || dex.getSize() == 0L) return false;
+      try (InputStream in = zip.getInputStream(manifest)) {
+        if (in.read() < 0) return false;
+      }
+      try (InputStream in = zip.getInputStream(dex)) {
+        if (in.read() < 0) return false;
+      }
+      return true;
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.0.8: {@code cache/updates}에 남은 오래된·손상 APK를 정리한다. 기록된 {@code pendingFileName}이
+   * 온전하고 지금 설치된 버전보다 새로울 때만 그 한 개를 남기고, 나머지 {@code NextStop-*.apk}(지난
+   * 버전·손상 파일·기록이 가리키는 쓸 수 없는 파일 포함)를 지운 새 파일 이름 목록을 돌려준다.
+   * {@code *.part}는 진행 중인 저장과 경합할 수 있어 건드리지 않는다(성공·실패 시 storeVerifiedApk가 정리).
+   */
+  public static List<String> cleanupStaleApks(File dir, String pendingFileName, String currentVersion) {
+    List<String> removed = new ArrayList<>();
+    if (dir == null || !dir.isDirectory()) return removed;
+    File[] files = dir.listFiles();
+    if (files == null) return removed;
+    String keep = pendingFileName == null ? "" : pendingFileName;
+    if (!keep.isEmpty()) {
+      boolean safe = isSafeApkName(keep);
+      boolean exists = safe && new File(dir, keep).isFile();
+      boolean intact = exists && isIntactApk(new File(dir, keep));
+      if (pendingState(keep, safe, exists, intact, currentVersion) != PENDING_USE) keep = "";
+    }
+    for (File f : files) {
+      if (f == null || !f.isFile()) continue;
+      String n = f.getName();
+      boolean apk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
+      if (!apk) continue;
+      if (!keep.isEmpty() && n.equals(keep)) continue;
+      //noinspection ResultOfMethodCallIgnored
+      if (f.delete()) removed.add(n);
+    }
+    Collections.sort(removed);
+    return removed;
   }
 
   /**
@@ -682,8 +756,40 @@ public final class AppUpdater {
   }
 
   /**
+   * v0.0.8: {@code sha256sum} 형식의 .sha256 파일에서 다이제스트를 읽는다.
+   *
+   * <p>엄격 규칙: <b>첫 줄의 첫 토큰</b>만 인정한다. 첫 줄(\n 또는 \r까지)이 비어 있으면 null이고
+   * 다음 줄은 보지 않는다. 첫 토큰은 공백·탭 전까지의 문자열이며 정확히 64자리 16진수여야 하고
+   * (앞에 {@code sha256:}가 붙은 형태는 허용), 소문자로 돌려준다. sha256sum 출력의 구분자 뒤
+   * 파일 이름({@code <hex>  NextStop-0.0.8.apk} · {@code <hex> *NextStop-0.0.8.apk})은 무시한다.
+   * 예전의 정규식은 파일 이름·둘째 줄 안의 64자리 16진수 조각까지 받아들였다.
+   */
+  public static String parseSha256File(String text) {
+    if (text == null) return null;
+    int start = 0;
+    if (text.length() > 0 && text.charAt(0) == '\uFEFF') start = 1;
+    int end = start;
+    while (end < text.length()) {
+      char c = text.charAt(end);
+      if (c == '\n' || c == '\r') break;
+      end++;
+    }
+    String line = text.substring(start, end);
+    int p = 0;
+    while (p < line.length() && (line.charAt(p) == ' ' || line.charAt(p) == '\t')) p++;
+    int tokenStart = p;
+    while (p < line.length() && line.charAt(p) != ' ' && line.charAt(p) != '\t') p++;
+    String token = line.substring(tokenStart, p);
+    if (token.length() > 71) return null;
+    if (token.regionMatches(true, 0, "sha256:", 0, 7)) token = token.substring(7);
+    if (!isSha256Hex(token)) return null;
+    return token.toLowerCase(Locale.ROOT);
+  }
+
+  /**
    * Resolves the expected SHA-256 hex digest: the API {@code digest} field ("sha256:…") when
-   * present, otherwise the first 64-hex token from the downloaded {@code .sha256} file.
+   * present, otherwise the digest from the downloaded {@code .sha256} file
+   * ({@link #parseSha256File(String)}: first line, first token only).
    */
   public static String expectedSha(Asset apk, String shaFileText) {
     if (apk != null && apk.digest != null) {
@@ -691,11 +797,7 @@ public final class AppUpdater {
       if (d.toLowerCase(Locale.ROOT).startsWith("sha256:")) d = d.substring(7).trim();
       if (isSha256Hex(d)) return d.toLowerCase(Locale.ROOT);
     }
-    if (shaFileText != null) {
-      Matcher m = SHA256_HEX.matcher(shaFileText);
-      if (m.find()) return m.group().toLowerCase(Locale.ROOT);
-    }
-    return null;
+    return parseSha256File(shaFileText);
   }
 
   /**
@@ -703,14 +805,11 @@ public final class AppUpdater {
    * null) and the text of the release's {@code .sha256} asset. Returns the digest to verify
    * against, or null when neither source has a usable digest OR when both are present and
    * disagree (a swapped asset must never pass). v1.1.2 pairs this with the 403 fallback.
+   * v0.0.8: the file side uses the strict {@link #parseSha256File(String)}.
    */
   public static String reconcileSha(String apiDigestHex, String shaFileText) {
     String fromApi = isSha256Hex(apiDigestHex) ? apiDigestHex.toLowerCase(Locale.ROOT) : null;
-    String fromFile = null;
-    if (shaFileText != null) {
-      Matcher m = SHA256_HEX.matcher(shaFileText);
-      if (m.find()) fromFile = m.group().toLowerCase(Locale.ROOT);
-    }
+    String fromFile = parseSha256File(shaFileText);
     if (fromApi != null && fromFile != null) {
       return fromApi.equals(fromFile) ? fromApi : null;
     }
@@ -1088,54 +1187,266 @@ public final class AppUpdater {
   }
 
   /**
-   * v0.0.7: github.com 릴리스 HTML 본문에서 첫 {@code /releases/tag/<tag>}를 <b>바이트 증분 스캐너</b>로
-   * 읽는다. {@link InputStream#read(byte[])}가 1바이트씩 돌려주든 N바이트씩 돌려주든 마커와 태그
-   * 문자가 청크 경계에서 잘리지 않는다. 페이지 전체를 메모리에 올리지 않고 태그를 찾는 즉시 멈춘다.
-   * {@code maxBytes}를 넘겨 찾지 못하면 null.
+   * v0.0.8: github.com 릴리스 HTML 본문에서 릴리스 태그를 <b>바이트 증분 스캐너</b>로 읽는다.
+   *
+   * <p>우선순위: {@code <link rel="canonical" href="…/releases/tag/<tag>">} → {@code <meta
+   * property="og:url" content="…">} → {@code <meta name="twitter:url" content="…">} → 문서 어디든
+   * 처음 나오는 {@code /releases/tag/<tag>} 폴백. v0.0.7까지는 첫 링크를 그대로 썼는데, 릴리스
+   * 페이지 머리·탐색에 다른 릴리스 링크가 먼저 나오면 엉뚱한 태그로 업데이트를 확인할 수 있었다.
+   * canonical을 찾는 즉시 멈추고, 없으면 og:url → twitter:url → 첫 링크 순으로 고른다.
+   *
+   * <p>바이트 단위 상태 기계라 {@link InputStream#read(byte[])}가 1바이트씩 돌려주든 N바이트씩
+   * 돌려주든 태그·속성·인용부호가 청크 경계에서 잘리지 않는다. 페이지 전체를 메모리에 올리지 않고,
+   * {@code maxBytes} 안에서 찾은 최선의 후보를 돌려준다(없으면 null). HTML 주석({@code <!-- … -->})과
+   * {@code <!DOCTYPE>}·{@code <?…?>}는 태그 후보에서 제외한다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
     final int m = RELEASE_TAG_MARKER.length;
+    final int MAX_TAG_CHARS = 4096;
+
+    // 폴백: 문서 어디든 처음 나오는 /releases/tag/<tag> (KMP)
+    String fallbackTag = null;
     int matched = 0;
-    StringBuilder tag = null;
+    StringBuilder tagBuf = null;
+    // canonical > og:url > twitter:url
+    String ogTag = null;
+    String twitterTag = null;
+
     long total = 0L;
     byte[] buf = new byte[8 * 1024];
+
+    boolean inTag = false;
+    boolean tagOverflow = false;
+    boolean inComment = false;
+    boolean inBogus = false;
+    int commentDashes = 0;
+    char quote = 0;
+    char prevSig = 0;
+    StringBuilder currentTag = new StringBuilder();
+
     while (true) {
       int n = in.read(buf);
       if (n < 0) break;
+      boolean stop = false;
       for (int k = 0; k < n; k++) {
-        if (total >= maxBytes) return null;
+        if (total >= maxBytes) {
+          stop = true;
+          break;
+        }
         total++;
         byte b = buf[k];
-        if (tag != null) {
-          if (b >= 0 && isReleaseTagByte(b)) {
-            if (tag.length() < 64) {
-              tag.append((char) b);
+        char c = (char) (b & 0xff);
+
+        // ---- 폴백 KMP: 첫 /releases/tag/<tag> ----
+        if (fallbackTag == null) {
+          if (tagBuf != null) {
+            if (b >= 0 && isReleaseTagByte(b)) {
+              if (tagBuf.length() < 64) {
+                tagBuf.append((char) b);
+              } else {
+                // 64자를 넘는 태그는 잘못된 링크로 보고 다음 마커를 계속 찾는다.
+                tagBuf = null;
+                matched = 0;
+              }
             } else {
-              // 64자를 넘는 태그는 잘못된 링크로 보고 다음 마커를 계속 찾는다.
-              tag = null;
-              matched = 0;
+              if (tagBuf.length() > 0 && isReleaseTag(tagBuf.toString())) {
+                fallbackTag = tagBuf.toString();
+              }
+              tagBuf = null;
+              matched = b == RELEASE_TAG_MARKER[0] ? 1 : 0;
             }
           } else {
-            String candidate = tag.length() == 0 ? null : tag.toString();
-            if (candidate != null) return candidate;
-            tag = null;
-            matched = b == RELEASE_TAG_MARKER[0] ? 1 : 0;
+            while (matched > 0 && b != RELEASE_TAG_MARKER[matched]) {
+              matched = RELEASE_TAG_FAILURE[matched - 1];
+            }
+            if (b == RELEASE_TAG_MARKER[matched]) matched++;
+            if (matched == m) {
+              matched = 0;
+              tagBuf = new StringBuilder();
+            }
+          }
+        }
+
+        // ---- HTML 태그 스캐너 ----
+        if (inComment) {
+          if (c == '-') {
+            commentDashes++;
+          } else {
+            if (c == '>' && commentDashes >= 2) inComment = false;
+            commentDashes = 0;
           }
           continue;
         }
-        while (matched > 0 && b != RELEASE_TAG_MARKER[matched]) {
-          matched = RELEASE_TAG_FAILURE[matched - 1];
+        if (inBogus) {
+          if (c == '>') inBogus = false;
+          continue;
         }
-        if (b == RELEASE_TAG_MARKER[matched]) matched++;
-        if (matched == m) {
-          matched = 0;
-          tag = new StringBuilder();
+        if (!inTag) {
+          if (c == '<') {
+            inTag = true;
+            tagOverflow = false;
+            quote = 0;
+            prevSig = 0;
+            currentTag.setLength(0);
+            currentTag.append('<');
+          }
+          continue;
+        }
+        // --- 태그 안 ---
+        if (quote != 0) {
+          if (c == quote) quote = 0;
+          if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
+          else tagOverflow = true;
+          continue;
+        }
+        if (currentTag.length() == 1 && (c == '!' || c == '?')) {
+          currentTag.append(c);
+          if (c == '?') {
+            inTag = false;
+            inBogus = true;
+          }
+          continue;
+        }
+        if (currentTag.length() == 2 && currentTag.charAt(1) == '!') {
+          // "<!": 다음이 '-'면 주석 후보, 아니면 DOCTYPE 같은 선언
+          if (c == '-') {
+            currentTag.append(c);
+            continue;
+          }
+          inTag = false;
+          inBogus = true;
+          continue;
+        }
+        if (currentTag.length() == 3 && currentTag.charAt(1) == '!' && currentTag.charAt(2) == '-') {
+          // "<!-": 다음이 '-'면 "<!--" 주석 시작
+          if (c == '-') {
+            inTag = false;
+            inComment = true;
+            commentDashes = 0;
+          } else {
+            inTag = false;
+            inBogus = true;
+          }
+          continue;
+        }
+        if (c == '"' || c == '\'') {
+          if (prevSig == '=') quote = c;
+          if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
+          else tagOverflow = true;
+          continue;
+        }
+        if (c == '>') {
+          inTag = false;
+          if (!tagOverflow) {
+            currentTag.append(c);
+            String[] found = parseReleaseMetaTag(currentTag.toString());
+            if (found != null) {
+              if (found[0] != null) return found[0]; // canonical이 최우선 — 즉시 멈춘다
+              if (found[1] != null && ogTag == null) ogTag = found[1];
+              if (found[2] != null && twitterTag == null) twitterTag = found[2];
+            }
+          }
+          continue;
+        }
+        if (c == '<') {
+          inTag = true;
+          tagOverflow = false;
+          quote = 0;
+          prevSig = 0;
+          currentTag.setLength(0);
+          currentTag.append('<');
+          continue;
+        }
+        if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
+        else tagOverflow = true;
+        if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f') prevSig = c;
+      }
+      if (stop) break;
+    }
+    if (ogTag != null) return ogTag;
+    if (twitterTag != null) return twitterTag;
+    if (fallbackTag != null) return fallbackTag;
+    if (tagBuf != null && tagBuf.length() > 0 && isReleaseTag(tagBuf.toString())) {
+      return tagBuf.toString();
+    }
+    return null;
+  }
+
+  /**
+   * v0.0.8: 완결된 태그 하나({@code <link …>} 또는 {@code <meta …>})를 해석해
+   * {@code {canonical, og:url, twitter:url}} 후보 태그를 돌려준다(해당 없음 null). 태그·속성 이름은
+   * 대소문자를 가리지 않고, 속성 순서·인용부호("…"/'…')·여러 rel 토큰·자기 닫힘('/>')을 지원한다.
+   */
+  private static String[] parseReleaseMetaTag(String rawTag) {
+    if (rawTag == null || rawTag.length() < 3) return null;
+    int n = rawTag.length();
+    int p = 1;
+    while (p < n && isHtmlSpace(rawTag.charAt(p))) p++;
+    int nameStart = p;
+    while (p < n && ((rawTag.charAt(p) >= 'a' && rawTag.charAt(p) <= 'z') || (rawTag.charAt(p) >= 'A' && rawTag.charAt(p) <= 'Z'))) p++;
+    String name = rawTag.substring(nameStart, p).toLowerCase(Locale.ROOT);
+    if (!name.equals("link") && !name.equals("meta")) return null;
+    Map<String, String> attrs = new LinkedHashMap<>();
+    while (p < n) {
+      while (p < n && (isHtmlSpace(rawTag.charAt(p)) || rawTag.charAt(p) == '/')) p++;
+      if (p >= n || rawTag.charAt(p) == '>') break;
+      int ns = p;
+      while (p < n) {
+        char ch = rawTag.charAt(p);
+        if (isHtmlSpace(ch) || ch == '=' || ch == '>' || ch == '/') break;
+        p++;
+      }
+      if (p == ns) {
+        p++;
+        continue;
+      }
+      String attr = rawTag.substring(ns, p).toLowerCase(Locale.ROOT);
+      while (p < n && isHtmlSpace(rawTag.charAt(p))) p++;
+      String value = "";
+      if (p < n && rawTag.charAt(p) == '=') {
+        p++;
+        while (p < n && isHtmlSpace(rawTag.charAt(p))) p++;
+        if (p < n && (rawTag.charAt(p) == '"' || rawTag.charAt(p) == '\'')) {
+          char q = rawTag.charAt(p++);
+          int vs = p;
+          while (p < n && rawTag.charAt(p) != q) p++;
+          value = rawTag.substring(vs, p);
+          if (p < n) p++;
+        } else {
+          int vs = p;
+          while (p < n && !isHtmlSpace(rawTag.charAt(p)) && rawTag.charAt(p) != '>') p++;
+          value = rawTag.substring(vs, p);
         }
       }
+      if (!attr.isEmpty() && !attrs.containsKey(attr)) attrs.put(attr, value);
     }
-    if (tag != null && tag.length() > 0) return tag.toString();
+    if (name.equals("link")) {
+      String rel = attrs.get("rel");
+      if (rel == null) return null;
+      for (String token : rel.trim().toLowerCase(Locale.ROOT).split("\\s+")) {
+        if (!token.equals("canonical")) continue;
+        String tag = tagFromReleaseLocation(attrs.get("href"));
+        if (tag != null && isReleaseTag(tag)) return new String[] {tag, null, null};
+      }
+      return null;
+    }
+    String kind = attrs.get("property");
+    if (kind == null) kind = attrs.get("name");
+    if (kind == null) return null;
+    kind = kind.trim().toLowerCase(Locale.ROOT);
+    if (kind.equals("og:url")) {
+      String tag = tagFromReleaseLocation(attrs.get("content"));
+      if (tag != null && isReleaseTag(tag)) return new String[] {null, tag, null};
+    } else if (kind.equals("twitter:url")) {
+      String tag = tagFromReleaseLocation(attrs.get("content"));
+      if (tag != null && isReleaseTag(tag)) return new String[] {null, null, tag};
+    }
     return null;
+  }
+
+  private static boolean isHtmlSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
   }
 
   private static boolean isReleaseTagByte(byte b) {

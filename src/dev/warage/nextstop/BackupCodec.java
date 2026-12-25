@@ -378,30 +378,30 @@ public final class BackupCodec {
         reason = "노선 항목이 객체가 아닙니다";
       } else {
         Map<?, ?> m = (Map<?, ?>) o;
-        String boarding = cap(text(m.get("boardingStop")).trim(), MAX_STOP);
-        String target = cap(text(m.get("targetStop")).trim(), MAX_STOP);
+        String boarding = cap(clean(m.get("boardingStop")).trim(), MAX_STOP);
+        String target = cap(clean(m.get("targetStop")).trim(), MAX_STOP);
         if (boarding.isEmpty() || target.isEmpty()) {
           reason = "승차·하차 정류장이 비어 있습니다";
         } else if (boarding.equals(target)) {
           reason = "승차 정류장과 하차 정류장이 같습니다";
         } else {
-          String id = text(m.get("id")).trim();
+          String id = clean(m.get("id")).trim();
           if (!isSafeId(id)) id = "";
-          String region = cap(text(m.get("region")).trim(), 16);
-          String routeNo = cap(text(m.get("routeNo")).trim(), MAX_ROUTE_NO);
-          String routeType = cap(text(m.get("routeType")).trim(), MAX_ROUTE_TYPE);
+          String region = cap(clean(m.get("region")).trim(), 16);
+          String routeNo = cap(clean(m.get("routeNo")).trim(), MAX_ROUTE_NO);
+          String routeType = cap(clean(m.get("routeType")).trim(), MAX_ROUTE_TYPE);
           List<String> stops = new ArrayList<>();
           Object ks = m.get("keyStops");
           if (ks instanceof List) {
             for (Object so : (List<?>) ks) {
-              String st = cap(text(so).trim(), MAX_STOP);
+              String st = cap(clean(so).trim(), MAX_STOP);
               if (!st.isEmpty() && stops.size() < MAX_STOPS) stops.add(st);
             }
           }
           int minutes = intValue(m.get("estMinutes"), 20);
           int alert = intValue(m.get("alertBefore"), 0);
-          String fare = cap(text(m.get("fare")).trim(), MAX_FARE);
-          String note = cap(text(m.get("note")).trim(), MAX_NOTE);
+          String fare = cap(clean(m.get("fare")).trim(), MAX_FARE);
+          String note = cap(clean(m.get("note")).trim(), MAX_NOTE);
           r = new BusRoute(id, region, routeNo, routeType, boarding, target, stops, minutes, alert, fare, note, false);
         }
       }
@@ -422,9 +422,9 @@ public final class BackupCodec {
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
-      String lineId = text(m.get("lineId")).trim();
-      String from = text(m.get("from")).trim();
-      String to = text(m.get("to")).trim();
+      String lineId = clean(m.get("lineId")).trim();
+      String from = clean(m.get("from")).trim();
+      String to = clean(m.get("to")).trim();
       boolean pinned = boolValue(m.get("pinned"), false);
       long lastAt = longValue(m.get("lastAt"), 0L);
       RideBook.Ride ride = new RideBook.Ride(lineId, from, to, pinned, lastAt);
@@ -445,10 +445,10 @@ public final class BackupCodec {
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
-      String lineId = text(m.get("lineId")).trim();
-      String from = text(m.get("from")).trim();
-      String to = text(m.get("to")).trim();
-      String alias = RideBook.sanitizeAlias(text(m.get("alias")));
+      String lineId = clean(m.get("lineId")).trim();
+      String from = clean(m.get("from")).trim();
+      String to = clean(m.get("to")).trim();
+      String alias = RideBook.sanitizeAlias(clean(m.get("alias")));
       RideBook.Ride ride = new RideBook.Ride(lineId, from, to, false, 0L);
       if (!ride.valid() || alias.isEmpty()) {
         skipAliases++;
@@ -503,6 +503,11 @@ public final class BackupCodec {
     if (o instanceof String) return (String) o;
     if (o instanceof Number || o instanceof Boolean) return String.valueOf(o);
     return "";
+  }
+
+  /** v0.0.8: 짝 없는 서로게이트를 버린 문자열(저장 UTF-8이 '?'로 바뀌며 깨지는 것을 막는다). */
+  private static String clean(Object o) {
+    return RouteCodec.stripLoneSurrogates(text(o));
   }
 
   private static boolean boolValue(Object o, boolean fallback) {
