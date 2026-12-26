@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.9 — 실사용 화면 감사: 다이얼로그 높이 상한(85%)·창 폭·키보드(IME) 인셋 규칙 · 순수 Java(Android 의존 없음).
+// NextStop v0.1.10 — 다이얼로그 높이 예산·고정 영역·스크롤 최대 높이(가로 태블릿 글자 사라짐 수정)·창 폭·IME 인셋 규칙 · 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 /**
@@ -85,5 +85,46 @@ public final class DialogFit {
   public static int windowWidthDp(int screenWidthDp) {
     int w = Math.max(0, screenWidthDp);
     return Math.max(1, Math.min(MAX_WIDTH_DP, w - SIDE_MARGIN_DP));
+  }
+
+  // ---------------------------------------------------------------- v0.1.10 고정 영역 + 스크롤 높이 예산
+
+  /**
+   * v0.1.10: 스크롤 본문에 항상 남기는 최소 높이(dp). 창이 고정 영역(제목·버튼)보다도 낮아 남는
+   * 높이가 0 이하일 때 돌려주는 바닥 값으로, 스크롤 영역이 0px로 접혀 팝업 글자가 사라지지 않게 한다.
+   */
+  public static final int MIN_SCROLL_DP = 72;
+
+  /**
+   * v0.1.10: 다이얼로그 상자에서 스크롤 본문을 뺀 <b>고정 영역</b>의 높이(px) = 위·아래 패딩 + 제목·
+   * 오류 줄·하단 버튼 줄(각 마진 포함)의 합. {@code paddingTopBottomPx}·{@code fixedChildrenPx}의
+   * 음수는 0으로 보고, 큰 값은 int 범위로 포화한다.
+   */
+  public static int chromeHeightPx(int paddingTopBottomPx, int fixedChildrenPx) {
+    long p = Math.max(0, paddingTopBottomPx);
+    long c = Math.max(0, fixedChildrenPx);
+    return (int) Math.min(Integer.MAX_VALUE, p + c);
+  }
+
+  /**
+   * v0.1.10: 스크롤 본문에 허용하는 최대 높이(px).
+   *
+   * <ul>
+   *   <li>예산 − 고정 영역이 0보다 크면 그 남는 높이 전체 — 제목·버튼은 예산 안에서 자기 높이를
+   *       온전히 받고, 스크롤 본문만 남는 만큼 차지한다. 내용이 짧으면 스크롤이 자연 높이로 멈춘다.
+   *   <li>남는 높이가 0 이하(창이 고정 영역보다도 낮음)이면 {@code minScrollPx}(기본 72dp)를
+   *       돌려줘 스크롤 영역이 0px로 접히지 않는다.
+   * </ul>
+   *
+   * <p>v0.1.9는 {@code ScrollView}에 {@code height=0, weight=1}을 주고 {@code onMeasure} 안에서
+   * {@code lp.weight}/{@code lp.height}를 바꿨다 되돌렸다. 가로 태블릿처럼 남는 높이가 작은 창에서는
+   * 그 변형이 스크롤 영역을 0px로 접어 업데이트 팝업 본문 글자가 통째로 사라졌다. 이제 상자는 스크롤
+   * 본문의 높이를 이 함수로 <b>직접 정해</b> {@code CappedScrollView}에 넘긴다(weight 0, LayoutParams
+   * 불변). 반환값은 minScrollPx > 0인 한 항상 양수다.
+   */
+  public static int scrollMaxHeightPx(int budgetPx, int chromeHeightPx, int minScrollPx) {
+    long room = (long) Math.max(0, budgetPx) - Math.max(0, chromeHeightPx);
+    long out = room > 0 ? room : Math.max(0, minScrollPx);
+    return (int) Math.min(Integer.MAX_VALUE, out);
   }
 }

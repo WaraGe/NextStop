@@ -3,15 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.9**（`versionCode 19`）。
+現在のバージョン：**v0.1.10**（`versionCode 20`）。
 
+> **v0.1.10 — タブレット横向きの更新ポップアップ文字消えを修正: ダイアログのスクロール高さを直接計算（`CappedScrollView`·`DialogFit.scrollMaxHeightPx`）· ダイアログ文字色を常に不透明に（`dialogTextColor`）**
+> - **修正 — 横向き（タブレット）で更新ポップアップの本文が消えた**: v0.1.9 の `DialogBox.onMeasure` はスクロール本文に `height=0, weight=1` を与え、測定中に `lp.weight`/`lp.height` を書き換えて戻していたため、残り高さが小さい横向きウィンドウではスクロール領域が 0px に潰れました。スクロール本文は `CappedScrollView`（weight 0・`WRAP_CONTENT`、測定中に LayoutParams を変更しない）にし、`DialogBox` が固定領域（余白＋タイトル＋エラー行＋ボタン行）を自然高さで先に測定し、予算（使える高さの 85% またはウィンドウ高さ、`DialogFit.measureCapPx`）から固定領域を引いた残りを `DialogFit.scrollMaxHeightPx` でスクロール最大高さにします（残りが無くても 72dp の下限 → 0px にならない）。
+> - **文字色を常に不透明・回転時の再測定**: `trackDialogText` は `dialogTextColor`（`ink | 0xFF000000`）で着色し（明るい面 #FFFFFF/#EEF2F7・暗い面 #101010/#1E2024 でコントラスト AA ≥ 4.5:1）、回転後は `resizeActiveDialog` が新しい幅を設定してデコレーションビューに `requestLayout()` を呼び、新しい幅・予算でスクロール上限を再計算します。
+> - **検証**: `sh tests/run-tests.sh`（**3228 チェック**）、`zipalign -c 4`、`apksigner verify`（v3-only 既存キー）、`aapt dump badging`（versionCode 20、権限 8 個）。APK `NextStop-0.1.10.apk`（564,379 bytes · SHA-256 `88dcc073…848e1e`）。
+> - **前回（v0.1.9、versionCode 19）**: キーボード（IME）インセット · ダイアログ 85% 高さ上限（`DialogFit`·`DialogBox`）· `parsePreMinutes` · `NOTI_PRE_ID` · ショートカット案内名。
 > **v0.1.9 — 実利用画面・エラー総点検: キーボード（IME）インセット（`DialogFit.frameBottomPadding`）· ダイアログ 85% 高さ上限（`DialogFit`·`DialogBox`）· N分前の範囲検証（`parsePreMinutes`）· 古い事前通知の整理（`NOTI_PRE_ID`）· ショートカット案内名**
 > - **実用改善 — キーボードが入力欄を隠さない**: Android 11+ edge-to-edge で `WindowInsets.Type.ime()` インセット分だけ下を空け、キーボード表示中は下部ドックを隠します。`MainActivity` に `adjustResize` を追加。
 > - **4つのダイアログを 85% 高さ上限 + スクロール本文 + 下部ボタン固定に統一（`DialogFit`, `MainActivity.DialogBox`）**: 別名・JSON バックアップ復元・情報ダイアログでも内容やキーボードでボタンが画面外に出ず、ルートダイアログの `heightPixels * 0.86` を廃止。`SOFT_INPUT_ADJUST_RESIZE | SOFT_INPUT_STATE_HIDDEN`、回転時に窓幅を再計算（`resizeActiveDialog`）。
@@ -60,7 +65,7 @@ Webhook を呼び出せます。
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3154 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（3228 チェック）
 ```
 
 署名（APK Signature Scheme v3 のみ、minSdk 28）：
@@ -70,7 +75,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.9.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.10.apk nextstop-unsigned.apk
 ```
 
 リリース用 keystore はリポジトリ外の `/workspace/nextstop-keystore/` にあります（`*.jks`・`keystore.env` はコミットしない）。
@@ -120,7 +125,7 @@ docs/releases/             バージョン別リリースノート
 
 地下鉄の駅リストは各路線の韓国語版 Wikipedia の駅一覧表から取得し、梁山線・2号線梁山中央の開通状況（2026-12-31）は 2026-12-11〜24 日に報じられた釜山交通公社・釜山市の発表に従いました。予想時間は公開された全線所要時間を路線別平均速度に換算した近似値（1号線 0.52 · 2号線 0.51 · 3号線 0.50 · 4号線 0.52 · 東海線 0.84 · 釜山–金海軽電鉄 0.60 · 梁山線 0.50 km/分）で、乗換・待ち時間は含みません。乗換案内は駅表の接続路線を対称確認したもので、梁山線老圃・梁山中央の改札を通らずに乗換は釜山交通公社 2026-12-24 発表に基づきます。バス・市外バスの例は 2026-12-26 に公開資料で確認し、出典は [docs/SOURCES.md](docs/SOURCES.md) にあります。時刻表や運賃は変わるため、乗車前に運行事業者の公式情報を確認してください。
 
-v0.1.9 で実機確認していないもの：**キーボード(IME)インセットの余白・下部ドック非表示・`adjustResize` の体感**、ダイアログ 85% 高さ上限・回転時の窓幅再計算・`SOFT_INPUT_ADJUST_RESIZE`/`STATE_HIDDEN` の描画、到着通知後の事前通知整理。 v0.1.8 で実機確認していないもの：**フィンガープリントによるバックアップ変更検知**（`BackupStamp`·`backupSignature` カード行の実際の切り替え）、**HTML5 数値文字参照のデコード**（実際の GitHub リリース HTML の `&#47;` リンク）、ダイアログの地域チップ切替後の TalkBack 選択状態、17〜18 桁入力のエラー表示。 v0.1.7 で実機確認していないもの：**カード見出しの通知方式バッジ**（`AlertMode.badgeWarning`·`alertModeBadge` の描画と警告色）、**選択チップの TalkBack 読み上げ**（`a11y_chip_selected`）、実際の GitHub リリース HTML のタグ開始・タグ名境界。v0.1.6 で実機確認していないもの：**降車通知テストのプレビュー**（`AlertMode.previewLine`·`testOutcome` の描画）、他のアプリからの復帰時の再描画（`needsResumeRender`）と通知トグル即時更新の体感、Android 実機の `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 経路（ソース契約テストのみ）、実際の GitHub リリース HTML の複数トークン `rel`。v0.1.5 で実機確認していないもの：**最後の JSON バックアップ 1 行**（`BackupStamp` — カードのキャプション描画と実際のクリップボード書き込みの成功/失敗）、実機 Android でのリンクされた `cache/updates` 拒否、実際の GitHub リリース HTML の属性境界（`attrStep`）。v0.1.4 で実機確認していないもの：**ショートカット URL コピー成功状態の強調**（`CopyNote` — `✓ 복사됨` ボタン・状態行・点検カードのコールアウトの実際の描画とクリップボード書き込み）、実 Wi-Fi でクライアントが滴り続けても 150 ms 後にサーバーのスロットが解放されるかと 503 拒否ソケットの整理、Android での `LinkOption.NOFOLLOW_LINKS` オープン、実際の GitHub リリース HTML の引用符境界。前のバージョンからの限界：**乗車中の時間補正の1行表示**（`CountdownNote`）と補正を反映した進捗バーの実際の描画（文言・計算は JVM テストとソース契約テストのみ）、実機・実ファイルシステムでの**シンボリックリンク拒否**（`isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider` — ローカル JVM ファイルシステムテストのみ。Android の `UpdateProvider` はソース契約テストのみ）、実 Wi-Fi での **slowloris・過剰接続の 503 拒否**の体感（ローカルソケットテストのみ）、OPPO Pad Mini（OPD2515）などの実機でのインストール・実行とカウントダウンカードの実際のレイアウト（360dp 予算・文言は JVM 単体テストのみ）、実際の iPhone ショートカットや他ウェブページからの Host/Origin 403 拒否、SAF ファイル選択画面、実際の GitHub リリース HTML、実際の動画アプリでのメディア一時停止・無音通知チャンネル・振動パターン、公共データポータルのリアルタイム到着 API（キー保管フックのみ）。
+v0.1.10 で実機確認していないもの：**タブレット横向きでの更新ポップアップの実際の描画**（`CappedScrollView` のスクロール高さとスクロール）、回転時の `requestLayout` による再測定の体感、`dialogTextColor` の不透明文字色の描画。v0.1.9 で実機確認していないもの：**キーボード(IME)インセットの余白・下部ドック非表示・`adjustResize` の体感**、ダイアログ 85% 高さ上限・回転時の窓幅再計算・`SOFT_INPUT_ADJUST_RESIZE`/`STATE_HIDDEN` の描画、到着通知後の事前通知整理。 v0.1.8 で実機確認していないもの：**フィンガープリントによるバックアップ変更検知**（`BackupStamp`·`backupSignature` カード行の実際の切り替え）、**HTML5 数値文字参照のデコード**（実際の GitHub リリース HTML の `&#47;` リンク）、ダイアログの地域チップ切替後の TalkBack 選択状態、17〜18 桁入力のエラー表示。 v0.1.7 で実機確認していないもの：**カード見出しの通知方式バッジ**（`AlertMode.badgeWarning`·`alertModeBadge` の描画と警告色）、**選択チップの TalkBack 読み上げ**（`a11y_chip_selected`）、実際の GitHub リリース HTML のタグ開始・タグ名境界。v0.1.6 で実機確認していないもの：**降車通知テストのプレビュー**（`AlertMode.previewLine`·`testOutcome` の描画）、他のアプリからの復帰時の再描画（`needsResumeRender`）と通知トグル即時更新の体感、Android 実機の `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 経路（ソース契約テストのみ）、実際の GitHub リリース HTML の複数トークン `rel`。v0.1.5 で実機確認していないもの：**最後の JSON バックアップ 1 行**（`BackupStamp` — カードのキャプション描画と実際のクリップボード書き込みの成功/失敗）、実機 Android でのリンクされた `cache/updates` 拒否、実際の GitHub リリース HTML の属性境界（`attrStep`）。v0.1.4 で実機確認していないもの：**ショートカット URL コピー成功状態の強調**（`CopyNote` — `✓ 복사됨` ボタン・状態行・点検カードのコールアウトの実際の描画とクリップボード書き込み）、実 Wi-Fi でクライアントが滴り続けても 150 ms 後にサーバーのスロットが解放されるかと 503 拒否ソケットの整理、Android での `LinkOption.NOFOLLOW_LINKS` オープン、実際の GitHub リリース HTML の引用符境界。前のバージョンからの限界：**乗車中の時間補正の1行表示**（`CountdownNote`）と補正を反映した進捗バーの実際の描画（文言・計算は JVM テストとソース契約テストのみ）、実機・実ファイルシステムでの**シンボリックリンク拒否**（`isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider` — ローカル JVM ファイルシステムテストのみ。Android の `UpdateProvider` はソース契約テストのみ）、実 Wi-Fi での **slowloris・過剰接続の 503 拒否**の体感（ローカルソケットテストのみ）、OPPO Pad Mini（OPD2515）などの実機でのインストール・実行とカウントダウンカードの実際のレイアウト（360dp 予算・文言は JVM 単体テストのみ）、実際の iPhone ショートカットや他ウェブページからの Host/Origin 403 拒否、SAF ファイル選択画面、実際の GitHub リリース HTML、実際の動画アプリでのメディア一時停止・無音通知チャンネル・振動パターン、公共データポータルのリアルタイム到着 API（キー保管フックのみ）。
 
 ## ライセンス
 

@@ -3,14 +3,19 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.1.9** (`versionCode 19`).
+현재 버전: **v0.1.10** (`versionCode 20`).
 
+> **v0.1.10 — 가로 태블릿 업데이트 팝업 글자 안 보임 수정: 다이얼로그 스크롤 높이를 직접 계산(`CappedScrollView`·`DialogFit.scrollMaxHeightPx`) · 불투명 다이얼로그 글자색(`dialogTextColor`)**
+> - **버그 수정 — 가로모드(태블릿)에서 업데이트 팝업 본문 글자가 사라짐**: v0.1.9의 `DialogBox.onMeasure`가 스크롤 본문에 `height=0, weight=1`을 주고 측정 중에 `lp.weight`/`lp.height`를 바꿨다 되돌리는 방식이라, 남는 높이가 작은 창에서 스크롤 영역이 0px로 접혔습니다. 이제 스크롤 본문은 `CappedScrollView`(weight 0 · `WRAP_CONTENT`, 측정 중 LayoutParams 불변)로 두고, `DialogBox`가 고정 영역(패딩+제목+오류 줄+버튼 줄)의 자연 높이를 먼저 잰 뒤 예산(쓸 수 있는 높이의 85% 또는 창 높이, `DialogFit.measureCapPx`)에서 뺀 나머지를 `DialogFit.scrollMaxHeightPx`로 넘겨 스크롤 최대 높이를 직접 정합니다(남는 높이가 없을 때도 72dp 바닥값 → 0px 불가).
+> - **글자색 항상 불투명 · 회전 재측정**: `trackDialogText`가 `dialogTextColor`(`ink | 0xFF000000`)로 불투명 글자색을 칠하고(밝은 표면 #FFFFFF/#EEF2F7·어두운 표면 #101010/#1E2024에서 대비 AA ≥ 4.5:1), `resizeActiveDialog`가 새 폭으로 창을 바꾼 뒤 데코 뷰에 `requestLayout()`을 걸어 새 폭·새 예산으로 스크롤 최대 높이를 다시 계산합니다.
+> - **검증**: `sh tests/run-tests.sh` (**3228 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 20, 권한 8개). APK `NextStop-0.1.10.apk` (564,379 bytes · SHA-256 `88dcc073…848e1e`).
+> - **이전(v0.1.9, versionCode 19)**: 키보드(IME) 인셋 · 다이얼로그 85% 높이 상한(`DialogFit`·`DialogBox`) · `parsePreMinutes` · `NOTI_PRE_ID` · 단축어 안내 이름.
 > **v0.1.9 — 실사용 화면·오류 전수 감사: 키보드(IME) 인셋(`DialogFit.frameBottomPadding`) · 다이얼로그 85% 높이 상한(`DialogFit`·`DialogBox`) · N분 전 범위 검증(`parsePreMinutes`) · 지난 미리 알림 정리(`NOTI_PRE_ID`) · 단축어 안내 이름**
 > - **실용 개선 — 키보드가 입력칸을 가리지 않게**: Android 11+ edge-to-edge에서 `WindowInsets.Type.ime()` 인셋만큼 화면 아래를 비우고, 키보드가 올라오면 하단 독을 숨깁니다. `MainActivity`에 `adjustResize` 추가.
 > - **다이얼로그 4개 전부 85% 높이 상한 + 스크롤 본문 + 하단 버튼 고정(`DialogFit`, `MainActivity.DialogBox`)**: 별칭·JSON 백업 복원·정보 다이얼로그도 내용·키보드에 따라 버튼이 화면 밖으로 밀리지 않고, 노선 다이얼로그의 `heightPixels * 0.86`을 없앴습니다. `SOFT_INPUT_ADJUST_RESIZE | SOFT_INPUT_STATE_HIDDEN`, 회전 시 창 폭 재계산(`resizeActiveDialog`).
@@ -59,7 +64,7 @@ NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3154 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3228 체크)
 ```
 
 서명(APK Signature Scheme v3 전용, minSdk 28):
@@ -69,7 +74,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.9.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.10.apk nextstop-unsigned.apk
 ```
 
 릴리스 keystore는 저장소 밖 `/workspace/nextstop-keystore/`에 있습니다(`*.jks`·`keystore.env` 커밋 금지).
@@ -81,7 +86,7 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 <activity-alias> 런처 아이콘
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 검색·반대 방향·도착 예정·버스 검색·알림 소리·단축어 URL 도우미·SAF 백업 파일 v0.0.9·앱 정보 요약 배지·다이얼로그 팔레트 즉시 재적용 v0.1.0·단축어 설정 점검 v0.1.1) · shortcut URL copy highlight v0.1.4 · v0.1.7 alertModeBadge header badge + choiceChip a11y · v0.1.9 다이얼로그 85% 상한(DialogBox)·IME 인셋·회전 창 폭 재계산
+  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 검색·반대 방향·도착 예정·버스 검색·알림 소리·단축어 URL 도우미·SAF 백업 파일 v0.0.9·앱 정보 요약 배지·다이얼로그 팔레트 즉시 재적용 v0.1.0·단축어 설정 점검 v0.1.1) · shortcut URL copy highlight v0.1.4 · v0.1.7 alertModeBadge header badge + choiceChip a11y · v0.1.9 다이얼로그 85% 상한(DialogBox)·IME 인셋·회전 창 폭 재계산 · v0.1.10 CappedScrollView 스크롤 예산·불투명 dialogTextColor·회전 requestLayout
   QuickFilter.java         최근·즐겨찾기 구간(별칭·역·노선)·저장 노선(번호·정류장·메모) 빠른 검색·범위 필터 — 순수 Java (v0.0.8)
   NextStopService.java     포그라운드 서비스: TriggerServer + RideCountdown + GPS 상태 (단조 시계 elapsedRealtime)
   AlightRunner.java        영상 일시정지 + 진동(패턴 선택) + 알림 + 앱 내 이벤트 (소리/무음 채널)
@@ -98,7 +103,7 @@ src/dev/warage/nextstop/
   CountdownNote.java       탑승 중 시간 보정 한 줄(`시간 보정 +2분(늦춤) · 원래 예상 → 지금`)과 보정 반영 진행률 — 순수 Java (v0.1.3)
   CopyNote.java            단축어 URL 복사 성공 상태 강조(`✓ URL 복사됨 · 주소 · 라벨 · 미리 알림`, `✓ 복사됨` 버튼, 점검 카드 콜아웃) — 순수 Java (v0.1.4)
   BackupStamp.java         마지막 JSON 백업 시각·당시 수 한 줄(백업 카드 캡션, 지금과 같음/이후 변경됨)과 저장 인코딩 — 순수 Java (v0.1.5)
-  DialogFit.java           다이얼로그 높이 상한 85%·창 폭 min(520, 화면−32)·키보드(IME) 인셋 규칙 — 순수 Java (v0.1.9)
+  DialogFit.java           다이얼로그 높이 상한 85%·창 폭 min(520, 화면−32)·키보드(IME) 인셋 규칙 — 순수 Java (v0.1.9) · v0.1.10 고정 영역(chromeHeightPx)·스크롤 최대 높이(scrollMaxHeightPx·MIN_SCROLL_DP 72)
   SafePrefs.java           getAll() 스냅샷에서 형을 확인해 읽는 SharedPreferences 헬퍼 — 순수 Java (v0.1.3)
   VibrationChoice.java     도착 진동 패턴 4종(기본·강하게·길게·짧게) — 순수 Java (v0.0.4)
   ClockText.java           도착 예정 시각 HH:MM (v0.0.2)
@@ -126,7 +131,7 @@ docs/releases/             버전별 릴리스 노트
 근거입니다. 버스·시외버스 예시는 2026-12-26 공개 자료로 확인했으며 출처는 [docs/SOURCES.md](docs/SOURCES.md)에
 있습니다. 시간표와 요금은 바뀔 수 있으니 탑승 전 운영기관의 공식 안내를 확인하세요.
 
-v0.1.9에서 실기기로 확인하지 못한 것: **키보드(IME) 인셋 패딩·하단 독 숨김·`adjustResize` 체감**, 다이얼로그 85% 높이 상한·가로 회전 창 폭 재계산·`SOFT_INPUT_ADJUST_RESIZE`/`STATE_HIDDEN` 렌더링, 도착 알림 뒤 미리 알림 알림 정리. v0.1.8에서 실기기로 확인하지 못한 것: **내용 지문 기반 백업 변경 감지**(`BackupStamp`·`backupSignature` 카드 한 줄의 실제 전환), **HTML5 숫자 문자 참조 디코드**(실제 GitHub 릴리스 HTML의 `&#47;` 링크), 노선 다이얼로그 지역 칩 전환 뒤 TalkBack 선택 상태 읽기, 17~18자리 입력 오류 안내 렌더링. v0.1.7에서 실기기로 확인하지 못한 것: **카드 머리 알림 방식 배지**(`AlertMode.badgeWarning`·`alertModeBadge` 렌더링과 경고 색), **선택 칩 TalkBack 읽기**(`a11y_chip_selected`), 실제 GitHub 릴리스 HTML의 태그 열기·태그 이름 경계. v0.1.6에서 실기기로 확인하지 못한 것: **도착 알림 테스트 미리보기**(`AlertMode.previewLine`·`testOutcome` 렌더링), 다른 앱 복귀 시 재렌더(`needsResumeRender`)와 하차 알림 토글 즉시 갱신 체감, Android 실기기의 `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 경로(소스 계약 테스트만), 실제 GitHub 릴리스 HTML의 다중 토큰 `rel`. v0.1.5에서 실기기로 확인하지 못한 것: **마지막 JSON 백업 한 줄**(`BackupStamp` — 카드 캡션 렌더링과 실제 클립보드 쓰기 성공/실패 체감), Android 실기기의 링크된 `cache/updates` 거부, 실제 GitHub 릴리스 HTML의 특성 경계(`attrStep`). v0.1.4에서 실기기로 확인하지 못한 것: **단축어 URL 복사 상태 강조**(`CopyNote` — `✓ 복사됨` 버튼·상태 줄·점검 카드 콜아웃의 실제 렌더링과 클립보드 쓰기), 실제 Wi-Fi에서 드립 클라이언트가 있어도 150ms 뒤 서버 슬롯이 풀리는지와 503 거절 소켓 정리, Android에서의 `LinkOption.NOFOLLOW_LINKS` 열기, 실제 GitHub 릴리스 HTML의 인용부호 경계. 앞선 버전부터 이어지는 한계: **탑승 중 시간 보정 한 줄**(`CountdownNote`)과 보정 반영 진행률의 실제 렌더링(문구·계산은 JVM 테스트와 소스 계약 테스트만), 실제 기기·실제 파일 시스템에서의 **심볼릭 링크 거절**(`isIntactApk`·`cleanupStaleApks`·`storeVerifiedApk`·`UpdateProvider` — 로컬 JVM 파일 시스템 테스트만; Android `UpdateProvider`는 소스 계약 테스트만), 실제 Wi-Fi에서 **slowloris·과다 연결 503 거절**의 체감(로컬 소켓 테스트만), OPPO Pad Mini(OPD2515)나 다른 기기에서의 설치·실행과 카운트다운 카드의 실제 레이아웃(360dp 예산·문구는 JVM 단위 테스트만), 실제 iPhone 단축어·다른 웹페이지에서의 Host/Origin 403 거절, SAF 파일 선택 화면, 실제 GitHub 릴리스 HTML·실제 영상 앱 미디어 일시정지·알림 소리/무음 채널·진동 패턴 체감, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공).
+v0.1.10에서 실기기로 확인하지 못한 것: **가로 태블릿에서의 업데이트 팝업 실제 렌더링**(`CappedScrollView` 스크롤 높이·스크롤 동작), 회전 중 `requestLayout` 재측정 체감, `dialogTextColor` 불투명 글자색 렌더링. v0.1.9에서 실기기로 확인하지 못한 것: **키보드(IME) 인셋 패딩·하단 독 숨김·`adjustResize` 체감**, 다이얼로그 85% 높이 상한·가로 회전 창 폭 재계산·`SOFT_INPUT_ADJUST_RESIZE`/`STATE_HIDDEN` 렌더링, 도착 알림 뒤 미리 알림 알림 정리. v0.1.8에서 실기기로 확인하지 못한 것: **내용 지문 기반 백업 변경 감지**(`BackupStamp`·`backupSignature` 카드 한 줄의 실제 전환), **HTML5 숫자 문자 참조 디코드**(실제 GitHub 릴리스 HTML의 `&#47;` 링크), 노선 다이얼로그 지역 칩 전환 뒤 TalkBack 선택 상태 읽기, 17~18자리 입력 오류 안내 렌더링. v0.1.7에서 실기기로 확인하지 못한 것: **카드 머리 알림 방식 배지**(`AlertMode.badgeWarning`·`alertModeBadge` 렌더링과 경고 색), **선택 칩 TalkBack 읽기**(`a11y_chip_selected`), 실제 GitHub 릴리스 HTML의 태그 열기·태그 이름 경계. v0.1.6에서 실기기로 확인하지 못한 것: **도착 알림 테스트 미리보기**(`AlertMode.previewLine`·`testOutcome` 렌더링), 다른 앱 복귀 시 재렌더(`needsResumeRender`)와 하차 알림 토글 즉시 갱신 체감, Android 실기기의 `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 경로(소스 계약 테스트만), 실제 GitHub 릴리스 HTML의 다중 토큰 `rel`. v0.1.5에서 실기기로 확인하지 못한 것: **마지막 JSON 백업 한 줄**(`BackupStamp` — 카드 캡션 렌더링과 실제 클립보드 쓰기 성공/실패 체감), Android 실기기의 링크된 `cache/updates` 거부, 실제 GitHub 릴리스 HTML의 특성 경계(`attrStep`). v0.1.4에서 실기기로 확인하지 못한 것: **단축어 URL 복사 상태 강조**(`CopyNote` — `✓ 복사됨` 버튼·상태 줄·점검 카드 콜아웃의 실제 렌더링과 클립보드 쓰기), 실제 Wi-Fi에서 드립 클라이언트가 있어도 150ms 뒤 서버 슬롯이 풀리는지와 503 거절 소켓 정리, Android에서의 `LinkOption.NOFOLLOW_LINKS` 열기, 실제 GitHub 릴리스 HTML의 인용부호 경계. 앞선 버전부터 이어지는 한계: **탑승 중 시간 보정 한 줄**(`CountdownNote`)과 보정 반영 진행률의 실제 렌더링(문구·계산은 JVM 테스트와 소스 계약 테스트만), 실제 기기·실제 파일 시스템에서의 **심볼릭 링크 거절**(`isIntactApk`·`cleanupStaleApks`·`storeVerifiedApk`·`UpdateProvider` — 로컬 JVM 파일 시스템 테스트만; Android `UpdateProvider`는 소스 계약 테스트만), 실제 Wi-Fi에서 **slowloris·과다 연결 503 거절**의 체감(로컬 소켓 테스트만), OPPO Pad Mini(OPD2515)나 다른 기기에서의 설치·실행과 카운트다운 카드의 실제 레이아웃(360dp 예산·문구는 JVM 단위 테스트만), 실제 iPhone 단축어·다른 웹페이지에서의 Host/Origin 403 거절, SAF 파일 선택 화면, 실제 GitHub 릴리스 HTML·실제 영상 앱 미디어 일시정지·알림 소리/무음 채널·진동 패턴 체감, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공).
 
 ## 라이선스
 

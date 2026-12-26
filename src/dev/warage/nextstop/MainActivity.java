@@ -591,10 +591,18 @@ public final class MainActivity extends Activity {
   /** 다이얼로그 글자색을 현재 테마로 칠하고, 야간/주간 전환 시 다시 칠할 훅을 등록한다. */
   private TextView trackDialogText(TextView v, int colorRes) {
     if (v != null) {
-      v.setTextColor(ink(colorRes));
-      dialogPaletteHooks.add(() -> v.setTextColor(ink(colorRes)));
+      v.setTextColor(dialogTextColor(colorRes));
+      dialogPaletteHooks.add(() -> v.setTextColor(dialogTextColor(colorRes)));
     }
     return v;
+  }
+
+  /**
+   * v0.1.10: 다이얼로그 글자색은 항상 불투명(알파 255)이다. 다이얼로그 표면(LiquidGlassDrawable.dialog)은
+   * 밝은/어두운 불투명 단색이므로 반투명 글자색이 섞이면 배경에 묻혀 글자가 안 보일 수 있다.
+   */
+  private int dialogTextColor(int colorRes) {
+    return ink(colorRes) | 0xFF000000;
   }
 
   /** 불투명 Liquid Glass 다이얼로그 배경과 그 훅을 등록한다. */
@@ -717,60 +725,115 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v0.1.9: 다이얼로그 상자. 쓸 수 있는 높이의 85%({@link DialogFit#maxBoxHeightPx})를 상한으로 두고,
-   * 스크롤 본문(weight=1)이 남는 높이를 차지한다. 내용이 짧으면 스크롤을 자연 높이로 다시 재 상자도
-   * 내용만큼만 커지고, 길면 상한(또는 키보드가 줄인 창 높이)에서 잘린 채 스크롤되며 하단
-   * [취소]/[저장]/[확인] 버튼은 항상 화면 안에 남는다. (PayCal v0.2.3의 FormDialogBox와 같은 방식)
+   * v0.1.10: 다이얼로그 상자. 먼저 스크롤 본문을 뺀 <b>고정 영역</b>(패딩 + 제목 + 오류 줄 + 하단 버튼
+   * 줄)을 재고, 예산 {@link DialogFit#measureCapPx}(쓸 수 있는 높이의 85% 또는 창이 준 높이)에서 그
+   * 높이를 뺀 만큼을 스크롤 본문({@link CappedScrollView})의 최대 높이로 준다.
+   *
+   * <p>v0.1.9는 {@code ScrollView}에 {@code height=0, weight=1}을 주고 {@code onMeasure} 안에서
+   * {@code lp.weight}/{@code lp.height}를 바꿨다 되돌렸다. 가로 태블릿처럼 남는 높이가 작은 창에서
+   * 그 변형은 스크롤 본문을 0px로 접어 업데이트 팝업 글자가 통째로 사라졌다. 이제 스크롤 본문은
+   * weight 0 · {@code WRAP_CONTENT}로 두고(LayoutParams를 측정 중에 바꾸지 않는다) 높이만
+   * {@link CappedScrollView#setMaxHeight}로 제한하므로, 글자 영역은 항상 양수(남는 높이가 없을 때도
+   * 72dp 바닥값)이고 내용이 짧으면 상자는 내용만큼만 커지며 길면 스크롤된다.
    */
   private final class DialogBox extends LinearLayout {
+    private CappedScrollView scroll;
+
     DialogBox(Context c) {
       super(c);
       setOrientation(LinearLayout.VERTICAL);
     }
 
+    /** v0.1.10: 이 상자의 스크롤 본문을 등록한다(dialogScrollBody만 호출). */
+    void setScrollBody(CappedScrollView sv) {
+      scroll = sv;
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
       int mode = MeasureSpec.getMode(heightMeasureSpec);
-      int size = mode == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(heightMeasureSpec);
-      // Dialog가 WRAP_CONTENT로 UNSPECIFIED(0)를 줘도 weight=1 스크롤이 0px로 찌그러지지 않게 AT_MOST(상한)로 잰다.
-      int cap = DialogFit.measureCapPx(dialogAvailableHeightPx(), size);
-      int cappedSpec = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST);
-      super.onMeasure(widthMeasureSpec, cappedSpec);
-      ScrollView sv = scrollChild();
-      if (sv == null) return;
-      View content = sv.getChildCount() > 0 ? sv.getChildAt(0) : null;
-      int inner = sv.getMeasuredHeight() - sv.getPaddingTop() - sv.getPaddingBottom();
-      boolean fits = content == null || content.getMeasuredHeight() <= inner;
-      if (!fits) return;
-      // 내용이 다 들어가면 weight를 잠시 0으로 두고 다시 재서 상자를 내용만큼만 커지게 한다.
-      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) sv.getLayoutParams();
-      if (lp.weight != 0f) {
-        lp.weight = 0f;
-        lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
-        super.onMeasure(widthMeasureSpec, cappedSpec);
-        lp.height = 0;
-        lp.weight = 1f;
-      }
-    }
-
-    private ScrollView scrollChild() {
+      int windowSize = mode == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(heightMeasureSpec);
+      int budget = DialogFit.measureCapPx(dialogAvailableHeightPx(), windowSize);
+      int cappedSpec = MeasureSpec.makeMeasureSpec(budget, MeasureSpec.AT_MOST);
+      // 1) 고정 영역(패딩 + 제목 + 오류 줄 + 버튼 줄)의 자연 높이를 먼저 잰다. 예산에 맞춰 잘라 재면
+      //    버튼 줄이 줄어든 채로 크롬에 들어가 스크롤 예산을 잘못 계산하므로, 높이는 UNSPECIFIED로 잰다.
+      int padVertical = getPaddingTop() + getPaddingBottom();
+      int padHorizontal = getPaddingLeft() + getPaddingRight();
+      int used = padVertical;
+      int naturalHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
       for (int i = 0; i < getChildCount(); i++) {
-        View c = getChildAt(i);
-        if (c instanceof ScrollView) return (ScrollView) c;
+        View child = getChildAt(i);
+        if (child == scroll || child.getVisibility() == View.GONE) continue;
+        LinearLayout.LayoutParams lp = child.getLayoutParams() instanceof LinearLayout.LayoutParams
+            ? (LinearLayout.LayoutParams) child.getLayoutParams()
+            : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        int childWidthSpec = getChildMeasureSpec(widthMeasureSpec,
+            padHorizontal + lp.leftMargin + lp.rightMargin, lp.width);
+        int childHeightSpec = getChildMeasureSpec(naturalHeight,
+            used + lp.topMargin + lp.bottomMargin, lp.height);
+        child.measure(childWidthSpec, childHeightSpec);
+        used += child.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
       }
-      return null;
+      int chromeHeight = DialogFit.chromeHeightPx(padVertical, used - padVertical);
+      // 2) 예산에서 고정 영역을 뺀 나머지만 스크롤 본문에 준다(남는 높이가 없을 때만 72dp 바닥값).
+      if (scroll != null) {
+        scroll.setMaxHeight(DialogFit.scrollMaxHeightPx(budget, chromeHeight, dp(DialogFit.MIN_SCROLL_DP)));
+      }
+      // 3) ScrollView는 weight 0 · WRAP_CONTENT라 자연 높이(최대 scrollMaxHeightPx)로 잰다.
+      super.onMeasure(widthMeasureSpec, cappedSpec);
     }
   }
 
-  /** v0.1.9: 다이얼로그의 스크롤 본문(weight=1). 내용이 길면 여기서만 스크롤되고 하단 버튼은 고정된다. */
-  private ScrollView dialogScrollBody(LinearLayout box, LinearLayout body) {
-    ScrollView sv = new ScrollView(this);
+  /**
+   * v0.1.10: 다이얼로그의 스크롤 본문. {@link DialogBox}가 계산한 최대 높이를 넘지 않는 AT_MOST로 잰다.
+   * 부모가 준 높이 제한이 0이거나 아주 작아도(짧은 가로 창·weight 계산) 최대 높이만큼은 유지해 팝업
+   * 글자가 0px로 사라지지 않는다. LayoutParams는 {@code (MATCH_PARENT, WRAP_CONTENT, weight 0)} 고정.
+   */
+  private static final class CappedScrollView extends ScrollView {
+    private int maxHeightPx = -1;
+
+    CappedScrollView(Context c) {
+      super(c);
+    }
+
+    void setMaxHeight(int px) {
+      int next = Math.max(0, px);
+      if (next != maxHeightPx) {
+        maxHeightPx = next;
+        requestLayout();
+      }
+    }
+
+    int maxHeight() {
+      return maxHeightPx;
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      if (maxHeightPx >= 0) {
+        int offered = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
+            ? maxHeightPx : MeasureSpec.getSize(heightMeasureSpec);
+        heightMeasureSpec = MeasureSpec.makeMeasureSpec(
+            Math.max(0, Math.min(offered, maxHeightPx)), MeasureSpec.AT_MOST);
+      }
+      super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+  }
+
+  /**
+   * v0.1.10: 다이얼로그의 스크롤 본문(weight 0, WRAP_CONTENT). 내용이 길면 여기서만 스크롤되고 하단
+   * 버튼은 고정된다. height=0·weight=1로 두고 측정 중에 LayoutParams를 바꾸는 v0.1.9 방식은 쓰지 않는다.
+   */
+  private ScrollView dialogScrollBody(DialogBox box, LinearLayout body) {
+    CappedScrollView sv = new CappedScrollView(this);
     sv.setVerticalScrollBarEnabled(false);
     sv.setFillViewport(false);
     body.setOrientation(LinearLayout.VERTICAL);
     sv.addView(body, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    lp.weight = 0f;
     box.addView(sv, lp);
+    box.setScrollBody(sv);
     return sv;
   }
 
@@ -788,13 +851,21 @@ public final class MainActivity extends Activity {
     w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
   }
 
-  /** v0.1.9: 회전·멀티윈도우 크기 변경 때 열려 있는 다이얼로그 창 폭을 새 화면에 맞춘다. */
+  /**
+   * v0.1.9: 회전·멀티윈도우 크기 변경 때 열려 있는 다이얼로그 창 폭을 새 화면에 맞춘다.
+   * v0.1.10: 창 폭이 바뀌면 내용도 새 폭·새 높이 예산으로 다시 재야 하므로 데코 뷰에 requestLayout을 건다
+   * (DialogBox.onMeasure가 DialogFit으로 스크롤 최대 높이를 다시 계산한다 — 스크롤 영역은 접히지 않는다).
+   */
   private void resizeActiveDialog() {
     Dialog d = activeDialog;
     if (d == null) return;
     try {
       Window w = d.getWindow();
-      if (w != null) w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
+      if (w != null) {
+        w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
+        View decor = w.getDecorView();
+        if (decor != null) decor.requestLayout();
+      }
     } catch (RuntimeException ignored) {
     }
   }

@@ -1,5 +1,29 @@
 # NextStop — Changelog
 
+## v0.1.10 — 2026-12-27
+
+`versionCode 20` · `versionName 0.1.10` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (20번째 릴리스: 가로 태블릿 업데이트 팝업 글자 안 보임 수정 — 다이얼로그 스크롤 높이 직접 계산(`CappedScrollView`·`DialogFit.scrollMaxHeightPx`) · 불투명 다이얼로그 글자색(`dialogTextColor`) · 회전 재측정)
+
+### 버그 수정 — 가로모드(태블릿)에서 업데이트 팝업 본문 글자가 사라지던 문제
+- 신고: "업데이트하려고 팝업띄웠는데 팝업에 글자가 안보이네..? 한번 확인해볼래 테블릿 가로모드에서 안나왔어 글자가".
+- **원인**: v0.1.9의 `MainActivity.DialogBox.onMeasure`가 스크롤 본문에 `LinearLayout.LayoutParams(-1, 0, 1f)`(height 0 · weight 1)을 주고, 측정 중에 `lp.weight = 0f; lp.height = WRAP_CONTENT` → `lp.height = 0; lp.weight = 1f`로 LayoutParams를 바꿨다 되돌렸습니다. 이 변형은 `LinearLayout.measureVertical`의 weight 분배와 겹쳐 남는 높이가 작은 창(가로 태블릿)에서 스크롤 본문을 0px로 접어, 제목·버튼만 남고 릴리스 노트 본문 글자가 통째로 사라질 수 있었습니다.
+- **수정**:
+  - `MainActivity.CappedScrollView`(새 `ScrollView` 하위 클래스) — `LayoutParams(MATCH_PARENT, WRAP_CONTENT)`, **weight 0** 고정, 측정 중 LayoutParams 불변. `setMaxHeight(px)`를 받아 `onMeasure`에서 `AT_MOST(min(부모 높이, maxHeightPx))`로 잽니다.
+  - `DialogBox.onMeasure`는 (1) 고정 영역(패딩 + 제목 + 오류 줄 + 버튼 줄, 마진 포함)을 높이 `UNSPECIFIED`로 **자연 높이**만큼 먼저 재고 (2) `budget = DialogFit.measureCapPx(dialogAvailableHeightPx(), windowSize)` (3) `scrollMaxHeight = DialogFit.scrollMaxHeightPx(budget, chromeHeight, dp(DialogFit.MIN_SCROLL_DP))` — 예산 − 고정 영역, 남는 높이가 0 이하이면 72dp 바닥값(0px 불가) (4) `scroll.setMaxHeight(scrollMaxHeight)` (5) `super.onMeasure(widthMeasureSpec, AT_MOST(budget))` **한 번**.
+  - `dialogScrollBody`는 `CappedScrollView`를 weight 0 · `WRAP_CONTENT`로 붙이고 `box.setScrollBody(sv)`로 등록합니다(v0.1.9의 `height=0, weight=1` 제거).
+  - `DialogFit` 순수 Java 규칙 추가: `MIN_SCROLL_DP = 72`, `chromeHeightPx(paddingTopBottomPx, fixedChildrenPx)`, `scrollMaxHeightPx(budgetPx, chromeHeightPx, minScrollPx)`.
+- **글자색 항상 불투명**: `trackDialogText`가 `dialogTextColor(colorRes) = ink(colorRes) | 0xFF000000`으로 칠합니다. 다이얼로그 표면(`GlassOpacity.DIALOG_PERCENT = 0`, `fillAlpha(STYLE_DIALOG) = 255`)은 불투명 단색이고, 밝은 표면(`#FFFFFF`/`#EEF2F7`)·어두운 표면(`#101010`/`#1E2024`)에서 `op_text`·`op_text_secondary`·`op_text_muted`·`op_danger` 모두 WCAG AA ≥ 4.5:1(최소 5.19 / 5.10).
+- **회전 재측정**: `resizeActiveDialog`가 새 `screenWidthDp` 기준 폭으로 `setLayout(width, WRAP_CONTENT)`한 뒤 데코 뷰에 `requestLayout()`을 걸어 `DialogBox.onMeasure`가 새 폭·새 예산으로 스크롤 최대 높이를 다시 계산합니다.
+- **버전 인식**: `AppUpdater.VERSION = "0.1.10"`, `isNewer("0.1.9", "0.1.10") = true`, `compareVersions("0.1.10", "0.1.9") > 0`, 로컬 HTTP 스텁 `fetchLatestFromUrls`가 0.1.10 릴리스(자산 `NextStop-0.1.10.apk` · `NextStop-0.1.10.apk.sha256`)를 최신으로 판단.
+
+### 테스트
+- `sh tests/run-tests.sh`: **3228 체크** 통과 (v0.1.9 3154 + v0.1.10 74: `DialogFit` 고정 영역/예산/스크롤 최대 높이 경계, 가로 화면 매트릭스 7종(1280×800 @2.0/@1.5/@1.0 · 600dp · 480dp · 360dp @2.0/@1.0), `MainActivity` 소스 계약(단일 패스·LayoutParams 변형 없음·`CappedScrollView`·4개 다이얼로그·`resizeActiveDialog`), 대비·불투명 글자색, `AppUpdater` 0.1.10 인식).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 20, versionName 0.1.10, 권한 8개). `classes.dex`에 `CappedScrollView`·`scrollMaxHeightPx`·`dialogTextColor`·`NextStop/0.1.10` 포함 확인.
+- APK: `NextStop-0.1.10.apk` (564,379 bytes) · SHA-256 `88dcc073db9eac9ff8cd4a261be08942785a21a2aa4ca8e0a12b3512fc848e1e`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.10.md`, `docs/SOURCES.md` §25, `docs/BENCHMARK.md` §21.
+
 ## v0.1.9 — 2026-12-26
 
 `versionCode 19` · `versionName 0.1.9` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (19번째 릴리스: 실사용 화면·오류 전수 감사 — edge-to-edge IME 인셋(`DialogFit.frameBottomPadding`) · 다이얼로그 85% 높이 상한(`DialogFit`·`DialogBox`) · N분 전 범위 검증(`parsePreMinutes`) · 지난 미리 알림 정리(`NOTI_PRE_ID`) · 단축어 안내 문구)

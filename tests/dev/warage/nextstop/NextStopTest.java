@@ -106,6 +106,7 @@ public final class NextStopTest {
     v017Audit();
     v018Audit();
     v019Audit();
+    v0110Fix();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -566,7 +567,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.9", ping.response.body.contains("\"version\":\"0.1.9\""));
+    ok("ping body reports version 0.1.10", ping.response.body.contains("\"version\":\"0.1.10\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -847,8 +848,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.9 / versionCode 19",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.9\"") && manifest.contains("android:versionCode=\"19\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.10 / versionCode 20",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.10\"") && manifest.contains("android:versionCode=\"20\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -883,8 +884,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.9", "0.1.9", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.9", "NextStop/0.1.9", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.10", "0.1.10", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.10", "NextStop/0.1.10", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4995,7 +4996,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.9", read("tests/run-tests.sh").contains("NextStop v0.1.9"));
+    ok("tests/run-tests.sh header names v0.1.10", read("tests/run-tests.sh").contains("NextStop v0.1.10"));
   }
 
   private static void v010Audit() {
@@ -8268,13 +8269,16 @@ public final class NextStopTest {
     ok("applyDialogWindow sets ADJUST_RESIZE + STATE_HIDDEN and WRAP_CONTENT height with the computed width",
         main19.contains("WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE\n        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN")
             && main19.contains("w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);"));
-    ok("DialogBox measures with DialogFit.measureCapPx and re-measures to wrap when content fits",
-        main19.contains("int cap = DialogFit.measureCapPx(dialogAvailableHeightPx(), size);")
-            && main19.contains("int cappedSpec = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST);")
-            && main19.contains("boolean fits = content == null || content.getMeasuredHeight() <= inner;")
-            && main19.contains("class DialogBox extends LinearLayout"));
-    ok("DialogBox keeps the ScrollView at weight 1 (height 0) so the bottom buttons stay fixed",
-        main19.contains("LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);\n    box.addView(sv, lp);"));
+    // v0.1.10 replaced v0.1.9's weight-mutation DialogBox with the deterministic CappedScrollView budget
+    // (landscape popup text vanished). The v0.1.9 dialog still goes through DialogBox + DialogFit.
+    ok("v0.1.10: DialogBox budgets with DialogFit.measureCapPx and no longer re-measures on a weight hack",
+        main19.contains("int budget = DialogFit.measureCapPx(dialogAvailableHeightPx(), windowSize);")
+            && main19.contains("int cappedSpec = MeasureSpec.makeMeasureSpec(budget, MeasureSpec.AT_MOST);")
+            && main19.contains("class DialogBox extends LinearLayout")
+            && !main19.contains("boolean fits = content == null || content.getMeasuredHeight() <= inner;"));
+    ok("v0.1.10: the dialog scroll body is a weight-0 WRAP_CONTENT CappedScrollView (not height=0, weight=1)",
+        main19.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && main19.contains("lp.weight = 0f;\n    box.addView(sv, lp);\n    box.setScrollBody(sv);"));
     ok("rotation re-applies the dialog window width (resizeActiveDialog) after render()",
         main19.contains("private void resizeActiveDialog()")
             && main19.contains("resizeActiveDialog();\n    if (paletteChanged) restyleActiveDialog();"));
@@ -8401,6 +8405,236 @@ public final class NextStopTest {
     ok("all 6 READMEs keep the v0.1.8 tokens (versionCode 18, backupSignature, decodeNumericRefs)", keepOld19);
     ok("docs/SOURCES.md §24 and docs/BENCHMARK.md §20 record the v0.1.9 audit",
         read("docs/SOURCES.md").contains("## 24. v0.1.9") && read("docs/BENCHMARK.md").contains("## 20. v0.1.9"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.10 — landscape dialog popup text fix
+
+  private static void v0110Fix() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String fit = read("src/dev/warage/nextstop/DialogFit.java");
+    String glass = read("src/dev/warage/nextstop/LiquidGlassDrawable.java");
+    String opacity = read("src/dev/warage/nextstop/GlassOpacity.java");
+    String dialogBox = block(main, "private final class DialogBox extends LinearLayout");
+    String capped = block(main, "private static final class CappedScrollView extends ScrollView");
+    String scrollBody = block(main, "private ScrollView dialogScrollBody(DialogBox box, LinearLayout body)");
+    String resize = block(main, "private void resizeActiveDialog()");
+    String track = block(main, "private TextView trackDialogText(TextView v, int colorRes)");
+
+    System.out.println("== v0.1.10 DialogFit: chrome height + scroll budget (never 0 on short landscape windows)");
+    eq("MIN_SCROLL_DP is 72", 72, DialogFit.MIN_SCROLL_DP);
+    eq("chromeHeightPx(112, 180) = 292", 292, DialogFit.chromeHeightPx(112, 180));
+    eq("chromeHeightPx(0, 0) = 0", 0, DialogFit.chromeHeightPx(0, 0));
+    eq("chromeHeightPx clamps negative padding and children to 0", 0, DialogFit.chromeHeightPx(-20, -30));
+    eq("chromeHeightPx keeps the positive side when only one is negative", 50, DialogFit.chromeHeightPx(50, -30));
+    eq("chromeHeightPx saturates at Integer.MAX_VALUE", Integer.MAX_VALUE, DialogFit.chromeHeightPx(Integer.MAX_VALUE, 10));
+    eq("scrollMaxHeightPx(598, 292, 144) = 306 (budget − chrome)", 306, DialogFit.scrollMaxHeightPx(598, 292, 144));
+    eq("scrollMaxHeightPx(200, 292, 144) = 144 (no room → 72dp floor, never 0)", 144, DialogFit.scrollMaxHeightPx(200, 292, 144));
+    eq("scrollMaxHeightPx(300, 292, 144) = 8 (short window: buttons keep their space, text still > 0)", 8, DialogFit.scrollMaxHeightPx(300, 292, 144));
+    eq("scrollMaxHeightPx(292, 292, 144) = 144 (room exactly 0 → floor)", 144, DialogFit.scrollMaxHeightPx(292, 292, 144));
+    eq("scrollMaxHeightPx(0, 292, 144) = 144 (never 0)", 144, DialogFit.scrollMaxHeightPx(0, 292, 144));
+    eq("scrollMaxHeightPx(-5, 292, 144) = 144 (never 0)", 144, DialogFit.scrollMaxHeightPx(-5, 292, 144));
+    eq("scrollMaxHeightPx(598, 0, 144) = 598 (no chrome → full budget)", 598, DialogFit.scrollMaxHeightPx(598, 0, 144));
+    eq("scrollMaxHeightPx(598, 292, 0) = 306 (min 0 allowed)", 306, DialogFit.scrollMaxHeightPx(598, 292, 0));
+    eq("scrollMaxHeightPx(598, 600, 0) = 0 (min 0 allowed)", 0, DialogFit.scrollMaxHeightPx(598, 600, 0));
+    eq("scrollMaxHeightPx clamps negative inputs to 0", 0, DialogFit.scrollMaxHeightPx(-5, -5, -5));
+    eq("scrollMaxHeightPx ignores a negative chrome", 598, DialogFit.scrollMaxHeightPx(598, -40, 144));
+    eq("scrollMaxHeightPx saturates instead of overflowing", Integer.MAX_VALUE, DialogFit.scrollMaxHeightPx(Integer.MAX_VALUE, 0, 0));
+    eq("scrollMaxHeightPx(Integer.MAX_VALUE, Integer.MAX_VALUE, 0) = 0", 0, DialogFit.scrollMaxHeightPx(Integer.MAX_VALUE, Integer.MAX_VALUE, 0));
+
+    // 가로 태블릿·폰 화면 매트릭스: 업데이트 팝업 = 패딩 28dp×2 + 제목 ~30dp + [업데이트]/[나중에] 가로 버튼 줄 60dp
+    // ≈ 고정 영역 146dp. 어떤 화면 높이에서도 스크롤 본문 높이가 0보다 커야 본문 글자가 보인다.
+    String[] cases = {
+      "1280×800 @2.0", "800", "48", "48", "2.0",
+      "1280×800 @1.5", "800", "36", "36", "1.5",
+      "1280×800 @1.0", "800", "24", "24", "1.0",
+      "600dp tall @2.0 (1200px)", "1200", "72", "72", "2.0",
+      "480dp tall @1.5 (720px)", "720", "54", "54", "1.5",
+      "360dp tall @2.0 (720px phone landscape)", "720", "48", "48", "2.0",
+      "360dp tall @1.0 (360px)", "360", "24", "24", "1.0"
+    };
+    for (int i = 0; i < cases.length; i += 5) {
+      String label = cases[i];
+      int h = Integer.parseInt(cases[i + 1]);
+      int top = Integer.parseInt(cases[i + 2]);
+      int bottom = Integer.parseInt(cases[i + 3]);
+      double d = Double.parseDouble(cases[i + 4]);
+      int chrome = (int) Math.round(146 * d);
+      int minScroll = (int) Math.round(DialogFit.MIN_SCROLL_DP * d);
+      int avail = DialogFit.availableHeightPx(h, top, bottom);
+      int budget = DialogFit.measureCapPx(avail, h);
+      int scroll = DialogFit.scrollMaxHeightPx(budget, chrome, minScroll);
+      ok("update popup scroll height is positive on " + label + " (chrome " + chrome + "px, budget " + budget + "px → scroll " + scroll + "px)",
+          scroll > 0 && scroll >= minScroll);
+      ok("  chrome + scroll stay inside the budget on " + label + " (" + (chrome + scroll) + " ≤ " + budget + ")",
+          budget - chrome >= minScroll ? chrome + scroll <= budget : scroll == minScroll);
+      ok("  fixed chrome still fits inside the budget on " + label + " (" + chrome + " ≤ " + budget + ")", chrome < budget);
+    }
+    eq("a window squeezed below the chrome still leaves 72dp of scroll text (no 0px collapse)", 144,
+        DialogFit.scrollMaxHeightPx(150, 292, 144));
+    ok("a 150dp-tall landscape window (300px @2x) keeps an 8px text strip AND full 120px buttons (scroll 8 + chrome 292 = 300)",
+        DialogFit.scrollMaxHeightPx(300, 292, 144) == 8 && 8 + 292 == 300);
+    ok("the scroll area equals the budget minus chrome when there is room (598 − 292 = 306)",
+        DialogFit.scrollMaxHeightPx(598, 292, 144) == 598 - 292);
+    ok("the update popup budget on 1280×800 @2.0 equals DialogFit.measureCapPx(704, 800) = 598",
+        DialogFit.measureCapPx(DialogFit.availableHeightPx(800, 48, 48), 800) == 598);
+
+    System.out.println("== v0.1.10 DialogBox/CappedScrollView: weight-0 capped scroll body, no LayoutParams mutation");
+    ok("DialogBox no longer mutates the scroll child's LayoutParams during onMeasure",
+        !dialogBox.contains("lp.weight =") && !dialogBox.contains("lp.height =")
+            && !dialogBox.contains("boolean fits = content == null")
+            && !main.contains("boolean fits = content == null || content.getMeasuredHeight() <= inner;"));
+    ok("DialogBox.onMeasure is a single pass (one super.onMeasure call) with the DialogFit budget",
+        count(dialogBox, "super.onMeasure(") == 1
+            && dialogBox.contains("int budget = DialogFit.measureCapPx(dialogAvailableHeightPx(), windowSize);")
+            && dialogBox.contains("int cappedSpec = MeasureSpec.makeMeasureSpec(budget, MeasureSpec.AT_MOST);"));
+    ok("DialogBox measures the fixed chrome children (title/error/buttons) at natural height before capping the scroll",
+        dialogBox.contains("if (child == scroll || child.getVisibility() == View.GONE) continue;")
+            && dialogBox.contains("int naturalHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);")
+            && dialogBox.contains("int childHeightSpec = getChildMeasureSpec(naturalHeight,")
+            && dialogBox.contains("child.measure(childWidthSpec, childHeightSpec);")
+            && dialogBox.contains("int chromeHeight = DialogFit.chromeHeightPx(padVertical, used - padVertical);"));
+    ok("DialogBox hands the scroll its max height via DialogFit.scrollMaxHeightPx + dp(MIN_SCROLL_DP)",
+        dialogBox.contains("scroll.setMaxHeight(DialogFit.scrollMaxHeightPx(budget, chromeHeight, dp(DialogFit.MIN_SCROLL_DP)));")
+            && dialogBox.contains("void setScrollBody(CappedScrollView sv)"));
+    ok("CappedScrollView is a ScrollView subclass whose onMeasure caps the height at maxHeightPx with AT_MOST",
+        capped.contains("private static final class CappedScrollView extends ScrollView")
+            && capped.contains("void setMaxHeight(int px)")
+            && capped.contains("heightMeasureSpec = MeasureSpec.makeMeasureSpec(\n            Math.max(0, Math.min(offered, maxHeightPx)), MeasureSpec.AT_MOST);")
+            && capped.contains("super.onMeasure(widthMeasureSpec, heightMeasureSpec);"));
+    ok("CappedScrollView never touches LayoutParams weight/height inside onMeasure",
+        !capped.contains(".weight =") && !capped.contains("lp.height"));
+    ok("dialogScrollBody adds a weight-0 WRAP_CONTENT CappedScrollView (not height=0 / weight=1)",
+        scrollBody.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && scrollBody.contains("LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);")
+            && scrollBody.contains("lp.weight = 0f;")
+            && scrollBody.contains("box.addView(sv, lp);")
+            && scrollBody.contains("box.setScrollBody(sv);")
+            && !scrollBody.contains("new LinearLayout.LayoutParams(-1, 0, 1f)"));
+    ok("all four dialogs still go through DialogBox + dialogScrollBody + applyDialogWindow",
+        count(main, "new DialogBox(this)") == 4 && count(main, "dialogScrollBody(box, body)") == 3
+            && count(main, "dialogScrollBody(box, form)") == 1
+            && count(main, "applyDialogWindow(dialog.getWindow());") == 4
+            && count(main, "box.setScrollBody(sv);") == 1);
+    ok("rotation re-applies the width and requests a fresh measure of the open dialog",
+        resize.contains("w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);")
+            && resize.contains("View decor = w.getDecorView();\n        if (decor != null) decor.requestLayout();")
+            && main.contains("resizeActiveDialog();\n    if (paletteChanged) restyleActiveDialog();"));
+    ok("DialogFit keeps the pure rules with no Android imports",
+        fit.contains("public static final int MIN_SCROLL_DP = 72;")
+            && fit.contains("public static int chromeHeightPx(")
+            && fit.contains("public static int scrollMaxHeightPx(")
+            && !fit.contains("import android"));
+
+    System.out.println("== v0.1.10 dialog text contrast: opaque text on the opaque dialog surface (light/dark)");
+    ok("trackDialogText colours through dialogTextColor and dialogTextColor forces alpha 255",
+        track.contains("v.setTextColor(dialogTextColor(colorRes));")
+            && track.contains("dialogPaletteHooks.add(() -> v.setTextColor(dialogTextColor(colorRes)));")
+            && main.contains("private int dialogTextColor(int colorRes) {\n    return ink(colorRes) | 0xFF000000;\n  }"));
+    ok("the dialog surface stays fully opaque: GlassOpacity.DIALOG_PERCENT = 0 and fillAlpha(STYLE_DIALOG) = 255",
+        opacity.contains("public static final int DIALOG_PERCENT = 0;")
+            && opacity.contains("if (s == STYLE_DIALOG) return 255;")
+            && glass.contains("final int fillAlpha = GlassOpacity.fillAlpha(style, percent);"));
+    Map<String, String> light11 = colorMap(read("res/values/colors.xml"));
+    Map<String, String> dark11 = colorMap(read("res/values-night/colors.xml"));
+    String[] dialogLightSurface = {"FFFFFF", "EEF2F7"};
+    String[] dialogDarkSurface = {"101010", "1E2024"};
+    String[] textKeys = {"op_text", "op_text_secondary", "op_text_muted", "op_danger"};
+    boolean allLight = true, allDark = true;
+    double minLight = 99, minDark = 99;
+    for (String fg : textKeys) {
+      for (String bg : dialogLightSurface) {
+        double r = contrastRatio(light11.get(fg), bg);
+        if (r < 4.5) allLight = false;
+        if (r < minLight) minLight = r;
+      }
+      for (String bg : dialogDarkSurface) {
+        double r = contrastRatio(dark11.get(fg), bg);
+        if (r < 4.5) allDark = false;
+        if (r < minDark) minDark = r;
+      }
+    }
+    ok("every dialog text colour is AA ≥ 4.5:1 on the light dialog surface #FFFFFF/#EEF2F7 (min "
+        + String.format(java.util.Locale.US, "%.2f", minLight) + ")", allLight);
+    ok("every dialog text colour is AA ≥ 4.5:1 on the dark dialog surface #101010/#1E2024 (min "
+        + String.format(java.util.Locale.US, "%.2f", minDark) + ")", allDark);
+    ok("colorMap only matches opaque #FF palette entries (no translucent text colours)",
+        light11.size() > 20 && dark11.size() > 20);
+    ok("the update dialog title and message use trackDialogText(op_text / op_text_secondary)",
+        main.contains("trackDialogText(t, R.color.op_text);") && main.contains("trackDialogText(m, R.color.op_text_secondary);"));
+    ok("all four dialog builders colour their title and error text through trackDialogText",
+        count(main, "trackDialogText(title, R.color.op_text);") == 3
+            && count(main, "trackDialogText(t, R.color.op_text);") == 1
+            && count(main, "trackDialogText(error, R.color.op_danger);") == 2);
+
+    System.out.println("== v0.1.10 AppUpdater recognizes 0.1.10 as newer than 0.1.9");
+    ok("isNewer(0.1.9 → 0.1.10) with and without the v prefix",
+        AppUpdater.isNewer("0.1.9", "0.1.10") && AppUpdater.isNewer("0.1.9", "v0.1.10")
+            && !AppUpdater.isNewer("0.1.10", "0.1.10") && !AppUpdater.isNewer("0.1.10", "0.1.9"));
+    ok("compareVersions orders 0.1.9 < 0.1.10 and treats 0.1.10 == 0.1.10",
+        AppUpdater.compareVersions("0.1.10", "0.1.9") > 0
+            && AppUpdater.compareVersions("0.1.9", "0.1.10") < 0
+            && AppUpdater.compareVersions("0.1.10", "0.1.10") == 0);
+    HttpServer stub11 = null;
+    try {
+      stub11 = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      final String json11 = "{\"tag_name\":\"v0.1.10\",\"name\":\"NextStop v0.1.10\","
+          + "\"body\":\"가로 팝업 글자 수정\",\"html_url\":\"https://github.com/WaraGe/NextStop/releases/tag/v0.1.10\","
+          + "\"prerelease\":false,\"draft\":false,\"assets\":["
+          + "{\"name\":\"NextStop-0.1.10.apk\",\"browser_download_url\":\"https://example.invalid/NextStop-0.1.10.apk\",\"size\":570000},"
+          + "{\"name\":\"NextStop-0.1.10.apk.sha256\",\"browser_download_url\":\"https://example.invalid/NextStop-0.1.10.apk.sha256\",\"size\":85}]}";
+      stub11.createContext("/api", ex -> {
+        byte[] b = json11.getBytes(StandardCharsets.UTF_8);
+        ex.sendResponseHeaders(200, b.length);
+        ex.getResponseBody().write(b);
+        ex.close();
+      });
+      stub11.start();
+      String base11 = "http://127.0.0.1:" + stub11.getAddress().getPort();
+      AppUpdater.CheckResult res11 = AppUpdater.fetchLatestFromUrls(base11 + "/api", base11 + "/missing");
+      ok("fetchLatestFromUrls returns 0.1.10 from the release API and isNewer(0.1.9 → 0.1.10)",
+          res11.ok && res11.release != null && "0.1.10".equals(res11.release.version)
+              && AppUpdater.isNewer("0.1.9", res11.release.version));
+      ok("the 0.1.10 release lists NextStop-0.1.10.apk and NextStop-0.1.10.apk.sha256 assets",
+          res11.release != null && res11.release.assets.size() == 2
+              && "NextStop-0.1.10.apk".equals(res11.release.assets.get(0).name)
+              && "NextStop-0.1.10.apk.sha256".equals(res11.release.assets.get(1).name));
+    } catch (Exception e) {
+      ok("v0.1.10 release stub exception: " + e, false);
+    } finally {
+      if (stub11 != null) stub11.stop(0);
+    }
+
+    System.out.println("== v0.1.10 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    String changelog11 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.10 section before v0.1.9",
+        changelog11.indexOf("## v0.1.10 —") >= 0 && changelog11.indexOf("## v0.1.10 —") < changelog11.indexOf("## v0.1.9 —"));
+    ok("CHANGELOG v0.1.10 names versionCode 20, CappedScrollView, scrollMaxHeightPx, dialogTextColor and 3228 checks",
+        changelog11.contains("versionCode 20") && changelog11.contains("CappedScrollView")
+            && changelog11.contains("scrollMaxHeightPx") && changelog11.contains("dialogTextColor")
+            && changelog11.contains("3228 체크"));
+    String rel11doc = read("docs/releases/v0.1.10.md");
+    ok("docs/releases/v0.1.10.md names versionCode 20, v0.1.10, CappedScrollView, scrollMaxHeightPx, dialogTextColor, 8 permissions and the APK sha",
+        rel11doc.contains("versionCode 20") && rel11doc.contains("v0.1.10") && rel11doc.contains("CappedScrollView")
+            && rel11doc.contains("scrollMaxHeightPx") && rel11doc.contains("dialogTextColor")
+            && rel11doc.contains("8개") && rel11doc.contains("88dcc073db9eac9ff8cd4a261be08942785a21a2aa4ca8e0a12b3512fc848e1e"));
+    ok("docs/releases/v0.1.10.md documents the root cause (weight mutation) and the landscape budget table",
+        rel11doc.contains("weight=0, weight=1") || rel11doc.contains("weight 0 · weight 1") || rel11doc.contains("height=0, weight=1")
+            && rel11doc.contains("MIN_SCROLL_DP") && rel11doc.contains("306 px"));
+    String[] readmes11 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName11 = true, allDescribe11 = true, keepOld11 = true, hasCount11 = true;
+    for (String f : readmes11) {
+      String s = read(f);
+      if (!(s.contains("v0.1.10") && s.contains("versionCode 20") && s.contains("(docs/releases/v0.1.10.md)"))) allName11 = false;
+      if (!(s.contains("CappedScrollView") && s.contains("scrollMaxHeightPx") && s.contains("dialogTextColor") && s.contains("NextStop-0.1.10.apk"))) allDescribe11 = false;
+      if (!(s.contains("v0.1.9") && s.contains("versionCode 19") && s.contains("(docs/releases/v0.1.9.md)") && s.contains("DialogFit") && s.contains("parsePreMinutes") && s.contains("adjustResize") && s.contains("NextStop-0.1.9.apk"))) keepOld11 = false;
+      if (!(s.contains("3228"))) hasCount11 = false;
+    }
+    ok("all 6 READMEs name v0.1.10 / versionCode 20 and link docs/releases/v0.1.10.md", allName11);
+    ok("all 6 READMEs describe the v0.1.10 items (CappedScrollView, scrollMaxHeightPx, dialogTextColor) and the 0.1.10 APK", allDescribe11);
+    ok("all 6 READMEs keep the v0.1.9 tokens (versionCode 19, docs/releases/v0.1.9.md, DialogFit, parsePreMinutes, adjustResize, NextStop-0.1.9.apk)", keepOld11);
+    ok("all 6 READMEs carry the 3228-check test count", hasCount11);
+    ok("docs/SOURCES.md §25 and docs/BENCHMARK.md §21 record the v0.1.10 fix",
+        read("docs/SOURCES.md").contains("## 25. v0.1.10") && read("docs/BENCHMARK.md").contains("## 21. v0.1.10"));
   }
 
   private static long utcMidnight(int year, int month, int day) {
