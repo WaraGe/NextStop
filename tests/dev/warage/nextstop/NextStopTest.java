@@ -102,6 +102,7 @@ public final class NextStopTest {
     v013Audit();
     v014Audit();
     v015Audit();
+    v016Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -562,7 +563,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.5", ping.response.body.contains("\"version\":\"0.1.5\""));
+    ok("ping body reports version 0.1.6", ping.response.body.contains("\"version\":\"0.1.6\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -843,8 +844,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.5 / versionCode 15",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.5\"") && manifest.contains("android:versionCode=\"15\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.6 / versionCode 16",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.6\"") && manifest.contains("android:versionCode=\"16\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -879,8 +880,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.5", "0.1.5", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.5", "NextStop/0.1.5", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.6", "0.1.6", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.6", "NextStop/0.1.6", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4991,7 +4992,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.5", read("tests/run-tests.sh").contains("NextStop v0.1.5"));
+    ok("tests/run-tests.sh header names v0.1.6", read("tests/run-tests.sh").contains("NextStop v0.1.6"));
   }
 
   private static void v010Audit() {
@@ -7252,6 +7253,285 @@ public final class NextStopTest {
     ok("all 6 READMEs describe the v0.1.5 items (attrStep, U+2028, Lang.format, BackupStamp)", allDescribe15);
     ok("all 6 READMEs keep the v0.1.4 tokens (versionCode 14, DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", keepOld15);
     ok("tests/run-tests.sh lists BackupStamp.java", read("tests/run-tests.sh").contains("BackupStamp.java"));
+  }
+
+
+  // ---------------------------------------------------------------- v0.1.6
+
+  private static void v016Audit() {
+    String updater16 = read("src/dev/warage/nextstop/AppUpdater.java");
+    String trigger16 = read("src/dev/warage/nextstop/TriggerServer.java");
+    String codec16 = read("src/dev/warage/nextstop/BackupCodec.java");
+    String copy16 = read("src/dev/warage/nextstop/CopyNote.java");
+    String stamp16 = read("src/dev/warage/nextstop/BackupStamp.java");
+    String provider16 = read("src/dev/warage/nextstop/UpdateProvider.java");
+    String main16 = read("src/dev/warage/nextstop/MainActivity.java");
+    final int[] chunks16 = {1, 2, 3, 7, 4096};
+
+    System.out.println("== v0.1.6 AppUpdater.relHasCanonical: HTML5 ASCII-whitespace token set (no VT, no Unicode spaces)");
+    ok("canonical alone / uppercase", AppUpdater.relHasCanonical("canonical") && AppUpdater.relHasCanonical("CANONICAL")
+        && AppUpdater.relHasCanonical("Canonical"));
+    ok("multi-token rel: canonical alternate / alternate canonical", AppUpdater.relHasCanonical("canonical alternate")
+        && AppUpdater.relHasCanonical("alternate canonical") && AppUpdater.relHasCanonical("alternate\tcanonical"));
+    ok("leading/trailing ASCII whitespace and form feed are separators",
+        AppUpdater.relHasCanonical("  canonical\n") && AppUpdater.relHasCanonical("\fcanonical\f")
+        && AppUpdater.relHasCanonical("alternate\rcanonical"));
+    ok("vertical tab is NOT HTML5 ASCII whitespace", !AppUpdater.relHasCanonical("canonical\u000balternate")
+        && !AppUpdater.relHasCanonical("\u000bcanonical"));
+    ok("non-ASCII spaces (NBSP U+00A0, U+2028, U+3000) do NOT split rel tokens",
+        !AppUpdater.relHasCanonical("canonical\u00a0alternate") && !AppUpdater.relHasCanonical("canonical\u2028alternate")
+            && !AppUpdater.relHasCanonical("canonical\u3000alternate"));
+    ok("prefix/suffix/empty/null are not canonical",
+        !AppUpdater.relHasCanonical("xcanonical") && !AppUpdater.relHasCanonical("canonicalx")
+            && !AppUpdater.relHasCanonical("canonical/") && !AppUpdater.relHasCanonical("")
+            && !AppUpdater.relHasCanonical("   ") && !AppUpdater.relHasCanonical(null)
+            && !AppUpdater.relHasCanonical("canonical\u0000"));
+    ok("parseReleaseMetaTag uses relHasCanonical (no regex split on rel)",
+        updater16.contains("if (!relHasCanonical(attrs.get(\"rel\"))) return null;")
+            && updater16.contains("static boolean relHasCanonical(String rel)")
+            && !updater16.contains("rel.trim().toLowerCase(Locale.ROOT).split"));
+
+    System.out.println("== v0.1.6 AppUpdater.readHtmlTag: multi-token rel + non-ASCII (code-point tag budget, UTF-8 bytes)");
+    String pre16 = "<a href=\"/releases/tag/v9.9.9\">x</a>";
+    String[][] html16 = {
+      {"rel=canonical alternate", pre16 + "<link rel=\"canonical alternate\" href=\"/releases/tag/v0.1.6\">", "v0.1.6"},
+      {"rel=alternate canonical", pre16 + "<link rel=\"alternate canonical\" href=\"/releases/tag/v0.1.6\">", "v0.1.6"},
+      {"uppercase LINK REL/CANONICAL", pre16 + "<LINK REL=\"CANONICAL\" HREF=\"/releases/tag/v0.1.6\">", "v0.1.6"},
+      {"newline+tab between rel tokens", pre16 + "<link rel=\"alternate\n\tcanonical\" href=\"/releases/tag/v0.1.6\">", "v0.1.6"},
+      {"single-quoted multi-token rel", pre16 + "<link rel='alternate canonical' href='/releases/tag/v0.1.6'>", "v0.1.6"},
+      {"rel with vertical tab is one token (not canonical)", pre16 + "<link rel=\"canonical\u000balternate\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"rel with NBSP is one token (not canonical)", pre16 + "<link rel=\"canonical\u00a0alternate\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"rel with U+2028 is one token (not canonical)", pre16 + "<link rel=\"canonical\u2028alternate\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"duplicate rel: first (alternate) wins like HTML5", pre16 + "<link rel=\"alternate\" rel=\"canonical\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"Korean title 1400 chars (4200 UTF-8 bytes, 1400 code points) stays inside the tag budget", pre16 + "<link title=\"" + repeat("한", 1400) + "\" rel=\"canonical\" href=\"/releases/tag/v0.1.6\">", "v0.1.6"},
+      {"Korean title 4200 chars overflows the 4096 code-point budget → fallback link", pre16 + "<link title=\"" + repeat("한", 4200) + "\" rel=\"canonical\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"literal U+FFFD inside an attribute before rel", pre16 + "<link title=\"\ufffd\ufffd\" rel=\"canonical\" href=\"/releases/tag/v0.1.6\">", "v0.1.6"},
+      {"U+FFFD inside rel is not canonical", pre16 + "<link rel=\"canonical\ufffd\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"NUL inside rel is not canonical", pre16 + "<link rel=\"canon\u0000ical\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+      {"NUL before the canonical token is a token character, not whitespace", pre16 + "<link rel=\"\u0000canonical\" href=\"/releases/tag/v0.1.6\">", "v9.9.9"},
+    };
+    boolean allHtml16 = true;
+    for (String[] c : html16) {
+      for (int chunk : chunks16) {
+        String got = htmlTag(c[1], chunk);
+        if (!c[2].equals(got)) {
+          allHtml16 = false;
+          System.err.println("  v0.1.6 html mismatch (chunk " + chunk + ") " + c[0] + " → " + got);
+        }
+      }
+    }
+    ok("multi-token rel and non-ASCII cases resolve the same for chunk sizes 1..4096", allHtml16);
+    // 잘못된 UTF-8 바이트(0xC3 0x28, 0xFF)가 든 속성도 HTML5처럼 비구분자 문자로 다룬다 — canonical은 그대로 찾는다.
+    String invalidPrefix = "<a href=\"/releases/tag/v9.9.9\">x</a><link title=\"";
+    String invalidSuffix = "\" rel=\"canonical\" href=\"/releases/tag/v0.1.6\">";
+    java.io.ByteArrayOutputStream raw16 = new java.io.ByteArrayOutputStream();
+    byte[] a16 = invalidPrefix.getBytes(StandardCharsets.US_ASCII);
+    byte[] b16 = invalidSuffix.getBytes(StandardCharsets.US_ASCII);
+    raw16.write(a16, 0, a16.length);
+    raw16.write(new byte[] {(byte) 0xC3, 0x28, (byte) 0xFF, (byte) 0x80}, 0, 4);
+    raw16.write(b16, 0, b16.length);
+    boolean invalidUtf8Ok = true;
+    for (int chunk : new int[] {1, 2, 7}) {
+      String got = readHtmlTagSafe(new ChunkedInputStream(raw16.toByteArray(), new int[] {chunk}), 2 * 1024 * 1024);
+      if (!"v0.1.6".equals(got)) invalidUtf8Ok = false;
+    }
+    ok("invalid UTF-8 bytes inside a tag do not hide the following canonical link", invalidUtf8Ok);
+    ok("readHtmlTag budgets the tag by code points (UTF-8 continuation bytes are not new characters)",
+        updater16.contains("boolean continuation = (b & 0xC0) == 0x80;") && updater16.contains("int tagChars = 0;")
+            && updater16.contains("if (tagChars >= MAX_TAG_CHARS)") && updater16.contains("final int MAX_TAG_BYTES = MAX_TAG_CHARS * 4;"));
+
+    System.out.println("== v0.1.6 AppUpdater/UpdateProvider: NOFOLLOW TOCTOU hardening (isIntactApk single stream, store .part unlink, openFile O_NOFOLLOW)");
+    ok("isIntactApk opens the file once with NOFOLLOW_LINKS and reads ZIP entries from that stream",
+        updater16.contains("java.nio.file.Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)")
+            && updater16.contains("new java.util.zip.ZipInputStream(in)")
+            && !updater16.contains("new java.util.zip.ZipFile(file)") && !updater16.contains("new java.io.FileInputStream(file)"));
+    ok("UpdateProvider.openFile opens with O_NOFOLLOW, checks S_ISREG and dups the fd (no path reopen)",
+        provider16.contains("OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC")
+            && provider16.contains("OsConstants.S_ISREG(modeBits)") && provider16.contains("ParcelFileDescriptor.dup(fd)")
+            && !provider16.contains("ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)"));
+    ok("storeVerifiedApk unlinks a leftover .part before creating it and re-checks the opened file",
+        updater16.contains("java.nio.file.Files.delete(tmp.toPath())")
+            && updater16.contains("if (isSymlink(tmp) || !isRegularNoFollow(tmp)) throw new IOException(\"unsafe partial file\");"));
+    File base16 = new File("build/test-tmp-v016");
+    deleteTree(base16);
+    base16.mkdirs();
+    try {
+      File validApk16 = writeTestApk(base16, "NextStop-0.1.6.apk", true, true, false);
+      ok("isIntactApk still accepts a complete test APK via ZipInputStream", AppUpdater.isIntactApk(validApk16));
+      ok("isIntactApk still rejects missing entries and empty dex",
+          !AppUpdater.isIntactApk(writeTestApk(base16, "nodex.apk", true, false, false))
+              && !AppUpdater.isIntactApk(writeTestApk(base16, "nodex2.apk", false, true, false))
+              && !AppUpdater.isIntactApk(writeTestApk(base16, "empty.apk", true, true, true)));
+      File trunc16 = writeTestApk(base16, "trunc.apk", true, true, false);
+      byte[] full16 = Files.readAllBytes(trunc16.toPath());
+      Files.write(trunc16.toPath(), Arrays.copyOf(full16, Math.min(30, full16.length)));
+      ok("isIntactApk still rejects a truncated archive", !AppUpdater.isIntactApk(trunc16));
+      File garbage16 = new File(base16, "garbage.apk");
+      Files.write(garbage16.toPath(), repeat("garbage!", 10).getBytes(StandardCharsets.UTF_8));
+      ok("isIntactApk still rejects non-ZIP bytes and 0-byte files",
+          !AppUpdater.isIntactApk(garbage16) && !AppUpdater.isIntactApk(new File(base16, "missing.apk")));
+
+      File dir16 = new File(base16, "updates");
+      dir16.mkdirs();
+      File victim16 = new File(base16, "victim-hardlink.bin");
+      Files.write(victim16.toPath(), "ORIGINAL".getBytes(StandardCharsets.UTF_8));
+      File part16 = new File(dir16, "NextStop-0.1.6.apk.part");
+      boolean linked = true;
+      try {
+        Files.createLink(part16.toPath(), victim16.toPath());
+      } catch (UnsupportedOperationException | IOException linkUnsupported) {
+        linked = false;
+      }
+      File stored16 = AppUpdater.storeVerifiedApk(dir16, "NextStop-0.1.6.apk", new byte[] {4, 5, 6});
+      if (linked) {
+        ok("storeVerifiedApk unlinks a hard-linked leftover .part instead of truncating through it (victim keeps its bytes)",
+            "ORIGINAL".equals(new String(Files.readAllBytes(victim16.toPath()), StandardCharsets.UTF_8))
+                && Arrays.equals(new byte[] {4, 5, 6}, Files.readAllBytes(stored16.toPath())));
+      } else {
+        ok("hard link could not be created on this filesystem (skipped)", true);
+      }
+      Files.write(victim16.toPath(), "ORIGINAL2".getBytes(StandardCharsets.UTF_8));
+      File part16b = new File(dir16, "NextStop-0.1.7.apk.part");
+      Files.createSymbolicLink(part16b.toPath(), victim16.toPath());
+      File stored16b = AppUpdater.storeVerifiedApk(dir16, "NextStop-0.1.7.apk", new byte[] {7, 8});
+      ok("storeVerifiedApk still refuses to write through a symlinked .part",
+          "ORIGINAL2".equals(new String(Files.readAllBytes(victim16.toPath()), StandardCharsets.UTF_8))
+              && Arrays.equals(new byte[] {7, 8}, Files.readAllBytes(stored16b.toPath()))
+              && !Files.exists(part16b.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+    } catch (Exception e) {
+      ok("v0.1.6 extra filesystem tests exception: " + e, false);
+    } finally {
+      deleteTree(base16);
+    }
+
+    System.out.println("== v0.1.6 BackupStamp: timestamps bounded to a 4-digit year (16/17/18 digits rejected)");
+    TimeZone kst16 = TimeZone.getTimeZone("Asia/Seoul");
+    eq("MAX_AT_MS is 9999-12-31 23:59 at UTC+14", 253402250399999L, BackupStamp.MAX_AT_MS);
+    ok("16/17/18-digit atMs are rejected as broken (previously formatted as 5–8 digit years)",
+        BackupStamp.decode("9999999999999999|1|0|0|0") == null
+            && BackupStamp.decode("99999999999999999|1|0|0|0") == null
+            && BackupStamp.decode("999999999999999999|1|0|0|0") == null
+            && BackupStamp.decode("12345678901234567|1|0|0|0") == null
+            && BackupStamp.decode("253402300799999|1|0|0|0") == null
+            && BackupStamp.decode("253402300800000|1|0|0|0") == null);
+    String encMax16 = BackupStamp.encode(BackupStamp.MAX_AT_MS, 3, 1, 2, 1);
+    ok("MAX_AT_MS round-trips", encMax16.equals(BackupStamp.MAX_AT_MS + "|3|1|2|1")
+        && BackupStamp.decode(encMax16) != null && BackupStamp.decode(encMax16).atMs == BackupStamp.MAX_AT_MS);
+    String[] zones16 = {"UTC", "Asia/Seoul", "Pacific/Kiritimati", "Etc/GMT+12", "America/New_York"};
+    boolean fourDigit16 = true;
+    for (String z : zones16) {
+      String txt = BackupStamp.stampText(BackupStamp.MAX_AT_MS, TimeZone.getTimeZone(z));
+      if (txt.length() != 16 || txt.charAt(4) != '-' || txt.charAt(7) != '-' || txt.charAt(10) != ' ') fourDigit16 = false;
+    }
+    ok("MAX_AT_MS formats as yyyy-MM-dd HH:mm (16 chars) in UTC, KST, UTC+14, UTC-12 and New York", fourDigit16);
+    eq("MAX_AT_MS in KST (UTC+9)", "9999-12-31 18:59", BackupStamp.stampText(BackupStamp.MAX_AT_MS, kst16));
+    eq("MAX_AT_MS at UTC+14", "9999-12-31 23:59", BackupStamp.stampText(BackupStamp.MAX_AT_MS, TimeZone.getTimeZone("Pacific/Kiritimati")));
+    eq("stampText clamps an absurd time to MAX_AT_MS instead of a multi-digit year",
+        "9999-12-31 18:59", BackupStamp.stampText(9999999999999999L, kst16));
+    ok("encode clamps an absurd time too", BackupStamp.encode(9999999999999999L, 1, 0, 0, 0).equals(BackupStamp.MAX_AT_MS + "|1|0|0|0"));
+    eq("a 16-digit stamp value shows the no-record line", BackupStamp.NONE_LINE,
+        BackupStamp.line("9999999999999999|1|0|0|0", 1, 0, 0, 0, kst16));
+    eq("a record at MAX_AT_MS builds a full 4-digit-year line", "마지막 JSON 백업: 9999-12-31 18:59 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음",
+        BackupStamp.line(encMax16, 3, 1, 2, 1, kst16));
+    ok("count overflow, full-width digits, broken fields and C1 junk stay rejected",
+        BackupStamp.decode("1|2147483648|0|0|0") == null && BackupStamp.decode("1|0|0|0|4294967296") == null
+            && BackupStamp.decode("1|２|3|4|5") == null && BackupStamp.decode("-1|2|3|4|5") == null
+            && BackupStamp.decode("1|2|3|4|5\u0085") == null && BackupStamp.decode("1|2|3|4|5\u009b") == null
+            && BackupStamp.decode("1|2|3|4|5\u000b5") == null && BackupStamp.decode("1|2|3|4") == null
+            && BackupStamp.decode("1|2|3|4|5|6") == null);
+    ok("BackupStamp source defines MAX_AT_MS and bounds atMs in Stamp/decode/stampText",
+        stamp16.contains("public static final long MAX_AT_MS") && stamp16.contains("if (v[0].longValue() > MAX_AT_MS) return null;")
+            && stamp16.contains("this.atMs = Math.min(MAX_AT_MS, Math.max(0L, atMs));"));
+
+    System.out.println("== v0.1.6 C1 controls (U+0080–U+009F): TriggerServer label, CopyNote one-line, BackupCodec escape/strip");
+    String tok16 = "tok16";
+    TriggerServer.Result c1res16 = TriggerServer.respond("GET",
+        "/alight?token=" + tok16 + "&label=A%0D%0AB%C2%85C%C2%9BD%7FE%0BFF", "", "", tok16);
+    eq("label newline → space and C1/DEL/VT removed", "A  BCDEFF", c1res16.triggerLabel);
+    ok("C1 never reaches the trigger label, alert title or the JSON response",
+        c1res16.response.status == 200 && c1res16.triggerLabel.indexOf('\u0085') < 0
+            && c1res16.triggerLabel.indexOf('\u009b') < 0 && c1res16.triggerLabel.indexOf('\u007f') < 0
+            && c1res16.response.body.indexOf('\u0085') < 0 && c1res16.response.body.indexOf('\u009b') < 0);
+    TriggerServer.Result c1only16 = TriggerServer.respond("GET",
+        "/alight?token=" + tok16 + "&label=%C2%85%C2%9B", "", "", tok16);
+    eq("a label made only of C1 controls falls back to 하차 지점", "하차 지점", c1only16.triggerLabel);
+    ok("TriggerServer.sanitizeLabel and jsonEscape use isISOControl (C0+DEL+C1)",
+        trigger16.contains("if (cp < 0x20 || Character.isISOControl(cp)) continue;")
+            && trigger16.contains("if (c < 0x20 || Character.isISOControl(c)) sb.append"));
+
+    String c1Line16 = CopyNote.copiedLine("1.2.3.4", 8765, "A\u0085B\u009bC\u007fD", "없음");
+    ok("CopyNote.copiedLine replaces C1/DEL with spaces (one line, no control chars)",
+        c1Line16.indexOf('\u0085') < 0 && c1Line16.indexOf('\u009b') < 0 && c1Line16.indexOf('\u007f') < 0
+            && c1Line16.equals("✓ URL 복사됨 · 1.2.3.4:8765 · 라벨 'A B C D' · 미리 알림 없음"));
+    ok("CopyNote.oneLine covers C1 via Character.isISOControl and trims the outer spaces",
+        copy16.contains("Character.isISOControl(c)") && "x y".equals(CopyNote.oneLine("\u0085x\u009by\u0085"))
+            && "a b".equals(CopyNote.oneLine("a\u007fb")) && "a b".equals(CopyNote.oneLine("a\u2028b")));
+
+    List<BusRoute> c1Routes16 = new ArrayList<>();
+    c1Routes16.add(new BusRoute("c1", "부산", "17", "일반", "A\u0085B", "C", Arrays.asList("K\u009b"), 12, 1, "", "n\u0085m\u009bx", false));
+    String c1Export16 = BackupCodec.exportJson(c1Routes16, new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 7L);
+    ok("BackupCodec.exportJson escapes C1 controls as \\u0085 / \\u009b (no raw C1)",
+        c1Export16.contains("\\u0085") && c1Export16.contains("\\u009b")
+            && c1Export16.indexOf('\u0085') < 0 && c1Export16.indexOf('\u009b') < 0);
+    BackupCodec.Result c1Back16 = BackupCodec.parse(c1Export16);
+    ok("the escaped export parses back and import cleaning strips C1 from stop names and notes",
+        c1Back16.ok && "AB".equals(c1Back16.parsed.routes.get(0).boardingStop) && "C".equals(c1Back16.parsed.routes.get(0).targetStop)
+            && "K".equals(c1Back16.parsed.routes.get(0).keyStops.get(0)) && "nmx".equals(c1Back16.parsed.routes.get(0).note));
+    ok("BackupCodec.quote escapes all ISO controls", codec16.contains("if (c < 0x20 || Character.isISOControl(c)) {"));
+    ok("stripHiddenControls / sanitizeAlias still drop C1 (ISO control)",
+        "ab".equals(BackupCodec.stripHiddenControls("a\u0085\u009bb")) && "abc".equals(RideBook.sanitizeAlias("a\u0085b\u009bc")));
+
+    System.out.println("== v0.1.6 state sync: alert toggles re-render, onResume re-renders after returning from another app, test preview");
+    ok("AlertMode.previewLine covers all four modes",
+        AlertMode.previewLine(true, true, true).equals("테스트 미리보기: 소리 + 진동 + 상단 알림")
+            && AlertMode.previewLine(true, false, true).equals("테스트 미리보기: 진동 + 상단 알림 (소리 꺼짐)")
+            && AlertMode.previewLine(true, true, false).contains("진동만") && AlertMode.previewLine(true, true, false).contains("알림 권한")
+            && AlertMode.previewLine(false, true, true).contains("앱 안내만") && AlertMode.previewLine(false, true, true).contains("꺼짐"));
+    ok("AlertMode.testOutcome no longer claims vibration/notification when the toggle is off or permission is missing",
+        AlertMode.testOutcome(true, true, true).contains("함께 동작")
+            && AlertMode.testOutcome(true, false, true).contains("소리가 꺼져")
+            && AlertMode.testOutcome(true, true, false).contains("진동만") && AlertMode.testOutcome(true, true, false).contains("권한")
+            && AlertMode.testOutcome(false, true, true).contains("앱 안내만") && AlertMode.testOutcome(false, true, true).contains("꺼져"));
+    ok("alert settings toggles (진동+알림 팝업 · 알림 소리) call render() so the AlertMode line refreshes immediately",
+        main16.contains("setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked);\n          // v0.1.6: 바로 아래 AlertMode 한 줄·테스트 미리보기가 새 설정으로 바뀌도록 다시 그린다.\n          render();")
+            && main16.contains("setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked);\n          render();")
+            && !main16.contains("(buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked));")
+            && !main16.contains("(buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked));"));
+    ok("test card shows AlertMode.previewLine before the button and AlertMode.testOutcome in the result dialog",
+        main16.contains("Views.caption(card, AlertMode.previewLine(")
+            && main16.contains("AlertMode.testOutcome(vibPreview, soundPreview, notifAllowed)")
+            && !main16.contains("진동·알림이 함께 동작했습니다."));
+    int onResume16 = main16.indexOf("protected void onResume()");
+    int onPause16 = main16.indexOf("protected void onPause()");
+    String resumeBody16 = onResume16 >= 0 && onPause16 > onResume16 ? main16.substring(onResume16, onPause16) : "";
+    ok("onPause marks a pending re-render; onResume re-renders only after returning (not on first launch)",
+        main16.contains("private boolean needsResumeRender;") && main16.contains("boolean returning = needsResumeRender;\n    needsResumeRender = false;")
+            && main16.contains("if (returning) render();") && main16.contains("needsResumeRender = true;")
+            && resumeBody16.contains("registerEvents();") && resumeBody16.indexOf("registerEvents();") < resumeBody16.indexOf("if (returning) render();"));
+    ok("onResume still keeps AlertMode/CopyNote/BackupStamp components computed from fresh state",
+        main16.contains("private String alertModeLine()") && main16.contains("private String backupStampLine()")
+            && main16.contains("CopyNote.isCurrent(copiedShortcutUrl, ref[1])"));
+
+    System.out.println("== v0.1.6 docs: CHANGELOG + release notes + 6-language READMEs");
+    String changelog16 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.6 section before v0.1.5",
+        changelog16.indexOf("## v0.1.6 —") >= 0 && changelog16.indexOf("## v0.1.6 —") < changelog16.indexOf("## v0.1.5 —"));
+    String rel16doc = read("docs/releases/v0.1.6.md");
+    ok("docs/releases/v0.1.6.md names versionCode 16, relHasCanonical, MAX_AT_MS, C1, previewLine, needsResumeRender and 8 permissions",
+        rel16doc.contains("versionCode 16") && rel16doc.contains("relHasCanonical") && rel16doc.contains("MAX_AT_MS")
+            && rel16doc.contains("C1") && rel16doc.contains("previewLine") && rel16doc.contains("needsResumeRender")
+            && rel16doc.contains("O_NOFOLLOW") && rel16doc.contains("8개"));
+    String[] readmes16 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName16 = true, allDescribe16 = true, keepOld16 = true;
+    for (String f : readmes16) {
+      String s = read(f);
+      if (!(s.contains("v0.1.6") && s.contains("versionCode 16") && s.contains("(docs/releases/v0.1.6.md)"))) allName16 = false;
+      if (!(s.contains("relHasCanonical") && s.contains("MAX_AT_MS") && s.contains("previewLine") && s.contains("needsResumeRender"))) allDescribe16 = false;
+      if (!(s.contains("v0.1.5") && s.contains("versionCode 15") && s.contains("attrStep") && s.contains("BackupStamp"))) keepOld16 = false;
+    }
+    ok("all 6 READMEs name v0.1.6 / versionCode 16 and link docs/releases/v0.1.6.md", allName16);
+    ok("all 6 READMEs describe the v0.1.6 items (relHasCanonical, MAX_AT_MS, previewLine, needsResumeRender)", allDescribe16);
+    ok("all 6 READMEs keep the v0.1.5 tokens (versionCode 15, attrStep, BackupStamp)", keepOld16);
   }
 
   private static long utcMidnight(int year, int month, int day) {

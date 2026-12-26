@@ -9,8 +9,13 @@ import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.util.regex.Pattern;
 
 /**
@@ -116,7 +121,40 @@ public final class UpdateProvider extends ContentProvider {
     File f = resolveApk(getContext(), uri);
     if (f == null) throw new FileNotFoundException("not an update APK");
     if (mode != null && mode.contains("w")) throw new SecurityException("read-only");
-    return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+    // v0.1.6: resolveApk의 NOFOLLOW 확인과 실제 열기 사이에 항목이 심볼릭 링크로 바뀌는 TOCTOU를 막는다.
+    // 경로를 다시 여는 ParcelFileDescriptor.open(f, …)은 링크를 따라가므로, O_NOFOLLOW로 한 번에 열고
+    // 연 fd가 실제 일반 파일(레귤러)인지 fstat으로 확인한 뒤에만 dup해 넘긴다.
+    FileDescriptor fd;
+    try {
+      fd = Os.open(f.getPath(), OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC, 0);
+    } catch (ErrnoException | RuntimeException e) {
+      throw new FileNotFoundException("not an update APK");
+    }
+    int modeBits;
+    try {
+      modeBits = Os.fstat(fd).st_mode;
+    } catch (ErrnoException | RuntimeException e) {
+      closeQuietly(fd);
+      throw new FileNotFoundException("not an update APK");
+    }
+    if (!OsConstants.S_ISREG(modeBits)) {
+      closeQuietly(fd);
+      throw new FileNotFoundException("not a regular update APK");
+    }
+    try {
+      return ParcelFileDescriptor.dup(fd);
+    } catch (IOException | RuntimeException e) {
+      throw new FileNotFoundException("not an update APK");
+    } finally {
+      closeQuietly(fd);
+    }
+  }
+
+  private static void closeQuietly(FileDescriptor fd) {
+    try {
+      Os.close(fd);
+    } catch (ErrnoException | RuntimeException ignored) {
+    }
   }
 
   @Override

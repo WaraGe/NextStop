@@ -302,7 +302,9 @@ public final class BackupCodec {
             sb.append("\\u2029");
             break;
           default:
-            if (c < 0x20) {
+            // v0.1.6: C1 제어 문자(U+007F–U+009F)도 역슬래시 u 이스케이프로 적는다 — 예전에는 0x20 미만만
+            // 이스케이프해, 저장돼 있던 NEL(U+0085)·CSI(U+009B) 같은 글자가 내보내기 JSON에 그대로 나왔다.
+            if (c < 0x20 || Character.isISOControl(c)) {
               sb.append(String.format(Locale.US, "\\u%04x", (int) c));
             } else if (Character.isHighSurrogate(c)) {
               if (i + 1 < n && Character.isLowSurrogate(s.charAt(i + 1))) {

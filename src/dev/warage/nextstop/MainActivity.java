@@ -290,10 +290,19 @@ public final class MainActivity extends Activity {
     out.putInt("scrollY", currentScrollY());
   }
 
+  /**
+   * v0.1.6: 다른 앱·시스템 화면에 다녀온(onPause → onResume) 뒤 한 번 다시 그려야 하는지.
+   * 그동안 도착 알림이 울려 카운트다운이 끝났거나, 알림 권한·서버 상태가 바뀌었어도 onResume이 아무것도
+   * 다시 그리지 않아 stale한 "진행 중" 카드와 AlertMode 한 줄이 남았다.
+   */
+  private boolean needsResumeRender;
+
   @Override
   protected void onResume() {
     super.onResume();
     resumed = true;
+    boolean returning = needsResumeRender;
+    needsResumeRender = false;
     registerEvents();
     if (UpdateCenter.waitingInstallPermission(this)
         && UpdateCenter.canInstall(this)
@@ -301,6 +310,8 @@ public final class MainActivity extends Activity {
       UpdateCenter.setWaitingInstallPermission(this, false);
       launchPendingInstall();
     }
+    // v0.1.6: 돌아왔으면 AlertMode(알림 권한)·CountdownNote(탑승 종료)·CopyNote(호스트)·BackupStamp를 다시 계산한다.
+    if (returning) render();
     scheduleTripTick();
   }
 
@@ -308,6 +319,7 @@ public final class MainActivity extends Activity {
   protected void onPause() {
     super.onPause();
     resumed = false;
+    needsResumeRender = true;
     main.removeCallbacks(tripTick);
     try {
       unregisterReceiver(events);
@@ -3108,11 +3120,18 @@ public final class MainActivity extends Activity {
     Views.toggleRow(card, "진동 + 알림 팝업",
         "하차 시 진동과 상단 알림을 띄우고, 앱이 열려 있으면 화면 팝업으로도 알립니다.",
         boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
-        (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked));
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked);
+          // v0.1.6: 바로 아래 AlertMode 한 줄·테스트 미리보기가 새 설정으로 바뀌도록 다시 그린다.
+          render();
+        });
     Views.toggleRow(card, "알림 소리",
         "끄면 소리 없이 진동·알림 팝업만 울립니다(무음 알림 채널을 사용).",
         boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
-        (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked));
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked);
+          render();
+        });
     // v0.1.2: 위 세 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)이 합쳐진 현재 알림 방식을 한 줄로 보여 준다.
     Views.caption(card, alertModeLine());
 
@@ -3198,15 +3217,24 @@ public final class MainActivity extends Activity {
   private void buildTestCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "TEST", "하차 알림 테스트", "설치 직후 이 버튼으로 영상 일시정지·진동·알림 팝업을 바로 확인하세요. 재생 중인 영상이 있으면 함께 멈춥니다.");
+    // v0.1.6: 지금 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)에서 테스트가 실제로 무엇을 울리는지 먼저 알려 준다.
+    Views.caption(card, AlertMode.previewLine(
+        boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
+        boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
+        AlightRunner.notificationsAllowed(this)));
     Views.primaryButton(card, "하차 알림 + 영상 정지 테스트", () -> {
       testInFlight = true;
+      final boolean vibPreview = boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP);
+      final boolean soundPreview = boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND);
+      final boolean notifAllowed = AlightRunner.notificationsAllowed(this);
       MediaPause.Result result = AlightRunner.fire(this, "테스트 하차 알림", "테스트 버튼");
       lastAlightTitle = "테스트 하차 알림";
       lastAlightMessage = MediaPause.describe(result);
       lastAlightPauseText = MediaPause.describe(result);
       lastAlightAt = System.currentTimeMillis();
       render();
-      showInfoDialog("하차 알림 테스트", "영상 일시정지 결과\n" + MediaPause.describe(result) + "\n\n진동·알림이 함께 동작했습니다.");
+      showInfoDialog("하차 알림 테스트", "영상 일시정지 결과\n" + MediaPause.describe(result)
+          + "\n\n" + AlertMode.testOutcome(vibPreview, soundPreview, notifAllowed));
     });
     if (lastAlightPauseText != null && !lastAlightPauseText.isEmpty()) {
       Views.caption(card, "최근 결과: " + lastAlightPauseText);

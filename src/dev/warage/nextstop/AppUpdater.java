@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.5";
+  public static final String VERSION = "0.1.6";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -370,31 +370,43 @@ public final class AppUpdater {
    */
   public static boolean isIntactApk(File file) {
     // v0.1.3: 심볼릭 링크·디렉터리·특수 파일은 링크를 따라가지 않고 거절한다(다른 파일을 APK인 척 넘기지 않게).
-    if (file == null || !isRegularNoFollow(file) || file.length() < 22L) return false;
-    byte[] magic = new byte[4];
-    try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
-      int read = 0;
-      while (read < 4) {
-        int k = in.read(magic, read, 4 - read);
-        if (k < 0) return false;
-        read += k;
+    // v0.1.6: isRegularNoFollow 확인과 열기 사이에 파일이 심볼릭 링크로 바뀌는 TOCTOU를 막도록 파일을
+    // NOFOLLOW_LINKS 스트림 하나로만 연다(예전에는 FileInputStream·ZipFile이 경로를 각각 다시 열며 링크를
+    // 따라갔다). ZIP 항목도 같은 스트림 위의 ZipInputStream으로 읽는다.
+    if (file == null || !isRegularNoFollow(file)) return false;
+    try {
+      java.nio.file.Path path = file.toPath();
+      if (java.nio.file.Files.size(path) < 22L) return false;
+      try (InputStream raw = java.nio.file.Files.newInputStream(path, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+          java.io.BufferedInputStream in = new java.io.BufferedInputStream(raw)) {
+        in.mark(4);
+        byte[] magic = new byte[4];
+        int read = 0;
+        while (read < 4) {
+          int k = in.read(magic, read, 4 - read);
+          if (k < 0) return false;
+          read += k;
+        }
+        in.reset();
+        if (magic[0] != 'P' || magic[1] != 'K' || magic[2] != 3 || magic[3] != 4) return false;
+        boolean manifest = false;
+        boolean dex = false;
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(in)) {
+          java.util.zip.ZipEntry e;
+          while ((!manifest || !dex) && (e = zip.getNextEntry()) != null) {
+            String name = e.getName();
+            boolean isManifest = "AndroidManifest.xml".equals(name);
+            boolean isDex = "classes.dex".equals(name);
+            if (!isManifest && !isDex) continue;
+            if ((isManifest && manifest) || (isDex && dex)) continue;
+            if (e.getSize() == 0L) return false;
+            if (zip.read() < 0) return false; // 빈 항목(비어 있는 classes.dex 등)은 잘린 APK로 본다
+            if (isManifest) manifest = true;
+            else dex = true;
+          }
+        }
+        return manifest && dex;
       }
-    } catch (IOException | RuntimeException e) {
-      return false;
-    }
-    if (magic[0] != 'P' || magic[1] != 'K' || magic[2] != 3 || magic[3] != 4) return false;
-    try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(file)) {
-      java.util.zip.ZipEntry manifest = zip.getEntry("AndroidManifest.xml");
-      java.util.zip.ZipEntry dex = zip.getEntry("classes.dex");
-      if (manifest == null || dex == null) return false;
-      if (manifest.getSize() == 0L || dex.getSize() == 0L) return false;
-      try (InputStream in = zip.getInputStream(manifest)) {
-        if (in.read() < 0) return false;
-      }
-      try (InputStream in = zip.getInputStream(dex)) {
-        if (in.read() < 0) return false;
-      }
-      return true;
     } catch (IOException | RuntimeException e) {
       return false;
     }
@@ -1019,16 +1031,23 @@ public final class AppUpdater {
     File dest = new File(dir, fileName);
     // v0.1.3: 미리 만들어 둔 링크인 .part를 따라 FileOutputStream이 그 대상 파일에 쓰지 않도록,
     // 링크·디렉터리·특수 파일인 .part는 먼저 링크만 지우고 일반 파일이 아니면 거절한다.
-    if (isSymlink(tmp) || (tmp.exists() && !isRegularNoFollow(tmp))) {
-      try {
-        java.nio.file.Files.deleteIfExists(tmp.toPath());
-      } catch (IOException | RuntimeException deleteFailed) {
+    // v0.1.6: 남아 있던 일반 .part(중단된 저장의 찌꺼기)도 지우고 새 파일로 만든다 — 예전에는 그 자리에서
+    // O_TRUNC로 열어, 다른 파일과 하드 링크된 .part라면 그 파일 내용까지 잘렸다. 디렉터리처럼 지울 수 없는
+    // 항목이 남으면 거절한다.
+    try {
+      if (java.nio.file.Files.exists(tmp.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        java.nio.file.Files.delete(tmp.toPath());
+      }
+      if (java.nio.file.Files.exists(tmp.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
         throw new IOException("unsafe partial file");
       }
-      if (isSymlink(tmp) || (tmp.exists() && !isRegularNoFollow(tmp))) throw new IOException("unsafe partial file");
+    } catch (IOException | RuntimeException deleteFailed) {
+      throw new IOException("unsafe partial file");
     }
     try {
       try (FileOutputStream out = opener.open(tmp)) {
+        // v0.1.6: 열기 직전에 링크로 바뀌었으면 쓰기 전에 거절한다.
+        if (isSymlink(tmp) || !isRegularNoFollow(tmp)) throw new IOException("unsafe partial file");
         out.write(bytes);
         out.getFD().sync();
       }
@@ -1404,11 +1423,18 @@ public final class AppUpdater {
    * 상태 기계로 바꿨다 — '=' 뒤에서만(공백 허용) 인용부호 값이 열리고, 따옴표 없는 값 안의 인용부호·'='는
    * 글자이며, 닫힌 값 뒤에 바로 붙은 특성({@code rel="canonical"href=…})도 읽고, 태그 안의 '<'는 새 태그를
    * 시작하지 않는다(HTML5처럼 특성 이름의 글자). 그래서 깨진 태그 하나가 뒤의 canonical 링크를 가르지 않는다.
+   *
+   * <p>v0.1.6: 태그 길이 예산({@code MAX_TAG_CHARS})을 <b>바이트가 아니라 글자(코드 포인트)</b>로 센다.
+   * 스캐너는 바이트를 Latin-1 글자로 그대로 받아 HTML5처럼 비ASCII 바이트를 문자(U+FFFD 치환과 같은
+   * 효과)로 다루는데 — 구분자·키워드는 모두 ASCII라 토큰 판정은 HTML5와 같다 — 길이 예산만 바이트로
+   * 세면 한글 제목(한 글자 3바이트)이 든 링크 태그가 4096바이트에서 먼저 넘쳐 canonical 링크를 놓쳤다.
+   * 이제 UTF-8 연속 바이트(10xxxxxx)는 앞 글자의 일부로 보고 새 글자만 센다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
     final int m = RELEASE_TAG_MARKER.length;
     final int MAX_TAG_CHARS = 4096;
+    final int MAX_TAG_BYTES = MAX_TAG_CHARS * 4; // 잘못된 UTF-8 바이트까지 넉넉히 담을 상한
 
     // 폴백: 문서 어디든 처음 나오는 /releases/tag/<tag> (KMP)
     String fallbackTag = null;
@@ -1446,6 +1472,7 @@ public final class AppUpdater {
     char doctypeQuote = 0;
     int cdataBrackets = 0;
     int attrState = ATTR_TAG_NAME;
+    int tagChars = 0; // v0.1.6: 태그 안에서 센 글자(코드 포인트) 수 — 연속 바이트는 세지 않는다
     StringBuilder currentTag = new StringBuilder();
 
     while (true) {
@@ -1571,6 +1598,7 @@ public final class AppUpdater {
               state = ST_TAG;
               tagOverflow = false;
               attrState = ATTR_TAG_NAME;
+              tagChars = 0;
               currentTag.setLength(0);
               currentTag.append('<');
             }
@@ -1659,8 +1687,21 @@ public final class AppUpdater {
           continue;
         }
         attrState = attrStep(attrState, c);
-        if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
-        else tagOverflow = true;
+        if (!tagOverflow) {
+          // v0.1.6: UTF-8 연속 바이트(10xxxxxx)는 앞 글자의 일부라 새 글자로 세지 않는다.
+          boolean continuation = (b & 0xC0) == 0x80;
+          if (!continuation) {
+            if (tagChars >= MAX_TAG_CHARS) {
+              tagOverflow = true;
+            } else {
+              tagChars++;
+            }
+          }
+          if (!tagOverflow) {
+            if (currentTag.length() < MAX_TAG_BYTES) currentTag.append(c);
+            else tagOverflow = true;
+          }
+        }
       }
       if (stop) break;
     }
@@ -1682,6 +1723,38 @@ public final class AppUpdater {
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
+  }
+
+  /**
+   * v0.1.6: {@code rel} 특성값이 HTML5의 <b>공백으로 나눈 토큰 집합</b>에 {@code canonical}을 담았는지.
+   *
+   * <p>HTML5의 "space-separated tokens"는 <b>ASCII 공백</b>(U+0009 탭 · U+000A LF · U+000C FF · U+000D CR ·
+   * U+0020 스페이스)만으로 나누고 키워드는 ASCII 대소문자를 가리지 않는다. 예전에는 Java 정규식
+   * {@code \\s+}로 나눠 수직 탭(U+000B)까지 구분자로 봤고(LF·FF는 HTML5와 같음), 앞뒤 {@code trim()}도
+   * U+0000–U+0020 전체를 잘라 HTML5에 없는 글자를 구분자처럼 다뤘다. NBSP(U+00A0)·U+2028·U+3000 같은
+   * 비ASCII 공백은 HTML5처럼 <b>나누지 않는다</b> — {@code rel="canonical\u00a0alternate"}는 canonical이 아니다.
+   */
+  static boolean relHasCanonical(String rel) {
+    if (rel == null) return false;
+    int n = rel.length();
+    int i = 0;
+    while (i < n) {
+      while (i < n && isHtmlSpace(rel.charAt(i))) i++;
+      int start = i;
+      while (i < n && !isHtmlSpace(rel.charAt(i))) i++;
+      int len = i - start;
+      if (len == 9 && asciiRegionEqualsIgnoreCase(rel, start, "canonical")) return true;
+    }
+    return false;
+  }
+
+  /** v0.1.6: ASCII만 대소문자를 가리지 않고 {@code rel}의 [start, start+word.length())가 word인지. */
+  private static boolean asciiRegionEqualsIgnoreCase(String s, int start, String word) {
+    if (start < 0 || start + word.length() > s.length()) return false;
+    for (int k = 0; k < word.length(); k++) {
+      if (asciiLower(s.charAt(start + k)) != word.charAt(k)) return false;
+    }
+    return true;
   }
 
   /**
@@ -1733,13 +1806,10 @@ public final class AppUpdater {
       if (!attr.isEmpty() && !attrs.containsKey(attr)) attrs.put(attr, value);
     }
     if (name.equals("link")) {
-      String rel = attrs.get("rel");
-      if (rel == null) return null;
-      for (String token : rel.trim().toLowerCase(Locale.ROOT).split("\\s+")) {
-        if (!token.equals("canonical")) continue;
-        String tag = tagFromReleaseLocation(attrs.get("href"));
-        if (tag != null && isReleaseTag(tag)) return new String[] {tag, null, null};
-      }
+      // v0.1.6: HTML5 공백 토큰 집합 규칙(relHasCanonical) — rel="canonical alternate"·"alternate canonical" 등
+      if (!relHasCanonical(attrs.get("rel"))) return null;
+      String tag = tagFromReleaseLocation(attrs.get("href"));
+      if (tag != null && isReleaseTag(tag)) return new String[] {tag, null, null};
       return null;
     }
     String kind = attrs.get("property");

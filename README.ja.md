@@ -3,20 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.5**（`versionCode 15`）。
+現在のバージョン：**v0.1.6**（`versionCode 16`）。
 
-> **v0.1.5 — HTML5 属性状態機械（`attrStep`）· U+2028/U+2029 行区切り整理 · `Lang.format` 単一パス置換 · 最後の JSON バックアップ 1 行（`BackupStamp`）**
-> - **実用改善 — 最後の JSON バックアップ 1 行（`BackupStamp`、`MainActivity`）**: マイ路線のバックアップカード見出しの下に `마지막 JSON 백업: 2026-12-26 15:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음`（最後の JSON バックアップ時刻と当時の数）を 1 行で表示します。記録がないときは `마지막 JSON 백업: 아직 없음 — [백업 복사] 또는 [파일로 내보내기]로 저장하세요.`、バックアップ後に数が変わると末尾が ` · 이후 변경됨 — 다시 백업하세요` に変わります。[백업 복사] が成功したときと SAF ファイル書き出しが成功したときだけ記録し（`backup_stamp_v1`、`getAll()` で型安全に読み取り）、画面再生成後も保持します。
-> - **深掘り監査の修正（再現 + 回帰テスト）**: `AppUpdater.readHtmlTag` のタグ内引用符・境界判定を `prevSig` の推測から HTML5 属性状態機械 **`attrStep`** に置き換え、`=` の後（空白可）でのみ引用符値が開き、引用符なしの値の中の引用符・`=` は文字として扱い、閉じた値の直後に続く属性（`rel="canonical"href=…`）も読み、タグ内の `<` は新しいタグを始めません（壊れたタグが後ろの canonical リンクを分断しなくなりました）。`cleanupStaleApks` はシンボリックリンクの `cache/updates` ディレクトリを拒否します。`BackupCodec` は **U+2028/U+2029** を JSON 空白として認め、`\n` に整理し、書き出しで `\u2028`/`\u2029` にエスケープします。`BackupCodec.longValue`・`AppUpdater.num`・`GlassOpacity.parse`・入力欄は全角・アラビア数字と先頭の `+` を拒否します。クリップボード失敗を成功と案内していた [백업 복사]・[토큰 복사] を直し、[URL 복사] 失敗時は前のコピー状態を消しません。
-> - **検証**: `sh tests/run-tests.sh`（JVM + 実ソケット + ローカル HTTP スタブ、**2897 チェック**）、`zipalign -c 4`、`apksigner verify`（既存の v3-only キー）、`aapt dump badging`（versionCode 15、権限 8 個）。README 6 言語（韓国語優先）。
-> - **前バージョン（v0.1.4・versionCode 14）**: ショートカット URL コピー成功状態の強調（`CopyNote`）· ドレイン全体 150 ms 期限（`DRAIN_DEADLINE_MS`）· 0 バイトストリーム 64 回で停止（`HTML_ZERO_READ_LIMIT`）。**前バージョン（v0.1.3・versionCode 13）**: `SafePrefs` · APK シンボリックリンク対策 · `REQUEST_DEADLINE_MS` 5 秒期限 · `CountdownNote`。**前バージョン（v0.1.2・versionCode 12）**: `AlertMode` · Host/Origin 403 · HTML5 コメント `--!>`。 **前バージョン（v0.1.1）**: ショートカット設定チェック（`ShortcutCheck`）· 短い区間の事前通知が出発直後に鳴る問題を修正。
+> **v0.1.6 — HTML5 `rel` トークン集合（`relHasCanonical`）· タグ長の予算を文字（コードポイント）で計数 · C1 制御文字の整理 · 降車通知テストのプレビュー（`previewLine`/`testOutcome`）· 復帰時の状態再同期（`needsResumeRender`）· TOCTOU 対策の強化**
+> - **実用改善 — 降車通知テストのプレビュー（`AlertMode.previewLine` · `testOutcome`、`MainActivity`）**: 降車通知テストカードのボタン上に、現在の設定で実際に鳴る内容（音 + 振動 + 上部通知 / 振動 + 上部通知（音オフ）/ 振動のみ（通知権限なし）/ アプリ内案内のみ（振動 + 通知ポップアップオフ））を先に表示し、結果ダイアログも `AlertMode.testOutcome` に変えて、設定に関係なく「振動・通知が一緒に動作しました」と書いていたのを実際の動作に合わせました。
+> - **深掘り監査の修正（再現 + 回帰テスト）**: `AppUpdater` は `rel` を HTML5 の ASCII 空白トークン集合で分割し（`relHasCanonical` — `canonical alternate` を認識、垂直タブ・NBSP・U+2028・U+3000 は区切らない）、タグ長の予算をバイトではなくコードポイントで数え、韓国語の長いタイトルを含む canonical リンクタグが溢れて失われないようにしました。`TriggerServer` ラベルと `CopyNote.copiedLine` は C1 制御文字（U+0080–U+009F）を除去・空白化し、`BackupCodec` は C1 を `\uXXXX` で書き出します。`BackupStamp` は 16〜18 桁の時刻（`318857-05-21` のような年）を壊れた値として拒否します（`MAX_AT_MS`）。`isIntactApk` は `NOFOLLOW_LINKS` ストリーム 1 本 + `ZipInputStream`、`storeVerifiedApk` は残った `.part` を先に削除してハードリンク先を守り、`UpdateProvider.openFile` は `O_NOFOLLOW` + `S_ISREG` + `dup`。`MainActivity` は他のアプリからの復帰（`needsResumeRender`）と通知トグルの変更時に再描画し、`AlertMode`・`CountdownNote`・`CopyNote`・`BackupStamp` を同期します。
+> - **検証**: `sh tests/run-tests.sh`（JVM + 実ソケット + ローカル HTTP スタブ、**2949 チェック**）、`zipalign -c 4`、`apksigner verify`（v3-only 既存キー）、`aapt dump badging`（versionCode 16、権限 8 個）。README 6 言語（韓国語優先）。
+> - **前バージョン（v0.1.5・versionCode 15）**: HTML5 属性状態機械（`attrStep`）· U+2028/U+2029 · `Lang.format` · `BackupStamp`。**前バージョン（v0.1.4・versionCode 14）**: ショートカット URL コピー成功状態の強調（`CopyNote`）· ドレイン全体 150 ms 期限（`DRAIN_DEADLINE_MS`）· 0 バイトストリーム 64 回で停止（`HTML_ZERO_READ_LIMIT`）。**前バージョン（v0.1.3・versionCode 13）**: `SafePrefs` · APK シンボリックリンク対策 · `REQUEST_DEADLINE_MS` 5 秒期限 · `CountdownNote`。**前バージョン（v0.1.2・versionCode 12）**: `AlertMode` · Host/Origin 403 · HTML5 コメント `--!>`。**前バージョン（v0.1.1）**: ショートカット設定チェック（`ShortcutCheck`）· 短い区間の事前通知が出発直後に鳴る問題を修正。
 
 ## タブ構成
 
@@ -49,7 +49,7 @@ Webhook を呼び出せます。
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2804 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2949 チェック）
 ```
 
 署名（APK Signature Scheme v3 のみ、minSdk 28）：
@@ -109,7 +109,7 @@ docs/releases/             バージョン別リリースノート
 
 地下鉄の駅リストは各路線の韓国語版 Wikipedia の駅一覧表から取得し、梁山線・2号線梁山中央の開通状況（2026-12-31）は 2026-12-11〜24 日に報じられた釜山交通公社・釜山市の発表に従いました。予想時間は公開された全線所要時間を路線別平均速度に換算した近似値（1号線 0.52 · 2号線 0.51 · 3号線 0.50 · 4号線 0.52 · 東海線 0.84 · 釜山–金海軽電鉄 0.60 · 梁山線 0.50 km/分）で、乗換・待ち時間は含みません。乗換案内は駅表の接続路線を対称確認したもので、梁山線老圃・梁山中央の改札を通らずに乗換は釜山交通公社 2026-12-24 発表に基づきます。バス・市外バスの例は 2026-12-26 に公開資料で確認し、出典は [docs/SOURCES.md](docs/SOURCES.md) にあります。時刻表や運賃は変わるため、乗車前に運行事業者の公式情報を確認してください。
 
-v0.1.5 で実機確認していないもの：**最後の JSON バックアップ 1 行**（`BackupStamp` — カードのキャプション描画と実際のクリップボード書き込みの成功/失敗）、実機 Android でのリンクされた `cache/updates` 拒否、実際の GitHub リリース HTML の属性境界（`attrStep`）。v0.1.4 で実機確認していないもの：**ショートカット URL コピー成功状態の強調**（`CopyNote` — `✓ 복사됨` ボタン・状態行・点検カードのコールアウトの実際の描画とクリップボード書き込み）、実 Wi-Fi でクライアントが滴り続けても 150 ms 後にサーバーのスロットが解放されるかと 503 拒否ソケットの整理、Android での `LinkOption.NOFOLLOW_LINKS` オープン、実際の GitHub リリース HTML の引用符境界。前のバージョンからの限界：**乗車中の時間補正の1行表示**（`CountdownNote`）と補正を反映した進捗バーの実際の描画（文言・計算は JVM テストとソース契約テストのみ）、実機・実ファイルシステムでの**シンボリックリンク拒否**（`isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider` — ローカル JVM ファイルシステムテストのみ。Android の `UpdateProvider` はソース契約テストのみ）、実 Wi-Fi での **slowloris・過剰接続の 503 拒否**の体感（ローカルソケットテストのみ）、OPPO Pad Mini（OPD2515）などの実機でのインストール・実行とカウントダウンカードの実際のレイアウト（360dp 予算・文言は JVM 単体テストのみ）、実際の iPhone ショートカットや他ウェブページからの Host/Origin 403 拒否、SAF ファイル選択画面、実際の GitHub リリース HTML、実際の動画アプリでのメディア一時停止・無音通知チャンネル・振動パターン、公共データポータルのリアルタイム到着 API（キー保管フックのみ）。
+v0.1.6 で実機確認していないもの：**降車通知テストのプレビュー**（`AlertMode.previewLine`·`testOutcome` の描画）、他のアプリからの復帰時の再描画（`needsResumeRender`）と通知トグル即時更新の体感、Android 実機の `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 経路（ソース契約テストのみ）、実際の GitHub リリース HTML の複数トークン `rel`。v0.1.5 で実機確認していないもの：**最後の JSON バックアップ 1 行**（`BackupStamp` — カードのキャプション描画と実際のクリップボード書き込みの成功/失敗）、実機 Android でのリンクされた `cache/updates` 拒否、実際の GitHub リリース HTML の属性境界（`attrStep`）。v0.1.4 で実機確認していないもの：**ショートカット URL コピー成功状態の強調**（`CopyNote` — `✓ 복사됨` ボタン・状態行・点検カードのコールアウトの実際の描画とクリップボード書き込み）、実 Wi-Fi でクライアントが滴り続けても 150 ms 後にサーバーのスロットが解放されるかと 503 拒否ソケットの整理、Android での `LinkOption.NOFOLLOW_LINKS` オープン、実際の GitHub リリース HTML の引用符境界。前のバージョンからの限界：**乗車中の時間補正の1行表示**（`CountdownNote`）と補正を反映した進捗バーの実際の描画（文言・計算は JVM テストとソース契約テストのみ）、実機・実ファイルシステムでの**シンボリックリンク拒否**（`isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider` — ローカル JVM ファイルシステムテストのみ。Android の `UpdateProvider` はソース契約テストのみ）、実 Wi-Fi での **slowloris・過剰接続の 503 拒否**の体感（ローカルソケットテストのみ）、OPPO Pad Mini（OPD2515）などの実機でのインストール・実行とカウントダウンカードの実際のレイアウト（360dp 予算・文言は JVM 単体テストのみ）、実際の iPhone ショートカットや他ウェブページからの Host/Origin 403 拒否、SAF ファイル選択画面、実際の GitHub リリース HTML、実際の動画アプリでのメディア一時停止・無音通知チャンネル・振動パターン、公共データポータルのリアルタイム到着 API（キー保管フックのみ）。
 
 ## ライセンス
 

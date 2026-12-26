@@ -45,13 +45,15 @@ public final class CopyNote {
   /**
    * v0.1.5: 복사 상태 줄은 한 줄이어야 한다. 라벨·호스트에 섞여 들어온 줄바꿈(\n·\r·\t)과
    * U+2028·U+2029(줄·문단 구분자), 그 밖의 제어 글자는 공백으로 바꾸고 앞뒤를 다듬는다.
+   * v0.1.6: C1 제어 글자(U+0080–U+009F — U+0085 NEL, U+009B CSI 등)도 제어 글자다. 예전에는
+   * 0x7F까지만 걸러(C0·DEL만) C1이 복사 상태 줄에 그대로 남았다.
    */
   static String oneLine(String s) {
     if (s == null) return "";
     StringBuilder sb = new StringBuilder(s.length());
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
-      if (c == '\n' || c == '\r' || c == '\t' || c == '\u2028' || c == '\u2029' || c < 0x20 || c == 0x7f) {
+      if (c == '\n' || c == '\r' || c == '\t' || c == '\u2028' || c == '\u2029' || Character.isISOControl(c)) {
         sb.append(' ');
       } else {
         sb.append(c);

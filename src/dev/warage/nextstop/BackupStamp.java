@@ -45,7 +45,14 @@ public final class BackupStamp {
 
   private static final String ENCODE_FORMAT = "%d|%d|%d|%d|%d";
 
-  /** 한 번의 백업 기록. 수는 모두 0 이상으로 보정한다. */
+  /**
+   * v0.1.6: 기록할 수 있는 가장 늦은 시각(ms). UTC+14:00에서도 연도가 네 자리(9999)로 끝나
+   * {@code yyyy-MM-dd HH:mm} 날짜가 언제나 16자다. 예전에는 16~18자리 atMs(예: 9999999999999999)를
+   * 받아들여 카드에 {@code 318857-05-21 02:46} 같은 다섯~여덟 자리 연도가 나왔다.
+   */
+  public static final long MAX_AT_MS = 253402300799999L - 14L * 60L * 60L * 1000L; // 9999-12-31 23:59 UTC+14
+
+  /** 한 번의 백업 기록. 수는 모두 0 이상, 시각은 0~{@link #MAX_AT_MS}로 보정한다. */
   public static final class Stamp {
     public final long atMs;
     public final int routes;
@@ -54,7 +61,7 @@ public final class BackupStamp {
     public final int aliases;
 
     public Stamp(long atMs, int routes, int pinned, int recent, int aliases) {
-      this.atMs = Math.max(0L, atMs);
+      this.atMs = Math.min(MAX_AT_MS, Math.max(0L, atMs));
       this.routes = Math.max(0, routes);
       this.pinned = Math.max(0, pinned);
       this.recent = Math.max(0, recent);
@@ -62,11 +69,11 @@ public final class BackupStamp {
     }
   }
 
-  /** 시각을 {@code yyyy-MM-dd HH:mm}으로. zone이 null이면 UTC, 음수 시각은 0으로 본다. */
+  /** 시각을 {@code yyyy-MM-dd HH:mm}으로. zone이 null이면 UTC, 범위 밖 시각은 0~{@link #MAX_AT_MS}로 보정한다. */
   public static String stampText(long atMs, TimeZone zone) {
     SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
     f.setTimeZone(zone == null ? TimeZone.getTimeZone("UTC") : zone);
-    return f.format(new Date(Math.max(0L, atMs)));
+    return f.format(new Date(Math.min(MAX_AT_MS, Math.max(0L, atMs))));
   }
 
   /** 저장용 문자열 {@code at|routes|pinned|recent|aliases}. */
@@ -75,7 +82,10 @@ public final class BackupStamp {
     return String.format(Locale.US, ENCODE_FORMAT, s.atMs, s.routes, s.pinned, s.recent, s.aliases);
   }
 
-  /** 저장값을 풀어 돌려준다. 형식이 다르거나 숫자가 0~9 ASCII 숫자가 아니면 null. */
+  /**
+   * 저장값을 풀어 돌려준다. 형식이 다르거나 숫자가 0~9 ASCII 숫자가 아니면, 또는 시각이
+   * 0~{@link #MAX_AT_MS} 밖이면(예: 16~18자리 시각 → 다섯 자리 이상의 연도) null.
+   */
   public static Stamp decode(String raw) {
     if (raw == null) return null;
     String[] p = raw.trim().split("\\|", -1);
@@ -86,6 +96,7 @@ public final class BackupStamp {
       if (n == null) return null;
       v[i] = n;
     }
+    if (v[0].longValue() > MAX_AT_MS) return null;
     if (v[1].longValue() > Integer.MAX_VALUE || v[2].longValue() > Integer.MAX_VALUE
         || v[3].longValue() > Integer.MAX_VALUE || v[4].longValue() > Integer.MAX_VALUE) {
       return null;
