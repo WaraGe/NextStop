@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.1";
+  public static final String VERSION = "0.1.2";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1227,6 +1227,14 @@ public final class AppUpdater {
    * 또한 HTML5의 빈 주석 {@code <!-->}·{@code <!--->}는 여는 즉시 닫히도록 했다(예전에는 문서 끝까지
    * 주석으로 삼켜 뒤의 canonical 링크를 보지 못했다). 두 규칙 모두 바이트 단위 상태 기계라
    * 청크 경계와 무관하고, 모든 바이트를 한 번씩만 보므로 선형 시간이다.
+   *
+   * <p>v0.1.2: 주석을 HTML5의 6상태(comment start · comment start dash · comment · comment end
+   * dash · comment end · comment end bang)로 구현하고, {@code <!} 선언 뒤를 주석("<!--") ·
+   * {@code <![CDATA[…]]>} · {@code <!DOCTYPE …>} · bogus comment로 나눈다. 이전에는
+   * {@code <!-- x --!>}가 주석을 닫지 않아 뒤의 canonical을 놓쳤고, {@code <!>}·{@code <!->}
+   * bogus comment가 다음 '>'까지 삼켰으며, CDATA 내용의 '>'·DOCTYPE 인용 문자열 안의 '>'에서
+   * 구역이 일찍 끝나 가짜 canonical/링크를 집었다. 모두 상태 기계 안에서 고치고 1바이트 청크까지
+   * 같은 결과를 낸다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
@@ -1245,13 +1253,27 @@ public final class AppUpdater {
     boolean budgetStopped = false;
     byte[] buf = new byte[8 * 1024];
 
-    boolean inTag = false;
+    // v0.1.2: HTML5 토크나이저의 주석 6상태(comment start · comment start dash · comment · comment
+    // end dash · comment end · comment end bang)와 bogus comment · DOCTYPE · CDATA 구역을 명시적
+    // 상태로 나눈다. 상태 번호 2 이상은 모두 "건너뛰는 구역"(폴백 KMP를 끊는다).
+    final int ST_DATA = 0;
+    final int ST_TAG = 1;
+    final int ST_COMMENT_START = 2;
+    final int ST_COMMENT_START_DASH = 3;
+    final int ST_COMMENT = 4;
+    final int ST_COMMENT_END_DASH = 5;
+    final int ST_COMMENT_END = 6;
+    final int ST_COMMENT_END_BANG = 7;
+    final int ST_BOGUS = 8;
+    final int ST_DOCTYPE = 9;
+    final int ST_CDATA = 10;
+    final String DOCTYPE_OPEN = "<!doctype"; // ASCII 대소문자 무시
+    final String CDATA_OPEN = "<![CDATA["; // 대소문자 구분(HTML5 외래 콘텐츠·XML)
+
+    int state = ST_DATA;
     boolean tagOverflow = false;
-    boolean inComment = false;
-    boolean inBogus = false;
-    /** v0.1.1: 방금 {@code <!--}를 읽어 아직 주석 내용이 없는 상태(빈 주석 {@code <!-->}·{@code <!--->}). */
-    boolean commentStart = false;
-    int commentDashes = 0;
+    char doctypeQuote = 0;
+    int cdataBrackets = 0;
     char quote = 0;
     char prevSig = 0;
     StringBuilder currentTag = new StringBuilder();
@@ -1271,9 +1293,9 @@ public final class AppUpdater {
         char c = (char) (b & 0xff);
 
         // ---- 폴백 KMP: 첫 /releases/tag/<tag> ----
-        // v0.1.1: 주석·선언(<!DOCTYPE>·<![CDATA[…]]>)·처리 명령어(<?…?>) 안의 링크는 링크가 아니다.
-        // 건너뛰는 구역은 글자 흐름을 끊으므로 진행 중이던 마커/태그 후보를 버린다.
-        if (inComment || inBogus) {
+        // v0.1.1: 주석·선언(<!DOCTYPE>·<![CDATA[…]]>)·처리 명령어(<?…?>)·bogus comment 안의 링크는
+        // 링크가 아니다. 건너뛰는 구역은 글자 흐름을 끊으므로 진행 중이던 마커/태그 후보를 버린다.
+        if (state >= ST_COMMENT_START) {
           tagBuf = null;
           matched = 0;
         } else if (fallbackTag == null) {
@@ -1305,34 +1327,77 @@ public final class AppUpdater {
           }
         }
 
-        // ---- HTML 태그 스캐너 ----
-        if (inComment) {
-          if (c == '-') {
-            commentDashes++;
-          } else {
-            // v0.1.1: HTML5는 {@code <!-->}·{@code <!--->}를 빈 주석으로 보고 여는 즉시 닫는다.
-            // 예전에는 이 둘을 문서 끝까지 주석으로 삼켜 뒤의 canonical 링크를 놓쳤다.
-            boolean abrupt = commentStart && (commentDashes == 0 || commentDashes == 1);
-            if (c == '>' && (commentDashes >= 2 || abrupt)) inComment = false;
-            commentDashes = 0;
-            commentStart = false;
-          }
-          continue;
-        }
-        if (inBogus) {
-          if (c == '>') inBogus = false;
-          continue;
-        }
-        if (!inTag) {
-          if (c == '<') {
-            inTag = true;
-            tagOverflow = false;
-            quote = 0;
-            prevSig = 0;
-            currentTag.setLength(0);
-            currentTag.append('<');
-          }
-          continue;
+        // ---- HTML5 주석 6상태 · bogus comment · DOCTYPE · CDATA ----
+        switch (state) {
+          case ST_COMMENT_START:
+            // "<!--" 직후. '-'면 comment start dash, '>'면 빈 주석 즉시 닫힘(<!-->), 그 밖은 주석 본문.
+            if (c == '-') state = ST_COMMENT_START_DASH;
+            else if (c == '>') state = ST_DATA;
+            else state = ST_COMMENT;
+            continue;
+          case ST_COMMENT_START_DASH:
+            // "<!--" + '-' 직후. '-'면 comment end("<!---->"), '>'면 즉시 닫힘(<!--->).
+            if (c == '-') state = ST_COMMENT_END;
+            else if (c == '>') state = ST_DATA;
+            else state = ST_COMMENT;
+            continue;
+          case ST_COMMENT:
+            if (c == '-') state = ST_COMMENT_END_DASH;
+            continue;
+          case ST_COMMENT_END_DASH:
+            // 본문의 '-' 하나 뒤. '-'가 이어지면 comment end, 아니면 다시 본문.
+            state = c == '-' ? ST_COMMENT_END : ST_COMMENT;
+            continue;
+          case ST_COMMENT_END:
+            // 본문의 "--" 뒤. '>'면 닫힘, '!'면 comment end bang("--!>"), '-'면 end 유지, 그 밖은 본문.
+            if (c == '>') state = ST_DATA;
+            else if (c == '!') state = ST_COMMENT_END_BANG;
+            else if (c != '-') state = ST_COMMENT;
+            continue;
+          case ST_COMMENT_END_BANG:
+            // v0.1.2: HTML5 comment end bang 상태 — "--!>"도 주석을 닫는다.
+            // "--!-" 뒤의 '>'는 닫지 않는다(스펙: comment end dash로 가고 '>'는 본문 글자).
+            if (c == '>') state = ST_DATA;
+            else if (c == '-') state = ST_COMMENT_END_DASH;
+            else state = ST_COMMENT;
+            continue;
+          case ST_BOGUS:
+            // "<?…" · "<!…"(주석·DOCTYPE·CDATA가 아닌 선언) — 첫 '>'에서 닫힌다.
+            if (c == '>') state = ST_DATA;
+            continue;
+          case ST_DOCTYPE:
+            // v0.1.2: DOCTYPE의 PUBLIC/SYSTEM 인용 문자열 안 '>'는 선언을 끝내지 않는다.
+            if (doctypeQuote != 0) {
+              if (c == doctypeQuote) doctypeQuote = 0;
+            } else if (c == '"' || c == '\'') {
+              doctypeQuote = c;
+            } else if (c == '>') {
+              state = ST_DATA;
+            }
+            continue;
+          case ST_CDATA:
+            // v0.1.2: "<![CDATA["는 "]]>"까지 통째로 건너뛴다(내용에 '>'가 있어도 링크가 아니다).
+            if (c == ']') {
+              cdataBrackets++;
+            } else if (c == '>' && cdataBrackets >= 2) {
+              state = ST_DATA;
+              cdataBrackets = 0;
+            } else {
+              cdataBrackets = 0;
+            }
+            continue;
+          case ST_DATA:
+            if (c == '<') {
+              state = ST_TAG;
+              tagOverflow = false;
+              quote = 0;
+              prevSig = 0;
+              currentTag.setLength(0);
+              currentTag.append('<');
+            }
+            continue;
+          default:
+            break; // ST_TAG — 아래 태그 처리
         }
         // --- 태그 안 ---
         if (quote != 0) {
@@ -1341,34 +1406,67 @@ public final class AppUpdater {
           else tagOverflow = true;
           continue;
         }
-        if (currentTag.length() == 1 && (c == '!' || c == '?')) {
-          currentTag.append(c);
-          if (c == '?') {
-            inTag = false;
-            inBogus = true;
-          }
-          continue;
-        }
-        if (currentTag.length() == 2 && currentTag.charAt(1) == '!') {
-          // "<!": 다음이 '-'면 주석 후보, 아니면 DOCTYPE 같은 선언
-          if (c == '-') {
+        int tagLen = currentTag.length();
+        if (tagLen == 1) {
+          if (c == '!') {
             currentTag.append(c);
             continue;
           }
-          inTag = false;
-          inBogus = true;
-          continue;
+          if (c == '?') {
+            state = ST_BOGUS; // 처리 명령어 <?… 는 bogus comment로서 첫 '>'까지
+            continue;
+          }
         }
-        if (currentTag.length() == 3 && currentTag.charAt(1) == '!' && currentTag.charAt(2) == '-') {
-          // "<!-": 다음이 '-'면 "<!--" 주석 시작
-          if (c == '-') {
-            inTag = false;
-            inComment = true;
-            commentStart = true;
-            commentDashes = 0;
+        if (tagLen >= 2 && currentTag.charAt(1) == '!') {
+          // v0.1.2: "<!" 뒤는 "<!--"(주석) · "<![CDATA[" · "<!DOCTYPE" · 그 밖(bogus comment)로 나눈다.
+          // bogus comment는 바로 그 '>'에서 닫히므로(<!>, <!->) 닫는 '>'를 따로 소비하지 않는다.
+          if (tagLen == 2) {
+            if (c == '-') {
+              currentTag.append(c);
+              continue;
+            }
+            if (c == '[') {
+              currentTag.append(c);
+              continue;
+            }
+            if (c == 'd' || c == 'D') {
+              currentTag.append('d');
+              continue;
+            }
+            state = c == '>' ? ST_DATA : ST_BOGUS;
+            continue;
+          }
+          if (tagLen == 3 && currentTag.charAt(2) == '-') {
+            // "<!-": 다음이 '-'면 "<!--" 주석 시작, 아니면 bogus(이 '>' 하나로 닫힐 수 있다).
+            if (c == '-') {
+              state = ST_COMMENT_START;
+            } else {
+              state = c == '>' ? ST_DATA : ST_BOGUS;
+            }
+            continue;
+          }
+          if (currentTag.charAt(2) == '[') {
+            // "<![CDATA[" 후보 — 한 글자라도 다르면 bogus comment.
+            if (tagLen < CDATA_OPEN.length() && c == CDATA_OPEN.charAt(tagLen)) {
+              currentTag.append(c);
+              if (tagLen + 1 == CDATA_OPEN.length()) {
+                state = ST_CDATA;
+                cdataBrackets = 0;
+              }
+            } else {
+              state = c == '>' ? ST_DATA : ST_BOGUS;
+            }
+            continue;
+          }
+          // "<!DOCTYPE" 후보(currentTag의 'd'는 소문자로 보관). 한 글자라도 다르면 bogus comment.
+          if (tagLen < DOCTYPE_OPEN.length() && asciiLower(c) == DOCTYPE_OPEN.charAt(tagLen)) {
+            currentTag.append(c);
+            if (tagLen + 1 == DOCTYPE_OPEN.length()) {
+              state = ST_DOCTYPE;
+              doctypeQuote = 0;
+            }
           } else {
-            inTag = false;
-            inBogus = true;
+            state = c == '>' ? ST_DATA : ST_BOGUS;
           }
           continue;
         }
@@ -1379,7 +1477,7 @@ public final class AppUpdater {
           continue;
         }
         if (c == '>') {
-          inTag = false;
+          state = ST_DATA;
           if (!tagOverflow) {
             currentTag.append(c);
             String[] found = parseReleaseMetaTag(currentTag.toString());
@@ -1392,7 +1490,7 @@ public final class AppUpdater {
           continue;
         }
         if (c == '<') {
-          inTag = true;
+          state = ST_TAG;
           tagOverflow = false;
           quote = 0;
           prevSig = 0;
@@ -1499,6 +1597,11 @@ public final class AppUpdater {
 
   private static boolean isHtmlSpace(char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
+  }
+
+  /** ASCII 대문자만 소문자로(HTML5의 ASCII case-insensitive 비교용). */
+  private static char asciiLower(char c) {
+    return (c >= 'A' && c <= 'Z') ? (char) (c + 32) : c;
   }
 
   private static boolean isReleaseTagByte(byte b) {

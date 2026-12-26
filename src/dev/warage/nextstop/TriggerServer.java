@@ -274,15 +274,53 @@ public final class TriggerServer {
               "{\"ok\":false,\"error\":\"too_many_connections\"}"));
     } catch (IOException | RuntimeException ignored) {
     } finally {
+      InputStream in = null;
       try {
-        socket.close();
-      } catch (IOException ignored) {
+        in = socket.getInputStream();
+      } catch (IOException | RuntimeException ignored) {
       }
+      finishConnection(socket, in);
+    }
+  }
+
+  /**
+   * v0.1.2: 응답을 다 보낸 뒤 연결을 닫는 공통 마무리.
+   *
+   * <p>모든 응답은 {@code Connection: close}를 달고 한 요청만 처리한다. 413(본문 과대)·431(헤더 과대)·
+   * 400(밀수 의심)·403(Host/Origin 차단)·408(시간 초과)처럼 <b>요청 본문을 다 읽지 않고</b> 응답한
+   * 경우, 수신 버퍼에 남은 요청 바이트를 그대로 둔 채 {@code close()}하면 TCP가 RST를 보내 단축어가
+   * 응답 대신 '연결 끊김'을 볼 수 있고, 남은 바이트가 다음 요청인 척 섞일 여지도 있다. 여기서는
+   * 반쪽 닫기({@code shutdownOutput})로 응답의 끝(FIN)을 먼저 알리고, 남은 바이트를 정해진 상한
+   * (64KB · 150ms)까지만 흘려 버린 뒤 닫는다. 흘려 버린 바이트는 절대 다시 해석하지 않는다
+   * (요청 밀수 차단).
+   */
+  private static void finishConnection(Socket socket, InputStream in) {
+    try {
+      socket.shutdownOutput();
+    } catch (IOException | RuntimeException ignored) {
+    }
+    if (in != null) {
+      try {
+        socket.setSoTimeout(150);
+        byte[] sink = new byte[4096];
+        int drained = 0;
+        while (drained < 64 * 1024) {
+          int n = in.read(sink);
+          if (n < 0) break;
+          drained += n;
+        }
+      } catch (IOException | RuntimeException ignored) {
+      }
+    }
+    try {
+      socket.close();
+    } catch (IOException ignored) {
     }
   }
 
   private void handleConnection(Socket socket) {
     boolean head = false;
+    InputStream in = null;
     try {
       socket.setSoTimeout(3000);
       String remote = "";
@@ -290,7 +328,7 @@ public final class TriggerServer {
         remote = socket.getInetAddress() == null ? "" : socket.getInetAddress().getHostAddress();
       } catch (RuntimeException ignored) {
       }
-      InputStream in = socket.getInputStream();
+      in = socket.getInputStream();
       String rawRequestLine = readLine(in, MAX_HEADER_BYTES);
       if (rawRequestLine == null || rawRequestLine.isEmpty()) return;
       if (rawRequestLine.length() > MAX_HEADER_BYTES) {
@@ -328,7 +366,9 @@ public final class TriggerServer {
           if (headers.containsKey(name)) {
             // v0.0.4: 같은 Content-Length가 서로 다른 값으로 두 번 오면 요청 밀수(앞뒀다 뒤에
             // 다른 길이의 본문을 붙이는 수법)를 막기 위해 400으로 거절한다. 같은 값의 중복은 무시.
-            if (name.equals("content-length") && !headers.get(name).equals(value)) {
+            // v0.1.2: 서로 다른 Host 헤더 두 개도 같은 이유로 400이다.
+            boolean differs = !headers.get(name).equals(value);
+            if (differs && (name.equals("content-length") || name.equals("host"))) {
               writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
                   "{\"ok\":false,\"error\":\"bad_request\"}"), !head);
               return;
@@ -361,6 +401,16 @@ public final class TriggerServer {
             contentType = value.toLowerCase(Locale.ROOT);
           }
         }
+      }
+      // v0.1.2: 요청 밀수 차단 — Transfer-Encoding과 Content-Length를 함께 보내거나, 이 서버가
+      // 본문 경계를 해석하지 않는 Transfer-Encoding(chunked 등)을 보내면 서버와 클라이언트가 본문의
+      // 끝을 다르게 볼 수 있다. 본문을 다 읽지 않고 곧바로 Connection: close 응답을 보낸다.
+      String transferEncoding = headers.get("transfer-encoding");
+      if (transferEncoding != null) {
+        String code = headers.containsKey("content-length") ? "bad_request" : "unsupported_transfer_encoding";
+        writeResponse(socket.getOutputStream(), new Response(400, "Bad Request",
+            "{\"ok\":false,\"error\":\"" + code + "\"}"), !head);
+        return;
       }
       String body = "";
       if (contentLengthTooLarge || contentLength > MAX_BODY_BYTES) {
@@ -407,10 +457,7 @@ public final class TriggerServer {
       }
     } catch (IOException ignored) {
     } finally {
-      try {
-        socket.close();
-      } catch (IOException ignored) {
-      }
+      finishConnection(socket, in);
     }
   }
 
@@ -490,6 +537,21 @@ public final class TriggerServer {
       Map<String, String> headers) {
     String m = method == null ? "" : method.trim().toUpperCase(Locale.ROOT);
     String path = target == null ? "/" : target;
+    // v0.1.2: Host/Origin 경계 — 로컬 서버를 노린 DNS 리바인딩·다른 웹페이지의 교차 출처 요청을 403으로 막는다.
+    if (headers != null) {
+      String hostHeader = headerValue(headers, "host");
+      if (hostHeader != null && !isAllowedHost(hostHeader)) {
+        return new Result(new Response(403, "Forbidden", "{\"ok\":false,\"error\":\"forbidden_host\"}"), null, null);
+      }
+      String origin = headerValue(headers, "origin");
+      if (origin != null && !originSameAsHost(origin, hostHeader)) {
+        return new Result(new Response(403, "Forbidden", "{\"ok\":false,\"error\":\"forbidden_origin\"}"), null, null);
+      }
+      String site = headerValue(headers, "sec-fetch-site");
+      if (site != null && site.trim().equalsIgnoreCase("cross-site")) {
+        return new Result(new Response(403, "Forbidden", "{\"ok\":false,\"error\":\"forbidden_origin\"}"), null, null);
+      }
+    }
     String query = "";
     int q = path.indexOf('?');
     if (q >= 0) {
@@ -580,6 +642,114 @@ public final class TriggerServer {
       }
     }
     return null;
+  }
+
+  /**
+   * v0.1.2: Host 헤더 경계. iPhone 단축어는 {@code http://<LAN IP>:<port>}처럼 IP 리터럴(또는
+   * localhost · 점 없는 기기 이름)로 접속한다. 공격 웹페이지가 DNS 리바인딩으로 이 로컬 서버에
+   * 닿는 것을 막기 위해 점이 있는 일반 도메인 이름(예: evil.example · 127.0.0.1.nip.io)은 거절한다.
+   * 허용: IPv4/IPv6 리터럴 · localhost · 점 없는 이름 · .local/.localhost/.lan/.home.arpa 로 끝나는
+   * 로컬 이름. 포트({@code :8765})는 형식만 맞으면 된다.
+   */
+  public static boolean isAllowedHost(String hostHeader) {
+    if (hostHeader == null) return false;
+    String h = hostHeader.trim();
+    if (h.isEmpty() || h.length() > 255) return false;
+    for (int i = 0; i < h.length(); i++) {
+      char ch = h.charAt(i);
+      if (ch <= 0x20 || ch == '/' || ch == '\\' || ch == '@' || ch == '?' || ch == '#') return false;
+    }
+    if (h.charAt(0) == '[') {
+      int close = h.indexOf(']');
+      if (close < 0) return false;
+      String rest = h.substring(close + 1);
+      if (!rest.isEmpty()
+          && !(rest.length() > 1 && rest.charAt(0) == ':' && isAsciiDigits(rest.substring(1)))) {
+        return false;
+      }
+      return isIpv6Literal(h.substring(1, close));
+    }
+    String name = h;
+    int colon = h.indexOf(':');
+    if (colon >= 0) {
+      if (h.indexOf(':', colon + 1) >= 0) return isIpv6Literal(h); // 대괄호 없는 IPv6 리터럴
+      String port = h.substring(colon + 1);
+      if (!isAsciiDigits(port)) return false;
+      name = h.substring(0, colon);
+    }
+    if (name.isEmpty()) return false;
+    if (isIpv4Literal(name) || isIpv6Literal(name)) return true;
+    String lower = name.toLowerCase(Locale.ROOT);
+    if (lower.equals("localhost") || lower.equals("localhost.")) return true;
+    if (lower.endsWith(".localhost") || lower.endsWith(".local") || lower.endsWith(".lan")
+        || lower.endsWith(".home.arpa")) {
+      return true;
+    }
+    return lower.indexOf('.') < 0; // 점 없는 이름만 허용 — 점이 있는 도메인은 DNS 리바인딩 방지로 거절
+  }
+
+  /**
+   * v0.1.2: Origin 헤더 경계. 이 서버는 웹 화면을 제공하지 않으므로, 브라우저가 보낸 Origin은
+   * 같은 출처({@code http://<Host 헤더와 같은 authority>})일 때만 허용한다. 다른 웹페이지
+   * ({@code https://evil…} 또는 {@code null})에서 보낸 요청은 403이다. Origin 헤더가 없으면
+   * (iPhone 단축어 · 앱의 [테스트] 연결) 검사하지 않는다.
+   */
+  public static boolean originSameAsHost(String origin, String hostHeader) {
+    if (origin == null || hostHeader == null) return false;
+    String o = origin.trim().toLowerCase(Locale.ROOT);
+    String h = hostHeader.trim().toLowerCase(Locale.ROOT);
+    if (!o.startsWith("http://")) return false;
+    String authority = o.substring("http://".length());
+    int slash = authority.indexOf('/');
+    if (slash >= 0) authority = authority.substring(0, slash);
+    if (authority.isEmpty()) return false;
+    if (h.endsWith(":80")) h = h.substring(0, h.length() - 3);
+    if (authority.endsWith(":80")) authority = authority.substring(0, authority.length() - 3);
+    return authority.equals(h);
+  }
+
+  private static boolean isIpv4Literal(String s) {
+    if (s == null) return false;
+    int dots = 0;
+    int part = 0;
+    int digits = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '.') {
+        if (digits == 0 || part > 255) return false;
+        dots++;
+        part = 0;
+        digits = 0;
+      } else if (c >= '0' && c <= '9') {
+        if (++digits > 3) return false;
+        part = part * 10 + (c - '0');
+      } else {
+        return false;
+      }
+    }
+    return dots == 3 && digits > 0 && part <= 255;
+  }
+
+  private static boolean isIpv6Literal(String s) {
+    if (s == null || s.length() < 3 || s.indexOf(':') < 0) return false;
+    int pct = s.indexOf('%');
+    int end = pct < 0 ? s.length() : pct;
+    for (int i = 0; i < end; i++) {
+      char c = s.charAt(i);
+      boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+          || c == ':' || c == '.';
+      if (!hex) return false;
+    }
+    if (pct >= 0) {
+      if (pct == s.length() - 1) return false;
+      for (int i = pct + 1; i < s.length(); i++) {
+        char c = s.charAt(i);
+        boolean zone = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || c == '_' || c == '-' || c == '.' || c == '%';
+        if (!zone) return false;
+      }
+    }
+    return true;
   }
 
   /** 비어 있지 않은 0~9 ASCII 숫자 문자열인지. 자릿수 제한은 헤더 줄 길이 상한이 맡는다(넘침은 413). */

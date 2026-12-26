@@ -133,6 +133,15 @@ public final class ShortcutCheck {
   }
 
   /**
+   * v0.1.2: 로컬 트리거 서버의 보안 경계 한 줄 — 단축어 안내 카드에 그대로 보여 준다.
+   * 서버는 이 기기의 IP·localhost 같은 로컬 Host와 같은 출처의 요청만 받고, 외부 도메인(DNS
+   * 리바인딩) · 다른 웹페이지(Origin)의 요청은 403으로 거절한다(TriggerServer v0.1.2).
+   */
+  public static String boundaryNote() {
+    return "보안: 로컬 주소(Host)로 온 요청만 응답합니다 — 외부 도메인·다른 웹페이지의 요청은 403으로 거절합니다.";
+  }
+
+  /**
    * v0.1.1: 360dp 화면의 카드 안쪽(288dp)에 들어가는지 보는 배지 폭 추정(dp, 좌우 패딩 16dp 포함).
    * {@link AppSummary#badgeWidthDp(String)}와 같은 보수적 글자 폭을 쓴다.
    */

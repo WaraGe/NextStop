@@ -322,7 +322,8 @@ public final class NextStopService extends Service {
       int minutes = intent.getIntExtra(EXTRA_MINUTES, 10);
       int stops = intent.getIntExtra(EXTRA_STOPS, 0);
       int preMode = AlightSettings.normalizePreMode(intent.getIntExtra(EXTRA_PRE_MODE, AlightSettings.DEFAULT_PRE_MODE));
-      int preValue = AlightSettings.normalizePreValue(preMode, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
+      // v0.1.2: preAlertPlan의 결과(1분 구간 = 0 · 미리 알림 없음)를 서비스 입구에서 1로 되돌리지 않는다.
+      int preValue = AlightSettings.normalizePlanValue(preMode, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
       if (preMode == RideCountdown.MODE_STOPS && stops <= 0) {
         // 정거장 수를 모르면 분 단위 미리 알림으로 대체(값은 분으로 해석).
         preMode = RideCountdown.MODE_MINUTES;

@@ -122,7 +122,19 @@ public final class AlightSettings {
     return Math.max(1, Math.min(2, value));
   }
 
+  /**
+   * v0.1.2: 서비스가 Intent로 받는 계획값(미리 알림 없음 = 0 허용)을 정리한다.
+   * 설정값(1~30 / 1~2)과 달리 {@link #preAlertPlan(int, int, int, int)}의 결과는 1분 구간에서
+   * 0(미리 알림 없음)을 돌려주므로 서비스 입구에서 0을 1로 되돌리지 않는다.
+   */
+  public static int normalizePlanValue(int mode, int value) {
+    if (mode == RideCountdown.MODE_MINUTES) return Math.max(0, Math.min(30, value));
+    return Math.max(1, Math.min(2, value));
+  }
+
   public static String preLabel(int mode, int value) {
+    // v0.1.2: 0 = 미리 알림 없음(1분짜리 짧은 구간은 출발 직후에 울리므로 아예 끈다).
+    if (value <= 0) return "없음";
     if (mode == RideCountdown.MODE_MINUTES) return value + "분 전";
     return value + "정거장 전";
   }
@@ -147,8 +159,10 @@ public final class AlightSettings {
    *   <li>정거장 모드에서 stops ≤ 1 → 분 모드(최소 2분)로 대체(기존 규칙).
    *   <li>정거장 모드에서 미리 알림 값 ≥ stops → {@code stops - 1}로 낮춤. 예전에는 2정거장 구간에
    *       "2정거장 전"을 고르면 출발 0.5초 뒤 첫 틱에 바로 울렸다.
-   *   <li>분 모드에서 미리 알림 값 ≥ 예상 분 → 최대 {@code minutes - 1}로 낮춤(최소 1분). 예전에는
+   *   <li>분 모드에서 미리 알림 값 ≥ 예상 분 → 최대 {@code minutes - 1}로 낮춤. 예전에는
    *       2분짜리 1정거장 구간이 "2분 전"으로 바뀌어 출발하자마자 울렸다.
+   *   <li>v0.1.2: 예상 1분 구간은 0(미리 알림 없음)을 돌려준다. 1분 전은 출발 0.5초 첫 틱에 바로
+   *       울리기 때문에, 하차 알림만 1분 뒤에 울린다({"없음"}).
    *   <li>{@code minutes ≤ 0}이면(길이를 모르면) 위 분 모드 낮춤은 하지 않는다(하위 호환).
    * </ul>
    */
@@ -164,7 +178,7 @@ public final class AlightSettings {
       }
     }
     if (m == RideCountdown.MODE_MINUTES && minutes > 0 && v >= minutes) {
-      v = Math.max(1, minutes - 1);
+      v = minutes - 1; // 1분 구간이면 0 — 출발 직후에 울리는 미리 알림은 끈다
     }
     return new int[] {m, v};
   }

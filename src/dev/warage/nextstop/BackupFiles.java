@@ -3,6 +3,7 @@
 package dev.warage.nextstop;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -10,6 +11,9 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -96,10 +100,16 @@ public final class BackupFiles {
     if (maxBytes <= 0) return tooLarge();
     ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(64 * 1024, maxBytes));
     byte[] buf = new byte[16 * 1024];
+    int zeroReads = 0;
     try {
       int n;
       while ((n = in.read(buf)) != -1) {
-        if (n == 0) continue;
+        if (n == 0) {
+          // v0.1.2: 0바이트를 계속 돌려주는 깨진 스트림(문서 제공자 오류)에서 무한히 맴돌지 않는다.
+          if (++zeroReads > 64) return ReadResult.error("io", "백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다.");
+          continue;
+        }
+        zeroReads = 0;
         if ((long) out.size() + (long) n > (long) maxBytes) return tooLarge();
         out.write(buf, 0, n);
       }
@@ -107,6 +117,35 @@ public final class BackupFiles {
       return ReadResult.error("io", "백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다.");
     }
     return decode(out.toByteArray());
+  }
+
+  /**
+   * v0.1.2: 파일 경로로 백업을 읽을 때의 가드. <b>심볼릭 링크</b>(다른 파일·장치를 가리키는 링크)와
+   * 디렉터리·특수 파일(장치 · FIFO 등)은 거절한다 — 링크를 따라가면 4MB 상한 밖의 파일이나 끝나지
+   * 않는 장치를 읽게 될 수 있다. SAF 문서 URI 경로는 ContentResolver가 링크를 해석하므로 이 함수를
+   * 쓰지 않지만, 경로 기반 도구·테스트도 같은 상한과 규칙을 따른다.
+   */
+  public static ReadResult readFile(File file, int maxBytes) {
+    if (file == null) return ReadResult.error("io", "백업 파일을 열 수 없습니다. 다시 선택해 주세요.");
+    try {
+      Path path = file.toPath();
+      if (Files.isSymbolicLink(path)) {
+        return ReadResult.error(
+            "not_regular",
+            "심볼릭 링크(다른 파일을 가리키는 링크)는 백업 파일로 읽지 않습니다. 실제 JSON 파일을 고르세요.");
+      }
+      if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+        return ReadResult.error("io", "백업 파일을 열 수 없습니다. 다시 선택해 주세요.");
+      }
+      if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+        return ReadResult.error("not_regular", "일반 파일이 아니어서 백업 파일로 읽을 수 없습니다.");
+      }
+      try (InputStream in = Files.newInputStream(path)) {
+        return read(in, maxBytes);
+      }
+    } catch (IOException | RuntimeException e) {
+      return ReadResult.error("io", "백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다.");
+    }
   }
 
   /** 파일 바이트를 엄격한 UTF-8로 풀고 비어 있는지(BOM·공백만 있는지) 확인한다. */

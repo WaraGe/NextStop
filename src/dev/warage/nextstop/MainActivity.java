@@ -391,6 +391,17 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.2: 지금 도착 알림이 어떻게 울리는지 한 줄(소리 + 진동 / 진동만 / 무음 / 알림 권한 없음).
+   * AlightRunner.fire의 실제 동작과 같은 규칙(AlertMode)을 그대로 보여 준다.
+   */
+  private String alertModeLine() {
+    return AlertMode.line(
+        boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
+        boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
+        AlightRunner.notificationsAllowed(this));
+  }
+
+  /**
    * v0.1.1: 정수 설정값을 getAll()로 읽어 해석한다. 예전의 typed getInt 호출은
    * 저장된 값의 타입이 어긋나면(문자열·불리언 등) ClassCastException으로 화면을 그리다 앱을 죽였다.
    * boolSetting을 v0.0.2에서 getAll()로 바꿔 둔 것과 같은 이유다.
@@ -1134,6 +1145,8 @@ public final class MainActivity extends Activity {
       Views.callout(card, Views.Tone.WARNING, "일시정지됨", "재개를 누르면 남은 시간부터 이어서 셉니다.");
     }
     Views.caption(card, "미리 알림: " + NextStopService.tripPreText() + " · 정거장 " + NextStopService.tripTotalStops() + "개 구간");
+    // v0.1.2: 이 구간에서 도착 알림이 소리·진동·무음 중 무엇으로 울리는지 한 줄로 표시한다.
+    Views.caption(card, alertModeLine());
     if (NextStopService.gpsListening()) {
       tripGpsView = Views.caption(card, "GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
     }
@@ -2913,6 +2926,8 @@ public final class MainActivity extends Activity {
       for (String fix : check.fixes) checkText.append('\n').append("• ").append(fix);
       Views.callout(card, Views.Tone.WARNING, check.title, checkText.toString());
     }
+    // v0.1.2: 로컬 서버 보안 경계(Host/Origin 403)를 단축어 안내 카드에 한 줄로 적는다.
+    Views.caption(card, ShortcutCheck.boundaryNote());
     String[] steps = {
       "1. iPhone '단축어' 앱 → 하단 '오토메이션' → ＋ 버튼",
       "2. '특정 장소' 선택 → 하차할 장소와 '도착 시' 지정 → 다음",
@@ -2998,6 +3013,8 @@ public final class MainActivity extends Activity {
         "끄면 소리 없이 진동·알림 팝업만 울립니다(무음 알림 채널을 사용).",
         boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
         (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked));
+    // v0.1.2: 위 세 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)이 합쳐진 현재 알림 방식을 한 줄로 보여 준다.
+    Views.caption(card, alertModeLine());
 
     // v0.0.4: 도착 진동 패턴 선택(기본 · 강하게 · 길게 · 짧게). 2×2 격자로 360dp에서도 잘리지 않는다.
     Views.divider(card);

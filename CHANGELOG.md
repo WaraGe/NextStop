@@ -1,5 +1,41 @@
 # NextStop — Changelog
 
+## v0.1.2 — 2026-12-26
+
+`versionCode 12` · `versionName 0.1.2` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (12번째 릴리스: HTML5 주석 6상태·CDATA/DOCTYPE 경계·요청 밀수 방어·Host/Origin 403 + 도착 알림 상태 1줄)
+
+### 새 기능 — 도착 알림 상태 1줄 표시 (`AlertMode`, `MainActivity`)
+- 탑승 중 카운트다운 카드와 연동·설정의 `ALERT ACTIONS · 하차 알림 동작` 카드에, 지금 도착 알림이 실제로 어떻게 울리는지 한 줄로 보여 줍니다:
+  `도착 알림: 소리 + 진동 + 상단 알림` / `도착 알림: 진동 + 상단 알림 (소리 꺼짐)` /
+  `도착 알림: 진동만 — 알림 권한이 없어 상단 알림·소리가 안 울립니다` /
+  `도착 알림: 무음 · 무진동 — 앱 안내만 표시 (진동 + 알림 팝업 꺼짐)`.
+- 순수 Java `AlertMode`가 `AlightRunner.fire`의 실제 동작(진동 + 알림 팝업을 끄면 상단 알림·소리도 함께 꺼지고 앱 안내만 남음, Android 13+ 알림 권한이 없으면 진동만)을 그대로 따라 문구를 만들고, 짧은 배지(`소리 + 진동` · `진동만` · `진동만 · 권한 없음` · `무음`)도 제공합니다.
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`AppUpdater.readHtmlTag` HTML5 주석 6상태 기계** — comment start · comment start dash · comment · comment end dash · comment end · comment end bang 상태로 다시 썼습니다.
+  - `<!-- x --!>`가 주석을 닫지 않아 뒤의 canonical 링크를 놓치던 문제(재현: `null` 반환)를 고쳤습니다. 반면 `--!->`의 `>`는 스펙대로 닫지 않습니다(comment end dash → comment 상태).
+  - `<!>` · `<!->` bogus comment가 바로 그 `>`에서 닫히지 않아 다음 canonical을 삼키던 문제를 고쳤습니다(HTML5는 `<!` 뒤가 주석·DOCTYPE·CDATA가 아니면 그 자리에서 bogus comment, 첫 `>`에서 닫힘).
+  - `<!DOCTYPE …>`의 PUBLIC/SYSTEM 인용 문자열 안 `>`와 `<![CDATA[ … ]]>` 내용 안 `>`에서 구역이 일찍 끝나 가짜 canonical/링크를 집던 문제를 고쳤습니다(DOCTYPE는 인용 밖 `>`까지, CDATA는 `]]>`까지 건너뜀). `<?…?>`는 bogus comment로서 첫 `>`까지입니다.
+  - 모두 바이트 단위 상태 기계라 1·2·3·7·4096바이트 청크에서 결과가 같고 선형 시간입니다.
+- **`TriggerServer` 요청 밀수·연결 마무리** — 요청 본문을 다 읽지 않고 응답하는 413(본문 과대) · 431(헤더 과대) · 400 · 403 · 408 뒤에는 항상 `Connection: close` 응답을 보내고 반쪽 닫기(`shutdownOutput`) 뒤 남은 본문 바이트를 상한(64KB · 150ms)까지만 흘려 버리고 닫습니다. 남은 바이트를 그대로 둔 채 닫아 TCP RST가 응답을 묻거나 남은 바이트가 다음 요청처럼 섞이는 일을 막습니다(흘려 버린 바이트는 다시 해석하지 않음). `503` 과다 연결 거절도 같은 방식으로 닫습니다.
+- **`TriggerServer` Transfer-Encoding 밀수 차단** — `Transfer-Encoding`과 `Content-Length`를 함께 보내면 400 `bad_request`, 지원하지 않는 `Transfer-Encoding`(chunked 등)만 보내면 400 `unsupported_transfer_encoding`으로 본문을 읽지 않고 거절합니다. 서로 다른 값의 중복 `Host` 헤더도 400입니다.
+- **`TriggerServer` Host/Origin 경계** — 로컬 서버는 IP 리터럴(IPv4 · `[IPv6]` · `%25zone`) · `localhost` · 점 없는 이름 · `.local`/`.localhost`/`.lan`/`.home.arpa` Host만 응답하고, 점이 있는 도메인 Host(DNS 리바인딩)는 403 `forbidden_host`, 같은 출처가 아닌 `Origin`(https · null · 다른 host/port)과 `Sec-Fetch-Site: cross-site`는 403 `forbidden_origin`으로 거절합니다. iPhone 단축어(Origin 없음, IP Host)와 앱의 [테스트](`probe`)는 그대로 동작하고, 단축어 안내 카드에 이 경계를 한 줄로 적습니다(`ShortcutCheck.boundaryNote`).
+- **1분짜리 짧은 구간의 미리 알림** — `preAlertPlan`이 예상 1분 구간에서 0(미리 알림 없음)을 돌려주도록 했습니다. v0.1.1의 `예상 분 - 1`(최소 1분)은 1분 구간에서 "1분 전"이 되어 출발 0.5초 첫 틱에 그대로 울렸습니다. `preLabel(_, 0)`은 `없음`, 서비스 입구(`normalizePlanValue`)는 0을 1로 되돌리지 않습니다(사용자 설정값 정규화 `normalizePreValue`는 1~30/1~2 그대로).
+- **`BackupFiles` 심볼릭 링크·특수 파일·0바이트 스트림 가드** — 경로로 백업을 읽는 `readFile(File, int)`은 심볼릭 링크와 디렉터리·특수 파일을 `not_regular`로 거절합니다. `read`는 0바이트를 계속 돌려주는 깨진 스트림에서 무한히 맴돌지 않고 65번째 0바이트에서 `io` 오류로 끝납니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `readHtmlTag` v0.1.2 경계: `--!>` · `--!->` · `--!-->` · `--!-` EOF · `<!>` · `<!->` · `<!x>` · `<!!>` · `<?>` · `<!DOCTYPE html>` · 인용 문자열 안 `>` · 소문자 `<!doctype>` · `<!DOCTYPEx>` · `<![CDATA[ a > … ]]>` · 중첩 `]` · 빈 CDATA · `<![cdata[`(대소문자 구분) · `<![CDATAX>` · `<!---><!-->` · `--->`, 모두 청크 1·2·3·7·4096.
+- `TriggerServer` v0.1.2 경계: `isAllowedHost` 15종(공인/사설 IPv4 · IPv6 · zone ID · localhost · 단일 라벨 · `.local` · 도메인 거절 · 잘못된 포트/공백/경로/범위 밖 IPv4), `originSameAsHost` 8종(같은 출처 · 기본 포트 80 · https · null · 다른 host/port · Host 없음), 실소켓 403/400/413 + `Connection: close` + 413 본문 안에 심은 두 번째 `/alight` 요청이 트리거되지 않음 + 이후 `/ping`·`probe` 정상.
+- `BackupFiles`/`BackupCodec`: 일반 파일 읽기·왕복, 심볼릭 링크/디렉터리/없는 파일/null 거절, 0바이트 스트림 상한, 7글자 간격 잘린 백업 전부 `bad_json` 거절(수락 0), 제어문자·비UTF-8 오류 문구, 경로처럼 생긴 노선 id(`../../etc`) 폐기, `apply(null)`이 기존 데이터를 건드리지 않음.
+- `AlertMode` 4상태 문구·배지 4종, 1분 버스 구간 계획·상태 기계(첫 틱/중간 미리 알림 없음, 1분 도착), 2분 구간은 그대로 "1분 전".
+
+### 테스트
+- `sh tests/run-tests.sh`: **2583 체크** 통과 (v0.1.1 2486 + v0.1.2 감사·개선 97).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 12, versionName 0.1.2, 권한 8개).
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.2.md`, `docs/SOURCES.md` §17, `docs/BENCHMARK.md` §13.
+
 ## v0.1.1 — 2026-12-26
 
 `versionCode 11` · `versionName 0.1.1` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (11번째 릴리스: v0.1.0 심층 QA·회귀 감사 + 실용 개선)

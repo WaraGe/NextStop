@@ -16,6 +16,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -97,6 +98,7 @@ public final class NextStopTest {
     v009Audit();
     v010Audit();
     v011Audit();
+    v012Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -557,7 +559,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.1", ping.response.body.contains("\"version\":\"0.1.1\""));
+    ok("ping body reports version 0.1.2", ping.response.body.contains("\"version\":\"0.1.2\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -838,8 +840,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.1 / versionCode 11",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.1\"") && manifest.contains("android:versionCode=\"11\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.2 / versionCode 12",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.2\"") && manifest.contains("android:versionCode=\"12\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -874,8 +876,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.1", "0.1.1", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.1", "NextStop/0.1.1", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.2", "0.1.2", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.2", "NextStop/0.1.2", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4986,7 +4988,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.1", read("tests/run-tests.sh").contains("NextStop v0.1.1"));
+    ok("tests/run-tests.sh header names v0.1.2", read("tests/run-tests.sh").contains("NextStop v0.1.2"));
   }
 
   private static void v010Audit() {
@@ -5534,9 +5536,9 @@ public final class NextStopTest {
       String s = read(f);
       eq(f + " keeps 7 H2 sections (v0.1.0 parity)", 7, count(s, "\n## "));
       ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers10[i]));
-      ok(f + " names the current version v0.1.1", s.contains("v0.1.1") && s.contains("versionCode 11"));
-      ok(f + " links release notes v0.1.1 and keeps v0.1.0/v0.0.9 links",
-          s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
+      ok(f + " names the current version v0.1.2", s.contains("v0.1.2") && s.contains("versionCode 12"));
+      ok(f + " links release notes v0.1.2 and keeps v0.1.1/v0.1.0/v0.0.9 links",
+          s.contains("(docs/releases/v0.1.2.md)") && s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
       ok(f + " states the 4MB file cap", s.contains("4MB"));
       boolean localOk = true;
@@ -5677,7 +5679,8 @@ public final class NextStopTest {
     ok("unknown trip length (0 min) leaves minutes mode alone",
         noLength[0] == RideCountdown.MODE_MINUTES && noLength[1] == 10);
     int[] oneMin = AlightSettings.preAlertPlan(5, 1, RideCountdown.MODE_MINUTES, 10);
-    ok("1-minute trip clamps to minutes/1", oneMin[0] == RideCountdown.MODE_MINUTES && oneMin[1] == 1);
+    // v0.1.2: 1분 구간은 0(미리 알림 없음) — "1분 전"은 출발 0.5초 첫 틱에 그대로 울린다.
+    ok("1-minute trip disables the pre-alert (v0.1.2: minutes/0)", oneMin[0] == RideCountdown.MODE_MINUTES && oneMin[1] == 0);
 
     RideCountdown rawTwo = new RideCountdown(6 * min, RideCountdown.MODE_STOPS, 2, 2);
     rawTwo.start(0L);
@@ -5864,6 +5867,285 @@ public final class NextStopTest {
         read("README.md").contains("출발 직후") && read("README.en.md").contains("right after boarding")
             && read("README.zh-CN.md").contains("出发后") && read("README.zh-TW.md").contains("出發後")
             && read("README.ja.md").contains("出発直後") && read("README.th.md").contains("หลังขึ้นรถ"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.2
+
+  private static void v012Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    final int[] chunks = {1, 2, 3, 7, 4096};
+
+    System.out.println("== v0.1.2 AppUpdater.readHtmlTag: HTML5 comment 6-state (--!>), CDATA ]]>, DOCTYPE quotes, bogus <!> / <!->");
+    String rel = "<link rel=\"canonical\" href=\"/releases/tag/v0.1.0\">";
+    String[] closesCleanly = {
+      "<!-- x --!>" + rel,
+      "<!--x--!>" + rel,
+      "<!-- x --!>" + rel + "<a href=\"/releases/tag/v9.9.9\">x</a>",      "<!>" + rel,
+      "<!->" + rel,
+      "<!x>" + rel,
+      "<!!>" + rel,
+      "<!d>" + rel,
+      "<?>" + rel,
+      "<!DOCTYPE html>" + rel,
+      "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0//EN\" \"x> <link rel=\"canonical\" href=\"/releases/tag/v9.9.9\">\">" + rel,
+      "<!doctype html SYSTEM 'a>b'>" + rel,
+      "<!DOCTYPEx>" + rel,
+      "<![CDATA[ a > <link rel=\"canonical\" href=\"/releases/tag/v9.9.9\"> ]]>" + rel,
+      "<![CDATA[ <a href=\"/releases/tag/v9.9.9\"> ]]>" + rel,
+      "<![CDATA[]]>" + rel,
+      "<![CDATA[ a ] > b ]]>" + rel,
+      "<!----><!---><!-->" + rel,
+      "<!-- x --->" + rel,
+      "<!-- x --!-->" + rel
+    };
+    boolean allClose = true;
+    for (String html : closesCleanly) {
+      for (int chunk : chunks) {
+        String got = htmlTag(html, chunk);
+        // rel이 없으면 v0.1.0과 정확히 같아야 한다
+        if (!"v0.1.0".equals(got)) {
+          allClose = false;
+          System.err.println("  readHtmlTag mismatch (chunk " + chunk + "): <" + html + "> → " + got);
+        }
+      }
+    }
+    ok("--!> closes a comment; <!> / <!-> / <?> close bogus comments at that same '>'; CDATA and quoted DOCTYPE '>' are skipped (chunks 1..4096)", allClose);
+
+    eq("--!> releases the fallback link after it", "v0.1.0",
+        htmlTag("<!-- /releases/tag/v9.9.9 --!><a href=\"/releases/tag/v0.1.0\">", 1));
+    eq("CDATA with '>' inside releases the next fallback link", "v0.1.0",
+        htmlTag("<![CDATA[ /releases/tag/v9.9.9 > /releases/tag/v8.8.8 ]]><a href=\"/releases/tag/v0.1.0\">", 1));
+    eq("quoted DOCTYPE '>' does not release an inner link", "v0.1.0",
+        htmlTag("<!DOCTYPE html SYSTEM \"x> /releases/tag/v9.9.9\"> /releases/tag/v0.1.0", 2));
+    eq("<!-- x --!-> keeps the comment open (HTML5: --!- then '>' is comment text)", null,
+        htmlTag("<!-- x --!->" + rel + " -->", 1));
+    eq("--!- at EOF stays a comment → null", null, htmlTag("<!-- x --!-" + rel, 3));
+    eq("unterminated CDATA swallows links → null", null, htmlTag("<![CDATA[ /releases/tag/v9.9.9 >", 1));
+    eq("commented-out --!> link alone → null", null, htmlTag("<!-- /releases/tag/v9.9.9 --!>", 1));
+    eq("lowercase <![cdata[ is not CDATA (bogus comment to first '>')", "v0.1.0",
+        htmlTag("<![cdata[ > <a href=\"/releases/tag/v0.1.0\">", 1));
+    eq("<![CDATAX> mismatch is a bogus comment ending at that '>'", "v0.1.0",
+        htmlTag("<![CDATAX><a href=\"/releases/tag/v0.1.0\">", 1));
+    eq("a comment inside a quoted attribute is not a comment (unchanged)", "v0.1.0",
+        htmlTag("<link title=\"<!--\" rel=\"canonical\" href=\"/releases/tag/v0.1.0\">", 1));
+
+    System.out.println("== v0.1.2 TriggerServer: Host/Origin boundary, TE smuggling 400, Connection: close + drain on unconsumed body");
+    ok("host 127.0.0.1:8765 allowed", TriggerServer.isAllowedHost("127.0.0.1:8765"));
+    ok("host 192.168.0.7:8765 allowed", TriggerServer.isAllowedHost("192.168.0.7:8765"));
+    ok("host 10.1.2.3 allowed", TriggerServer.isAllowedHost("10.1.2.3"));
+    ok("host [::1]:8765 allowed", TriggerServer.isAllowedHost("[::1]:8765"));
+    ok("host [fe80::1%25wlan0]:8765 allowed", TriggerServer.isAllowedHost("[fe80::1%25wlan0]:8765"));
+    ok("host localhost:8765 allowed", TriggerServer.isAllowedHost("localhost:8765"));
+    ok("host single-label device name allowed", TriggerServer.isAllowedHost("x"));
+    ok("host phone.local:8765 allowed", TriggerServer.isAllowedHost("phone.local:8765"));
+    ok("host evil.example:8765 rejected (DNS rebinding)", !TriggerServer.isAllowedHost("evil.example:8765"));
+    ok("host 127.0.0.1.nip.io rejected", !TriggerServer.isAllowedHost("127.0.0.1.nip.io"));
+    ok("host localhost:abc rejected", !TriggerServer.isAllowedHost("localhost:abc"));
+    ok("host empty rejected", !TriggerServer.isAllowedHost(""));
+    ok("host with space rejected", !TriggerServer.isAllowedHost("127.0.0.1 evil"));
+    ok("host with path rejected", !TriggerServer.isAllowedHost("127.0.0.1/ping"));
+    ok("host IPv4 out of range rejected", !TriggerServer.isAllowedHost("999.1.1.1"));
+    ok("origin same host:port allowed", TriggerServer.originSameAsHost("http://127.0.0.1:8765", "127.0.0.1:8765"));
+    ok("origin default port 80 equals bare host", TriggerServer.originSameAsHost("http://127.0.0.1:80", "127.0.0.1"));
+    ok("origin https rejected", !TriggerServer.originSameAsHost("https://127.0.0.1:8765", "127.0.0.1:8765"));
+    ok("origin null rejected", !TriggerServer.originSameAsHost("null", "127.0.0.1:8765"));
+    ok("origin other host rejected", !TriggerServer.originSameAsHost("http://evil.example:8765", "127.0.0.1:8765"));
+    ok("origin other port rejected", !TriggerServer.originSameAsHost("http://127.0.0.1:9999", "127.0.0.1:8765"));
+    ok("origin without host header rejected", !TriggerServer.originSameAsHost("http://127.0.0.1:8765", null));
+
+    Map<String, String> hBadHost = new HashMap<>();
+    hBadHost.put("host", "evil.example");
+    TriggerServer.Result rbh = TriggerServer.respond("GET", "/ping", "", "", token, hBadHost);
+    eq("respond: DNS-rebinding Host → 403", 403, rbh.response.status);
+    ok("respond: forbidden_host body", rbh.response.body.contains("forbidden_host"));
+    Map<String, String> hGoodHost = new HashMap<>();
+    hGoodHost.put("host", "192.168.0.5:8765");
+    eq("respond: LAN IP Host → 200 ping", 200, TriggerServer.respond("GET", "/ping", "", "", token, hGoodHost).response.status);
+    Map<String, String> hBadOrigin = new HashMap<>();
+    hBadOrigin.put("host", "127.0.0.1:8765");
+    hBadOrigin.put("origin", "https://evil.example");
+    TriggerServer.Result rbo = TriggerServer.respond("GET", "/alight?token=" + token, "", "", token, hBadOrigin);
+    eq("respond: cross-origin Origin → 403", 403, rbo.response.status);
+    ok("respond: forbidden_origin body and no trigger", rbo.response.body.contains("forbidden_origin") && rbo.triggerLabel == null);
+    Map<String, String> hCross = new HashMap<>();
+    hCross.put("host", "127.0.0.1:8765");
+    hCross.put("sec-fetch-site", "cross-site");
+    eq("respond: Sec-Fetch-Site cross-site → 403", 403, TriggerServer.respond("GET", "/alight?token=" + token, "", "", token, hCross).response.status);
+    Map<String, String> hSameOrigin = new HashMap<>();
+    hSameOrigin.put("host", "127.0.0.1:8765");
+    hSameOrigin.put("origin", "http://127.0.0.1:8765");
+    eq("respond: same-origin Origin → 200", 200, TriggerServer.respond("GET", "/alight?token=" + token + "&label=same", "", "", token, hSameOrigin).response.status);
+    Map<String, String> hNoHost = new HashMap<>();
+    hNoHost.put("x-nextstop-token", token);
+    eq("respond: no Host (HTTP/1.0 style) still works", 200, TriggerServer.respond("GET", "/alight?label=old", "", "", token, hNoHost).response.status);
+
+    final List<String> labels = new CopyOnWriteArrayList<>();
+    TriggerServer srv = new TriggerServer(0, token, (l, s, r) -> labels.add(l));
+    try {
+      int port = srv.start();
+      String rPing = raw(port, "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("live /ping 200 with Connection: close", rPing.startsWith("HTTP/1.1 200") && rPing.contains("Connection: close"));
+      String rHost = raw(port, "GET /ping HTTP/1.1\r\nHost: evil.example\r\n\r\n");
+      ok("live Host: evil.example → 403 forbidden_host with Connection: close",
+          rHost.startsWith("HTTP/1.1 403") && rHost.contains("forbidden_host") && rHost.contains("Connection: close"));
+      String rOrigin = raw(port, "GET /alight?token=" + token + "&label=origin HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\n\r\n");
+      ok("live cross-origin /alight → 403 forbidden_origin", rOrigin.startsWith("HTTP/1.1 403") && rOrigin.contains("forbidden_origin"));
+      String rNullOrigin = raw(port, "GET /alight?token=" + token + "&label=nullorigin HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: null\r\n\r\n");
+      ok("live Origin: null → 403", rNullOrigin.startsWith("HTTP/1.1 403"));
+      String rSame = raw(port, "GET /alight?token=" + token + "&label=same HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\n\r\n");
+      ok("live same-origin /alight → 200", rSame.startsWith("HTTP/1.1 200"));
+      String rDupHost = raw(port, "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: evil.example\r\n\r\n");
+      ok("live conflicting duplicate Host → 400", rDupHost.startsWith("HTTP/1.1 400"));
+      String rTeCl = raw(port, "POST /alight?token=" + token + "&label=tecl HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 4\r\n\r\n0\r\n\r\n");
+      ok("live TE + CL → 400 bad_request (request smuggling blocked)",
+          rTeCl.startsWith("HTTP/1.1 400") && rTeCl.contains("bad_request") && rTeCl.contains("Connection: close"));
+      String rTe = raw(port, "POST /alight HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n");
+      ok("live TE chunked alone → 400 unsupported_transfer_encoding",
+          rTe.startsWith("HTTP/1.1 400") && rTe.contains("unsupported_transfer_encoding"));
+      // 본문 5000바이트 안에 진짜처럼 생긴 두 번째 /alight 요청을 심는다.
+      String inner = "GET /alight?token=" + token + "&label=inner HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+      StringBuilder smuggleBody = new StringBuilder(inner);
+      while (smuggleBody.length() < 5000) smuggleBody.append('a');
+      String r413 = raw(port, "POST /alight?token=" + token + "&label=big HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 5000\r\n\r\n" + smuggleBody);
+      ok("live 413 for a >4KB body is delivered cleanly (drained before close, no RST)",
+          r413.startsWith("HTTP/1.1 413") && r413.contains("body_too_large") && r413.contains("Connection: close"));
+      Thread.sleep(250L);
+      ok("smuggled second request inside the rejected body never triggers",
+          !labels.contains("inner") && !labels.contains("big"));
+      ok("live boundary tests triggered exactly the same-origin call", labels.size() == 1 && "same".equals(labels.get(0)));
+      ok("probe() (Host: 127.0.0.1) still answers 200 after the boundary checks", TriggerServer.probe("127.0.0.1", port, 1500) == 200);
+      ok("server healthy after boundary/smuggling tests", raw(port, "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").startsWith("HTTP/1.1 200"));
+    } catch (Exception e) {
+      ok("v0.1.2 TriggerServer live exception: " + e, false);
+    } finally {
+      srv.stop();
+    }
+
+    System.out.println("== v0.1.2 BackupFiles: symlink/special-file guard, zero-read guard; corrupt JSON recovery");
+    File dir = new File("build/test-tmp-v012");
+    deleteTree(dir);
+    dir.mkdirs();
+    String export = BackupCodec.exportJson(BusData.curated(), RideBook.presets(), Collections.<RideBook.AliasEntry>emptyList(), 1766700000000L);
+    File good = new File(dir, "good.json");
+    try {
+      Files.write(good.toPath(), export.getBytes(StandardCharsets.UTF_8));
+    } catch (IOException e) {
+      ok("write backup temp: " + e, false);
+    }
+    BackupFiles.ReadResult rGood = BackupFiles.readFile(good, BackupFiles.MAX_FILE_BYTES);
+    ok("readFile reads a regular backup file", rGood.ok && rGood.text.equals(export));
+    ok("readFile output round-trips through BackupCodec.parse", BackupCodec.parse(rGood.text).ok);
+    File link = new File(dir, "link.json");
+    boolean linkMade = false;
+    try {
+      Files.createSymbolicLink(link.toPath(), good.toPath());
+      linkMade = Files.isSymbolicLink(link.toPath());
+    } catch (Exception ignored) {
+    }
+    if (linkMade) {
+      BackupFiles.ReadResult rLink = BackupFiles.readFile(link, BackupFiles.MAX_FILE_BYTES);
+      ok("symlink is refused (not_regular)", !rLink.ok && "not_regular".equals(rLink.code));
+      ok("symlink refusal message names the link", rLink.message.contains("심볼릭 링크"));
+    } else {
+      ok("symlink could not be created on this filesystem (skipped)", true);
+    }
+    BackupFiles.ReadResult rDir = BackupFiles.readFile(dir, BackupFiles.MAX_FILE_BYTES);
+    ok("directory is refused (not_regular)", !rDir.ok && "not_regular".equals(rDir.code));
+    BackupFiles.ReadResult rMissing = BackupFiles.readFile(new File(dir, "nope.json"), BackupFiles.MAX_FILE_BYTES);
+    ok("missing file is refused with io error", !rMissing.ok && "io".equals(rMissing.code));
+    ok("null file is refused", !BackupFiles.readFile(null, BackupFiles.MAX_FILE_BYTES).ok);
+    final int[] zeroCalls = {0};
+    InputStream zeroStream = new InputStream() {
+      @Override public int read() { zeroCalls[0]++; return 0; }
+      @Override public int read(byte[] b, int off, int len) { zeroCalls[0]++; return 0; }
+    };
+    BackupFiles.ReadResult rZero = BackupFiles.read(zeroStream, BackupFiles.MAX_FILE_BYTES);
+    ok("a stream stuck returning 0 bytes ends with an io error instead of looping",
+        !rZero.ok && "io".equals(rZero.code) && zeroCalls[0] <= 66);
+    int truncAccepted = 0, truncBadJson = 0;
+    for (int cut = 0; cut < export.length(); cut += 7) {
+      BackupCodec.Result pr = BackupCodec.parse(export.substring(0, cut));
+      if (pr.ok) truncAccepted++;
+      else if ("bad_json".equals(pr.code)) truncBadJson++;
+    }
+    ok("every truncated backup is rejected as bad_json and never accepted", truncAccepted == 0 && truncBadJson > 100);
+    BackupCodec.Result corrupt = BackupCodec.parse(export.substring(0, export.length() / 2) + "\u0000\u0001\u0002");
+    ok("control characters appended to a backup are rejected with a readable JSON message",
+        !corrupt.ok && corrupt.message.contains("JSON"));
+    ok("corrupt bytes in a backup file are reported as bad_encoding",
+        "bad_encoding".equals(BackupFiles.decode(new byte[] {(byte) 0xFF, (byte) 0xFE, 0x00}).code));
+    BackupCodec.Result pathId = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"id\":\"../../etc\"}]}");
+    ok("a route id that looks like a path (../../etc) is dropped, never stored",
+        pathId.ok && pathId.parsed.routes.size() == 1 && pathId.parsed.routes.get(0).id.isEmpty());
+    MapStorage mem12 = new MapStorage();
+    RouteStore store12 = new RouteStore(mem12);
+    store12.add(BusData.curated().get(0).editableCopy());
+    RideBook book12 = new RideBook(mem12);
+    BackupCodec.Result bad12 = BackupCodec.parse(export.substring(0, 100));
+    ok("failed parse yields no parsed data", !bad12.ok && bad12.parsed == null);
+    ok("apply(null) refuses and leaves existing data intact",
+        !BackupCodec.apply(bad12.parsed, BackupCodec.Mode.OVERWRITE, store12, book12).ok && store12.size() == 1);
+    deleteTree(dir);
+
+    System.out.println("== v0.1.2 short-trip pre-alert 0 + AlertMode one-line sound/vibration/silent status");
+    int[] plan1 = AlightSettings.preAlertPlan(5, 1, RideCountdown.MODE_MINUTES, 10);
+    ok("1-minute trip plans no pre-alert (minutes/0)", plan1[0] == RideCountdown.MODE_MINUTES && plan1[1] == 0);
+    eq("preLabel for 0 → 없음", "없음", AlightSettings.preLabel(RideCountdown.MODE_MINUTES, 0));
+    eq("preLabel stops 0 → 없음", "없음", AlightSettings.preLabel(RideCountdown.MODE_STOPS, 0));
+    eq("normalizePlanValue keeps 0 for minutes", 0, AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, 0));
+    eq("normalizePlanValue still clamps minutes to 30", 30, AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, 99));
+    eq("normalizePlanValue keeps stops in 1..2", 2, AlightSettings.normalizePlanValue(RideCountdown.MODE_STOPS, 9));
+    eq("normalizePreValue (user setting) still min 1", 1, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, 0));
+    int[] plan2 = AlightSettings.preAlertPlan(5, 2, RideCountdown.MODE_MINUTES, 10);
+    ok("2-minute trip still gets minutes/1", plan2[0] == RideCountdown.MODE_MINUTES && plan2[1] == 1);
+    BusRoute oneMinBus = new BusRoute("u-1", BusRoute.REGION_BUSAN, "x", "일반", "A", "B", Arrays.asList("A", "B"), 1, 0, "", "", false);
+    int[] busPlan = AlightSettings.preAlertPlan(oneMinBus.stopsBetween(), oneMinBus.estMinutes, RideCountdown.MODE_STOPS, 1);
+    ok("1-minute bus hop plans no pre-alert", busPlan[0] == RideCountdown.MODE_MINUTES && busPlan[1] == 0);
+    RideCountdown bus1 = new RideCountdown(oneMinBus.estMinutes * 60000L, busPlan[0], busPlan[1], oneMinBus.stopsBetween());
+    bus1.start(0L);
+    eq("1-minute trip: no PRE_ALERT on the first tick", RideCountdown.Event.NONE, bus1.tick(500L));
+    eq("1-minute trip: no PRE_ALERT mid-way", RideCountdown.Event.NONE, bus1.tick(30000L));
+    eq("1-minute trip: ALIGHT at 1 minute", RideCountdown.Event.ALIGHT, bus1.tick(60000L));
+    ok("service keeps a plan value of 0 (미리 알림 없음) instead of clamping to 1",
+        service.contains("AlightSettings.normalizePlanValue(preMode, intent.getIntExtra(EXTRA_PRE_VALUE"));
+    ok("service no longer re-clamps the trip plan with normalizePreValue",
+        !service.contains("AlightSettings.normalizePreValue(preMode, intent.getIntExtra(EXTRA_PRE_VALUE"));
+    eq("AlertMode: sound on", "도착 알림: 소리 + 진동 + 상단 알림", AlertMode.line(true, true, true));
+    eq("AlertMode: sound off", "도착 알림: 진동 + 상단 알림 (소리 꺼짐)", AlertMode.line(true, false, true));
+    ok("AlertMode: missing notification permission → vibration only with a reason",
+        AlertMode.line(true, true, false).contains("진동만") && AlertMode.line(true, true, false).contains("알림 권한"));
+    ok("AlertMode: vibrate toggle off → silent, in-app only",
+        AlertMode.line(false, true, true).contains("무음") && AlertMode.line(false, true, true).contains("앱 안내만"));
+    eq("AlertMode badge sound", "소리 + 진동", AlertMode.badge(true, true, true));
+    eq("AlertMode badge sound off", "진동만", AlertMode.badge(true, false, true));
+    eq("AlertMode badge no permission", "진동만 · 권한 없음", AlertMode.badge(true, true, false));
+    eq("AlertMode badge off", "무음", AlertMode.badge(false, false, false));
+    ok("alert mode line is shown in the active trip card and the alert settings card",
+        count(main, "Views.caption(card, alertModeLine());") == 2 && main.contains("private String alertModeLine()")
+            && main.contains("AlertMode.line(") && main.contains("AlightRunner.notificationsAllowed(this)"));
+    ok("ShortcutCheck boundary note explains the Host/Origin 403 policy",
+        ShortcutCheck.boundaryNote().contains("Host") && ShortcutCheck.boundaryNote().contains("403"));
+    ok("shortcut guide card shows the boundary note", main.contains("Views.caption(card, ShortcutCheck.boundaryNote())"));
+
+    System.out.println("== v0.1.2 docs: CHANGELOG + release notes + 6-language READMEs");
+    String changelog = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.2 section before v0.1.1",
+        changelog.indexOf("## v0.1.2 —") >= 0 && changelog.indexOf("## v0.1.2 —") < changelog.indexOf("## v0.1.1 —"));
+    String rel12 = read("docs/releases/v0.1.2.md");
+    ok("docs/releases/v0.1.2.md names versionCode 12, the 6-state comment machine, Host/Origin and AlertMode",
+        rel12.contains("versionCode 12") && rel12.contains("--!>") && rel12.contains("readHtmlTag")
+            && rel12.contains("Host") && rel12.contains("Origin") && rel12.contains("AlertMode") && rel12.contains("8개"));
+    String[] readmes12 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName = true, allDescribe = true;
+    for (String f : readmes12) {
+      String s = read(f);
+      if (!(s.contains("v0.1.2") && s.contains("versionCode 12") && s.contains("(docs/releases/v0.1.2.md)"))) allName = false;
+      if (!(s.contains("AlertMode") && s.contains("Host") && s.contains("Origin") && s.contains("--!>"))) allDescribe = false;
+    }
+    ok("all 6 READMEs name v0.1.2 / versionCode 12 and link docs/releases/v0.1.2.md", allName);
+    ok("all 6 READMEs describe the v0.1.2 items (AlertMode, Host/Origin 403, --!> comment close)", allDescribe);
   }
 
   private static long utcMidnight(int year, int month, int day) {

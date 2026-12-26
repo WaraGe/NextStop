@@ -237,3 +237,25 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
 - 함께 확인한 경계: `readHtmlTag` 청크 1·2·3·7·4096의 주석/DOCTYPE/PI/CDATA/빈 주석/인용 속성 `>`/인용 속성 안 `<!--`, 1.4MB 주석 안 마커 10만 개·1.5MB 단일 태그·3만 `<meta>`·40k 태그 페이지의 선형 시간, `preAlertPlan` 2·3정거장×값 1·2와 1정거장 2분/14분·4분/20분/1분×"10분 전"·길이 미상, `intPref` 13종·`prefText` 4종 입력, `ShortcutCheck` 모든 조합·360dp 배지 폭(≈98.5dp ≤ 288dp), 고정 시드 퍼지 1,500회(무작위 입력 예외 0), 6개 언어 README·CHANGELOG·릴리스 노트 계약.
 - 감사용 스트레스 프로브(별도, 저장소 테스트 아님): `TriggerServer` 16 슬롯 포화 → 17번째 503, 200 동시 요청 200/503 전부 응답(트리거 67회), 같은 포트 즉시 재시작 20/20, 같은 포트 두 번째 서버 거부, 20KB 요청 줄 431 후 정상 200, 종료 후 서버 스레드 0. 무작위 입력 퍼지 2만 회와 저장소/백업 변이 퍼지에서 예외·멱등 실패 0.
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2486 체크), `zipalign -c 4`, `apksigner verify --verbose`, `aapt dump badging`. 실제 기기의 단축어 설정 점검 배지·콜아웃 렌더링, 실제 iPhone 단축어 웹훅 호출, 짧은 지하철 구간의 실제 미리 알림 시점은 미검증(v0.1.0과 같은 한계).
+
+## 17. v0.1.2 감사·개선 확인 (2026-12-26)
+
+- 새 기능(도착 알림 상태 1줄 `AlertMode`)은 외부 데이터가 필요 없다. 문구는 `AlightRunner.fire`의 실제 동작(진동 + 알림 팝업 ·
+  알림 소리 · Android 13+ 알림 권한)에서 계산하고, 탑승 중 카운트다운 카드와 `ALERT ACTIONS · 하차 알림 동작` 카드에 표시한다.
+- v0.1.2 감사에서 재현한 결함: `AppUpdater.readHtmlTag`가 HTML5 주석 end bang(`--!>`)을 닫지 않아 뒤의 canonical을 놓치던 것,
+  `<!>`·`<!->` bogus comment가 다음 `>`까지 삼키던 것, `<!DOCTYPE …>` 인용 문자열 안 `>`·`<![CDATA[ … ]]>` 내용 안 `>`에서
+  구역이 일찍 끝나 가짜 canonical/링크를 집던 것(HTML5 주석 6상태 + DOCTYPE 인용 + CDATA `]]>` 상태로 수정), `TriggerServer`가 요청
+  본문을 다 읽지 않고 보내는 413/431/400/403/408 응답 뒤 남은 바이트를 그대로 둔 채 닫아 TCP RST로 응답이 묻히거나 남은 바이트가
+  섞일 여지가 있던 것(항상 `Connection: close` + 반쪽 닫기 + 상한 64KB·150ms 드레인, 흘려 버린 바이트는 다시 해석하지 않음),
+  `Transfer-Encoding`+`Content-Length` 동시 전송·미지원 `Transfer-Encoding`·서로 다른 중복 `Host`를 거절하지 않던 것(400),
+  도메인 Host(DNS 리바인딩)·교차 출처 `Origin`/`Sec-Fetch-Site: cross-site`를 거절하지 않던 것(403 `forbidden_host`/`forbidden_origin`),
+  1분 구간의 `preAlertPlan`이 "1분 전"을 돌려주어 출발 0.5초 첫 틱에 그대로 울리던 것(1분 구간은 0 = 없음, 서비스 입구
+  `normalizePlanValue`도 0 유지), `BackupFiles`에 경로 기반 읽기의 심볼릭 링크·특수 파일 가드와 0바이트 스트림 상한이 없던 것.
+- 함께 확인한 경계: `readHtmlTag` 주석 6상태·`--!>`·`--!->`·`<!>`·`<!->`·`<!!>`·`<?>`·DOCTYPE 인용·CDATA `>`/중첩 `]`/빈 CDATA/
+  대소문자·청크 1·2·3·7·4096, `TriggerServer` `isAllowedHost` 15종·`originSameAsHost` 8종·실소켓 403/400/413·413 본문 안에 심은
+  두 번째 `/alight` 미트리거·`probe` 정상, `BackupFiles` 심볼릭 링크/디렉터리/없는 파일/null/0바이트 스트림·`BackupCodec` 잘린
+  백업 전부 `bad_json` 거절·경로처럼 생긴 노선 id 폐기·`apply(null)` 무변경, 환승 표 대칭(7개 노선 166역) 재확인,
+  `restyleActiveDialog` 기존 계약 유지, 6개 언어 README·CHANGELOG·릴리스 노트 계약.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2583 체크), `zipalign -c 4`, `apksigner verify --verbose`,
+  `aapt dump badging`. 실제 기기의 도착 알림 상태 1줄 렌더링, 실제 iPhone 단축어·다른 웹페이지에서의 Host/Origin 403 거절, 실제 GitHub
+  릴리스 HTML·실제 영상 앱 동작은 미검증(v0.1.1과 같은 한계).
