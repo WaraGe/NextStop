@@ -3,19 +3,19 @@
 [한국어](README.md) | **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **Busan · Yangsan alight alerts & video pause** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.3 release notes](docs/releases/v0.1.3.md) · [v0.1.2 release notes](docs/releases/v0.1.2.md) · [v0.1.1 release notes](docs/releases/v0.1.1.md) · [v0.1.0 release notes](docs/releases/v0.1.0.md) · [v0.0.9 release notes](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md)
+[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.4 release notes](docs/releases/v0.1.4.md) · [v0.1.3 release notes](docs/releases/v0.1.3.md) · [v0.1.2 release notes](docs/releases/v0.1.2.md) · [v0.1.1 release notes](docs/releases/v0.1.1.md) · [v0.1.0 release notes](docs/releases/v0.1.0.md) · [v0.0.9 release notes](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md)
 
 NextStop helps you get off at the right stop. Pick a Busan/Yangsan subway station or bus stop, start a countdown,
 and NextStop **pauses the video you are watching, vibrates and pops an alert** when you arrive. On a tablet without
 GPS (OPPO Pad Mini OPD2515) an **iPhone Shortcuts location automation** can call NextStop's local webhook instead.
 
-Current version: **v0.1.3** (`versionCode 13`).
+Current version: **v0.1.4** (`versionCode 14`).
 
-> **v0.1.3 — type-safe SafePrefs · APK symlink guards · 5-second server request deadline · one-line countdown adjustment (`CountdownNote`)**
-> - **Practical improvement — one-line trip adjustment (`CountdownNote`, `MainActivity`)**: the result of the ±1 / ±2-minute buttons stays on the active countdown card — `시간 보정 없음 · 예상 12분` (no adjustment · 12 min estimate), `시간 보정 +2분(늦춤) · 원래 예상 12분 → 지금 14분` (+2 min, later), `시간 보정 −1분(앞당김) · 원래 예상 12분 → 지금 11분` (−1 min, earlier). The progress bar now follows the adjusted total, so extending moves it back and shortening moves it forward (`RideCountdown.adjustMs()` · `NextStopService.tripAdjustMs()`).
-> - **Deep audit fixes (reproduced + regression tests)**: a new `SafePrefs` reads the updater state (`UpdateCenter`), theme, launcher icon and collapsible-section settings from a `getAll()` snapshot and checks the stored type — a wrong type falls back to the default instead of throwing `ClassCastException`, and no direct `getString/getInt/getLong/getBoolean` call remains. `AppUpdater.isIntactApk`, `cleanupStaleApks`, `storeVerifiedApk` and `UpdateProvider.resolveApk` refuse symbolic links instead of following them (remove only the link, never its target; never write through a symlinked `.part`; replace a symlinked destination; refuse a symlinked `updates` directory); only orphaned `NextStop-*.apk.part` files older than six hours are cleaned. `TriggerServer` re-arms a whole-request deadline (`REQUEST_DEADLINE_MS`, 5 s) on every read so a slowloris client cannot hold one of the 16 slots with 1-byte dribbles, and 503 over-capacity rejections are sent from a bounded worker pool off the accept thread. The countdown ticker wraps the arrival/pre-alert calls so a throw can no longer leave a trip stuck at `00:00`. `BackupFiles` treats a BOM-only file as empty; `BackupCodec` strips mid-document BOMs (U+FEFF) and hidden control characters, drops path-like route ids (`.`, `..`, `.hidden`, `a..b`); `RouteCodec`/`RideBook` stored lines accept only ASCII digits.
-> - **Verified**: `sh tests/run-tests.sh` (JVM + live sockets + local HTTP stubs, **2722 checks**), `zipalign -c 4`, `apksigner verify` (existing v3-only key), `aapt dump badging` (versionCode 13, 8 permissions). README in 6 languages (Korean primary).
-> - **Previous (v0.1.2, versionCode 12)**: one-line alert mode status (`AlertMode`) · Host/Origin 403 · HTML5 `--!>` comments · request smuggling defence. **Previous (v0.1.1)**: Shortcut setup check (`ShortcutCheck`) · short-trip pre-alert no longer rings right after boarding.
+> **v0.1.4 — shortcut URL copy success highlight (`CopyNote`) · 150 ms total server drain deadline · zero-read stream guard (64) · quote/NOFOLLOW/BOM/ASCII-hex audit fixes**
+> - **Practical improvement — shortcut URL copy success highlight (`CopyNote`, `MainActivity`)**: pressing [URL 복사] turns that address row's button from `URL 복사` to `✓ 복사됨` and leaves a status line under the address list: `✓ URL 복사됨 · 192.168.0.5:8765 · 라벨 '노포역' · 미리 알림 1정거장 전`. The shortcut check card (`단축어 점검 4/4`) callout gets the same copy status plus `3단계의 'URL 내용 가져오기'에 붙여넣으세요`. When the label, pre-alert or token changes and the copied URL no longer matches the current addresses, the status switches to a "copy again" hint (`copyToClipboard` now returns success).
+> - **Deep audit fixes (reproduced + regression tests)**: the post-response drain in `TriggerServer.finishConnection` only timed each read at 150 ms, so a client dripping 1 byte after a 413/403/408/503 could hold one of the 16 slots for 43 min–1.8 h — now bounded by a **total 150 ms deadline** (`DRAIN_DEADLINE_MS`), and sockets being rejected with 503 are tracked in `connections` so `stopAsync()` closes them. `AppUpdater.readHtmlTag` spun forever on a stream that keeps returning 0 bytes — it now stops after 64 consecutive zero reads (`HTML_ZERO_READ_LIMIT`) and never accepts an unterminated tag fragment from that stop (not EOF). A stale `prevSig = '='` after a closed quoted attribute let a stray quote swallow the next tag's canonical link (falling back to an older `og:url`) — the closing quote now becomes `prevSig`. `BackupFiles.readFile` opens with `LinkOption.NOFOLLOW_LINKS` (no check-to-open symlink race), `RouteStore`/`RideBook` no longer keep a BOM-only value as a corrupt backup (`isBlankIgnoringBom`), and `RouteCodec.dec`/`UrlBuilder.decodeQueryValue` accept only ASCII hex digits in `%` escapes.
+> - **Verified**: `sh tests/run-tests.sh` (JVM + live sockets + local HTTP stubs, **2804 checks**), `zipalign -c 4`, `apksigner verify` (existing v3-only key), `aapt dump badging` (versionCode 14, 8 permissions). 6-language READMEs (Korean first).
+> - **Previous (v0.1.3, versionCode 13)**: type-safe `SafePrefs` · APK symlink guards · `REQUEST_DEADLINE_MS` 5 s request deadline · one-line trip adjustment (`CountdownNote`). **Previous (v0.1.2, versionCode 12)**: one-line alert mode status (`AlertMode`) · Host/Origin 403 · HTML5 `--!>` comments. **Previous (v0.1.1)**: Shortcut setup check (`ShortcutCheck`) · short-trip pre-alert no longer rings right after boarding.
 
 ## Tabs & sections
 
@@ -48,7 +48,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2722 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2804 checks)
 ```
 
 Sign (APK Signature Scheme v3 only, minSdk 28):
@@ -58,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.3.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.4.apk nextstop-unsigned.apk
 ```
 
 The release keystore lives outside the repository at `/workspace/nextstop-keystore/` (never commit `*.jks` or
@@ -70,7 +70,7 @@ The release keystore lives outside the repository at `/workspace/nextstop-keysto
 AndroidManifest.xml        package dev.warage.nextstop · 5 <activity-alias> launcher icons
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3-tab Liquid Glass UI (quick start search · reverse · arrival clock · bus search · alert sound · shortcut URL helper · SAF backup files v0.0.9 · app info summary badge · live dialog palette refresh v0.1.0)
+  MainActivity.java        3-tab Liquid Glass UI (quick start search · reverse · arrival clock · bus search · alert sound · shortcut URL helper · SAF backup files v0.0.9 · app info summary badge · live dialog palette refresh v0.1.0) · shortcut URL copy highlight v0.1.4
   QuickFilter.java         quick search & scope filter for recent/pinned rides (nickname·station·line) and saved routes (number·stops·note) — pure Java (v0.0.8)
   NextStopService.java     foreground service: TriggerServer + RideCountdown + GPS status (monotonic elapsedRealtime)
   AlightRunner.java        pause media + vibrate (chosen pattern) + notification + in-app event (sound/quiet channels)
@@ -80,19 +80,20 @@ src/dev/warage/nextstop/
   BusRoute/RouteCodec/RouteStore.java  model (reversed copy), percent-encoded codec, corruption-safe CRUD
   RideBook.java            recent rides · ★ pinned · commute presets · route nicknames · backup import (v0.0.2, hardened v0.0.3–v0.0.6)
   BackupCodec.java         JSON backup/restore codec (saved routes · rides · nicknames, schema 1, merge/overwrite, top-level members only · depth 64 v0.0.9, strict \uXXXX · idempotent export v0.1.0) — pure Java (v0.0.6)
-  BackupFiles.java         SAF backup file export/import helper (suggested name · 4MB cap · strict UTF-8) — pure Java (v0.0.9) · v0.1.2 symlink/0-byte-stream guard
+  BackupFiles.java         SAF backup file export/import helper (suggested name · 4MB cap · strict UTF-8) — pure Java (v0.0.9) · v0.1.2 symlink/0-byte-stream guard · v0.1.4 NOFOLLOW_LINKS open
   AppSummary.java          app info/diagnostics one-line badge and backup export summary text — pure Java (v0.1.0)
   ShortcutCheck.java       shortcut webhook setup check (server · token · LAN address · notification permission 4/4 badge, callout and fix hints) — pure Java (v0.1.1)
   AlertMode.java           one-line arrival alert status (sound + vibration / vibration only / sound off / silent / no permission) — pure Java (v0.1.2)
   CountdownNote.java       one-line trip adjustment (`시간 보정 +2분(늦춤) · 원래 예상 → 지금`) and progress with the adjusted total — pure Java (v0.1.3)
+  CopyNote.java            shortcut URL copy success highlight (`✓ URL 복사됨 · host · label · pre-alert`, `✓ 복사됨` button, check-card callout) — pure Java (v0.1.4)
   SafePrefs.java           type-safe SharedPreferences reads over a getAll() snapshot — pure Java (v0.1.3)
   VibrationChoice.java     arrival vibration patterns (standard · strong · long · short) — pure Java (v0.0.4)
   ClockText.java           estimated arrival HH:MM (v0.0.2)
   RideCountdown.java       countdown state machine (pre-alert / alight / pause / cancel; no events while paused)
-  TriggerServer/UrlBuilder.java  local HTTP webhook + URL escaping (16-conn cap 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject
+  TriggerServer/UrlBuilder.java  local HTTP webhook + URL escaping (16-conn cap 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  pure-Java core (unit tested)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  shared Liquid Glass frame
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  in-app updater (GitHub Releases + SHA-256; canonical/og:url tag priority, strict sha256sum parser, corrupt/stale APK cleanup v0.0.8, rejects tags cut by the budget v0.0.9, strict 4-hex \uXXXX · NextStop- prefix cleanup v0.1.0) · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider)
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  in-app updater (GitHub Releases + SHA-256; canonical/og:url tag priority, strict sha256sum parser, corrupt/stale APK cleanup v0.0.8, rejects tags cut by the budget v0.0.9, strict 4-hex \uXXXX · NextStop- prefix cleanup v0.1.0) · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig
   IconChoice/LauncherIcons.java  5 selectable launcher icons
 res/                       values(-night) colors/styles, vector icons, 5 mipmap icon sets
 tests/                     NextStopTest.java + run-tests.sh
@@ -113,7 +114,7 @@ for symmetry; the gate-free transfer at Nopo and YangsanJungang on the Yangsan L
 2026-12-24 announcement. Bus and coach examples were verified on 2026-12-26 from public sources listed in
 [docs/SOURCES.md](docs/SOURCES.md). Timetables and fares change; always check the operator's official information.
 
-Not verified on a physical device at v0.1.3: the real rendering of the **one-line trip adjustment** (`CountdownNote`) and its progress bar (wording and calculation are JVM and source-contract tests only), **symlink refusal** on a real device/filesystem (`isIntactApk`, `cleanupStaleApks`, `storeVerifiedApk`, `UpdateProvider` — local JVM filesystem tests only; the Android `UpdateProvider` is checked by source contract only), the feel of **slowloris and over-capacity 503 rejection** on a real Wi-Fi network (local socket tests only), installing/running on an OPPO Pad Mini (OPD2515) or other device and the real layout of the countdown card (360dp budget and wording are JVM tests only), Host/Origin 403 rejection from a real iPhone Shortcut or a foreign web page, the SAF document picker, real GitHub release HTML, media pause / quiet alert channel / vibration patterns in real video apps, and the live public-data-portal arrival API (only the key storage hook is provided).
+Not verified on a physical device at v0.1.4: the real rendering and clipboard write of the **shortcut URL copy highlight** (`CopyNote` — `✓ 복사됨` button, status line, check-card callout), the 150 ms server drain freeing slots under a live Wi-Fi drip client and 503 reject socket tracking, Android's `LinkOption.NOFOLLOW_LINKS` open for SAF files, and the quote edge of a real GitHub release HTML. Earlier-version limits: the real rendering of the **one-line trip adjustment** (`CountdownNote`) and its progress bar (wording and calculation are JVM and source-contract tests only), **symlink refusal** on a real device/filesystem (`isIntactApk`, `cleanupStaleApks`, `storeVerifiedApk`, `UpdateProvider` — local JVM filesystem tests only; the Android `UpdateProvider` is checked by source contract only), the feel of **slowloris and over-capacity 503 rejection** on a real Wi-Fi network (local socket tests only), installing/running on an OPPO Pad Mini (OPD2515) or other device and the real layout of the countdown card (360dp budget and wording are JVM tests only), Host/Origin 403 rejection from a real iPhone Shortcut or a foreign web page, the SAF document picker, real GitHub release HTML, media pause / quiet alert channel / vibration patterns in real video apps, and the live public-data-portal arrival API (only the key storage hook is provided).
 
 ## License
 

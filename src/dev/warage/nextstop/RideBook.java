@@ -165,7 +165,8 @@ public final class RideBook {
     }
     rides.addAll(unique.values());
     trim();
-    if (raw != null && !raw.trim().isEmpty() && rides.isEmpty()) {
+    // v0.1.4: BOM(U+FEFF)만 있는 저장값은 공백과 같이 빈 값으로 본다 — 손상 원문으로 보관하지 않는다.
+    if (raw != null && !BackupFiles.isBlankIgnoringBom(raw) && rides.isEmpty()) {
       // 해석할 수 없는 원문은 덮어쓰기 전에 백업해 둔다.
       try {
         if (storage != null) storage.put(BACKUP_KEY, raw);
@@ -211,7 +212,7 @@ public final class RideBook {
       it.next();
       it.remove();
     }
-    if (parsed == 0 && !raw.trim().isEmpty()) {
+    if (parsed == 0 && !BackupFiles.isBlankIgnoringBom(raw)) {
       // v0.0.5: 알 수 있는 별칭이 하나도 없는 원문은 덮어쓰기 전에 백업해 둔다(구간 기록의 rides_v1_backup과 같은 규칙).
       try {
         if (storage != null) storage.put(ALIAS_BACKUP_KEY, raw);

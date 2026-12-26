@@ -3,19 +3,19 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.3**（`versionCode 13`）。
+目前版本：**v0.1.4**（`versionCode 14`）。
 
-> **v0.1.3 — SafePrefs 型別安全讀取 · APK 符號連結防護 · 本機伺服器 5 秒請求期限 · 乘車中時間修正一行（`CountdownNote`）**
-> - **實用改進 — 乘車中時間修正一行（`CountdownNote`、`MainActivity`）**：按 ±1 分鐘 / ±2 分鐘按鈕的結果會留在倒數卡片上 — `시간 보정 없음 · 예상 12분`（無修正 · 預計 12 分）/ `시간 보정 +2분(늦춤) · 원래 예상 12분 → 지금 14분`（+2 分，延後）/ `시간 보정 −1분(앞당김) · 원래 예상 12분 → 지금 11분`（−1 分，提前）。進度條也依修正後的總時間重新計算，延後時後退、提前時前進（`RideCountdown.adjustMs()` · `NextStopService.tripAdjustMs()`）。
-> - **深度稽核修正（重現 + 回歸測試）**：新增 `SafePrefs`，`UpdateCenter`、主題、啟動圖示與折疊區設定都從 `getAll()` 快照讀取並檢查儲存型別 — 型別不符時改用預設值而不再拋出 `ClassCastException`，不再有直接呼叫 `getString/getInt/getLong/getBoolean` 的程式碼。`AppUpdater.isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider.resolveApk` 不再跟隨符號連結而是拒絕（只刪除連結本身、不改動目標檔案、拒絕經由連結的 `.part` 寫入、替換被連結的目標、拒絕被連結的 `updates` 目錄），只清理超過 6 小時的孤立 `NextStop-*.apk.part`。`TriggerServer` 在每次讀取前重新設定整個請求的期限（`REQUEST_DEADLINE_MS` 5 秒）以防 slowloris，超載 503 拒絕在 accept 執行緒之外的有界工作執行緒中送出。倒數 ticker 包裹到達/事前提醒呼叫，例外時不會讓行程停在 `00:00`。`BackupFiles` 把只有 BOM 的檔案視為「空白」；`BackupCodec` 清除文件中間的 BOM（U+FEFF）與隱藏控制字元、捨棄路徑型路線 id（`.`、`..`、`.hidden`、`a..b`）；`RouteCodec`/`RideBook` 儲存行只接受 0~9 ASCII 數字。
-> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**2722 項檢查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 金鑰）、`aapt dump badging`（versionCode 13，8 個權限）。README 6 種語言（韓語優先）。
-> - **先前版本（v0.1.2，versionCode 12）**：抵達提醒狀態一行（`AlertMode`）· Host/Origin 403 · HTML5 註解 `--!>` · 請求走私防禦。**先前版本（v0.1.1）**：捷徑設定檢查（`ShortcutCheck`）· 短區間事前提醒不再在出發後立即響起。
+> **v0.1.4 — 捷徑 URL 複製成功狀態強調（`CopyNote`） · 伺服器排空總期限 150 ms · 0 位元組流 64 次攔截 · 引號/NOFOLLOW/BOM/ASCII 十六進位稽核修正**
+> - **實用改進 — 捷徑 URL 複製成功狀態強調（`CopyNote`、`MainActivity`）**：按下 [URL 복사] 後，該位址列的按鈕由 `URL 복사` 變為 `✓ 복사됨`，位址清單下方留下狀態列 `✓ URL 복사됨 · 192.168.0.5:8765 · 라벨 '노포역' · 미리 알림 1정거장 전`。捷徑檢查卡片（`단축어 점검 4/4`）的提示框也附上同樣的複製狀態與 `3단계의 'URL 내용 가져오기'에 붙여넣으세요` 指引。標籤、預先提醒或權杖變更導致已複製 URL 與目前位址不符時，狀態改為提示重新複製（`copyToClipboard` 回傳是否成功）。
+> - **深度稽核修正（重現 + 回歸測試）**：`TriggerServer.finishConnection` 的剩餘位元組排空只對每次讀取設 150 ms，413/403/408/503 之後每 40~100 ms 滴 1 位元組的用戶端可佔用 16 個槽位 43 分鐘~1.8 小時——現改為**整體 150 ms 期限**（`DRAIN_DEADLINE_MS`），503 拒絕中的通訊端也登記到 `connections`，由 `stopAsync()` 立即關閉。`AppUpdater.readHtmlTag` 在持續回傳 0 位元組的流上會無限迴圈——現於 64 次連續 0（`HTML_ZERO_READ_LIMIT`）後停止，且該停止不是 EOF，不採用未終止的標籤片段。已閉合引號後殘留的 `prevSig = '='` 會把多餘引號當作新值開頭，吞掉下一個標籤的 canonical（退回舊 `og:url`）——現在閉合引號成為 `prevSig`。`BackupFiles.readFile` 以 `LinkOption.NOFOLLOW_LINKS` 開啟（消除檢查到開啟之間的符號連結競態），`RouteStore`/`RideBook` 不再把只有 BOM 的值存為損壞備份（`isBlankIgnoringBom`），`RouteCodec.dec`/`UrlBuilder.decodeQueryValue` 只接受 ASCII 十六進位數字。
+> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**2804 項檢查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 金鑰）、`aapt dump badging`（versionCode 14，8 項權限）。6 種語言 README（韓語優先）。
+> - **先前版本（v0.1.3，versionCode 13）**：`SafePrefs` 型別安全讀取 · APK 符號連結防護 · `REQUEST_DEADLINE_MS` 5 秒請求期限 · 乘車中時間修正一行（`CountdownNote`）。**先前版本（v0.1.2，versionCode 12）**：抵達提醒狀態一行（`AlertMode`）· Host/Origin 403 · HTML5 註解 `--!>`。**先前版本（v0.1.1）**：捷徑設定檢查（`ShortcutCheck`）· 短區間事前提醒不再在出發後立即響起。
 
 ## 分頁與區段
 
@@ -48,7 +48,7 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（2722 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（2804 項檢查）
 ```
 
 簽章（僅 APK Signature Scheme v3，minSdk 28）：
@@ -58,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.3.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.4.apk nextstop-unsigned.apk
 ```
 
 發行用 keystore 位於倉庫之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -70,7 +70,7 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 個 <activity-alias> 啟動圖示
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3 分頁 Liquid Glass 介面（快速開始搜尋 · 反向 · 抵達時刻 · 公車搜尋 · 提醒聲音 · 捷徑 URL 助手 · SAF 備份檔案 v0.0.9 · 應用資訊摘要徽章 · 對話框調色盤即時重繪 v0.1.0）
+  MainActivity.java        3 分頁 Liquid Glass 介面（快速開始搜尋 · 反向 · 抵達時刻 · 公車搜尋 · 提醒聲音 · 捷徑 URL 助手 · SAF 備份檔案 v0.0.9 · 應用資訊摘要徽章 · 對話框調色盤即時重繪 v0.1.0） · shortcut URL copy highlight v0.1.4
   QuickFilter.java         最近·收藏區間（暱稱·車站·路線）與儲存路線（號碼·車站·備註）快速搜尋·範圍篩選 — 純 Java（v0.0.8）
   NextStopService.java     前景服務：TriggerServer + RideCountdown + GPS 狀態（單調 elapsedRealtime）
   AlightRunner.java        暫停媒體 + 震動（可選模式）+ 通知 + 應用內事件（聲音/靜音頻道）
@@ -80,19 +80,20 @@ src/dev/warage/nextstop/
   BusRoute/RouteCodec/RouteStore.java  模型（反向副本）、百分比編碼、損壞復原儲存
   RideBook.java            最近搭乘 · ★收藏 · 通勤預設 · 區間暱稱 · 備份匯入（v0.0.2，v0.0.3~v0.0.6 加強）
   BackupCodec.java         JSON 備份·還原編解碼（我的路線·乘車·暱稱，schema 1，合併/覆蓋，僅最上層成員·深度 64 v0.0.9，嚴格 \uXXXX·冪等匯出 v0.1.0）— 純 Java（v0.0.6）
-  BackupFiles.java         SAF 備份檔案匯出/匯入助手（建議檔名·4MB 上限·嚴格 UTF-8）— 純 Java（v0.0.9） · v0.1.2 symlink/0-byte-stream guard
+  BackupFiles.java         SAF 備份檔案匯出/匯入助手（建議檔名·4MB 上限·嚴格 UTF-8）— 純 Java（v0.0.9） · v0.1.2 symlink/0-byte-stream guard · v0.1.4 NOFOLLOW_LINKS open
   AppSummary.java          應用資訊·診斷一行摘要徽章與備份匯出摘要文案 — 純 Java（v0.1.0）
   ShortcutCheck.java       捷徑 Webhook 設定檢查（伺服器·權杖·區域網路位址·通知權限 4/4 徽章、提示框與解決辦法）— 純 Java（v0.1.1）
   AlertMode.java           抵達提醒狀態一行（聲音+震動 / 僅震動 / 關閉聲音 / 靜音 / 無權限）— 純 Java（v0.1.2）
   CountdownNote.java       乘車中時間修正一行與依修正總時間計算的進度 — 純 Java（v0.1.3）
+  CopyNote.java            捷徑 URL 複製成功狀態強調（`✓ URL 복사됨 · 位址 · 標籤 · 預先提醒`、`✓ 복사됨` 按鈕、檢查卡片提示）— 純 Java（v0.1.4）
   SafePrefs.java           從 getAll() 快照依型別讀取的 SharedPreferences 輔助類別 — 純 Java（v0.1.3）
   VibrationChoice.java     抵達震動模式 4 種（標準·強·長·短）— 純 Java（v0.0.4）
   ClockText.java           預計抵達時刻 HH:MM（v0.0.2）
   RideCountdown.java       倒數狀態機（提前提醒 / 下車 / 暫停 / 取消，暫停中不產生事件）
-  TriggerServer/UrlBuilder.java  本地 HTTP Webhook + URL 轉義（16 連線上線 503、MessageDigest.isEqual） · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject
+  TriggerServer/UrlBuilder.java  本地 HTTP Webhook + URL 轉義（16 連線上線 503、MessageDigest.isEqual） · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  純 Java 核心（單元測試）
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  共用 Liquid Glass 框架
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  應用內更新（GitHub Releases + SHA-256，canonical/og:url 標籤優先、嚴格 sha256sum 解析、損壞·過舊 APK 清理 v0.0.8、拒絕被預算截斷的標籤 v0.0.9，\uXXXX 四位校驗·NextStop- 前綴清理 v0.1.0） · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider)
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  應用內更新（GitHub Releases + SHA-256，canonical/og:url 標籤優先、嚴格 sha256sum 解析、損壞·過舊 APK 清理 v0.0.8、拒絕被預算截斷的標籤 v0.0.9，\uXXXX 四位校驗·NextStop- 前綴清理 v0.1.0） · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig
   IconChoice/LauncherIcons.java  5 種可選啟動圖示
 res/                       values(-night) 顏色/樣式、向量圖示、5 套 mipmap 圖示
 tests/                     NextStopTest.java + run-tests.sh
@@ -106,7 +107,7 @@ docs/releases/             各版本發行說明
 
 捷運車站列表來自各路線的韓文維基百科車站表；梁山線與 2 號線梁山中央的開通狀態（2026-12-31）依據 2026-12-11 至 24 日報導的釜山交通公社/釜山市公告。預計時間是將公開的全線耗時換算為各路線平均速度的近似值（1 號線 0.52 · 2 號線 0.51 · 3 號線 0.50 · 4 號線 0.52 · 東海線 0.84 · 釜山–金海輕軌 0.60 · 梁山線 0.50 km/分），不含轉乘與候車時間。轉乘提示依據車站表的轉乘標記並核對對稱；梁山線老圃·梁山中央免出閘轉乘來自釜山交通公社 2026-12-24 公告。公車與城際客運示例於 2026-12-26 依據公開資料查證，來源見 [docs/SOURCES.md](docs/SOURCES.md)。時刻表與票價會變動，乘車前請確認營運方的官方資訊。
 
-v0.1.3 未在實機驗證的內容：**乘車中時間修正一行**（`CountdownNote`）與修正後進度條的實際渲染（文案與計算僅 JVM 測試與原始碼契約測試）、在真實裝置與檔案系統上的**符號連結拒絕**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 僅本機 JVM 檔案系統測試；Android `UpdateProvider` 僅原始碼契約測試）、真實 Wi-Fi 下 **slowloris 與超載 503 拒絕**的體驗（僅本機通訊端測試）、在 OPPO Pad Mini（OPD2515）等實機上的安裝執行與倒數卡片實際版面（360dp 預算與文案僅 JVM 單元測試）、真實 iPhone 捷徑或其他網頁觸發的 Host/Origin 403 拒絕、SAF 檔案選擇介面、真實 GitHub 發行 HTML、真實影片應用程式的媒體暫停/無聲通知頻道/震動模式，以及公共資料入口的即時到達 API（僅提供金鑰保存鉤子）。
+v0.1.4 未在實機驗證的內容：**捷徑 URL 複製成功狀態強調**（`CopyNote` — `✓ 복사됨` 按鈕、狀態列、檢查卡片提示的實際渲染與剪貼簿寫入）、在真實 Wi-Fi 下用戶端持續滴位元組時 150 ms 後伺服器槽位是否釋放與 503 拒絕通訊端清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 開啟、真實 GitHub 發行 HTML 的引號邊界。沿用先前版本的局限：**乘車中時間修正一行**（`CountdownNote`）與修正後進度條的實際渲染（文案與計算僅 JVM 測試與原始碼契約測試）、在真實裝置與檔案系統上的**符號連結拒絕**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 僅本機 JVM 檔案系統測試；Android `UpdateProvider` 僅原始碼契約測試）、真實 Wi-Fi 下 **slowloris 與超載 503 拒絕**的體驗（僅本機通訊端測試）、在 OPPO Pad Mini（OPD2515）等實機上的安裝執行與倒數卡片實際版面（360dp 預算與文案僅 JVM 單元測試）、真實 iPhone 捷徑或其他網頁觸發的 Host/Origin 403 拒絕、SAF 檔案選擇介面、真實 GitHub 發行 HTML、真實影片應用程式的媒體暫停/無聲通知頻道/震動模式，以及公共資料入口的即時到達 API（僅提供金鑰保存鉤子）。
 
 ## 授權
 

@@ -3,20 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.3**（`versionCode 13`）。
+現在のバージョン：**v0.1.4**（`versionCode 14`）。
 
-> **v0.1.3 — SafePrefs の型安全な読み取り · APK シンボリックリンク対策 · ローカルサーバーの 5 秒リクエスト期限 · 乗車中の時間補正の1行表示（`CountdownNote`）**
-> - **実用改善 — 乗車中の時間補正の1行表示（`CountdownNote`、`MainActivity`）**: ±1分・±2分ボタンの結果がカウントダウンカードに残ります — `시간 보정 없음 · 예상 12분`（補正なし・予想 12 分）/ `시간 보정 +2분(늦춤) · 원래 예상 12분 → 지금 14분`（+2 分、遅れ）/ `시간 보정 −1분(앞당김) · 원래 예상 12분 → 지금 11분`（−1 分、早着）。進捗バーも補正後の合計時間で計算し直すので、延長すると戻り、短縮すると進みます（`RideCountdown.adjustMs()` · `NextStopService.tripAdjustMs()`）。
-> - **深掘り監査の修正（再現 + 回帰テスト）**: 新しい `SafePrefs` が `UpdateCenter`・テーマ・ランチャーアイコン・折りたたみ設定を `getAll()` スナップショットから型を確かめて読みます — 型が違っても `ClassCastException` にならず、`getString/getInt/getLong/getBoolean` の直接呼び出しは 0 件です。`AppUpdater.isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider.resolveApk` はシンボリックリンクをたどらず拒否します（リンクだけを削除し対象ファイルは不変、リンクされた `.part` への書き込みを拒否、リンクされた宛先を置換、リンクされた `updates` ディレクトリを拒否）。6 時間を超えた孤立した `NextStop-*.apk.part` だけを整理します。`TriggerServer` は読み取りごとにリクエスト全体の期限（`REQUEST_DEADLINE_MS` 5 秒）をかけ直して slowloris を防ぎ、過剰接続の 503 拒否は accept スレッドの外の上限付きワーカーで送ります。到着・事前通知の呼び出しが例外を出してもカウントダウンが `00:00` で止まらないよう ticker を包みました。`BackupFiles` は BOM だけのファイルを「空」とし、`BackupCodec` は本文中の BOM（U+FEFF）と隠れた制御文字を除き、パス風の路線 id（`.`・`..`・`.hidden`・`a..b`）を破棄します。`RouteCodec`/`RideBook` の保存行は 0〜9 の ASCII 数字だけを受け付けます。
-> - **検証**: `sh tests/run-tests.sh`（JVM + 実ソケット + ローカル HTTP スタブ、**2722 チェック**）、`zipalign -c 4`、`apksigner verify`（既存の v3-only キー）、`aapt dump badging`（versionCode 13、権限 8 個）。README 6 言語（韓国語優先）。
-> - **前バージョン（v0.1.2・versionCode 12）**: 到着通知の1行表示（`AlertMode`）· Host/Origin 403 · HTML5 コメント `--!>` · リクエストスマグリング対策。**前バージョン（v0.1.1）**: ショートカット設定チェック（`ShortcutCheck`）· 短い区間の事前通知が出発直後に鳴らなくなった修正。
+> **v0.1.4 — ショートカット URL コピー成功状態の強調（`CopyNote`）· サーバーのドレイン全体 150 ms 期限 · 0 バイトストリーム 64 回で停止 · 引用符/NOFOLLOW/BOM/ASCII 16進数の監査修正**
+> - **実用改善 — ショートカット URL コピー成功状態の強調（`CopyNote`、`MainActivity`）**: [URL 복사] を押すとその行のボタンが `URL 복사` → `✓ 복사됨` に変わり、アドレス一覧の下に `✓ URL 복사됨 · 192.168.0.5:8765 · 라벨 '노포역' · 미리 알림 1정거장 전` が残ります。ショートカット点検カード（`단축어 점검 4/4`）のコールアウトにも同じコピー状態と `3단계의 'URL 내용 가져오기'에 붙여넣으세요` の案内が付きます。ラベル・事前通知・トークンが変わってコピー済み URL が現在の URL と違くなると、再コピーを促す案内に変わります（`copyToClipboard` が成否を返す）。
+> - **深掘り監査の修正（再現 + 回帰テスト）**: `TriggerServer.finishConnection` の残りバイトドレインは 1 回の read にだけ 150 ms を掛けていたため、413/403/408/503 のあと 40~100 ms おきに 1 バイトを送り続けるクライアントが 16 スロットを 43 分~1.8 時間占有できました — **全体 150 ms の期限**（`DRAIN_DEADLINE_MS`）に修正し、503 拒否中のソケットも `connections` に登録して `stopAsync()` が閉じるようにしました。`AppUpdater.readHtmlTag` は 0 バイトを返し続けるストリームで無限ループしていたのを 64 回連続 0（`HTML_ZERO_READ_LIMIT`）で停止するようにし（EOF ではないため途中のタグ断片は捨てる）、閉じた引用符のあとに残った `prevSig = '='` が迷子の引用符を新しい値の開始と誤認して次のタグの canonical を飲み込む（古い `og:url` に戻る）問題を直しました。`BackupFiles.readFile` は `LinkOption.NOFOLLOW_LINKS` で開き（確認とオープンの間のシンボリックリンク競合を遮断）、`RouteStore`/`RideBook` は BOM だけの保存値を破損バックアップとして扱わず（`isBlankIgnoringBom`）、`RouteCodec.dec`/`UrlBuilder.decodeQueryValue` は `%` の後に ASCII 16 進数だけを認めます。
+> - **検証**: `sh tests/run-tests.sh`（JVM + 実ソケット + ローカル HTTP スタブ、**2804 チェック**）、`zipalign -c 4`、`apksigner verify`（既存の v3-only キー）、`aapt dump badging`（versionCode 14、権限 8 個）。README 6 言語（韓国語優先）。
+> - **前バージョン（v0.1.3・versionCode 13）**: `SafePrefs` の型安全な読み取り · APK シンボリックリンク対策 · `REQUEST_DEADLINE_MS` 5 秒リクエスト期限 · 乗車中の時間補正の1行表示（`CountdownNote`）。**前バージョン（v0.1.2・versionCode 12）**: 到着通知の1行表示（`AlertMode`）· Host/Origin 403 · HTML5 コメント `--!>`。**前バージョン（v0.1.1）**: ショートカット設定チェック（`ShortcutCheck`）· 短い区間の事前通知が出発直後に鳴らなくなった修正。
 
 ## タブ構成
 
@@ -49,7 +49,7 @@ Webhook を呼び出せます。
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2722 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（2804 チェック）
 ```
 
 署名（APK Signature Scheme v3 のみ、minSdk 28）：
@@ -59,7 +59,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.3.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.4.apk nextstop-unsigned.apk
 ```
 
 リリース用 keystore はリポジトリ外の `/workspace/nextstop-keystore/` にあります（`*.jks`・`keystore.env` はコミットしない）。
@@ -71,7 +71,7 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 つの <activity-alias> 起動アイコン
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3タブ Liquid Glass UI（クイックスタート検索 · 逆方向 · 到着時刻 · バス検索 · 通知音 · ショートカット URL ヘルパー · SAF バックアップファイル v0.0.9 · アプリ情報要約バッジ · ダイアログ配色の即時再適用 v0.1.0）
+  MainActivity.java        3タブ Liquid Glass UI（クイックスタート検索 · 逆方向 · 到着時刻 · バス検索 · 通知音 · ショートカット URL ヘルパー · SAF バックアップファイル v0.0.9 · アプリ情報要約バッジ · ダイアログ配色の即時再適用 v0.1.0） · shortcut URL copy highlight v0.1.4
   QuickFilter.java         最近・お気に入り区間（ニックネーム·駅·路線）と保存路線（番号·停留所·メモ）のクイック検索・範囲フィルター — 純 Java（v0.0.8）
   NextStopService.java     フォアグラウンドサービス：TriggerServer + RideCountdown + GPS（単調 elapsedRealtime）
   AlightRunner.java        メディア一時停止 + 振動（選択パターン） + 通知 + アプリ内イベント（音あり/無音チャンネル）
@@ -81,19 +81,20 @@ src/dev/warage/nextstop/
   BusRoute/RouteCodec/RouteStore.java  モデル（逆方向コピー）、パーセントエンコード、破損復旧ストア
   RideBook.java            最近の乗車 · ★お気に入り · 通勤プリセット · 区間ニックネーム · バックアップ反映（v0.0.2、v0.0.3〜v0.0.6 強化）
   BackupCodec.java         JSON バックアップ・復元コーデック（マイ路線・乗車・ニックネーム、schema 1、統合/上書き、最上位メンバーのみ・深さ 64 v0.0.9、厳格 \uXXXX・冪等な書き出し v0.1.0）— 純 Java（v0.0.6）
-  BackupFiles.java         SAF バックアップファイルの書き出し/読み込みヘルパー（推奨ファイル名・4MB 上限・厳格 UTF-8）— 純 Java（v0.0.9） · v0.1.2 symlink/0-byte-stream guard
+  BackupFiles.java         SAF バックアップファイルの書き出し/読み込みヘルパー（推奨ファイル名・4MB 上限・厳格 UTF-8）— 純 Java（v0.0.9） · v0.1.2 symlink/0-byte-stream guard · v0.1.4 NOFOLLOW_LINKS open
   AppSummary.java          アプリ情報・診断の1行要約バッジとバックアップ書き出し要約文 — 純 Java（v0.1.0）
   ShortcutCheck.java       ショートカット Webhook 設定チェック（サーバー·トークン·LAN アドレス·通知権限の 4/4 バッジ·コールアウト·解決案内）— 純 Java（v0.1.1）
   AlertMode.java           到着通知の1行表示（音+振動 / 振動のみ / 音 OFF / 無音 / 権限なし）— 純 Java（v0.1.2）
   CountdownNote.java       乗車中の時間補正の1行表示と補正後の合計時間による進捗 — 純 Java（v0.1.3）
+  CopyNote.java            ショートカット URL コピー成功状態の強調（`✓ URL 복사됨 · アドレス · ラベル · 事前通知`、`✓ 복사됨` ボタン、点検カードのコールアウト）— 純 Java（v0.1.4）
   SafePrefs.java           getAll() スナップショットから型を確かめて読む SharedPreferences ヘルパー — 純 Java（v0.1.3）
   VibrationChoice.java     到着振動パターン4種（標準・強め・長め・短め）— 純 Java（v0.0.4）
   ClockText.java           到着予定時刻 HH:MM（v0.0.2）
   RideCountdown.java       カウントダウン状態機械（事前アラート / 降車 / 一時停止 / 取消、一時停止中はイベントなし）
-  TriggerServer/UrlBuilder.java  ローカル HTTP Webhook + URL エスケープ（16接続上限 503、MessageDigest.isEqual） · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject
+  TriggerServer/UrlBuilder.java  ローカル HTTP Webhook + URL エスケープ（16接続上限 503、MessageDigest.isEqual） · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  純 Java コア（単体テスト）
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  共通 Liquid Glass フレーム
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  アプリ内アップデート（GitHub Releases + SHA-256、canonical/og:url タグ優先、厳格 sha256sum パーサ、破損·古い APK の整理 v0.0.8、予算で切れたタグを拒否 v0.0.9、\uXXXX 4桁検査・NextStop- 接頭辞の整理 v0.1.0） · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider)
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  アプリ内アップデート（GitHub Releases + SHA-256、canonical/og:url タグ優先、厳格 sha256sum パーサ、破損·古い APK の整理 v0.0.8、予算で切れたタグを拒否 v0.0.9、\uXXXX 4桁検査・NextStop- 接頭辞の整理 v0.1.0） · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig
   IconChoice/LauncherIcons.java  5種の起動アイコン
 res/                       values(-night) 色/スタイル、ベクターアイコン、5セットの mipmap アイコン
 tests/                     NextStopTest.java + run-tests.sh
@@ -107,7 +108,7 @@ docs/releases/             バージョン別リリースノート
 
 地下鉄の駅リストは各路線の韓国語版 Wikipedia の駅一覧表から取得し、梁山線・2号線梁山中央の開通状況（2026-12-31）は 2026-12-11〜24 日に報じられた釜山交通公社・釜山市の発表に従いました。予想時間は公開された全線所要時間を路線別平均速度に換算した近似値（1号線 0.52 · 2号線 0.51 · 3号線 0.50 · 4号線 0.52 · 東海線 0.84 · 釜山–金海軽電鉄 0.60 · 梁山線 0.50 km/分）で、乗換・待ち時間は含みません。乗換案内は駅表の接続路線を対称確認したもので、梁山線老圃・梁山中央の改札を通らずに乗換は釜山交通公社 2026-12-24 発表に基づきます。バス・市外バスの例は 2026-12-26 に公開資料で確認し、出典は [docs/SOURCES.md](docs/SOURCES.md) にあります。時刻表や運賃は変わるため、乗車前に運行事業者の公式情報を確認してください。
 
-v0.1.3 で実機確認していないもの：**乗車中の時間補正の1行表示**（`CountdownNote`）と補正を反映した進捗バーの実際の描画（文言・計算は JVM テストとソース契約テストのみ）、実機・実ファイルシステムでの**シンボリックリンク拒否**（`isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider` — ローカル JVM ファイルシステムテストのみ。Android の `UpdateProvider` はソース契約テストのみ）、実 Wi-Fi での **slowloris・過剰接続の 503 拒否**の体感（ローカルソケットテストのみ）、OPPO Pad Mini（OPD2515）などの実機でのインストール・実行とカウントダウンカードの実際のレイアウト（360dp 予算・文言は JVM 単体テストのみ）、実際の iPhone ショートカットや他ウェブページからの Host/Origin 403 拒否、SAF ファイル選択画面、実際の GitHub リリース HTML、実際の動画アプリでのメディア一時停止・無音通知チャンネル・振動パターン、公共データポータルのリアルタイム到着 API（キー保管フックのみ）。
+v0.1.4 で実機確認していないもの：**ショートカット URL コピー成功状態の強調**（`CopyNote` — `✓ 복사됨` ボタン・状態行・点検カードのコールアウトの実際の描画とクリップボード書き込み）、実 Wi-Fi でクライアントが滴り続けても 150 ms 後にサーバーのスロットが解放されるかと 503 拒否ソケットの整理、Android での `LinkOption.NOFOLLOW_LINKS` オープン、実際の GitHub リリース HTML の引用符境界。前のバージョンからの限界：**乗車中の時間補正の1行表示**（`CountdownNote`）と補正を反映した進捗バーの実際の描画（文言・計算は JVM テストとソース契約テストのみ）、実機・実ファイルシステムでの**シンボリックリンク拒否**（`isIntactApk`・`cleanupStaleApks`・`storeVerifiedApk`・`UpdateProvider` — ローカル JVM ファイルシステムテストのみ。Android の `UpdateProvider` はソース契約テストのみ）、実 Wi-Fi での **slowloris・過剰接続の 503 拒否**の体感（ローカルソケットテストのみ）、OPPO Pad Mini（OPD2515）などの実機でのインストール・実行とカウントダウンカードの実際のレイアウト（360dp 予算・文言は JVM 単体テストのみ）、実際の iPhone ショートカットや他ウェブページからの Host/Origin 403 拒否、SAF ファイル選択画面、実際の GitHub リリース HTML、実際の動画アプリでのメディア一時停止・無音通知チャンネル・振動パターン、公共データポータルのリアルタイム到着 API（キー保管フックのみ）。
 
 ## ライセンス
 

@@ -91,6 +91,13 @@ public final class TriggerServer {
   public static final int REQUEST_DEADLINE_MS = 5000;
   /** v0.1.3: 503 거절 응답을 보내는 작업 스레드 상한(넘으면 곧바로 닫는다). */
   private static final int MAX_REJECT_WORKERS = MAX_CONNECTIONS;
+  /**
+   * v0.1.4: 응답 뒤 남은 요청 바이트를 흘려 버리는 드레인의 <b>전체</b> 예산(150ms)과 최대 바이트(64KB).
+   * v0.1.2~0.1.3은 read 한 번에만 soTimeout(150ms)을 걸어, 응답(408·413·403·503) 뒤에도 1바이트씩 100ms
+   * 간격으로 계속 보내는 클라이언트가 핸들러(16슬롯)를 64KB×100ms ≈ 1.8시간 붙잡을 수 있었다.
+   */
+  public static final int DRAIN_DEADLINE_MS = 150;
+  public static final int DRAIN_MAX_BYTES = 64 * 1024;
 
   private final int requestedPort;
   private final String token;
@@ -240,16 +247,22 @@ public final class TriggerServer {
       // 읽느라(느린 클라이언트는 최대 3초) 그동안 다른 단말의 /ping·/alight 요청을 받지 못했다.
       final Socket conn = socket;
       boolean accepted;
+      boolean rejecting = false;
       synchronized (this) {
         // v0.0.5: stopAsync와 같은 잠금으로 등록·중지 경합을 막는다. 중지 뒤에는 새 연결을 남기지 않는다.
         accepted = running.get() && serverSocket == ss && activeConnections.get() < MAX_CONNECTIONS;
         if (accepted) {
           connections.add(conn);
           activeConnections.incrementAndGet();
+        } else if (running.get() && serverSocket == ss) {
+          // v0.1.4: 503으로 거절 중인 연결도 connections에 넣어 stopAsync가 곧바로 닫게 한다
+          // (슬롯(activeConnections)에는 세지 않는다).
+          connections.add(conn);
+          rejecting = true;
         }
       }
       if (!accepted) {
-        if (running.get() && serverSocket == ss) {
+        if (rejecting) {
           // v0.0.3: 연결을 그냥 끊지 않고 503 JSON으로 거절한다(단축어가 실패 원인을 알 수 있게).
           // v0.1.3: 503 쓰기·드레인을 accept 스레드에서 하면 그 동안 새 연결이 못 들어온다(대기열 정체) —
           // 상한 있는 작업 스레드로 넘기고, 상한을 넘으면 곧바로 닫는다.
@@ -276,6 +289,7 @@ public final class TriggerServer {
   private void rejectBusyAsync(final Socket conn) {
     if (rejectWorkers.incrementAndGet() > MAX_REJECT_WORKERS) {
       rejectWorkers.decrementAndGet();
+      connections.remove(conn);
       closeQuietly(conn);
       return;
     }
@@ -283,6 +297,7 @@ public final class TriggerServer {
       try {
         rejectBusy(conn);
       } finally {
+        connections.remove(conn);
         rejectWorkers.decrementAndGet();
       }
     }, "NextStopTriggerReject");
@@ -291,6 +306,7 @@ public final class TriggerServer {
       t.start();
     } catch (RuntimeException | Error e) {
       rejectWorkers.decrementAndGet();
+      connections.remove(conn);
       closeQuietly(conn);
     }
   }
@@ -329,8 +345,12 @@ public final class TriggerServer {
    * 경우, 수신 버퍼에 남은 요청 바이트를 그대로 둔 채 {@code close()}하면 TCP가 RST를 보내 단축어가
    * 응답 대신 '연결 끊김'을 볼 수 있고, 남은 바이트가 다음 요청인 척 섞일 여지도 있다. 여기서는
    * 반쪽 닫기({@code shutdownOutput})로 응답의 끝(FIN)을 먼저 알리고, 남은 바이트를 정해진 상한
-   * (64KB · 150ms)까지만 흘려 버린 뒤 닫는다. 흘려 버린 바이트는 절대 다시 해석하지 않는다
+   * (64KB · 전체 150ms)까지만 흘려 버린 뒤 닫는다. 흘려 버린 바이트는 절대 다시 해석하지 않는다
    * (요청 밀수 차단).
+   *
+   * <p>v0.1.4: 예산은 <b>드레인 전체의 기한</b>({@link #DRAIN_DEADLINE_MS})이다. v0.1.3까지는 read 한
+   * 번에만 150ms를 걸어서, 응답 뒤 1바이트씩 100ms 간격으로 계속 보내는 클라이언트가 슬롯을 오래
+   * 붙잡을 수 있었다. 이제 매 read 전에 남은 시간으로 soTimeout을 다시 걸고, 기한이 지나면 곧바로 닫는다.
    */
   private static void finishConnection(Socket socket, InputStream in) {
     try {
@@ -339,10 +359,13 @@ public final class TriggerServer {
     }
     if (in != null) {
       try {
-        socket.setSoTimeout(150);
+        long deadlineNanos = System.nanoTime() + DRAIN_DEADLINE_MS * 1_000_000L;
         byte[] sink = new byte[4096];
         int drained = 0;
-        while (drained < 64 * 1024) {
+        while (drained < DRAIN_MAX_BYTES) {
+          long leftMs = (deadlineNanos - System.nanoTime()) / 1_000_000L;
+          if (leftMs <= 0L) break;
+          socket.setSoTimeout((int) Math.min((long) DRAIN_DEADLINE_MS, leftMs));
           int n = in.read(sink);
           if (n < 0) break;
           drained += n;

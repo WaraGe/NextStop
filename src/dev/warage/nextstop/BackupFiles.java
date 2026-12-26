@@ -140,8 +140,17 @@ public final class BackupFiles {
       if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
         return ReadResult.error("not_regular", "일반 파일이 아니어서 백업 파일로 읽을 수 없습니다.");
       }
-      try (InputStream in = Files.newInputStream(path)) {
+      // v0.1.4: 확인과 열기 사이에 파일이 심볼릭 링크로 바뀌는 TOCTOU를 막도록 NOFOLLOW_LINKS로 연다.
+      // 링크면 열기 자체가 IOException(ELOOP)으로 실패한다.
+      try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
         return read(in, maxBytes);
+      } catch (IOException openFailed) {
+        if (Files.isSymbolicLink(path)) {
+          return ReadResult.error(
+              "not_regular",
+              "심볼릭 링크(다른 파일을 가리키는 링크)는 백업 파일로 읽지 않습니다. 실제 JSON 파일을 고르세요.");
+        }
+        throw openFailed;
       }
     } catch (IOException | RuntimeException e) {
       return ReadResult.error("io", "백업 파일을 읽지 못했습니다. 파일이 손상되었거나 접근이 끊겼습니다.");
@@ -171,8 +180,8 @@ public final class BackupFiles {
     return ReadResult.ok(text);
   }
 
-  /** v0.1.3: 모든 U+FEFF를 뺀 나머지가 공백뿐인지. null·빈 문자열도 true. */
-  static boolean isBlankIgnoringBom(String text) {
+  /** v0.1.3: 모든 U+FEFF를 뺀 나머지가 공백뿐인지. null·빈 문자열도 true. v0.1.4: 저장소 복구 검사에서도 쓴다. */
+  public static boolean isBlankIgnoringBom(String text) {
     if (text == null) return true;
     StringBuilder sb = new StringBuilder(text.length());
     for (int i = 0; i < text.length(); i++) {

@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.3";
+  public static final String VERSION = "0.1.4";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1245,6 +1245,11 @@ public final class AppUpdater {
 
   /** v0.0.7: HTML 릴리스 페이지에서 태그를 찾을 때 읽는 최대 바이트 수. */
   public static final int HTML_SCAN_MAX_BYTES = 2 * 1024 * 1024;
+  /**
+   * v0.1.4: {@link InputStream#read(byte[])}가 데이터 없이 0을 연달아 돌려주는 깨진 스트림에서 멈추는 횟수.
+   * 64번 연속 0까지는 참고, 65번째 연속 0에서 읽기를 그만둔다(무한 루프 차단).
+   */
+  public static final int HTML_ZERO_READ_LIMIT = 64;
   private static final byte[] RELEASE_TAG_MARKER =
       "/releases/tag/".getBytes(Charset.forName("US-ASCII"));
   private static final int[] RELEASE_TAG_FAILURE = buildFailure(RELEASE_TAG_MARKER);
@@ -1295,6 +1300,11 @@ public final class AppUpdater {
    * bogus comment가 다음 '>'까지 삼켰으며, CDATA 내용의 '>'·DOCTYPE 인용 문자열 안의 '>'에서
    * 구역이 일찍 끝나 가짜 canonical/링크를 집었다. 모두 상태 기계 안에서 고치고 1바이트 청크까지
    * 같은 결과를 낸다.
+   *
+   * <p>v0.1.4: {@link InputStream#read(byte[])}가 0을 연달아 돌려주는 깨진 스트림에서 무한 루프를 막는다
+   * ({@link #HTML_ZERO_READ_LIMIT}번 연속 0까지 허용). 그 중단은 EOF가 아니라서 잘린 태그 조각을 후보로
+   * 받지 않는다. 닫힌 인용부호 뒤에 길 잃은 인용부호가 온 경우를 새 값의 시작으로 오인하던 prevSig 흔적도
+   * 고쳐(닫는 인용부호를 prevSig로 남김) 다음 태그의 canonical을 놓치지 않는다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
@@ -1311,6 +1321,8 @@ public final class AppUpdater {
 
     long total = 0L;
     boolean budgetStopped = false;
+    boolean brokenStream = false;
+    int zeroReads = 0;
     byte[] buf = new byte[8 * 1024];
 
     // v0.1.2: HTML5 토크나이저의 주석 6상태(comment start · comment start dash · comment · comment
@@ -1341,6 +1353,16 @@ public final class AppUpdater {
     while (true) {
       int n = in.read(buf);
       if (n < 0) break;
+      if (n == 0) {
+        // v0.1.4: 0바이트를 계속 돌려주는 깨진 스트림에서 무한히 맴돌지 않는다(64회 연속 0까지 허용,
+        // 65번째에 멈춤). 이런 중단은 EOF가 아니므로 끝나지 않은 태그 조각(tagBuf)을 받아들이지 않는다.
+        if (++zeroReads > HTML_ZERO_READ_LIMIT) {
+          brokenStream = true;
+          break;
+        }
+        continue;
+      }
+      zeroReads = 0;
       boolean stop = false;
       for (int k = 0; k < n; k++) {
         if (total >= maxBytes) {
@@ -1461,7 +1483,13 @@ public final class AppUpdater {
         }
         // --- 태그 안 ---
         if (quote != 0) {
-          if (c == quote) quote = 0;
+          if (c == quote) {
+            quote = 0;
+            // v0.1.4: 닫는 인용부호를 prevSig에 남긴다. 예전에는 인용부호 안에서 prevSig가 갱신되지 않아
+            // 값 바로 뒤의 prevSig가 '='인 채로 남았고, 닫힌 값 뒤에 붙은 길 잃은 인용부호를 새 값의 시작으로
+            // 오인해 다음 태그의 '>'까지 쓸어 담았다(뒤의 canonical 링크를 놓침).
+            prevSig = c;
+          }
           if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
           else tagOverflow = true;
           continue;
@@ -1569,7 +1597,8 @@ public final class AppUpdater {
     if (fallbackTag != null) return fallbackTag;
     // v0.0.9: 예산이 태그 중간에서 끝났으면(budgetStopped) 모은 조각은 잘린 태그이므로 버린다.
     // 파일 끝(EOF)까지 읽어 태그가 끝난 경우에만 마지막 후보를 인정한다.
-    if (!budgetStopped && tagBuf != null && tagBuf.length() > 0 && isReleaseTag(tagBuf.toString())) {
+    // v0.1.4: 0바이트 스트림 중단(brokenStream)도 EOF가 아니므로 같은 규칙으로 잘린 조각을 버린다.
+    if (!budgetStopped && !brokenStream && tagBuf != null && tagBuf.length() > 0 && isReleaseTag(tagBuf.toString())) {
       return tagBuf.toString();
     }
     return null;

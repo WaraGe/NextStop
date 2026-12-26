@@ -100,6 +100,7 @@ public final class NextStopTest {
     v011Audit();
     v012Audit();
     v013Audit();
+    v014Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -560,7 +561,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.3", ping.response.body.contains("\"version\":\"0.1.3\""));
+    ok("ping body reports version 0.1.4", ping.response.body.contains("\"version\":\"0.1.4\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -841,8 +842,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.3 / versionCode 13",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.3\"") && manifest.contains("android:versionCode=\"13\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.4 / versionCode 14",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.4\"") && manifest.contains("android:versionCode=\"14\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -877,8 +878,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.3", "0.1.3", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.3", "NextStop/0.1.3", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.4", "0.1.4", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.4", "NextStop/0.1.4", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4989,7 +4990,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.3", read("tests/run-tests.sh").contains("NextStop v0.1.3"));
+    ok("tests/run-tests.sh header names v0.1.4", read("tests/run-tests.sh").contains("NextStop v0.1.4"));
   }
 
   private static void v010Audit() {
@@ -5802,7 +5803,8 @@ public final class NextStopTest {
     ok("shortcut guide card shows the check badge and callout",
         main.contains("ShortcutCheck.Result check = ShortcutCheck.evaluate(")
             && main.contains("check.allOk ? R.color.op_primary : R.color.op_warning")
-            && main.contains("Views.callout(card, Views.Tone.SUCCESS, check.title, check.summary)")
+            && main.contains("shortcutCheckCallout = Views.callout(card, Views.Tone.SUCCESS, check.title,")
+            && main.contains("CopyNote.guideSummary(shortcutCheckSummary, currentCopiedShortcutLine())")
             && main.contains("for (String fix : check.fixes)"));
     ok("shortcut check reads live server, token, LAN and notification state",
         main.contains("NextStopService.serverWanted(this)")
@@ -6656,6 +6658,320 @@ public final class NextStopTest {
     ok("all 6 READMEs name v0.1.3 / versionCode 13 and link docs/releases/v0.1.3.md", allName13);
     ok("all 6 READMEs describe the v0.1.3 items (SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", allDescribe13);
     ok("all 6 READMEs keep the v0.1.2 tokens (versionCode 12, AlertMode, Host/Origin, --!>)", keepOld13);
+  }
+
+  // ---------------------------------------------------------------- v0.1.4
+
+  private static void v014Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+    final long min = 60000L;
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String trig14 = read("src/dev/warage/nextstop/TriggerServer.java");
+    String updater14 = read("src/dev/warage/nextstop/AppUpdater.java");
+    String backupFiles14 = read("src/dev/warage/nextstop/BackupFiles.java");
+
+    System.out.println("== v0.1.4 TriggerServer: whole-drain deadline (1-byte drip after 413) + rejecting sockets tracked by stopAsync");
+    eq("DRAIN_DEADLINE_MS is 150ms", 150, TriggerServer.DRAIN_DEADLINE_MS);
+    eq("DRAIN_MAX_BYTES is 64KB", 64 * 1024, TriggerServer.DRAIN_MAX_BYTES);
+    ok("finishConnection re-arms soTimeout with the remaining total drain budget before every read",
+        trig14.contains("long deadlineNanos = System.nanoTime() + DRAIN_DEADLINE_MS * 1_000_000L;")
+            && trig14.contains("if (leftMs <= 0L) break;")
+            && trig14.contains("socket.setSoTimeout((int) Math.min((long) DRAIN_DEADLINE_MS, leftMs));"));
+    ok("rejecting connections are registered in connections (not activeConnections) and removed on every reject exit",
+        trig14.contains("connections.add(conn);\n          rejecting = true;")
+            && trig14.contains("connections.remove(conn);\n        rejectWorkers.decrementAndGet();")
+            && trig14.contains("connections.remove(conn);\n      closeQuietly(conn);"));
+
+    TriggerServer srv14 = new TriggerServer(0, token, null);
+    try {
+      int port = srv14.start();
+      List<Socket> drip14 = new ArrayList<>();
+      boolean all413 = true;
+      for (int i = 0; i < TriggerServer.MAX_CONNECTIONS; i++) {
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+        s.setSoTimeout(3000);
+        OutputStream out = s.getOutputStream();
+        out.write(("POST /alight?token=" + token + "&label=drip HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5000\r\n\r\n")
+            .getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        String resp = readAllFromSocket(s);
+        if (!resp.startsWith("HTTP/1.1 413")) all413 = false;
+        drip14.add(s);
+      }
+      ok("all 16 over-size requests get 413 and enter the post-response drain", all413);
+      final boolean[] stopDrip14 = {false};
+      for (final Socket s : drip14) {
+        Thread t = new Thread(() -> {
+          try {
+            OutputStream o = s.getOutputStream();
+            while (!stopDrip14[0]) {
+              o.write('x');
+              o.flush();
+              Thread.sleep(40L);
+            }
+          } catch (Exception ignored) {
+          }
+        });
+        t.setDaemon(true);
+        t.start();
+      }
+      Thread.sleep(600L);
+      eq("after the 150ms total drain budget the 16 slots are free even while every client keeps dripping 1 byte/40ms (probe 200)",
+          200, TriggerServer.probe("127.0.0.1", port, 800));
+      stopDrip14[0] = true;
+      for (Socket s : drip14) {
+        try {
+          s.close();
+        } catch (IOException ignored) {
+        }
+      }
+    } catch (Exception e) {
+      ok("v0.1.4 TriggerServer drain live exception: " + e, false);
+    } finally {
+      srv14.stop();
+    }
+
+    System.out.println("== v0.1.4 AppUpdater.readHtmlTag: 64 consecutive zero reads stop the loop; closed-quote prevSig fix");
+    eq("HTML_ZERO_READ_LIMIT is 64", 64, AppUpdater.HTML_ZERO_READ_LIMIT);
+    final int[] zeroCalls14 = {0};
+    InputStream zeroForever14 = new InputStream() {
+      @Override public int read() { zeroCalls14[0]++; return 0; }
+      @Override public int read(byte[] b, int off, int len) { zeroCalls14[0]++; return 0; }
+    };
+    long z14Start = System.currentTimeMillis();
+    String zeroResult14 = readHtmlTagSafe(zeroForever14, 100000);
+    ok("a stream stuck returning 0 bytes stops after 65 consecutive zero reads instead of looping forever",
+        zeroResult14 == null && zeroCalls14[0] == AppUpdater.HTML_ZERO_READ_LIMIT + 1
+            && System.currentTimeMillis() - z14Start < 2000L);
+    final byte[] canonPage14 = "<link rel=\"canonical\" href=\"/releases/tag/v0.1.4\">".getBytes(StandardCharsets.UTF_8);
+    InputStream zerosThenPage14 = new InputStream() {
+      int zeros = 0;
+      int pos = 0;
+      @Override public int read() { return 0; }
+      @Override public int read(byte[] b, int off, int len) {
+        if (zeros < AppUpdater.HTML_ZERO_READ_LIMIT) {
+          zeros++;
+          return 0;
+        }
+        if (pos >= canonPage14.length) return -1;
+        int n = Math.min(len, canonPage14.length - pos);
+        System.arraycopy(canonPage14, pos, b, off, n);
+        pos += n;
+        return n;
+      }
+    };
+    eq("64 zero reads then real data: the counter resets and the canonical tag is found", "v0.1.4",
+        readHtmlTagSafe(zerosThenPage14, 100000));
+    final byte[] partialTag14 = "/releases/tag/v0.1".getBytes(StandardCharsets.UTF_8);
+    InputStream partialThenZeros14 = new InputStream() {
+      int pos = 0;
+      @Override public int read() { return 0; }
+      @Override public int read(byte[] b, int off, int len) {
+        if (pos < partialTag14.length) {
+          int n = Math.min(len, partialTag14.length - pos);
+          System.arraycopy(partialTag14, pos, b, off, n);
+          pos += n;
+          return n;
+        }
+        return 0;
+      }
+    };
+    ok("a zero-read stop is not EOF: an unterminated tag fragment is not returned",
+        readHtmlTagSafe(partialThenZeros14, 100000) == null);
+    final byte[] doneTag14 = "/releases/tag/v0.1.4 ".getBytes(StandardCharsets.UTF_8);
+    InputStream doneThenZeros14 = new InputStream() {
+      int pos = 0;
+      @Override public int read() { return 0; }
+      @Override public int read(byte[] b, int off, int len) {
+        if (pos < doneTag14.length) {
+          int n = Math.min(len, doneTag14.length - pos);
+          System.arraycopy(doneTag14, pos, b, off, n);
+          pos += n;
+          return n;
+        }
+        return 0;
+      }
+    };
+    eq("a tag already terminated by a delimiter before the zero-read stop is still returned", "v0.1.4",
+        readHtmlTagSafe(doneThenZeros14, 100000));
+
+    String strayQuote14 = "<a x=\"1\" \"><link rel=\"canonical\" href=\"/releases/tag/v0.1.0\"><meta property=\"og:url\" content=\"/releases/tag/v0.0.9\">";
+    boolean strayAll14 = true;
+    for (int chunk : new int[] {1, 2, 3, 7, 4096}) {
+      String got = htmlTag(strayQuote14, chunk);
+      if (!"v0.1.0".equals(got)) {
+        strayAll14 = false;
+        System.err.println("  stray-quote mismatch (chunk " + chunk + ") → " + got);
+      }
+    }
+    ok("a stray quote after a closed attribute value no longer swallows the canonical link (chunks 1..4096)", strayAll14);
+    eq("the same page without a canonical link still falls back to og:url", "v0.0.9",
+        htmlTag("<a x=\"1\"><meta property=\"og:url\" content=\"/releases/tag/v0.0.9\">", 1));
+    ok("closing a quoted attribute keeps ordinary quoted attributes working",
+        "v0.1.4".equals(htmlTag("<link rel=\"canonical\" href=\"/releases/tag/v0.1.4\" title=\"a\">", 1)));
+
+    String rel14 = "<link rel=\"canonical\" href=\"/releases/tag/v0.1.4\">";
+    ok("<!--!> is not a closed comment (HTML5 comment start has no '!' shortcut)",
+        htmlTag("<!--!>" + rel14 + " -->", 1) == null);
+    ok("<!----!> closes the comment (comment end bang) and releases the canonical link",
+        "v0.1.4".equals(htmlTag("<!----!>" + rel14, 2)));
+    ok("<!-- --!- --> stays comment text until the real -->",
+        "v0.1.4".equals(htmlTag("<!-- --!- -->" + rel14, 3)));
+    ok("readHtmlTag source still guards the zero-read stream and marks the stop as non-EOF",
+        updater14.contains("if (++zeroReads > HTML_ZERO_READ_LIMIT) {")
+            && updater14.contains("brokenStream = true;")
+            && updater14.contains("if (!budgetStopped && !brokenStream && tagBuf != null"));
+
+    System.out.println("== v0.1.4 BackupFiles/RouteStore/RideBook/RouteCodec/UrlBuilder: NOFOLLOW open, BOM-only storage, strict ASCII hex");
+    ok("BackupFiles.readFile opens with NOFOLLOW_LINKS (closes the check-to-open symlink race)",
+        backupFiles14.contains("Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)")
+            && backupFiles14.contains("if (Files.isSymbolicLink(path)) {"));
+    ok("BackupFiles.isBlankIgnoringBom is public and shared with the stores",
+        backupFiles14.contains("public static boolean isBlankIgnoringBom(String text)"));
+    ok("RouteStore and RideBook use the BOM-ignoring blank check for the corrupt-backup rule",
+        read("src/dev/warage/nextstop/RouteStore.java").contains("!BackupFiles.isBlankIgnoringBom(raw) && routes.isEmpty()")
+            && count(read("src/dev/warage/nextstop/RideBook.java"), "!BackupFiles.isBlankIgnoringBom(raw)") == 2);
+    MapStorage mem14 = new MapStorage();
+    mem14.put(RouteStore.KEY, "\uFEFF");
+    RouteStore rs14 = new RouteStore(mem14);
+    ok("BOM-only routes value counts as empty — nothing copied to routes_v1_backup",
+        rs14.size() == 0 && rs14.backupRaw() == null);
+    mem14.put(RouteStore.KEY, "\uFEFF\uFEFF  ");
+    ok("BOM+spaces routes value is also empty", new RouteStore(mem14).backupRaw() == null);
+    mem14.put(RouteStore.KEY, "garbage without separators");
+    ok("real corrupt routes text is still backed up before being ignored",
+        "garbage without separators".equals(new RouteStore(mem14).backupRaw()));
+    MapStorage memR14 = new MapStorage();
+    memR14.put(RideBook.KEY, "\uFEFF  \n");
+    memR14.put(RideBook.ALIAS_KEY, "\uFEFF");
+    RideBook rb14 = new RideBook(memR14);
+    ok("BOM-only ride/alias values count as empty — not copied to backup keys",
+        rb14.size() == 0 && rb14.backupRaw() == null && rb14.aliasBackupRaw() == null);
+    memR14.put(RideBook.KEY, "broken|line");
+    ok("real corrupt rides text still goes to rides_v1_backup",
+        "broken|line".equals(new RideBook(memR14).backupRaw()));
+
+    eq("RouteCodec.dec keeps a full-width-digit escape literal", "%\uFF11\uFF21", RouteCodec.dec("%\uFF11\uFF21"));
+    eq("RouteCodec.dec keeps an Arabic-Indic-digit escape literal", "%\u0663\u0664", RouteCodec.dec("%\u0663\u0664"));
+    eq("RouteCodec.dec still decodes ASCII hex (upper/lower)", "A가", RouteCodec.dec("%41%ea%b0%80"));
+    eq("UrlBuilder.decodeQueryValue keeps full-width-digit escapes literal", "%\uFF11\uFF21",
+        UrlBuilder.decodeQueryValue("%\uFF11\uFF21"));
+    eq("UrlBuilder.decodeQueryValue still decodes ASCII percent escapes", "가", UrlBuilder.decodeQueryValue("%EA%B0%80"));
+    eq("dec/enc roundtrip unchanged", "한글 100% | ok;", RouteCodec.dec(RouteCodec.enc("한글 100% | ok;")));
+    eq("asciiHexDigit accepts 0-9a-fA-F only", 10, RouteCodec.asciiHexDigit('a'));
+    eq("asciiHexDigit rejects a full-width digit", -1, RouteCodec.asciiHexDigit('\uFF11'));
+
+    System.out.println("== v0.1.4 short-trip preAlertPlan (0/1 min) + ±1/±2 minute adjustment stays consistent");
+    int[] p1_14 = AlightSettings.preAlertPlan(1, 1, RideCountdown.MODE_STOPS, 1);
+    ok("1-minute 1-stop trip plans minutes/0 (none)", p1_14[0] == RideCountdown.MODE_MINUTES && p1_14[1] == 0);
+    ok("1-min plan value stays 0 through normalizePlanValue", AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, p1_14[1]) == 0);
+    RideCountdown short1 = new RideCountdown(1 * min, p1_14[0], p1_14[1], 1);
+    short1.start(0L);
+    eq("1-min plan none +2min at start applies +2min", 2 * min, short1.adjust(0L, 2 * min));
+    eq("extended 1-min trip: no PRE_ALERT at 1min", RideCountdown.Event.NONE, short1.tick(1 * min));
+    eq("extended 1-min trip: no PRE_ALERT with 1min left", RideCountdown.Event.NONE, short1.tick(2 * min));
+    eq("extended 1-min trip: ALIGHT at 3min (1 + 2)", RideCountdown.Event.ALIGHT, short1.tick(3 * min));
+    RideCountdown short2 = new RideCountdown(1 * min, p1_14[0], p1_14[1], 1);
+    short2.start(0L);
+    eq("1-min trip −1min is clamped to the remaining minute", -min, short2.adjust(0L, -min));
+    eq("shortened to zero: next tick ALIGHT directly (no PRE_ALERT)", RideCountdown.Event.ALIGHT, short2.tick(1000L));
+
+    int[] p2_14 = AlightSettings.preAlertPlan(5, 2, RideCountdown.MODE_MINUTES, 1);
+    ok("2-minute trip plans minutes/1", p2_14[0] == RideCountdown.MODE_MINUTES && p2_14[1] == 1);
+    RideCountdown two1 = new RideCountdown(2 * min, p2_14[0], p2_14[1], 5);
+    two1.start(0L);
+    eq("2-min minutes/1: NONE at 30s", RideCountdown.Event.NONE, two1.tick(30000L));
+    eq("2-min minutes/1 +2min at 30s", 2 * min, two1.adjust(30000L, 2 * min));
+    eq("extended: still NONE at 2min elapsed (2min left)", RideCountdown.Event.NONE, two1.tick(2 * min));
+    eq("extended: PRE_ALERT when remaining reaches 1min (3.5min elapsed)", RideCountdown.Event.PRE_ALERT, two1.tick(210000L));
+    eq("extended: ALIGHT at original 2min + 2min = 4min", RideCountdown.Event.ALIGHT, two1.tick(4 * min));
+    RideCountdown two2 = new RideCountdown(2 * min, p2_14[0], p2_14[1], 5);
+    two2.start(0L);
+    eq("2-min minutes/1 −1min at 10s", -min, two2.adjust(10000L, -min));
+    eq("shortened to 1min: PRE_ALERT on the next tick (1min before arrival)", RideCountdown.Event.PRE_ALERT, two2.tick(10500L));
+    eq("shortened: NONE mid-way", RideCountdown.Event.NONE, two2.tick(40000L));
+    eq("shortened: ALIGHT at 1min (2min −1min)", RideCountdown.Event.ALIGHT, two2.tick(60000L));
+
+    int[] st_14 = AlightSettings.preAlertPlan(2, 1, RideCountdown.MODE_STOPS, 1);
+    ok("2-stop 1-minute trip keeps stops/1", st_14[0] == RideCountdown.MODE_STOPS && st_14[1] == 1);
+    RideCountdown st1 = new RideCountdown(1 * min, st_14[0], st_14[1], 2);
+    st1.start(0L);
+    eq("2-stop 1-min: 2 stops at start", 2, st1.remainingStops(0L));
+    eq("2-stop 1-min: NONE at 20s (2 stops left)", RideCountdown.Event.NONE, st1.tick(20000L));
+    eq("2-stop 1-min: PRE_ALERT at 30s (1 stop left)", RideCountdown.Event.PRE_ALERT, st1.tick(30000L));
+    eq("2-stop 1-min: ALIGHT at 60s", RideCountdown.Event.ALIGHT, st1.tick(60000L));
+    RideCountdown st2 = new RideCountdown(1 * min, st_14[0], st_14[1], 2);
+    st2.start(0L);
+    eq("2-stop 1-min +1min at start", min, st2.adjust(0L, min));
+    eq("extended 2-stop trip: NONE at 60s (2 stops left)", RideCountdown.Event.NONE, st2.tick(60000L));
+    eq("extended 2-stop trip: PRE_ALERT at 90s (1 stop left)", RideCountdown.Event.PRE_ALERT, st2.tick(90000L));
+    eq("extended 2-stop trip: ALIGHT at 120s", RideCountdown.Event.ALIGHT, st2.tick(120000L));
+
+    System.out.println("== v0.1.4 CopyNote: shortcut URL copy success highlight (button label, list status, guide callout)");
+    eq("copiedLine with host/port/label/pre", "✓ URL 복사됨 · 192.168.0.5:8765 · 라벨 '노포역' · 미리 알림 1정거장 전",
+        CopyNote.copiedLine("192.168.0.5", 8765, "노포역", "1정거장 전"));
+    eq("copiedLine defaults for blank values", "✓ URL 복사됨 · 이 기기:8765 · 라벨 '하차 지점' · 미리 알림 없음",
+        CopyNote.copiedLine(" ", 8765, " ", ""));
+    eq("copiedLine trims the host and label", "✓ URL 복사됨 · 10.0.0.2:9000 · 라벨 '노포' · 미리 알림 3분 전",
+        CopyNote.copiedLine("  10.0.0.2 ", 9000, " 노포 ", " 3분 전 "));
+    eq("copy button idle label", "URL 복사", CopyNote.copyButtonLabel(false));
+    eq("copy button copied label", "✓ 복사됨", CopyNote.copyButtonLabel(true));
+    ok("isCurrent matches equal non-empty URLs only",
+        CopyNote.isCurrent("http://a/alight?x=1", "http://a/alight?x=1")
+            && !CopyNote.isCurrent("http://a/alight?x=1", "http://a/alight?x=2")
+            && !CopyNote.isCurrent(null, "http://a/alight?x=1")
+            && !CopyNote.isCurrent("", ""));
+    eq("listStatus empty before any copy", "", CopyNote.listStatus("", true));
+    eq("listStatus null line before any copy", "", CopyNote.listStatus(null, false));
+    eq("listStatus shows the copied line while the URL is current", "✓ URL 복사됨 · A",
+        CopyNote.listStatus("✓ URL 복사됨 · A", true));
+    ok("listStatus asks to copy again once the URL changed",
+        CopyNote.listStatus("✓ URL 복사됨 · A", false).equals(CopyNote.staleLine())
+            && CopyNote.staleLine().contains("다시"));
+    eq("guideSummary without a copy stays the check summary", "서버 실행 중 · 토큰 정상",
+        CopyNote.guideSummary("서버 실행 중 · 토큰 정상", null));
+    eq("guideSummary empty summary + copied line", "✓ URL 복사됨 · A — 3단계의 'URL 내용 가져오기'에 붙여넣으세요.",
+        CopyNote.guideSummary("", "✓ URL 복사됨 · A"));
+    eq("guideSummary appends the copied line and step-3 hint under the check summary",
+        "서버 실행 중 · 토큰 정상\n✓ URL 복사됨 · A — 3단계의 'URL 내용 가져오기'에 붙여넣으세요.",
+        CopyNote.guideSummary("서버 실행 중 · 토큰 정상", "✓ URL 복사됨 · A"));
+    ok("MainActivity.copyToClipboard reports success (boolean) and the URL copy handler remembers the URL",
+        main.contains("private boolean copyToClipboard(String text)")
+            && main.contains("cm.setPrimaryClip(ClipData.newPlainText(\"NextStop\", text));\n      return true;")
+            && main.contains("private void onCopyShortcutUrl(String host, String url)")
+            && main.contains("copiedShortcutLine = CopyNote.copiedLine(")
+            && main.contains("toast(CopyNote.failedToast())"));
+    ok("URL rows use the copied button label; the list status and the guide callout update in place",
+        main.contains("smallButton(CopyNote.copyButtonLabel(CopyNote.isCurrent(copiedShortcutUrl, url)), true, () -> onCopyShortcutUrl(host, url))")
+            && main.contains("shortcutCopyView.setTextColor(ink(anyCurrent ? R.color.op_success : R.color.op_text_muted))")
+            && main.contains("shortcutCheckCallout = Views.callout(card, Views.Tone.SUCCESS, check.title,")
+            && main.contains("body.setText(CopyNote.guideSummary(shortcutCheckSummary, line))")
+            && main.contains("refreshShortcutCopyViews();"));
+    ok("copy state survives activity recreation",
+        main.contains("out.putString(\"copiedShortcutUrl\", copiedShortcutUrl);")
+            && main.contains("copiedShortcutUrl = state.getString(\"copiedShortcutUrl\");"));
+
+    System.out.println("== v0.1.4 docs: CHANGELOG + release notes + 6-language READMEs");
+    String changelog14 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.4 section before v0.1.3",
+        changelog14.indexOf("## v0.1.4 —") >= 0 && changelog14.indexOf("## v0.1.4 —") < changelog14.indexOf("## v0.1.3 —"));
+    String rel14doc = read("docs/releases/v0.1.4.md");
+    ok("docs/releases/v0.1.4.md names versionCode 14, the drain deadline, zero-read guard, NOFOLLOW and CopyNote",
+        rel14doc.contains("versionCode 14") && rel14doc.contains("DRAIN_DEADLINE_MS") && rel14doc.contains("HTML_ZERO_READ_LIMIT")
+            && rel14doc.contains("NOFOLLOW") && rel14doc.contains("CopyNote") && rel14doc.contains("8개"));
+    String[] readmes14 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName14 = true, allDescribe14 = true, keepOld14 = true;
+    for (String f : readmes14) {
+      String s = read(f);
+      if (!(s.contains("v0.1.4") && s.contains("versionCode 14") && s.contains("(docs/releases/v0.1.4.md)"))) allName14 = false;
+      if (!(s.contains("DRAIN_DEADLINE_MS") && s.contains("HTML_ZERO_READ_LIMIT") && s.contains("CopyNote"))) allDescribe14 = false;
+      if (!(s.contains("v0.1.3") && s.contains("versionCode 13") && s.contains("SafePrefs") && s.contains("CountdownNote")
+          && s.contains("REQUEST_DEADLINE_MS"))) keepOld14 = false;
+    }
+    ok("all 6 READMEs name v0.1.4 / versionCode 14 and link docs/releases/v0.1.4.md", allName14);
+    ok("all 6 READMEs describe the v0.1.4 items (DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", allDescribe14);
+    ok("all 6 READMEs keep the v0.1.3 tokens (versionCode 13, SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", keepOld14);
   }
 
   private static long utcMidnight(int year, int month, int day) {

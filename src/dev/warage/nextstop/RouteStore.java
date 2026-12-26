@@ -65,7 +65,8 @@ public final class RouteStore {
       if (duplicate) continue;
       routes.add(r);
     }
-    if (raw != null && !raw.trim().isEmpty() && routes.isEmpty()) {
+    // v0.1.4: BOM(U+FEFF)만 있는 저장값은 공백과 같이 빈 값으로 본다 — 손상 원문으로 보관하지 않는다.
+    if (raw != null && !BackupFiles.isBlankIgnoringBom(raw) && routes.isEmpty()) {
       try {
         if (storage != null) storage.put(BACKUP_KEY, raw);
       } catch (RuntimeException ignored) {

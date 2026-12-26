@@ -32,6 +32,7 @@ public final class UrlBuilder {
   /**
    * 쿼리 값 디코딩(UTF-8). '+'는 공백으로 해석한다(application/x-www-form-urlencoded 호환).
    * v0.0.3: 이스케이프되지 않은 서로게이트 쌍(이모지 등)도 코드 포인트 단위로 보존한다.
+   * v0.1.4: % 뒤 두 자리는 0~9 A~F ASCII 16진수만 인정한다(전각·아랍어 숫자 거절).
    */
   public static String decodeQueryValue(String raw) {
     if (raw == null || raw.isEmpty()) return "";
@@ -42,8 +43,8 @@ public final class UrlBuilder {
       if (ch == '+') {
         out.write(' ');
       } else if (ch == '%' && i + 2 < len) {
-        int hi = Character.digit(raw.charAt(i + 1), 16);
-        int lo = Character.digit(raw.charAt(i + 2), 16);
+        int hi = RouteCodec.asciiHexDigit(raw.charAt(i + 1));
+        int lo = RouteCodec.asciiHexDigit(raw.charAt(i + 2));
         if (hi >= 0 && lo >= 0) {
           out.write((hi << 4) | lo);
           i += 2;

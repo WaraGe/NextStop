@@ -1,5 +1,43 @@
 # NextStop — Changelog
 
+## v0.1.4 — 2026-12-26
+
+`versionCode 14` · `versionName 0.1.4` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (14번째 릴리스: 단축어 URL 복사 상태 강조 · 드레인 전체 150ms 기한 · 0바이트 스트림 64회 차단 · 인용부호 prevSig · NOFOLLOW 열기 · BOM 전용 저장값 · ASCII 16진수)
+
+### 새 기능 — 단축어 URL 복사 성공 상태 강조 (`CopyNote`, `MainActivity`)
+- iPhone 단축어 URL을 **[URL 복사]**로 복사하면 그 결과가 카드에 남습니다:
+  - 주소 줄의 버튼이 `URL 복사` → `✓ 복사됨`으로 바뀝니다.
+  - 주소 목록 아래 상태 줄: `✓ URL 복사됨 · 192.168.0.5:8765 · 라벨 '노포역' · 미리 알림 1정거장 전` (성공 색으로 강조).
+  - **단축어 점검 카드**(`단축어 점검 4/4`)의 콜아웃 본문 아래에 같은 복사 상태 한 줄과 `3단계의 'URL 내용 가져오기'에 붙여넣으세요` 안내를 덧붙입니다.
+- 라벨·미리 알림·토큰·포트가 바뀌어 복사해 둔 URL이 지금 주소와 달라지면 상태 줄이 `복사한 URL과 지금 설정(라벨·미리 알림·토큰)이 다릅니다 — [URL 복사]를 다시 눌러 주세요.`로 바뀌고, 점검 카드의 복사 상태 줄은 지워집니다(전체 다시 그리기 없이 `Views.calloutBody`로 그 자리만 갱신).
+- `copyToClipboard`가 성공 여부를 `boolean`으로 돌려줍니다 — 클립보드에 넣지 못하면 토스트와 상태가 실패를 알리고 `✓ 복사됨`을 남기지 않습니다. 복사 상태는 화면 재생성(`onSaveInstanceState`)에서도 유지됩니다.
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`TriggerServer` 드레인 전체 기한 (`DRAIN_DEADLINE_MS` = 150ms) — 408·413·403·503 뒤 1바이트씩 계속 보내는 드립 클라이언트** — v0.1.2의 `finishConnection`은 read 한 번에만 `soTimeout(150ms)`을 걸어서, 응답 뒤에도 40~100ms 간격으로 1바이트씩 보내는 클라이언트가 16슬롯(핸들러·503 거절 워커)을 64KB×40ms ≈ 43분~1.8시간 붙잡을 수 있었습니다(재현: 16연결이 413 응답 뒤 1바이트/40ms 드립 → 500ms 뒤 `/ping`이 503, 슬롯 고갈). 이제 드레인은 **전체 150ms 기한**을 매 읽기 전에 남은 시간으로 다시 걸고, 기한이 지나면 곧바로 닫습니다(같은 조건 500ms 뒤 `/ping` 200). `DRAIN_MAX_BYTES = 64KB`·`DRAIN_DEADLINE_MS = 150` 공개 상수.
+- **`TriggerServer` 503 거절 중인 연결이 `stopAsync()`의 추적 밖** — 거절 대기 중인 소켓은 `connections`에 없어 서버 중지·재시작(`stopAsync`)이 닫지 못했습니다. 이제 accept 잠금 안에서 거절 소켓도 `connections`에 넣어(`activeConnections` 슬롯에는 세지 않음) `stopAsync`가 곧바로 닫고, 작업 상한 초과·스레드 시작 실패·작업 종료의 모든 출구에서 `connections.remove`로 정리합니다.
+- **`AppUpdater.readHtmlTag` 0바이트 스트림 무한 루프** — `int n = in.read(buf); if (n < 0) break;`만 있어 `read(byte[])`가 데이터 없이 0을 계속 돌려주는 깨진 스트림에서 무한히 맴돌았습니다. 이제 **64회 연속 0까지 허용하고 65번째 연속 0에서 멈춥니다**(`HTML_ZERO_READ_LIMIT = 64`). 이 중단은 EOF가 아니므로 구분자 없이 끝난 태그 조각(`tagBuf`)은 후보로 받지 않고, 이미 구분자로 끝난 후보(canonical·og:url·twitter:url·종료된 폴백 링크)는 그대로 돌려줍니다.
+- **`AppUpdater.readHtmlTag` 닫힌 인용부호 뒤 `prevSig` 흔적** — 인용부호 안에서 `prevSig`를 갱신하지 않아 값을 닫은 직후에도 `prevSig`가 `=`인 채로 남았고, 길 잃은 인용부호(`<a x="1" ">`)를 새 값의 시작으로 오인해 다음 태그의 `>`까지 쓸어 담았습니다(재현: `<a x="1" "><link rel="canonical" href="/releases/tag/v0.1.0"><meta property="og:url" content="/releases/tag/v0.0.9">` → canonical을 놓치고 옛 `og:url` v0.0.9를 반환). 이제 닫는 인용부호를 `prevSig`로 남겨 canonical v0.1.0을 반환합니다(청크 1·2·3·7·4096).
+- **`BackupFiles.readFile` 확인과 열기 사이 심볼릭 링크 TOCTOU** — `isSymbolicLink`/`NOFOLLOW` 확인 뒤 `Files.newInputStream(path)`가 기본(링크 추적)으로 열어, 그 사이 링크로 바뀌면 링크 대상을 읽을 수 있었습니다. 이제 `Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)`로 열고, 열기 실패 순간 링크면 같은 `not_regular` 안내를 돌려줍니다.
+- **`RouteStore`·`RideBook` BOM만 있는 저장값을 손상 백업으로 보관** — `raw.trim().isEmpty()`는 U+FEFF를 공백으로 치지 않아 BOM만 있는 저장값이 `routes_v1_backup`·`rides_v1_backup`·`rides_v1_alias_backup`에 복사됐습니다. 이제 `BackupFiles.isBlankIgnoringBom`(공개)으로 BOM·공백만 남으면 빈 값으로 보고 보관하지 않으며, 진짜 깨진 원문은 그대로 보관됩니다.
+- **`RouteCodec.dec`·`UrlBuilder.decodeQueryValue`가 전각·아랍어 숫자를 16진수로 디코딩** — `Character.digit(…, 16)`이 전각 숫자(`%１２`)·아랍어 숫자(`%٣٤`)까지 받아들여 엉뚱한 제어 문자(0x12·0x34 등)로 풀었습니다. 이제 `%` 뒤 두 자리는 0~9 A~F ASCII 16진수만 인정하고, 아니면 글자 그대로 둡니다(`RouteCodec.asciiHexDigit` 공유).
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- 짧은 구간(`preAlertPlan` 0/1분) + 보정(±1/±2분) 조합: 1분 구간(계획 `없음`)을 +2분 늘려도 미리 알림 없이 3분에 도착, −1분은 0으로 잘려 다음 틱에 바로 도착, 2분 `1분 전`을 +2분 하면 남은 1분(3.5분 경과)에서 미리 알림·4분 도착, −1분 하면 반으로 줄어 1분 계획이 되어 다음 틱 미리 알림·1분 도착, 2정거장/1분 `1정거장 전`은 30초에 미리 알림·60초 도착(+1분 시 90초·120초), 6분×7정거장×모드×값×±1/±2 보정 시뮬레이션에서 미리 알림 1회·도착 1회·순서 역전 0.
+- `TriggerServer`: 16 연결 413 뒤 1바이트/40ms 드립 → 드레인 150ms 뒤 슬롯 해방(probe 200), 거절 소켓 추적(`connections.add(conn)`/`rejecting`/`connections.remove(conn)`), `DRAIN_DEADLINE_MS`·`DRAIN_MAX_BYTES` 상수.
+- `readHtmlTag`: 0만 돌려주는 스트림(65회 호출 후 `null`, ≤2초), 64회 0 뒤 정상 페이지(canonical 발견), 잘린 태그+0 스트림(`null`), 종료된 태그+0 스트림(반환), 닫힌 인용부호 뒤 길 잃은 인용부호(청크 5종), 일반 인용 속성, `<!--!>`(닫히지 않음)·`<!----!>`(닫힘)·`<!-- --!- -->`(주석 유지).
+- `BackupFiles`/`RouteStore`/`RideBook`/`RouteCodec`/`UrlBuilder`: NOFOLLOW 열기 소스 계약, BOM-only 라우트·구간·별칭(보관 안 함)과 실제 깨진 원문(보관), 전각·아랍어 `%` 이스케이프는 글자 그대로·ASCII `%41`/`%ea%b0%80`/`%EA%B0%80`는 디코드, enc/dec 왕복 유지.
+- `stopSelf`·`onDestroy` 동시성 재확인: `lastStartId` 기반 `stopSelf(lastStartId)`, `destroyed` 플래그(인스턴스당 1회, `stopServerInternal`보다 먼저), 서버 콜백의 `destroyed || handler == null || server != self[0]` 가드, `handler` 정리 — 기존 계약 유지 확인(새 결함 없음).
+- `CopyNote`: `copiedLine` 3종(기본·빈 값 대체·트림), 버튼 이름 2종, `isCurrent` 4종, `listStatus` 4종(빈 값·현재·변경 안내), `guideSummary` 3종, `MainActivity` 소스 계약(불리언 `copyToClipboard`, `onCopyShortcutUrl`, 상태 재생성 저장).
+
+### 테스트
+- `sh tests/run-tests.sh`: **2804 체크** 통과 (v0.1.3 2722 + v0.1.4 감사·개선 82).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 14, versionName 0.1.4, 권한 8개).
+- APK: `NextStop-0.1.4.apk` (556,187 bytes) · SHA-256 `35a832f492614aa03cd54a68157c8e71e0483bb4e49a2b9467910a3d60b0a362`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.4.md`,
+  `docs/SOURCES.md` §19, `docs/BENCHMARK.md` §15.
+
 ## v0.1.3 — 2026-12-26
 
 `versionCode 13` · `versionName 0.1.3` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (13번째 릴리스: SafePrefs 형 안전 저장값 · APK 심볼릭 링크 방어 · 로컬 서버 5초 요청 기한 · 탑승 중 시간 보정 한 줄)

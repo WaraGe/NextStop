@@ -148,6 +148,12 @@ public final class MainActivity extends Activity {
   // v0.0.7: iPhone 단축어 URL 도우미 — 미리 알림 선택지 인덱스(UrlBuilder.PRE_OPTION_*).
   private int shortcutPreOption;
   private TextView shortcutSummaryView;
+  // v0.1.4: 단축어 URL 복사 상태 강조 — 마지막으로 복사한 URL과 그때 만든 상태 한 줄, 점검 카드 안내.
+  private String copiedShortcutUrl;
+  private String copiedShortcutLine;
+  private TextView shortcutCopyView;
+  private LinearLayout shortcutCheckCallout;
+  private String shortcutCheckSummary;
 
   // v0.0.8: 빠른 시작(지하철 최근·즐겨찾기)과 내 노선(저장 버스) 검색·필터 상태.
   private String quickQuery = "";
@@ -222,6 +228,8 @@ public final class MainActivity extends Activity {
       backupNoticeError = state.getBoolean("backupNoticeError", false);
       shortcutPreOption = state.getInt("shortcutPreOption", 0);
       if (shortcutPreOption < 0 || shortcutPreOption >= UrlBuilder.PRE_OPTION_STOPS.length) shortcutPreOption = 0;
+      copiedShortcutUrl = state.getString("copiedShortcutUrl");
+      copiedShortcutLine = state.getString("copiedShortcutLine");
       quickQuery = state.getString("quickQuery", "");
       quickScope = QuickFilter.normalizeScope(state.getString("quickScope", QuickFilter.SCOPE_ALL));
       savedQuery = state.getString("savedQuery", "");
@@ -274,6 +282,8 @@ public final class MainActivity extends Activity {
     out.putString("backupNotice", backupNotice);
     out.putBoolean("backupNoticeError", backupNoticeError);
     out.putInt("shortcutPreOption", shortcutPreOption);
+    out.putString("copiedShortcutUrl", copiedShortcutUrl);
+    out.putString("copiedShortcutLine", copiedShortcutLine);
     out.putString("quickQuery", quickQuery);
     out.putString("quickScope", quickScope);
     out.putString("savedQuery", savedQuery);
@@ -650,11 +660,14 @@ public final class MainActivity extends Activity {
     return pendingScrollY;
   }
 
-  private void copyToClipboard(String text) {
+  private boolean copyToClipboard(String text) {
     try {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-      if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("NextStop", text));
-    } catch (RuntimeException ignored) {
+      if (cm == null) return false;
+      cm.setPrimaryClip(ClipData.newPlainText("NextStop", text));
+      return true;
+    } catch (RuntimeException e) {
+      return false;
     }
   }
 
@@ -837,6 +850,9 @@ public final class MainActivity extends Activity {
     urlRowBox = null;
     urlRowRefs.clear();
     shortcutSummaryView = null;
+    shortcutCopyView = null;
+    shortcutCheckCallout = null;
+    shortcutCheckSummary = null;
     quickRidesBox = null;
     savedRoutesBox = null;
 
@@ -2791,6 +2807,9 @@ public final class MainActivity extends Activity {
     }
     card.addView(scrollRow(preRow), new LinearLayout.LayoutParams(-1, -2));
     shortcutSummaryView = Views.caption(card, "라벨: " + triggerLabel + " · 미리 알림: " + UrlBuilder.preOptionLabel(shortcutPreOption));
+    // v0.1.4: [URL 복사] 성공 시 복사한 주소·라벨·미리 알림을 여기에 강조해 남긴다(아직 복사 전이면 숨김).
+    shortcutCopyView = Views.caption(card, "");
+    shortcutCopyView.setVisibility(View.GONE);
 
     final List<String> addrs = localAddresses();
     boolean lan = false;
@@ -2885,16 +2904,55 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
       pp.setMargins(dp(8), 0, 0, 0);
       row.addView(ping, pp);
-      Button b = smallButton("URL 복사", true, () -> {
-        copyToClipboard(url);
-        toast("트리거 URL을 복사했습니다");
-      });
+      Button b = smallButton(CopyNote.copyButtonLabel(CopyNote.isCurrent(copiedShortcutUrl, url)), true, () -> onCopyShortcutUrl(host, url));
       b.setContentDescription(host + " 트리거 URL 복사 · " + UrlBuilder.preOptionLabel(shortcutPreOption));
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
       bp.setMargins(dp(8), 0, 0, 0);
       row.addView(b, bp);
       urlRowBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
       urlRowRefs.add(new String[] {host, url});
+    }
+    refreshShortcutCopyViews();
+  }
+
+  /** v0.1.4: [URL 복사] 처리 — 성공한 URL을 기억해 버튼·상태 줄·단축어 점검 카드를 강조한다. */
+  private void onCopyShortcutUrl(String host, String url) {
+    boolean ok = copyToClipboard(url);
+    if (ok) {
+      copiedShortcutUrl = url;
+      copiedShortcutLine = CopyNote.copiedLine(
+          host, NextStopService.portOf(this), triggerLabel, UrlBuilder.preOptionLabel(shortcutPreOption));
+      toast("트리거 URL을 복사했습니다");
+    } else {
+      copiedShortcutUrl = null;
+      copiedShortcutLine = null;
+      toast(CopyNote.failedToast());
+    }
+    refreshUrlRows();
+  }
+
+  /** v0.1.4: 지금 주소 목록 중 하나를 복사해 둔 상태면 그 복사 상태 줄, 아니면 null. */
+  private String currentCopiedShortcutLine() {
+    if (copiedShortcutUrl == null || copiedShortcutUrl.isEmpty()) return null;
+    for (String[] ref : urlRowRefs) {
+      if (CopyNote.isCurrent(copiedShortcutUrl, ref[1])) return copiedShortcutLine;
+    }
+    return null;
+  }
+
+  /** v0.1.4: 복사 상태 한 줄을 주소 목록 아래와 단축어 점검 카드 콜아웃에 반영한다. */
+  private void refreshShortcutCopyViews() {
+    String line = currentCopiedShortcutLine();
+    boolean anyCurrent = line != null;
+    if (shortcutCopyView != null) {
+      String status = CopyNote.listStatus(copiedShortcutLine, anyCurrent);
+      shortcutCopyView.setText(status);
+      shortcutCopyView.setVisibility(status.isEmpty() ? View.GONE : View.VISIBLE);
+      shortcutCopyView.setTextColor(ink(anyCurrent ? R.color.op_success : R.color.op_text_muted));
+    }
+    TextView body = Views.calloutBody(shortcutCheckCallout);
+    if (body != null && shortcutCheckSummary != null) {
+      body.setText(CopyNote.guideSummary(shortcutCheckSummary, line));
     }
   }
 
@@ -2921,11 +2979,15 @@ public final class MainActivity extends Activity {
         "iPhone 단축어 설정 (5단계)",
         "iPhone '단축어' 앱의 오토메이션으로 장소 도착 시 위 URL을 부르게 합니다.");
     if (check.allOk) {
-      Views.callout(card, Views.Tone.SUCCESS, check.title, check.summary);
+      shortcutCheckSummary = check.summary;
+      shortcutCheckCallout = Views.callout(card, Views.Tone.SUCCESS, check.title,
+          CopyNote.guideSummary(shortcutCheckSummary, currentCopiedShortcutLine()));
     } else {
       StringBuilder checkText = new StringBuilder(check.summary);
       for (String fix : check.fixes) checkText.append('\n').append("• ").append(fix);
-      Views.callout(card, Views.Tone.WARNING, check.title, checkText.toString());
+      shortcutCheckSummary = checkText.toString();
+      shortcutCheckCallout = Views.callout(card, Views.Tone.WARNING, check.title,
+          CopyNote.guideSummary(shortcutCheckSummary, currentCopiedShortcutLine()));
     }
     // v0.1.2: 로컬 서버 보안 경계(Host/Origin 403)를 단축어 안내 카드에 한 줄로 적는다.
     Views.caption(card, ShortcutCheck.boundaryNote());
