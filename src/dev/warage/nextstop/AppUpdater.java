@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.2";
+  public static final String VERSION = "0.1.3";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -369,7 +369,8 @@ public final class AppUpdater {
    * 비어 있지 않고 실제로 첫 바이트를 읽을 수 있어야 한다(잘린 APK 거절).
    */
   public static boolean isIntactApk(File file) {
-    if (file == null || !file.isFile() || file.length() < 22L) return false;
+    // v0.1.3: 심볼릭 링크·디렉터리·특수 파일은 링크를 따라가지 않고 거절한다(다른 파일을 APK인 척 넘기지 않게).
+    if (file == null || !isRegularNoFollow(file) || file.length() < 22L) return false;
     byte[] magic = new byte[4];
     try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
       int read = 0;
@@ -417,22 +418,58 @@ public final class AppUpdater {
     String keep = pendingFileName == null ? "" : pendingFileName;
     if (!keep.isEmpty()) {
       boolean safe = isSafeApkName(keep);
-      boolean exists = safe && new File(dir, keep).isFile();
+      // v0.1.3: 링크를 따라가지 않는다 — 심볼릭 링크는 "온전한 대기 APK"가 아니다(지우고 링크만 제거).
+      boolean exists = safe && isRegularNoFollow(new File(dir, keep));
       boolean intact = exists && isIntactApk(new File(dir, keep));
       if (pendingState(keep, safe, exists, intact, currentVersion) != PENDING_USE) keep = "";
     }
+    long nowMs = System.currentTimeMillis();
     for (File f : files) {
-      if (f == null || !f.isFile()) continue;
+      if (f == null) continue;
+      boolean link = isSymlink(f);
+      // 디렉터리·특수 파일(FIFO 등)은 건드리지 않는다. 링크는 링크 자체만 지운다(대상 파일은 그대로).
+      if (!link && !isRegularNoFollow(f)) continue;
       String n = f.getName();
       boolean apk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
       boolean idsig = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX + ".idsig");
-      if (!apk && !idsig) continue;
+      boolean part = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX + ".part");
+      if (!apk && !idsig && !part) continue;
+      if (part && !link) {
+        // v0.1.3: 진행 중인 저장과 경합하지 않도록 오래된(6시간 이상) NextStop-*.apk.part만 지운다.
+        // 남겨 둘 대기 APK의 .part와 최근 파일, 다른 앱의 *.part는 절대 건드리지 않는다.
+        if (n.equals(keep + ".part")) continue;
+        long modified = f.lastModified();
+        if (modified <= 0L || nowMs - modified < STALE_PART_AGE_MS) continue;
+      }
       if (!keep.isEmpty() && (n.equals(keep) || n.equals(keep + ".idsig"))) continue;
       //noinspection ResultOfMethodCallIgnored
       if (f.delete()) removed.add(n);
     }
     Collections.sort(removed);
     return removed;
+  }
+
+  /** v0.1.3: 이만큼 오래된 고아 NextStop-*.apk.part(쓰다 중단된 찌꺼기)만 정리한다(6시간). */
+  public static final long STALE_PART_AGE_MS = 6L * 60L * 60L * 1000L;
+
+  /** v0.1.3: 심볼릭 링크 자체인지 확인한다(대상을 따라가지 않음). */
+  public static boolean isSymlink(File f) {
+    if (f == null) return false;
+    try {
+      return java.nio.file.Files.isSymbolicLink(f.toPath());
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /** v0.1.3: 링크를 따라가지 않았을 때 실제 일반 파일인지(NOFOLLOW_LINKS). 디렉터리·링크·특수 파일은 false. */
+  public static boolean isRegularNoFollow(File f) {
+    if (f == null) return false;
+    try {
+      return java.nio.file.Files.isRegularFile(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    } catch (RuntimeException e) {
+      return false;
+    }
   }
 
   /**
@@ -966,8 +1003,20 @@ public final class AppUpdater {
     if (dir == null || !isSafeApkName(fileName)) throw new IOException("unsafe update file name");
     if (bytes == null || bytes.length == 0) throw new IOException("empty update");
     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
+    // v0.1.3: cache/updates 자체가 심볼릭 링크면 다른 곳에 APK를 쓰게 되므로 거절한다.
+    if (isSymlink(dir)) throw new IOException("cache dir");
     File tmp = new File(dir, fileName + ".part");
     File dest = new File(dir, fileName);
+    // v0.1.3: 미리 만들어 둔 링크인 .part를 따라 FileOutputStream이 그 대상 파일에 쓰지 않도록,
+    // 링크·디렉터리·특수 파일인 .part는 먼저 링크만 지우고 일반 파일이 아니면 거절한다.
+    if (isSymlink(tmp) || (tmp.exists() && !isRegularNoFollow(tmp))) {
+      try {
+        java.nio.file.Files.deleteIfExists(tmp.toPath());
+      } catch (IOException | RuntimeException deleteFailed) {
+        throw new IOException("unsafe partial file");
+      }
+      if (isSymlink(tmp) || (tmp.exists() && !isRegularNoFollow(tmp))) throw new IOException("unsafe partial file");
+    }
     try {
       try (FileOutputStream out = opener.open(tmp)) {
         out.write(bytes);
@@ -997,11 +1046,22 @@ public final class AppUpdater {
         throw new IOException("rename failed");
       }
     }
+    // v0.1.3: rename 결과가 링크나 일반 파일이 아니면 성공으로 보지 않는다.
+    if (isSymlink(dest) || !isRegularNoFollow(dest)) {
+      try {
+        java.nio.file.Files.deleteIfExists(dest.toPath());
+      } catch (IOException | RuntimeException ignored) {
+      }
+      throw new IOException("rename failed");
+    }
     File[] old = dir.listFiles();
     if (old != null) {
       for (File f : old) {
         String n = f.getName();
         if (n.equals(fileName) || n.equals(fileName + ".idsig")) continue;
+        boolean link = isSymlink(f);
+        // v0.1.3: 디렉터리·특수 파일은 건드리지 않는다. 링크는 링크만 지운다(대상 무변경).
+        if (!link && !isRegularNoFollow(f)) continue;
         // v0.1.0: 정리 범위를 NextStop- 접두 파일(.apk · .part · .idsig)로 한정해 다른 앱의
         // 파일은 남긴다. 예전에는 끝이 .part인 파일을 접두와 무관하게 지웠다.
         boolean own = n.startsWith(APK_PREFIX);

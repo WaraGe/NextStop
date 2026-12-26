@@ -259,3 +259,12 @@ v0.0.2까지 모든 노선에 균일 0.55 km/분을 적용했으나, 공개 소�
 - 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2583 체크), `zipalign -c 4`, `apksigner verify --verbose`,
   `aapt dump badging`. 실제 기기의 도착 알림 상태 1줄 렌더링, 실제 iPhone 단축어·다른 웹페이지에서의 Host/Origin 403 거절, 실제 GitHub
   릴리스 HTML·실제 영상 앱 동작은 미검증(v0.1.1과 같은 한계).
+
+## 18. v0.1.3 감사·개선 확인 (2026-12-26)
+
+- 새 기능(탑승 중 시간 보정 한 줄 `CountdownNote`)은 외부 데이터가 필요 없다. 문구·진행률은 `RideCountdown.adjustMs()` · `NextStopService.tripAdjustMs()` · `tripTotalMs()` · `tripRemainingMs()`에서 계산하고, 보정 값은 `ACTION_TRIP_ADJUST` 요청(±1/±2분, 서비스 ±30분 · 누적 ±60분 상한)이 실제로 적용한 값이다.
+- v0.1.3 감사에서 재현한 결함: `UpdateCenter`·`ThemePreference`·`LauncherIcons`·`Views.disclosure`가 typed `getString/getInt/getLong/getBoolean`으로 저장값을 읽어 형이 어긋나면 `ClassCastException`이 나던 것(신규 `SafePrefs` — `getAll()` 스냅샷에서 형을 확인, 직접 typed getter 호출 0), `AppUpdater.isIntactApk`·`cleanupStaleApks`가 심볼릭 링크를 따라가 다른 APK를 대기 APK로 받아들이던 것과 링크·디렉터리 정리(링크만 삭제·대상 무변경, 6시간 넘은 고아 `NextStop-*.apk.part`만 정리), `storeVerifiedApk`가 링크된 `.part`를 따라 쓰거나 링크된 `updates` 디렉터리에 저장하던 것, `UpdateProvider.resolveApk`가 같은 디렉터리 안 링크를 서빙하던 것(링크 거부·NOFOLLOW 일반 파일만), `TriggerServer`에 요청 전체 기한이 없어 1바이트씩 늦게 보내는 slowloris가 16슬롯을 붙잡던 것(`REQUEST_DEADLINE_MS` 5초, 매 read 전 `armDeadline`), 503 과다 연결 거절이 accept 스레드를 막던 것(상한 있는 작업 스레드), `AlightRunner.fire`/`preAlert`가 예외를 내면 티커가 `trip`을 정리하지 못해 `00:00` 카운트다운이 남던 것(try/catch + `ensureChannels` 방어), `BackupFiles`가 BOM 두 개·BOM+공백 파일을 `empty`가 아니라 JSON 오류로 보던 것, `BackupCodec`이 문서 중간 BOM·숨은 제어 문자를 문자열 값에 남기고 경로형 노선 id(`.`·`..`·`.hidden`·`a..b`)를 받아들이던 것, `RouteCodec`/`RideBook`이 `+3`·전각 숫자를 저장 숫자로 읽던 것.
+- 함께 확인한 경계: `SafePrefs` 형 불일치 8조합·누락·null 스냅샷·`contains`, 심볼릭 링크(대기 APK·`.idsig`/`.part` 링크·외부 링크·디렉터리·링크된 `.part`/목적지/`updates` 디렉터리)와 6시간 고아 `.part`, `TriggerServer` 1바이트/700ms 간격 slowloris 408(≈5초)·긴 URL(400자 label 200·60코드포인트 절단·16KB 초과 431)·질의 1500쌍 200·잘못된 UTF-8 200·16 슬롯 포화 중 10개 과다 연결 전부 503 JSON·슬롯 해제 직후 응답, `RideCountdown` `adjustMs`/`adjustedTotalMs`/±60분 상한/±2분 0 절단/도착 후 재시작 초기화, `MediaPause` 포커스 예외 뒤 재확인, `CountdownNote` 1분·90초·30초 표기와 0·500·429·600·1000 진행률, `BackupFiles`/`BackupCodec`/`RouteCodec` BOM·NUL/BEL·경로형 id 12종·정상 id 5종·ASCII 숫자 경계, 6개 언어 README·CHANGELOG·릴리스 노트 계약.
+- 검증 방법: `sh tests/run-tests.sh` (데스크톱 JVM + 실소켓 + 로컬 HTTP 스텁, 2722 체크), `zipalign -c 4`, `apksigner verify --verbose`,
+  `aapt dump badging`. 실제 기기의 시간 보정 한 줄 렌더링·실제 파일 시스템의 심볼릭 링크 거절·실제 Wi-Fi의 slowloris/503 체감·실제 iPhone 단축어·실제 GitHub 릴리스 HTML·실제 영상 앱 동작은 미검증(v0.1.2와 같은 한계).
+

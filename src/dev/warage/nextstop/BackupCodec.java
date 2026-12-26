@@ -518,9 +518,36 @@ public final class BackupCodec {
     return "";
   }
 
-  /** v0.0.8: 짝 없는 서로게이트를 버린 문자열(저장 UTF-8이 '?'로 바뀌며 깨지는 것을 막는다). */
+  /**
+   * v0.0.8: 짝 없는 서로게이트를 버린 문자열(저장 UTF-8이 '?'로 바뀌며 깨지는 것을 막는다).
+   * v0.1.3: 보이지 않는 제어 문자(\u0000–\u0008 · \u000B · \u000C · \u000E–\u001F · DEL)도 버린다.
+   * 메모의 줄바꿈(\n)·캐리지리턴(\r)·탭(\t)은 글의 일부이므로 그대로 둔다(내보내기·되돌리기가 같은 글).
+   * 가져온 정류장 이름·메모에 NUL 같은 제어 문자가 저장되어 알림·화면 문구를 깨뜨리지 않게 한다.
+   */
   private static String clean(Object o) {
-    return RouteCodec.stripLoneSurrogates(text(o));
+    return RouteCodec.stripLoneSurrogates(stripHiddenControls(text(o)));
+  }
+
+  /** v0.1.3: 줄바꿈·캐리지리턴·탭을 제외한 ISO 제어 문자와 U+FEFF(문서 중간 BOM)를 삭제한다. */
+  static String stripHiddenControls(String s) {
+    if (s == null || s.isEmpty()) return "";
+    boolean clean = true;
+    for (int i = 0; i < s.length(); i++) {
+      if (isHiddenControl(s.charAt(i))) {
+        clean = false;
+        break;
+      }
+    }
+    if (clean) return s;
+    StringBuilder sb = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      if (!isHiddenControl(s.charAt(i))) sb.append(s.charAt(i));
+    }
+    return sb.toString();
+  }
+
+  private static boolean isHiddenControl(char c) {
+    return (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t') || c == '\uFEFF';
   }
 
   private static boolean boolValue(Object o, boolean fallback) {
@@ -557,16 +584,24 @@ public final class BackupCodec {
     return fallback;
   }
 
-  /** 노선 id로 보존해도 되는지: 1~64자, ASCII 영문·숫자·-·_·. 만. */
-  private static boolean isSafeId(String id) {
+  /**
+   * 노선 id로 보존해도 되는지: 1~64자, ASCII 영문·숫자·-·_·. 만.
+   * v0.1.3: 경로처럼 생긴 id는 폐기한다 — "." · ".." · ".hidden" · "a..b" · 끝이 "." 인 값과
+   * 영문·숫자가 하나도 없는 값("-", "_", "._-")은 새 id로 바꾼다.
+   */
+  static boolean isSafeId(String id) {
     if (id == null || id.isEmpty() || id.length() > MAX_ID) return false;
+    if (id.charAt(0) == '.' || id.charAt(id.length() - 1) == '.' || id.contains("..")) return false;
+    boolean alnum = false;
     for (int i = 0; i < id.length(); i++) {
       char c = id.charAt(i);
-      boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-          || c == '-' || c == '_' || c == '.';
+      boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+      boolean digit = c >= '0' && c <= '9';
+      if (letter || digit) alnum = true;
+      boolean ok = letter || digit || c == '-' || c == '_' || c == '.';
       if (!ok) return false;
     }
-    return true;
+    return alnum;
   }
 
   /** 코드 포인트 경계를 지켜 max 글자 이하로 자른다. */

@@ -58,8 +58,13 @@ public final class RouteCodec {
         String boarding = dec(p[4]);
         String target = dec(p[5]);
         List<String> stops = decStops(p[6]);
-        int minutes = clampInt(Integer.parseInt(p[7].trim()), 1, 600, 10);
-        int alert = clampInt(Integer.parseInt(p[8].trim()), 0, 9, 0);
+        // v0.1.3: Integer.parseInt는 "+3"·전각 숫자("１２")까지 받아들였다 — 0~9 ASCII 숫자만 읽고,
+        // 숫자가 아니면 깨진 줄로 보고 건너뛴다(예전처럼).
+        Integer parsedMinutes = parseAsciiInt(p[7].trim());
+        Integer parsedAlert = parseAsciiInt(p[8].trim());
+        if (parsedMinutes == null || parsedAlert == null) continue;
+        int minutes = clampInt(parsedMinutes.intValue(), 1, 600, 10);
+        int alert = clampInt(parsedAlert.intValue(), 0, 9, 0);
         String fare = dec(p[9]);
         String note = dec(p[10]);
         boolean curated = "1".equals(p[11].trim());
@@ -74,6 +79,38 @@ public final class RouteCodec {
   private static int clampInt(int v, int lo, int hi, int fallback) {
     if (v < lo || v > hi) return fallback;
     return v;
+  }
+
+  /** v0.1.3: 0~9 ASCII 숫자(1~9자리)만 정수로. 부호·전각 숫자·공백 섞임·자릿수 초과는 null. */
+  static Integer parseAsciiInt(String s) {
+    if (s == null) return null;
+    String t = s.trim();
+    if (t.isEmpty() || t.length() > 9) return null;
+    for (int i = 0; i < t.length(); i++) {
+      char c = t.charAt(i);
+      if (c < '0' || c > '9') return null;
+    }
+    try {
+      return Integer.valueOf(Integer.parseInt(t));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  /** v0.1.3: 0~9 ASCII 숫자(1~18자리)만 long으로. 부호·전각 숫자·기타는 null. */
+  public static Long parseAsciiLong(String s) {
+    if (s == null) return null;
+    String t = s.trim();
+    if (t.isEmpty() || t.length() > 18) return null;
+    for (int i = 0; i < t.length(); i++) {
+      char c = t.charAt(i);
+      if (c < '0' || c > '9') return null;
+    }
+    try {
+      return Long.valueOf(Long.parseLong(t));
+    } catch (NumberFormatException e) {
+      return null;
+    }
   }
 
   private static String encStops(List<String> stops) {

@@ -980,7 +980,8 @@ final class Views {
     row.addView(chevron);
     LinearLayout content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
-    boolean open = prefs.getBoolean(pref, openByDefault);
+    // v0.1.3: getAll() 스냅샷 + SafePrefs — 저장 타입이 어긋나도 ClassCastException 없이 기본값.
+    boolean open = SafePrefs.of(prefs.getAll()).getBoolean(pref, openByDefault);
     content.setVisibility(open ? View.VISIBLE : View.GONE);
     chevron.setRotation(open ? 180 : 0);
     row.setContentDescription(

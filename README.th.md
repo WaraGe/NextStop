@@ -3,19 +3,19 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | **ไทย**
 
 **แจ้งเตือนลงรถและหยุดวิดีโอชั่วคราวสำหรับปูซาน · ยังซาน** — แอป Android เขียนด้วย pure Java (minSdk 28 / targetSdk 35)
-[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.2](docs/releases/v0.1.2.md) · [บันทึกรุ่น v0.1.1](docs/releases/v0.1.1.md) · [บันทึกรุ่น v0.1.0](docs/releases/v0.1.0.md) · [บันทึกรุ่น v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md)
+[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.3](docs/releases/v0.1.3.md) · [บันทึกรุ่น v0.1.2](docs/releases/v0.1.2.md) · [บันทึกรุ่น v0.1.1](docs/releases/v0.1.1.md) · [บันทึกรุ่น v0.1.0](docs/releases/v0.1.0.md) · [บันทึกรุ่น v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md)
 
 NextStop ช่วยให้คุณไม่ลงผิดป้าย เลือกสถานีรถไฟฟ้าหรือป้ายรถเมล์ในปูซาน/ยังซาน แล้วเริ่มนับถอยหลัง เมื่อถึงจุดหมาย
 NextStop จะ**หยุดวิดีโอที่กำลังเล่นอยู่ชั่วคราว สั่น และแสดงป๊อปอัปแจ้งเตือน** บนแท็บเล็ตที่ไม่มี GPS
 (OPPO Pad Mini OPD2515) สามารถใช้ **ออโตเมชันตำแหน่งของ iPhone Shortcuts** เรียกเว็บฮุกในเครื่องของ NextStop ได้
 
-เวอร์ชันปัจจุบัน: **v0.1.2** (`versionCode 12`)
+เวอร์ชันปัจจุบัน: **v0.1.3** (`versionCode 13`)
 
-> **v0.1.2 — HTML5 คอมเมนต์ 6 สถานะ (`--!>`) · ขอบเขต CDATA/DOCTYPE · เซิร์ฟเวอร์ในเครื่อง Host/Origin 403 · บรรทัดสถานะการแจ้งเตือนปลายทาง**
-> - **บรรทัดสถานะการแจ้งเตือนปลายทาง (`AlertMode`, `MainActivity`)**: การ์ดนับถอยหลังขณะเดินทางและ `하차 알림 동작` (การทำงานของการแจ้งเตือนปลายทาง) ในแท็บตั้งค่าแสดงให้เห็นเป็นบรรทัดเดียวว่าการแจ้งเตือนปลายทางจะดังแบบไหนอยู่ตอนนี้ — `도착 알림: 소리 + 진동 + 상단 알림` (เสียง + สั่น + แจ้งเตือน), `도착 알림: 진동 + 상단 알림 (소리 꺼짐)` (สั่น + แจ้งเตือน ปิดเสียง), `도착 알림: 진동만 — 알림 권한이 없어 상단 알림·소리가 안 울립니다` (สั่นเท่านั้น ไม่มีสิทธิ์แจ้งเตือน) หรือ `도착 알림: 무음 · 무진동 — 앱 안내만 표시 (진동 + 알림 팝업 꺼짐)` (เงียบ แสดงในแอปเท่านั้น) ข้อความตรงกับการทำงานจริงของ `AlightRunner.fire` (ปิดสั่น + ป๊อปอัปแจ้งเตือนจะปิดเสียงและแจ้งเตือนด้วย ไม่มีสิทธิ์แจ้งเตือนจะสั่นอย่างเดียว)
-> - **การแก้ไขจากการตรวจสอบเชิงลึก (ทำซ้ำ + ทดสอบถดถอย)**: `AppUpdater.readHtmlTag` ใช้เครื่องสถานะคอมเมนต์ HTML5 6 สถานะ (comment start · start dash · comment · end dash · end · end bang) — `<!-- x --!>` ปิดคอมเมนต์แล้ว, `<!>` และ `<!->` (bogus comment) ปิดที่ `>` ตัวเดียวกัน, `>` ในเครื่องหมายคำพูดของ `<!DOCTYPE …>` หรือในเนื้อหา `<![CDATA[ … ]]>` ไม่ทำให้ขอบเขตจบก่อนเวลา (ผลลัพธ์เดียวกันแม้แบ่งชังก์ 1 ไบต์) `TriggerServer` ส่ง `Connection: close` บนคำตอบ 413/431/400/403/408 ที่ยังอ่านเนื้อหาคำขอไม่ครบ แล้วปิดครึ่งทางพร้อมระบายไบต์ที่เหลือแบบจำกัด (64KB · 150ms) เพื่อกัน RST กลืนคำตอบและกันไบต์ที่เหลือถูกตีความเป็นคำขอถัดไป; `Transfer-Encoding` กับ `Content-Length` มาด้วยกัน, `Transfer-Encoding` ที่ไม่รองรับ และ `Host` ซ้ำที่มีค่าไม่ตรงกันตอบ 400; Host เป็นโดเมนมีจุด (DNS rebinding) ตอบ 403 `forbidden_host`, `Origin` คนละต้นทาง / `Sec-Fetch-Site: cross-site` ตอบ 403 `forbidden_origin` และการ์ดแนะนำ Shortcuts เขียนขอบเขตนี้หนึ่งบรรทัด (`ShortcutCheck.boundaryNote`) ช่วงรถเมล์ 1 นาทีปิดการแจ้งเตือนล่วงหน้า (`preAlertPlan` → 0 = ไม่มี) และ `BackupFiles.readFile` ปฏิเสธ symbolic link, ไดเรกทอรี และไฟล์พิเศษ ส่วนตัวอ่านสตรีมจะหยุดเมื่อเจอสตรีมที่คืนค่า 0 ไบต์ตลอด
-> - **ตรวจสอบ**: `sh tests/run-tests.sh` (JVM + ซ็อกเก็ตจริง + HTTP stub, **2583 การตรวจสอบ**), `zipalign -c 4`, `apksigner verify` (คีย์ v3-only เดิม), `aapt dump badging` (versionCode 12, สิทธิ์ 8 รายการ) README 6 ภาษา (เกาหลีก่อน)
-> - **รุ่นก่อนหน้า (v0.1.1)**: สรุปการตรวจสอบการตั้งค่า Shortcuts (`ShortcutCheck`) · แก้การสแกนสำรอง HTML comment/DOCTYPE · รถไฟฟ้าใต้ดินใช้ `preAlertPlan` ด้วย ทำให้ช่วงสั้น (ซอมยอน→บูจอน) ไม่ดังทันทีหลังขึ้นรถอีกต่อไป
+> **v0.1.3 — SafePrefs อ่านค่าตามชนิดอย่างปลอดภัย · ป้องกันsymlink ของ APK · กำหนดเวลาคำขอ 5 วินาทีบนเซิร์ฟเวอร์ · บรรทัดปรับเวลาระหว่างนั่ง (`CountdownNote`)**
+> - **การปรับปรุงใช้งานจริง — บรรทัดปรับเวลาระหว่างนั่ง (`CountdownNote`, `MainActivity`)**: ผลของการกดปุ่ม ±1 นาที · ±2 นาทีจะค้างอยู่บนการ์ดนับถอยหลัง — `시간 보정 없음 · 예상 12분` (ไม่มีการปรับ · ประมาณ 12 นาที) / `시간 보정 +2분(늦춤) · 원래 예상 12분 → 지금 14분` (+2 นาที ช้าลง) / `시간 보정 −1분(앞당김) · 원래 예상 12분 → 지금 11분` (−1 นาที เร็วขึ้น) แถบความคืบหน้าคำนวณจากเวลารวมที่ปรับแล้ว จึงถอยกลับเมื่อขยายเวลาและเดินหน้าเมื่อลดเวลา (`RideCountdown.adjustMs()` · `NextStopService.tripAdjustMs()`)
+> - **การแก้ไขจากการตรวจสอบเชิงลึก (ทำซ้ำ + ทดสอบถดถอย)**: เพิ่ม `SafePrefs` ให้ `UpdateCenter` · ธีม · ไอคอนตัวเปิดแอป · การตั้งค่าส่วนพับ อ่านจากสแนปช็อต `getAll()` และตรวจชนิดข้อมูล — หากชนิดไม่ตรงจะใช้ค่าเริ่มต้นแทนการโยน `ClassCastException` และไม่เหลือการเรียก `getString/getInt/getLong/getBoolean` โดยตรงอีก `AppUpdater.isIntactApk` · `cleanupStaleApks` · `storeVerifiedApk` · `UpdateProvider.resolveApk` ปฏิเสธsymlink แทนการตามไป (ลบเฉพาะตัวลิงก์ ไม่แตะไฟล์เป้าหมาย ปฏิเสธการเขียนผ่าน `.part` ที่เป็นลิงก์ แทนที่ปลายทางที่เป็นลิงก์ ปฏิเสธไดเรกทอรี `updates` ที่เป็นลิงก์) และจัดเก็บเฉพาะ `NextStop-*.apk.part` ที่ค้างเกิน 6 ชั่วโมง `TriggerServer` ตั้งกำหนดเวลาคำขอทั้งหมด (`REQUEST_DEADLINE_MS` 5 วินาที) ใหม่ทุกครั้งที่อ่านเพื่อกัน slowloris และส่ง 503 เมื่อเกินขีดจำกัดจาก worker เธรดแบบมีขอบเขต นอก accept เธรด ticker ครอบการเรียกแจ้งเตือนปลายทาง/ล่วงหน้าไว้ ดังนั้นข้อผิดพลาดจึงไม่ทำให้ทริปค้างที่ `00:00` `BackupFiles` ถือว่าไฟล์ที่มีแต่ BOM ว่างเปล่า `BackupCodec` ลบ BOM กลางเอกสาร (U+FEFF) และอักขระควบคุมที่มองไม่เห็น และทิ้ง route id แบบพาธ (`.` · `..` · `.hidden` · `a..b`) ส่วน `RouteCodec`/`RideBook` รับเฉพาะตัวเลข ASCII 0~9 ในบรรทัดที่บันทึก
+> - **ตรวจสอบ**: `sh tests/run-tests.sh` (JVM + ซ็อกเก็ตจริง + HTTP stub, **2722 การตรวจสอบ**), `zipalign -c 4`, `apksigner verify` (คีย์ v3-only เดิม), `aapt dump badging` (versionCode 13, สิทธิ์ 8 รายการ) README 6 ภาษา (เกาหลีก่อน)
+> - **รุ่นก่อนหน้า (v0.1.2, versionCode 12)**: บรรทัดสถานะการแจ้งเตือนปลายทาง (`AlertMode`) · Host/Origin 403 · คอมเมนต์ HTML5 `--!>` · การป้องกัน request smuggling **รุ่นก่อนหน้า (v0.1.1)**: การตรวจสอบการตั้งค่า Shortcuts (`ShortcutCheck`) · แก้การแจ้งเตือนล่วงหน้าในช่วงสั้นที่ไม่ดังหลังขึ้นรถทันที
 
 ## แท็บและส่วนต่างๆ
 
@@ -48,7 +48,7 @@ NextStop จะ**หยุดวิดีโอที่กำลังเล่
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (2583 การตรวจสอบ)
+sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (2722 การตรวจสอบ)
 ```
 
 ลงนาม (APK Signature Scheme v3 เท่านั้น, minSdk 28):
@@ -58,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.2.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.3.apk nextstop-unsigned.apk
 ```
 
 keystore สำหรับรุ่นอยู่ นอก repository ที่ `/workspace/nextstop-keystore/` (ห้าม commit `*.jks` หรือ `keystore.env`)
@@ -84,13 +84,15 @@ src/dev/warage/nextstop/
   AppSummary.java          ป้ายสรุปข้อมูลแอป·การตรวจวินิจฉัยหนึ่งบรรทัดและข้อความสรุปการส่งออกสำรอง — pure Java (v0.1.0)
   ShortcutCheck.java       การตรวจสอบการตั้งค่าเว็บฮุก Shortcuts (เซิร์ฟเวอร์·โทเคน·ที่อยู่ LAN·สิทธิ์แจ้งเตือน ป้าย 4/4 กล่องสรุปและวิธีแก้) — pure Java (v0.1.1)
   AlertMode.java           บรรทัดสถานะการแจ้งเตือนปลายทาง (เสียง+สั่น / สั่นเท่านั้น / ปิดเสียง / เงียบ / ไม่มีสิทธิ์) — pure Java (v0.1.2)
+  CountdownNote.java       บรรทัดปรับเวลาระหว่างนั่งและแถบความคืบหน้าตามเวลารวมที่ปรับแล้ว — pure Java (v0.1.3)
+  SafePrefs.java           ตัวช่วยอ่าน SharedPreferences ตามชนิดจากสแนปช็อต getAll() — pure Java (v0.1.3)
   VibrationChoice.java     รูปแบบการสั่นตอนถึง 4 แบบ (มาตรฐาน·แรง·ยาว·สั้น) — pure Java (v0.0.4)
   ClockText.java           เวลาถึงโดยประมาณ HH:MM (v0.0.2)
   RideCountdown.java       สถานะการนับถอยหลัง (แจ้งล่วงหน้า / ลงรถ / หยุดชั่วคราว / ยกเลิก; หยุดชั่วคราวไม่มีเหตุการณ์)
-  TriggerServer/UrlBuilder.java  เว็บฮุก HTTP ในเครื่อง + escape URL (16 การเชื่อมต่อ → 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain
+  TriggerServer/UrlBuilder.java  เว็บฮุก HTTP ในเครื่อง + escape URL (16 การเชื่อมต่อ → 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  แกน pure Java (ทดสอบหน่วย)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  กรอบ Liquid Glass ร่วม
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  อัปเดตในแอป (GitHub Releases + SHA-256; ลำดับความสำคัญ canonical/og:url, ตัวแยก sha256sum เข้มงวด, ล้าง APK เสียหาย/เก่า v0.0.8, ปฏิเสธแท็กที่ถูกงบตัด v0.0.9, ตรวจ \uXXXX 4 หลัก·ล้างเฉพาะคำนำหน้า NextStop- v0.1.0) · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  อัปเดตในแอป (GitHub Releases + SHA-256; ลำดับความสำคัญ canonical/og:url, ตัวแยก sha256sum เข้มงวด, ล้าง APK เสียหาย/เก่า v0.0.8, ปฏิเสธแท็กที่ถูกงบตัด v0.0.9, ตรวจ \uXXXX 4 หลัก·ล้างเฉพาะคำนำหน้า NextStop- v0.1.0) · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider)
   IconChoice/LauncherIcons.java  ไอคอนแอป 5 แบบ
 res/                       values(-night) สี/สไตล์, ไอคอนเวกเตอร์, mipmap 5 ชุด
 tests/                     NextStopTest.java + run-tests.sh
@@ -104,7 +106,7 @@ docs/releases/             บันทึกรุ่นแต่ละเว�
 
 รายชื่อสถานีรถไฟฟ้ามาจากตารางสถานีในวิกิพีเดียภาษาเกาหลีของแต่ละสาย สถานะการเปิดสายยังซานและ양산중앙 ของสาย 2 (2026-12-31) อ้างจากประกาศของ부산교통공사/เมืองปูซานที่รายงานเมื่อ 2026-12-11 ถึง 24 เวลาที่คาดเป็นค่าประมาณจากเวลาวิ่งเต็มสายที่เผยแพร่ แปลงเป็นความเร็วเฉลี่ยต่อสาย (สาย 1 0.52 · สาย 2 0.51 · สาย 3 0.50 · สาย 4 0.52 · สายดงแฮ 0.84 · รางเบาปูซาน–คิมแฮ 0.60 · สายยังซาน 0.50 km/นาที) และไม่รวมเวลาเปลี่ยนสาย/รอรถ ข้อมูลเปลี่ยนสายมาจากธงเชื่อมต่อในตารางสถานีที่ตรวจความสมมาตรแล้ว และการเปลี่ยนสายโดยไม่ผ่านประตูที่ 노포·양산중앙 ของสายยังซานมาจากประกาศ부산교통공사 2026-12-24 ตัวอย่างรถเมล์และรถระหว่างเมืองตรวจสอบเมื่อ 2026-12-26 จากแหล่งสาธารณะตามที่ระบุใน [docs/SOURCES.md](docs/SOURCES.md) ตารางเดินรถและค่าโดยสารเปลี่ยนได้ โปรดตรวจสอบข้อมูลทางการของผู้ให้บริการก่อนเดินทาง
 
-สิ่งที่ยังไม่ได้ตรวจสอบบนอุปกรณ์จริงใน v0.1.2: การแสดงผลจริงของ**บรรทัดสถานะการแจ้งเตือนปลายทาง** และการปฏิเสธ 403 ของ Host/Origin จาก iPhone Shortcuts จริงหรือหน้าเว็บอื่น (ทดสอบซ็อกเก็ตในเครื่องเท่านั้น), การแสดงผลจริงของ**ป้ายและกล่องสรุปการตรวจสอบการตั้งค่า Shortcuts** และสถานะจริงของ 4 ข้อ (สาเหตุที่เซิร์ฟเวอร์เริ่มไม่สำเร็จ · การตรวจพบที่อยู่ LAN · สิทธิ์แจ้งเตือน Android 13+), จังหวะที่การแจ้งเตือนล่วงหน้าจะดังจริงในช่วงรถไฟฟ้าสั้น (ซอมยอน→บูจอน ฯลฯ) (ทดสอบหน่วยสถานะเครื่องยนต์เท่านั้น),  การติดตั้ง/รันบน OPPO Pad Mini (OPD2515) หรืออุปกรณ์อื่น กับ **การ์ดข้อมูลแอป · การตรวจวินิจฉัยและป้ายสรุปหนึ่งบรรทัด**, การระบายสีกล่องโต้ตอบทันทีระหว่างระบบสลับกลางวัน/กลางคืน (ทดสอบหน่วย JVM และสัญญาซอร์สเท่านั้น), **การส่งออกเป็นไฟล์·นำเข้าจากไฟล์ผ่าน SAF** (หน้าจอเลือกไฟล์ของระบบ, ชื่อไฟล์แนะนำ `NextStop-backup-YYYYMMDD-HHmm.json`, การเลือกที่บันทึก, การปฏิเสธไฟล์เกิน 4MB, ข้อความสำหรับไฟล์ที่ไม่ใช่ UTF-8 และไฟล์ว่าง, ผลลัพธ์ที่ต่อเนื่องหลังหมุน/สร้างใหม่ระหว่างเลือกไฟล์ — ทดสอบหน่วย JVM และทดสอบสัญญาซอร์สเท่านั้น), การดึงแท็กจากหน้า GitHub Release จริง (ทดสอบด้วย HTTP stub ในเครื่องเท่านั้น), iPhone Shortcuts จริงเรียก URL สมบูรณ์และการกด [ทดสอบ] ที่อยู่ LAN บน Wi‑Fi/ฮอตสปอตเดียวกัน, การหยุดสื่อ · ช่องเสียงเงียบ · ความรู้สึกการสั่นในแอปวิดีโอจริง, API เวลาถึงแบบเรียลไทม์ของ portal ข้อมูลสาธารณะ (มีเพียงช่องเก็บคีย์)
+สิ่งที่ยังไม่ได้ตรวจสอบบนอุปกรณ์จริงใน v0.1.3: การแสดงผลจริงของ**บรรทัดปรับเวลาระหว่างนั่ง** (`CountdownNote`) และแถบความคืบหน้าที่ปรับแล้ว (ข้อความและการคำนวณเป็นเพียงการทดสอบ JVM และสัญญาซอร์สโค้ด), การ**ปฏิเสธsymlink** บนอุปกรณ์และระบบไฟล์จริง (`isIntactApk` · `cleanupStaleApks` · `storeVerifiedApk` · `UpdateProvider` — ทดสอบไฟล์ระบบ JVM ในเครื่องเท่านั้น; `UpdateProvider` ของ Android ตรวจเฉพาะสัญญาซอร์สโค้ด), ความรู้สึกของ **slowloris และการปฏิเสธ 503 เมื่อเชื่อมต่อเกิน** บน Wi-Fi จริง (ทดสอบซ็อกเก็ตในเครื่องเท่านั้น), การติดตั้งและเรียกใช้บน OPPO Pad Mini (OPD2515) หรืออุปกรณ์อื่น และเลย์เอาต์จริงของการ์ดนับถอยหลัง (งบ 360dp และข้อความเป็นเพียงการทดสอบ JVM), การปฏิเสธ Host/Origin 403 จาก iPhone Shortcuts จริงหรือหน้าเว็บอื่น, หน้าจอเลือกไฟล์ SAF, HTML รุ่น GitHub จริง, การหยุดสื่อ/ช่องแจ้งเตือนเงียบ/รูปแบบการสั่นในแอปวิดีโอจริง และ API เวลาถึงแบบเรียลไทม์ของพอร์ทัลข้อมูลสาธารณะ (มีเพียงฮุกเก็บคีย์)
 
 ## สัญญาอนุญาต
 

@@ -114,6 +114,15 @@ public final class RideCountdown {
   public int totalStops() { return totalStops; }
   public long totalMs() { return totalMs; }
 
+  /**
+   * v0.1.3: 지금까지 적용한 시간 보정의 합(ms). 양수면 지연 연장, 음수면 조기 도착 단축, 없으면 0.
+   * 탑승 중 카드가 "시간 보정 +2분" 한 줄과 진행률을 다시 계산할 때 쓴다.
+   */
+  public long adjustMs() { return adjustMs; }
+
+  /** v0.1.3: 보정을 반영한 전체 예상 시간(최소 1초). 남은 시간 = 이 값 - 경과 시간. */
+  public long adjustedTotalMs() { return Math.max(1000L, totalMs + adjustMs); }
+
   private long elapsedMs(long now) {
     if (!started) return 0L;
     long e = accumulatedMs;

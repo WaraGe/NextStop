@@ -370,9 +370,10 @@ public final class RideBook {
       String from = RouteCodec.dec(p[1]);
       String to = RouteCodec.dec(p[2]);
       boolean pinned = "1".equals(p[3].trim());
-      long lastAt = Long.parseLong(p[4].trim());
-      if (lastAt < 0L) lastAt = 0L;
-      return new Ride(lineId, from, to, pinned, lastAt);
+      // v0.1.3: Long.parseLong의 "+5"·전각 숫자 허용을 막고 0~9 ASCII 숫자만 읽는다(아니면 깨진 줄).
+      Long parsedAt = RouteCodec.parseAsciiLong(p[4]);
+      if (parsedAt == null) return null;
+      return new Ride(lineId, from, to, pinned, parsedAt.longValue());
     } catch (RuntimeException e) {
       return null;
     }

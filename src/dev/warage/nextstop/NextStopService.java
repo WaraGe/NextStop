@@ -112,6 +112,12 @@ public final class NextStopService extends Service {
     return t == null ? 0L : t.remainingMs(SystemClock.elapsedRealtime());
   }
 
+  /** v0.1.3: 진행 중인 카운트다운에 지금까지 적용된 시간 보정(ms, 양수=연장 / 음수=단축). 없으면 0. */
+  public static long tripAdjustMs() {
+    RideCountdown t = trip;
+    return t == null ? 0L : t.adjustMs();
+  }
+
   public static int tripRemainingStops() {
     RideCountdown t = trip;
     return t == null ? 0 : t.remainingStops(SystemClock.elapsedRealtime());
@@ -427,11 +433,21 @@ public final class NextStopService extends Service {
           }
           RideCountdown.Event e = t.tick(SystemClock.elapsedRealtime());
           if (e == RideCountdown.Event.PRE_ALERT) {
-            AlightRunner.preAlert(NextStopService.this, tripLabel, tripWhenText);
+            // v0.1.3: 알림을 울리다 예외가 나도 티커가 멈추거나 앱이 죽지 않게 한다(다음 틱과 도착 알림은 계속).
+            try {
+              AlightRunner.preAlert(NextStopService.this, tripLabel, tripWhenText);
+            } catch (RuntimeException ignored) {
+            }
             broadcastState();
             updateNotification();
           } else if (e == RideCountdown.Event.ALIGHT) {
-            AlightRunner.fire(NextStopService.this, tripLabel, "카운트다운 도착");
+            // v0.1.3: 도착 알림 실행이 예외를 내도 카운트다운은 반드시 정리한다 — 예전에는 fire()가 던지면
+            // trip = null·maybeStopSelf·다음 틱 예약이 건너뛰어져 "00:00 진행 중" 카운트다운이 남았다.
+            final String label = tripLabel;
+            try {
+              AlightRunner.fire(NextStopService.this, label, "카운트다운 도착");
+            } catch (RuntimeException ignored) {
+            }
             trip = null;
             tripLabel = "";
             tripWhenText = "";
@@ -476,7 +492,10 @@ public final class NextStopService extends Service {
       final String fSource = source;
       h.post(() -> {
         if (destroyed || handler == null || server != self[0]) return;
-        AlightRunner.fire(NextStopService.this, fLabel, fSource);
+        try {
+          AlightRunner.fire(NextStopService.this, fLabel, fSource);
+        } catch (RuntimeException ignored) {
+        }
       });
     });
     self[0] = s;

@@ -99,6 +99,7 @@ public final class NextStopTest {
     v010Audit();
     v011Audit();
     v012Audit();
+    v013Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -559,7 +560,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.2", ping.response.body.contains("\"version\":\"0.1.2\""));
+    ok("ping body reports version 0.1.3", ping.response.body.contains("\"version\":\"0.1.3\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -840,8 +841,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.2 / versionCode 12",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.2\"") && manifest.contains("android:versionCode=\"12\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.3 / versionCode 13",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.3\"") && manifest.contains("android:versionCode=\"13\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -876,8 +877,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.2", "0.1.2", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.2", "NextStop/0.1.2", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.3", "0.1.3", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.3", "NextStop/0.1.3", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4988,7 +4989,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.2", read("tests/run-tests.sh").contains("NextStop v0.1.2"));
+    ok("tests/run-tests.sh header names v0.1.3", read("tests/run-tests.sh").contains("NextStop v0.1.3"));
   }
 
   private static void v010Audit() {
@@ -5536,9 +5537,9 @@ public final class NextStopTest {
       String s = read(f);
       eq(f + " keeps 7 H2 sections (v0.1.0 parity)", 7, count(s, "\n## "));
       ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers10[i]));
-      ok(f + " names the current version v0.1.2", s.contains("v0.1.2") && s.contains("versionCode 12"));
-      ok(f + " links release notes v0.1.2 and keeps v0.1.1/v0.1.0/v0.0.9 links",
-          s.contains("(docs/releases/v0.1.2.md)") && s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
+      ok(f + " names the current version v0.1.3", s.contains("v0.1.3") && s.contains("versionCode 13"));
+      ok(f + " links release notes v0.1.3 and keeps v0.1.2/v0.1.1/v0.1.0/v0.0.9 links",
+          s.contains("(docs/releases/v0.1.3.md)") && s.contains("(docs/releases/v0.1.2.md)") && s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
       ok(f + " states the 4MB file cap", s.contains("4MB"));
       boolean localOk = true;
@@ -6146,6 +6147,515 @@ public final class NextStopTest {
     }
     ok("all 6 READMEs name v0.1.2 / versionCode 12 and link docs/releases/v0.1.2.md", allName);
     ok("all 6 READMEs describe the v0.1.2 items (AlertMode, Host/Origin 403, --!> comment close)", allDescribe);
+  }
+
+  // ---------------------------------------------------------------- v0.1.3
+
+  private static String readAllFromSocket(Socket s) throws IOException {
+    ByteArrayOutputStream buf = new ByteArrayOutputStream();
+    InputStream in = s.getInputStream();
+    byte[] b = new byte[1024];
+    int n;
+    while ((n = in.read(b)) >= 0) buf.write(b, 0, n);
+    return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+  }
+
+  private static void v013Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+    final long min = 60000L;
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+
+    System.out.println("== v0.1.3 SafePrefs: typed reads over getAll() never throw on a wrong stored type");
+    Map<String, Object> snap = new HashMap<>();
+    snap.put("s", "text");
+    snap.put("i", Integer.valueOf(7));
+    snap.put("b", Boolean.TRUE);
+    snap.put("l", Long.valueOf(1234567890123L));
+    snap.put("num-as-str", "42");
+    snap.put("int-as-long", Long.valueOf(9L));
+    SafePrefs sp = SafePrefs.of(snap);
+    eq("SafePrefs string", "text", sp.getString("s", "def"));
+    eq("SafePrefs int", 7, sp.getInt("i", -1));
+    eq("SafePrefs boolean", true, sp.getBoolean("b", false));
+    eq("SafePrefs long", 1234567890123L, sp.getLong("l", 0L));
+    eq("SafePrefs int key holding a String → default", -1, sp.getInt("num-as-str", -1));
+    eq("SafePrefs String key holding an int → default", "def", sp.getString("i", "def"));
+    eq("SafePrefs long key holding an int → default (no widening cast)", 0L, sp.getLong("i", 0L));
+    eq("SafePrefs int key holding a long → default", -1, sp.getInt("int-as-long", -1));
+    eq("SafePrefs boolean key holding a String → default", false, sp.getBoolean("num-as-str", false));
+    eq("SafePrefs missing key → default", 5, sp.getInt("missing", 5));
+    eq("SafePrefs null snapshot → default", "x", SafePrefs.of(null).getString("s", "x"));
+    ok("SafePrefs contains sees any stored type", sp.contains("i") && sp.contains("num-as-str") && !sp.contains("missing"));
+    String[] prefFiles = {
+      "UpdateCenter.java", "Views.java", "ThemePreference.java", "LauncherIcons.java", "MainActivity.java",
+      "LiquidGlassDrawable.java", "NextStopService.java", "AlightRunner.java", "UpdateProvider.java", "UpdatePopup.java"
+    };
+    Pattern typedPref = Pattern.compile(
+        "(prefs\\([^)]*\\)|\\bprefs\\b|settings\\(\\)|getSharedPreferences\\([^;)]*\\))\\s*\\.\\s*get(String|Int|Long|Boolean)\\s*\\(");
+    boolean noneLeft = true;
+    for (String f : prefFiles) {
+      String src = read("src/dev/warage/nextstop/" + f);
+      if (typedPref.matcher(src).find()) {
+        noneLeft = false;
+        System.err.println("  typed SharedPreferences getter still in " + f);
+      }
+    }
+    ok("no direct SharedPreferences.getString/getInt/getLong/getBoolean remains outside SafePrefs", noneLeft);
+    String updateCenter13 = read("src/dev/warage/nextstop/UpdateCenter.java");
+    ok("UpdateCenter reads the update state via SafePrefs.of(prefs(c).getAll())",
+        updateCenter13.contains("SafePrefs.of(prefs(c).getAll())")
+            && updateCenter13.contains("safe(c).getLong(KEY_LAST_CHECK, 0L)")
+            && updateCenter13.contains("safe(c).getString(KEY_PENDING_APK, \"\")")
+            && updateCenter13.contains("safe(c).getBoolean(KEY_LAST_OK, true)"));
+    ok("theme, launcher icon and collapsible-section prefs read via SafePrefs",
+        read("src/dev/warage/nextstop/ThemePreference.java").contains("SafePrefs.of(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getAll())")
+            && read("src/dev/warage/nextstop/LauncherIcons.java").contains("SafePrefs.of(prefs(c).getAll()).getString(IconChoice.KEY, null)")
+            && read("src/dev/warage/nextstop/Views.java").contains("SafePrefs.of(prefs.getAll()).getBoolean(pref, openByDefault)"));
+
+    System.out.println("== v0.1.3 AppUpdater / UpdateProvider: symlink refusal (isIntactApk, cleanupStaleApks, storeVerifiedApk) + stale .part aging");
+    File base13 = new File("build/test-tmp-v013");
+    deleteTree(base13);
+    File up1 = new File(base13, "updates");
+    File outside = new File(base13, "outside");
+    up1.mkdirs();
+    outside.mkdirs();
+    try {
+      File validApk = writeTestApk(outside, "valid.apk", true, true, false);
+      ok("baseline: a real test APK is intact", AppUpdater.isIntactApk(validApk));
+      File linkApk = new File(up1, "NextStop-0.1.0.apk");
+      Files.createSymbolicLink(linkApk.toPath(), validApk.toPath());
+      ok("isSymlink sees the link / isRegularNoFollow rejects it",
+          AppUpdater.isSymlink(linkApk) && !AppUpdater.isRegularNoFollow(linkApk) && AppUpdater.isRegularNoFollow(validApk));
+      ok("isIntactApk refuses a symlink even when its target is a valid APK", !AppUpdater.isIntactApk(linkApk));
+      List<String> remLink = AppUpdater.cleanupStaleApks(up1, "NextStop-0.1.0.apk", "0.0.9");
+      ok("cleanup does not trust a symlinked pending APK — the link is removed",
+          remLink.contains("NextStop-0.1.0.apk") && !Files.exists(linkApk.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+      ok("cleanup removed only the link — its target is untouched", validApk.isFile() && AppUpdater.isIntactApk(validApk));
+
+      File idsigTarget = new File(outside, "keep.idsig");
+      Files.write(idsigTarget.toPath(), new byte[] {1, 2, 3});
+      File linkIdsig = new File(up1, "NextStop-0.0.8.apk.idsig");
+      Files.createSymbolicLink(linkIdsig.toPath(), idsigTarget.toPath());
+      File partTarget = new File(outside, "keep.part");
+      Files.write(partTarget.toPath(), new byte[] {4, 5});
+      File linkPart = new File(up1, "NextStop-0.0.8.apk.part");
+      Files.createSymbolicLink(linkPart.toPath(), partTarget.toPath());
+      File foreignLink = new File(up1, "OtherApp-1.0.apk");
+      Files.createSymbolicLink(foreignLink.toPath(), idsigTarget.toPath());
+      File dirNamedApk = new File(up1, "NextStop-9.9.9.apk");
+      dirNamedApk.mkdirs();
+      Files.write(new File(dirNamedApk, "x").toPath(), new byte[] {1});
+      List<String> remLinks = AppUpdater.cleanupStaleApks(up1, "", "0.0.9");
+      ok("cleanup removes symlinked NextStop .idsig/.part links themselves",
+          remLinks.contains("NextStop-0.0.8.apk.idsig") && remLinks.contains("NextStop-0.0.8.apk.part"));
+      ok("cleanup leaves link targets, foreign links and a directory named *.apk alone",
+          idsigTarget.isFile() && partTarget.isFile() && Files.isSymbolicLink(foreignLink.toPath())
+              && dirNamedApk.isDirectory() && new File(dirNamedApk, "x").isFile());
+      ok("cleanup never reports the directory or the foreign link as removed",
+          !remLinks.contains("NextStop-9.9.9.apk") && !remLinks.contains("OtherApp-1.0.apk"));
+
+      File pending13 = writeTestApk(up1, "NextStop-0.0.7.apk", true, true, false);
+      File agedPart = new File(up1, "NextStop-0.0.5.apk.part");
+      Files.write(agedPart.toPath(), new byte[] {7});
+      agedPart.setLastModified(System.currentTimeMillis() - AppUpdater.STALE_PART_AGE_MS - 60000L);
+      File freshPart = new File(up1, "NextStop-0.0.6.apk.part");
+      Files.write(freshPart.toPath(), new byte[] {7});
+      File agedForeignPart = new File(up1, "Other.apk.part");
+      Files.write(agedForeignPart.toPath(), new byte[] {7});
+      agedForeignPart.setLastModified(System.currentTimeMillis() - AppUpdater.STALE_PART_AGE_MS - 60000L);
+      File agedKeepPart = new File(up1, "NextStop-0.0.7.apk.part");
+      Files.write(agedKeepPart.toPath(), new byte[] {7});
+      agedKeepPart.setLastModified(System.currentTimeMillis() - AppUpdater.STALE_PART_AGE_MS - 60000L);
+      List<String> remParts = AppUpdater.cleanupStaleApks(up1, "NextStop-0.0.7.apk", "0.0.6");
+      ok("an aged NextStop-*.apk.part orphan is cleaned (" + remParts + ")",
+          remParts.contains("NextStop-0.0.5.apk.part") && !agedPart.exists());
+      ok("fresh .part, foreign .part and the kept pending APK's own .part are preserved",
+          freshPart.isFile() && agedForeignPart.isFile() && agedKeepPart.isFile() && pending13.isFile());
+
+      File up2 = new File(base13, "updates2");
+      up2.mkdirs();
+      File victim = new File(outside, "victim.bin");
+      Files.write(victim.toPath(), "ORIGINAL".getBytes(StandardCharsets.UTF_8));
+      File trapPart = new File(up2, "NextStop-0.2.0.apk.part");
+      Files.createSymbolicLink(trapPart.toPath(), victim.toPath());
+      File stored20 = AppUpdater.storeVerifiedApk(up2, "NextStop-0.2.0.apk", new byte[] {9, 8, 7});
+      ok("storeVerifiedApk refuses to write through a symlinked .part",
+          Arrays.equals(new byte[] {9, 8, 7}, Files.readAllBytes(stored20.toPath()))
+              && "ORIGINAL".equals(new String(Files.readAllBytes(victim.toPath()), StandardCharsets.UTF_8))
+              && !Files.exists(trapPart.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+      File victim2 = new File(outside, "victim2.bin");
+      Files.write(victim2.toPath(), "KEEP".getBytes(StandardCharsets.UTF_8));
+      File trapDest = new File(up2, "NextStop-0.2.1.apk");
+      Files.createSymbolicLink(trapDest.toPath(), victim2.toPath());
+      File stored21 = AppUpdater.storeVerifiedApk(up2, "NextStop-0.2.1.apk", new byte[] {1, 2});
+      ok("storeVerifiedApk replaces a symlinked destination with a regular file and leaves its target",
+          !AppUpdater.isSymlink(stored21) && AppUpdater.isRegularNoFollow(stored21)
+              && "KEEP".equals(new String(Files.readAllBytes(victim2.toPath()), StandardCharsets.UTF_8))
+              && Arrays.equals(new byte[] {1, 2}, Files.readAllBytes(stored21.toPath())));
+      File linkDir = new File(base13, "updates-link");
+      Files.createSymbolicLink(linkDir.toPath(), outside.toPath());
+      boolean refusedDir = false;
+      try {
+        AppUpdater.storeVerifiedApk(linkDir, "NextStop-0.3.0.apk", new byte[] {1});
+      } catch (IOException expected) {
+        refusedDir = true;
+      }
+      ok("storeVerifiedApk refuses a symlinked cache/updates directory",
+          refusedDir && !new File(outside, "NextStop-0.3.0.apk").exists());
+    } catch (Exception e) {
+      ok("v0.1.3 symlink test exception: " + e, false);
+    }
+    deleteTree(base13);
+    String provider13 = read("src/dev/warage/nextstop/UpdateProvider.java");
+    ok("UpdateProvider.resolveApk refuses symlinks (updates dir, entry, canonical target) and accepts only NOFOLLOW regular files",
+        provider13.contains("if (AppUpdater.isSymlink(rawDir)) return null;")
+            && provider13.contains("if (AppUpdater.isSymlink(raw) || !AppUpdater.isRegularNoFollow(raw)) return null;")
+            && provider13.contains("if (!f.isFile() || AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return null;"));
+    ok("UpdateProvider keeps the canonical-parent check",
+        provider13.contains("if (!dir.equals(f.getParentFile())) return null;"));
+
+    System.out.println("== v0.1.3 TriggerServer: whole-request deadline (slowloris), async 503 reject, long URL, invalid UTF-8");
+    ok("REQUEST_DEADLINE_MS bounds the whole request (3s < deadline <= 8s)",
+        TriggerServer.REQUEST_DEADLINE_MS > 3000 && TriggerServer.REQUEST_DEADLINE_MS <= 8000);
+    final List<String> labels13 = new CopyOnWriteArrayList<>();
+    TriggerServer srv13 = new TriggerServer(0, token, (l, s, r) -> labels13.add(l));
+    try {
+      int port = srv13.start();
+      StringBuilder longLabel = new StringBuilder();
+      for (int i = 0; i < 400; i++) longLabel.append('가');
+      String longUrl = "/alight?token=" + token + "&label=" + UrlBuilder.encode(longLabel.toString());
+      String rLong = raw(port, "GET " + longUrl + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("long URL (" + longUrl.length() + " chars, under MAX_HEADER_BYTES) → 200",
+          longUrl.length() < TriggerServer.MAX_HEADER_BYTES && rLong.startsWith("HTTP/1.1 200"));
+      String gotLong = labels13.isEmpty() ? "" : labels13.get(labels13.size() - 1);
+      eq("long label truncated to 60 code points", 60, gotLong.codePointCount(0, gotLong.length()));
+      String hugeUrl = "/alight?token=" + token + "&label=" + repeat("a", TriggerServer.MAX_HEADER_BYTES + 50);
+      String rHuge = raw(port, "GET " + hugeUrl + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("request line over MAX_HEADER_BYTES → 431 header_too_large",
+          rHuge.startsWith("HTTP/1.1 431") && rHuge.contains("header_too_large"));
+      StringBuilder pairs = new StringBuilder("/alight?token=" + token);
+      for (int i = 0; i < 1500; i++) pairs.append("&x").append(i).append("=1");
+      String rPairs = raw(port, "GET " + pairs + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("1500 query pairs (still under the limit) → 200", rPairs.startsWith("HTTP/1.1 200"));
+      try (Socket s = new Socket()) {
+        s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+        s.setSoTimeout(3000);
+        OutputStream out = s.getOutputStream();
+        out.write(("GET /alight?token=" + token + "&label=%C3%28 ").getBytes(StandardCharsets.US_ASCII));
+        out.write("HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Note: ".getBytes(StandardCharsets.ISO_8859_1));
+        out.write(new byte[] {(byte) 0xC3, 0x28, (byte) 0xFF});
+        out.write("\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        String respBad = readAllFromSocket(s);
+        ok("invalid UTF-8 bytes in the label and a header value still answer 200 without crashing",
+            respBad.startsWith("HTTP/1.1 200"));
+      }
+      try (Socket s = new Socket()) {
+        s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+        s.setSoTimeout(3000);
+        OutputStream out = s.getOutputStream();
+        out.write(("GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Raw: \u00ff\u0080").getBytes(StandardCharsets.ISO_8859_1));
+        out.write("\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        ok("invalid UTF-8 in an unrelated header still allows /ping 200", readAllFromSocket(s).startsWith("HTTP/1.1 200"));
+      }
+      eq("server healthy after long/malformed URLs", 200, TriggerServer.probe("127.0.0.1", port, 1500));
+
+      final long t0 = System.currentTimeMillis();
+      try (Socket s = new Socket()) {
+        s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+        s.setSoTimeout(9000);
+        OutputStream out = s.getOutputStream();
+        out.write("GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n".getBytes(StandardCharsets.US_ASCII));
+        out.flush();
+        final ByteArrayOutputStream respBuf = new ByteArrayOutputStream();
+        Thread reader = new Thread(() -> {
+          try {
+            InputStream in = s.getInputStream();
+            byte[] b = new byte[512];
+            int n;
+            while ((n = in.read(b)) >= 0) respBuf.write(b, 0, n);
+          } catch (IOException ignored) {
+          }
+        });
+        reader.setDaemon(true);
+        reader.start();
+        for (int i = 0; i < 12; i++) {
+          Thread.sleep(700L);
+          if (respBuf.size() > 0) break;
+          try {
+            out.write('X');
+            out.flush();
+          } catch (IOException writeFailed) {
+            break;
+          }
+        }
+        long elapsed = System.currentTimeMillis() - t0;
+        reader.join(3000L);
+        String resp = new String(respBuf.toByteArray(), StandardCharsets.UTF_8);
+        ok("slow-drip request hits the whole-request deadline → 408 timeout (took " + elapsed + "ms)",
+            resp.startsWith("HTTP/1.1 408") && resp.contains("timeout"));
+        ok("deadline fires near REQUEST_DEADLINE_MS, not after 16KB×3s of per-read timeouts",
+            elapsed >= 4500L && elapsed < 8000L);
+      }
+
+      List<Socket> slow13 = new ArrayList<>();
+      try {
+        for (int i = 0; i < TriggerServer.MAX_CONNECTIONS; i++) {
+          Socket s = new Socket();
+          s.connect(new InetSocketAddress("127.0.0.1", port), 2000);
+          slow13.add(s);
+        }
+        Thread.sleep(200L);
+        final List<String> rejectResp = new CopyOnWriteArrayList<>();
+        List<Thread> rejecters = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+          final int idx = i;
+          Thread t = new Thread(() -> {
+            try (Socket s = new Socket()) {
+              s.connect(new InetSocketAddress("127.0.0.1", port), 1500);
+              s.setSoTimeout(2500);
+              s.getOutputStream().write("GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+              s.getOutputStream().flush();
+              ByteArrayOutputStream b = new ByteArrayOutputStream();
+              byte[] buf = new byte[256];
+              int n;
+              while ((n = s.getInputStream().read(buf)) >= 0) b.write(buf, 0, n);
+              rejectResp.add(new String(b.toByteArray(), StandardCharsets.US_ASCII));
+            } catch (IOException e) {
+              rejectResp.add("ERR " + idx + " " + e.getMessage());
+            }
+          });
+          t.start();
+          rejecters.add(t);
+        }
+        for (Thread t : rejecters) t.join(4000L);
+        int busy13 = 0;
+        for (String r : rejectResp) if (r.startsWith("HTTP/1.1 503") && r.contains("too_many_connections")) busy13++;
+        eq("10 over-capacity connections all get 503 JSON while 16 slow clients hold the pool (" + rejectResp + ")", 10, busy13);
+        slow13.remove(0).close();
+        slow13.remove(0).close();
+        long t1 = System.currentTimeMillis();
+        boolean freed13 = false;
+        for (int i = 0; i < 20 && !freed13; i++) {
+          if (TriggerServer.probe("127.0.0.1", port, 800) == 200) freed13 = true;
+          else Thread.sleep(50);
+        }
+        ok("a freed slot answers /ping quickly after a reject burst (" + (System.currentTimeMillis() - t1) + "ms)",
+            freed13 && System.currentTimeMillis() - t1 < 1500L);
+      } finally {
+        for (Socket s : slow13) {
+          try {
+            s.close();
+          } catch (IOException ignored) {
+          }
+        }
+      }
+    } catch (Exception e) {
+      ok("v0.1.3 TriggerServer live exception: " + e, false);
+    } finally {
+      srv13.stop();
+    }
+    String trig13 = read("src/dev/warage/nextstop/TriggerServer.java");
+    ok("busy rejects run off the accept thread with a bounded worker pool",
+        trig13.contains("rejectBusyAsync(conn)") && trig13.contains("MAX_REJECT_WORKERS") && trig13.contains("NextStopTriggerReject"));
+    ok("every read arms the whole-request deadline",
+        trig13.contains("armDeadline(socket, deadlineNanos)") && trig13.contains("REQUEST_DEADLINE_MS")
+            && count(trig13, "armDeadline(socket, deadlineNanos)") >= 2
+            && trig13.contains("if (leftMs <= 0L) throw new SocketTimeoutException("));
+
+    System.out.println("== v0.1.3 RideCountdown: adjust exposure, restart after arrival, ±1/±2 edges; MediaPause confirm edges");
+    RideCountdown r13 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    r13.start(0L);
+    eq("adjustMs starts at 0", 0L, r13.adjustMs());
+    eq("adjustedTotalMs equals totalMs before any adjustment", 10 * min, r13.adjustedTotalMs());
+    eq("adjust +2min", 2 * min, r13.adjust(0L, 2 * min));
+    eq("adjustMs reflects +2min", 2 * min, r13.adjustMs());
+    eq("adjustedTotalMs 10+2", 12 * min, r13.adjustedTotalMs());
+    eq("adjust −1min", -min, r13.adjust(0L, -min));
+    eq("adjustMs reflects net +1min", min, r13.adjustMs());
+    eq("adjustedTotalMs 10+1", 11 * min, r13.adjustedTotalMs());
+    eq("remaining equals adjustedTotal at start", 11 * min, r13.remainingMs(0L));
+    eq("tick at 11min → ALIGHT", RideCountdown.Event.ALIGHT, r13.tick(11 * min));
+    eq("adjust after arrival is ignored", 0L, r13.adjust(11 * min, min));
+    r13.start(20 * min);
+    eq("restart after arrival resets adjustMs", 0L, r13.adjustMs());
+    eq("restarted ride keeps the original total", 10 * min, r13.adjustedTotalMs());
+    eq("restart remaining = original total", 10 * min, r13.remainingMs(20 * min));
+    ok("restart clears the arrival flag", !r13.isAlighted() && r13.isRunning());
+    eq("restarted ride does not alight at its start", RideCountdown.Event.NONE, r13.tick(20 * min));
+    eq("restarted ride alights on its own schedule", RideCountdown.Event.ALIGHT, r13.tick(30 * min));
+
+    RideCountdown rEdge = new RideCountdown(2 * min, RideCountdown.MODE_STOPS, 1, 2);
+    rEdge.start(0L);
+    eq("−2min on a 2min trip cuts exactly to zero", -2 * min, rEdge.adjust(0L, -2 * min));
+    eq("remaining at zero after the cut", 0L, rEdge.remainingMs(0L));
+    eq("next tick alights", RideCountdown.Event.ALIGHT, rEdge.tick(1000L));
+    RideCountdown rEdge2 = new RideCountdown(1 * min, RideCountdown.MODE_MINUTES, 0, 0);
+    rEdge2.start(0L);
+    eq("−2min on a 1min trip clamps to the remaining minute", -1 * min, rEdge2.adjust(0L, -2 * min));
+    eq("remaining never goes below zero", 0L, rEdge2.remainingMs(0L));
+    RideCountdown rEdge3 = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 1, 5);
+    rEdge3.start(0L);
+    eq("+99min call is clamped to +60min (the cap)", 60 * min, rEdge3.adjust(0L, 99 * min));
+    eq("+2min at the cumulative cap applies 0", 0L, rEdge3.adjust(0L, 2 * min));
+    eq("adjustedTotalMs capped at total+60min", 70 * min, rEdge3.adjustedTotalMs());
+
+    final int[] focusCalls = {0};
+    MediaPause.Output throwThenOk = new MediaPause.Output() {
+      @Override public boolean sendPauseKey() { return true; }
+      @Override public boolean requestTransientFocus() {
+        focusCalls[0]++;
+        if (focusCalls[0] == 1) throw new RuntimeException("boom");
+        return true;
+      }
+      @Override public void abandonFocus() {}
+    };
+    MediaPause mp13 = new MediaPause(throwThenOk);
+    eq("pause with key ok", MediaPause.Result.PAUSED_BY_KEY, mp13.pause(true));
+    eq("confirm: focus request throws → FAILED", MediaPause.Result.FAILED, mp13.confirmPausedAfterKey(true));
+    ok("no focus held after the throw and the key state is kept", !mp13.focusHeld() && mp13.keyPaused());
+    eq("confirm retried later succeeds → PAUSED_BY_FOCUS", MediaPause.Result.PAUSED_BY_FOCUS, mp13.confirmPausedAfterKey(true));
+    ok("focus now held", mp13.focusHeld());
+    eq("confirm again reports the held focus without asking again", MediaPause.Result.PAUSED_BY_FOCUS, mp13.confirmPausedAfterKey(true));
+    eq("focus requested exactly twice", 2, focusCalls[0]);
+    eq("next pause resets state and sends the key again", MediaPause.Result.PAUSED_BY_KEY, mp13.pause(true));
+    ok("previous focus was abandoned on re-pause", !mp13.focusHeld());
+    eq("a fresh MediaPause confirms as SKIPPED without a key", MediaPause.Result.SKIPPED, new MediaPause(throwThenOk).confirmPausedAfterKey(true));
+
+    int tickerStart = service.indexOf("private final Runnable ticker =");
+    int tickerEnd = service.indexOf("private void startServerInternal", tickerStart);
+    String ticker13 = tickerStart >= 0 && tickerEnd > tickerStart ? service.substring(tickerStart, tickerEnd) : "";
+    ok("ticker guards arrival/pre-alert alerts so a throw cannot leave a stuck trip",
+        ticker13.contains("AlightRunner.fire(NextStopService.this, label, \"카운트다운 도착\");")
+            && ticker13.contains("AlightRunner.preAlert(NextStopService.this, tripLabel, tripWhenText);")
+            && count(ticker13, "catch (RuntimeException ignored)") >= 2
+            && ticker13.indexOf("catch (RuntimeException ignored)") < ticker13.indexOf("trip = null;"));
+    ok("server callback also guards AlightRunner.fire",
+        service.contains("try {\n          AlightRunner.fire(NextStopService.this, fLabel, fSource);\n        } catch (RuntimeException ignored) {"));
+    ok("AlightRunner.ensureChannels swallows ROM channel failures",
+        read("src/dev/warage/nextstop/AlightRunner.java").contains("ensureChannelsUnchecked(context);"));
+    ok("service exposes tripAdjustMs() and the active trip card shows CountdownNote.adjustLine",
+        service.contains("public static long tripAdjustMs()")
+            && main.contains("CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs())"));
+    ok("progress bar follows the adjusted total via CountdownNote.progressPermille",
+        main.contains("CountdownNote.progressPermille(\n        NextStopService.tripTotalMs(), NextStopService.tripAdjustMs(), NextStopService.tripRemainingMs())"));
+
+    System.out.println("== v0.1.3 CountdownNote: adjustment line + progress with the adjusted total");
+    eq("duration 0", "0분", CountdownNote.duration(0L));
+    eq("duration 1min", "1분", CountdownNote.duration(min));
+    eq("duration 2min", "2분", CountdownNote.duration(2 * min));
+    eq("duration 90s", "1분 30초", CountdownNote.duration(90000L));
+    eq("duration 30s", "30초", CountdownNote.duration(30000L));
+    eq("duration negative uses magnitude", "1분", CountdownNote.duration(-min));
+    eq("no adjustment line", "시간 보정 없음 · 예상 12분", CountdownNote.adjustLine(0L, 12 * min));
+    eq("+2min line", "시간 보정 +2분(늦춤) · 원래 예상 12분 → 지금 14분", CountdownNote.adjustLine(2 * min, 12 * min));
+    eq("−1min line", "시간 보정 −1분(앞당김) · 원래 예상 12분 → 지금 11분", CountdownNote.adjustLine(-min, 12 * min));
+    eq("−5min on a 3min trip floors at 0", "시간 보정 −5분(앞당김) · 원래 예상 3분 → 지금 0분", CountdownNote.adjustLine(-5 * min, 3 * min));
+    eq("progress no adjustment at start", 0, CountdownNote.progressPermille(12 * min, 0L, 12 * min));
+    eq("progress no adjustment halfway", 500, CountdownNote.progressPermille(12 * min, 0L, 6 * min));
+    eq("progress extended +2min at 6min elapsed (6/14)", 429, CountdownNote.progressPermille(12 * min, 2 * min, 8 * min));
+    eq("progress shortened −2min at 6min elapsed (6/10)", 600, CountdownNote.progressPermille(12 * min, -2 * min, 4 * min));
+    eq("progress never negative when remaining exceeds the adjusted total", 0, CountdownNote.progressPermille(10 * min, 5 * min, 15 * min));
+    eq("progress reaches 1000 at arrival", 1000, CountdownNote.progressPermille(12 * min, 2 * min, 0L));
+    eq("progress with an adjusted total of 0: arrived → 1000", 1000, CountdownNote.progressPermille(1 * min, -1 * min, 0L));
+    eq("progress with an adjusted total of 0 and time left → 0", 0, CountdownNote.progressPermille(1 * min, -1 * min, 5L));
+
+    System.out.println("== v0.1.3 BackupFiles/BackupCodec/RouteCodec: mid-document BOM, hidden controls, path-like ids, strict digits");
+    eq("BOM only → empty", "empty", BackupFiles.decode("\uFEFF".getBytes(StandardCharsets.UTF_8)).code);
+    eq("two BOMs only → empty", "empty", BackupFiles.decode("\uFEFF\uFEFF".getBytes(StandardCharsets.UTF_8)).code);
+    eq("BOM + spaces + BOM only → empty", "empty", BackupFiles.decode("\uFEFF  \n\uFEFF".getBytes(StandardCharsets.UTF_8)).code);
+    eq("spaces only → empty (unchanged)", "empty", BackupFiles.decode("   \n".getBytes(StandardCharsets.UTF_8)).code);
+    eq("0-byte array → empty (unchanged)", "empty", BackupFiles.decode(new byte[0]).code);
+    String bomJson = "\uFEFF{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[]}";
+    BackupFiles.ReadResult bomDecoded = BackupFiles.decode(bomJson.getBytes(StandardCharsets.UTF_8));
+    ok("BOM + JSON decodes ok and parses", bomDecoded.ok && BackupCodec.parse(bomDecoded.text).ok);
+    ok("a leading BOM document parses (BOM skipped exactly once)", BackupCodec.parse(bomJson).ok);
+    BackupCodec.Result midTok = BackupCodec.parse("{\"app\":\"NextStop\",\uFEFF\"schema\":1,\"routes\":[]}");
+    ok("BOM between JSON tokens is treated as whitespace", midTok.ok && midTok.parsed.schema == 1);
+    ok("a trailing BOM is tolerated", BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1}\uFEFF").ok);
+    eq("BOM inside the app name is not silently ignored", "wrong_app", BackupCodec.parse("{\"app\":\"Next\uFEFFStop\",\"schema\":1}").code);
+    eq("BOM between the digits of a number is a JSON error", "bad_json", BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1\uFEFF2}").code);
+    BackupCodec.Result midVal = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"서\uFEFF면\",\"targetStop\":\"노포\",\"id\":\"u-bom\"}]}");
+    ok("BOM inside a route field is stripped on import",
+        midVal.ok && midVal.parsed.routes.size() == 1 && "서면".equals(midVal.parsed.routes.get(0).boardingStop));
+    BackupCodec.Result ctrl13 = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"서\\u0000면\\u0007\",\"targetStop\":\"노포역\",\"id\":\"u-ctrl\",\"note\":\"줄1\\n줄2\\t탭\\u0001끝\",\"keyStops\":[\"가\\u0000나\"]}]}");
+    ok("NUL/BEL control characters stripped from imported route fields",
+        ctrl13.ok && ctrl13.parsed.routes.size() == 1 && "서면".equals(ctrl13.parsed.routes.get(0).boardingStop)
+            && "가나".equals(ctrl13.parsed.routes.get(0).keyStops.get(0)));
+    eq("newline/tab in a note are preserved, other control characters dropped", "줄1\n줄2\t탭끝", ctrl13.parsed.routes.get(0).note);
+    BackupCodec.Result onlyCtrl = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"\\u0000\\u0007\",\"targetStop\":\"B\"}]}");
+    ok("a stop name of only control characters becomes empty → route skipped",
+        onlyCtrl.ok && onlyCtrl.parsed.routes.isEmpty() && onlyCtrl.parsed.skippedRoutes == 1);
+    String[] badIds = {".", "..", "...", ".hidden", "a..b", "u-1.", "-_-", "--", "🥕", "a/b", "a\\b", "u 1"};
+    StringBuilder idsJson = new StringBuilder("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[");
+    for (int i = 0; i < badIds.length; i++) {
+      if (i > 0) idsJson.append(',');
+      idsJson.append("{\"id\":\"").append(badIds[i].replace("\\", "\\\\")).append("\",\"boardingStop\":\"A").append(i).append("\",\"targetStop\":\"B\"}");
+    }
+    idsJson.append("]}");
+    BackupCodec.Result badIdRes = BackupCodec.parse(idsJson.toString());
+    boolean allDropped = badIdRes.ok && badIdRes.parsed.routes.size() == badIds.length;
+    if (allDropped) for (BusRoute r : badIdRes.parsed.routes) if (!r.id.isEmpty()) allDropped = false;
+    ok("path-like / non-alphanumeric route ids (., .., .hidden, a..b, u-1., -_-, --, emoji, slashes, space) are dropped", allDropped);
+    String[] goodIds = {"u-abc", "route.1", "1", "u-2026.12", "A_b-9"};
+    boolean goodKept = true;
+    for (String gid : goodIds) {
+      BackupCodec.Result gr = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"id\":\"" + gid + "\",\"boardingStop\":\"A\",\"targetStop\":\"B\"}]}");
+      if (!gr.ok || gr.parsed.routes.size() != 1 || !gid.equals(gr.parsed.routes.get(0).id)) goodKept = false;
+    }
+    ok("plain ids (u-abc, route.1, 1, u-2026.12, A_b-9) are preserved", goodKept);
+    ok("BackupCodec.isSafeId exposes the same rule", BackupCodec.isSafeId("u-abc") && !BackupCodec.isSafeId("..")
+        && !BackupCodec.isSafeId(".hidden") && !BackupCodec.isSafeId("a..b") && !BackupCodec.isSafeId("--"));
+    ok("BackupCodec.stripHiddenControls drops NUL and U+FEFF but keeps newlines", "a\nb".equals(BackupCodec.stripHiddenControls("a\u0000\nb\uFEFF")));
+
+    String goodLine13 = "u-1|%EB%B6%80%EC%82%B0|57|%EA%B0%84%EC%84%A0|a|b||20|1|||0";
+    eq("normal stored line accepted (unchanged)", 1, RouteCodec.decode(goodLine13).size());
+    eq("minutes with a plus sign (+3) skips the line", 0, RouteCodec.decode("u-1|%EB%B6%80%EC%82%B0|57|%EA%B0%84%EC%84%A0|a|b||+3|1|||0").size());
+    eq("full-width digits in minutes skip the line", 0, RouteCodec.decode("u-1|%EB%B6%80%EC%82%B0|57|%EA%B0%84%EC%84%A0|a|b||\uFF11\uFF12|1|||0").size());
+    eq("alertBefore with a plus sign (+1) skips the line", 0, RouteCodec.decode("u-1|%EB%B6%80%EC%82%B0|57|%EA%B0%84%EC%84%A0|a|b||20|+1|||0").size());
+    List<BusRoute> spaced = RouteCodec.decode("u-1|%EB%B6%80%EC%82%B0|57|%EA%B0%84%EC%84%A0|a|b|| 20 | 1 |||0");
+    ok("minutes/alert with surrounding spaces still parse as ASCII digits", spaced.size() == 1 && spaced.get(0).estMinutes == 20 && spaced.get(0).alertBefore == 1);
+    List<BusRoute> outRange = RouteCodec.decode("u-1|%EB%B6%80%EC%82%B0|57|%EA%B0%84%EC%84%A0|a|b||9999|1|||0");
+    ok("out-of-range minutes still fall back to 10 (unchanged)", outRange.size() == 1 && outRange.get(0).estMinutes == 10);
+    eq("parseAsciiLong +5 → null", null, RouteCodec.parseAsciiLong("+5"));
+    eq("parseAsciiLong 12 with spaces → 12", Long.valueOf(12L), RouteCodec.parseAsciiLong(" 12 "));
+    eq("parseAsciiLong full-width → null", null, RouteCodec.parseAsciiLong("\uFF11\uFF12"));
+    eq("parseAsciiLong 19 digits → null", null, RouteCodec.parseAsciiLong("1234567890123456789"));
+    eq("parseAsciiLong negative → null", null, RouteCodec.parseAsciiLong("-5"));
+    MapStorage rbMem13 = new MapStorage();
+    rbMem13.put(RideBook.KEY, "1|%EC%84%9C%EB%A9%B4|%EB%85%B8%ED%8F%AC|1|+5\n1|%EB%85%B8%ED%8F%AC|%EC%84%9C%EB%A9%B4|0|12345");
+    RideBook rb13 = new RideBook(rbMem13);
+    ok("stored ride with a '+5' lastAt is skipped; ASCII-digit line loads",
+        rb13.size() == 1 && rb13.find("1", "노포", "서면") != null && rb13.find("1", "노포", "서면").lastAt == 12345L);
+    InputStream zeroThenEof = new InputStream() {
+      int calls = 0;
+      @Override public int read() { return -1; }
+      @Override public int read(byte[] b, int off, int len) { return calls++ == 0 ? 0 : -1; }
+    };
+    eq("a stream that returns 0 once and then EOF → empty", "empty", BackupFiles.read(zeroThenEof, BackupFiles.MAX_FILE_BYTES).code);
+
+    System.out.println("== v0.1.3 docs: CHANGELOG + release notes + 6-language READMEs");
+    String changelog13 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.3 section before v0.1.2",
+        changelog13.indexOf("## v0.1.3 —") >= 0 && changelog13.indexOf("## v0.1.3 —") < changelog13.indexOf("## v0.1.2 —"));
+    String rel13 = read("docs/releases/v0.1.3.md");
+    ok("docs/releases/v0.1.3.md names versionCode 13, SafePrefs, symlink guards, the deadline and CountdownNote",
+        rel13.contains("versionCode 13") && rel13.contains("SafePrefs") && rel13.contains("심볼릭 링크")
+            && rel13.contains("REQUEST_DEADLINE_MS") && rel13.contains("CountdownNote") && rel13.contains("8개"));
+    String[] readmes13 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName13 = true, allDescribe13 = true, keepOld13 = true;
+    for (String f : readmes13) {
+      String s = read(f);
+      if (!(s.contains("v0.1.3") && s.contains("versionCode 13") && s.contains("(docs/releases/v0.1.3.md)"))) allName13 = false;
+      if (!(s.contains("SafePrefs") && s.contains("CountdownNote") && s.contains("REQUEST_DEADLINE_MS"))) allDescribe13 = false;
+      if (!(s.contains("v0.1.2") && s.contains("versionCode 12") && s.contains("AlertMode") && s.contains("--!>")
+          && s.contains("Host") && s.contains("Origin"))) keepOld13 = false;
+    }
+    ok("all 6 READMEs name v0.1.3 / versionCode 13 and link docs/releases/v0.1.3.md", allName13);
+    ok("all 6 READMEs describe the v0.1.3 items (SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", allDescribe13);
+    ok("all 6 READMEs keep the v0.1.2 tokens (versionCode 12, AlertMode, Host/Origin, --!>)", keepOld13);
   }
 
   private static long utcMidnight(int year, int month, int day) {

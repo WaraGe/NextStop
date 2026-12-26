@@ -32,7 +32,9 @@ final class LauncherIcons {
 
   static String selected(Context c) {
     try {
-      return IconChoice.normalize(prefs(c).getString(IconChoice.KEY, null));
+      // v0.1.3: typed getString 대신 getAll() 스냅샷 + SafePrefs(타입이 어긋나면 기본 아이콘).
+      return IconChoice.normalize(
+          SafePrefs.of(prefs(c).getAll()).getString(IconChoice.KEY, null));
     } catch (RuntimeException e) {
       return IconChoice.DEFAULT_ID;
     }

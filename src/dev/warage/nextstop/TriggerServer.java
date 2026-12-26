@@ -83,12 +83,21 @@ public final class TriggerServer {
   public static final int MAX_BODY_BYTES = 4096;
   /** v0.0.2: 동시에 처리할 연결 수 상한(로컬 네트워크용). v0.0.3: 초과하면 503으로 정중히 거절한다. */
   public static final int MAX_CONNECTIONS = 16;
+  /**
+   * v0.1.3: 요청 한 건(요청 줄 · 헤더 · 본문)을 다 읽는 전체 기한(5초). soTimeout(3초)은 read() 한 번에만
+   * 적용되므로, 1바이트를 2.9초 간격으로 보내는 slowloris 클라이언트는 예전에는 16슬롯을 몇 시간이고
+   * 붙잡을 수 있었다. 이제 연결 시작부터 5초가 지나면 다음 읽기에서 408로 끝난다.
+   */
+  public static final int REQUEST_DEADLINE_MS = 5000;
+  /** v0.1.3: 503 거절 응답을 보내는 작업 스레드 상한(넘으면 곧바로 닫는다). */
+  private static final int MAX_REJECT_WORKERS = MAX_CONNECTIONS;
 
   private final int requestedPort;
   private final String token;
   private final Callback callback;
   private final AtomicBoolean running = new AtomicBoolean(false);
   private final AtomicInteger activeConnections = new AtomicInteger(0);
+  private final AtomicInteger rejectWorkers = new AtomicInteger(0);
   /** v0.0.4: 처리 중인 연결 소켓들 — stopAsync가 같이 닫아 포트 반납을 막지 않게 한다. */
   private final Set<Socket> connections =
       Collections.newSetFromMap(new ConcurrentHashMap<Socket, Boolean>());
@@ -242,12 +251,11 @@ public final class TriggerServer {
       if (!accepted) {
         if (running.get() && serverSocket == ss) {
           // v0.0.3: 연결을 그냥 끊지 않고 503 JSON으로 거절한다(단축어가 실패 원인을 알 수 있게).
-          rejectBusy(conn);
+          // v0.1.3: 503 쓰기·드레인을 accept 스레드에서 하면 그 동안 새 연결이 못 들어온다(대기열 정체) —
+          // 상한 있는 작업 스레드로 넘기고, 상한을 넘으면 곧바로 닫는다.
+          rejectBusyAsync(conn);
         } else {
-          try {
-            conn.close();
-          } catch (IOException ignored) {
-          }
+          closeQuietly(conn);
         }
         continue;
       }
@@ -261,6 +269,36 @@ public final class TriggerServer {
       }, "NextStopTriggerConn");
       handler.setDaemon(true);
       handler.start();
+    }
+  }
+
+  /** v0.1.3: 거절 응답을 accept 스레드 밖에서 보낸다(작업 스레드 상한 MAX_REJECT_WORKERS, 초과 시 즉시 닫기). */
+  private void rejectBusyAsync(final Socket conn) {
+    if (rejectWorkers.incrementAndGet() > MAX_REJECT_WORKERS) {
+      rejectWorkers.decrementAndGet();
+      closeQuietly(conn);
+      return;
+    }
+    Thread t = new Thread(() -> {
+      try {
+        rejectBusy(conn);
+      } finally {
+        rejectWorkers.decrementAndGet();
+      }
+    }, "NextStopTriggerReject");
+    t.setDaemon(true);
+    try {
+      t.start();
+    } catch (RuntimeException | Error e) {
+      rejectWorkers.decrementAndGet();
+      closeQuietly(conn);
+    }
+  }
+
+  private static void closeQuietly(Socket s) {
+    try {
+      s.close();
+    } catch (IOException | RuntimeException ignored) {
     }
   }
 
@@ -323,13 +361,15 @@ public final class TriggerServer {
     InputStream in = null;
     try {
       socket.setSoTimeout(3000);
+      // v0.1.3: 연결 시작부터 요청 전체를 읽는 기한. 매 read 전에 남은 시간으로 soTimeout을 다시 건다.
+      final long deadlineNanos = System.nanoTime() + REQUEST_DEADLINE_MS * 1_000_000L;
       String remote = "";
       try {
         remote = socket.getInetAddress() == null ? "" : socket.getInetAddress().getHostAddress();
       } catch (RuntimeException ignored) {
       }
       in = socket.getInputStream();
-      String rawRequestLine = readLine(in, MAX_HEADER_BYTES);
+      String rawRequestLine = readLine(in, MAX_HEADER_BYTES, socket, deadlineNanos);
       if (rawRequestLine == null || rawRequestLine.isEmpty()) return;
       if (rawRequestLine.length() > MAX_HEADER_BYTES) {
         // v0.0.7: 요청 줄이 너무 길 때 HEAD만 본문을 생략하고, GET에는 431 JSON 본문을 보낸다
@@ -349,7 +389,7 @@ public final class TriggerServer {
       String contentType = "";
       Map<String, String> headers = new LinkedHashMap<>();
       while (true) {
-        String rawHeader = readLine(in, MAX_HEADER_BYTES);
+        String rawHeader = readLine(in, MAX_HEADER_BYTES, socket, deadlineNanos);
         if (rawHeader == null || rawHeader.isEmpty()) break;
         headerBytes += rawHeader.length() + 2;
         if (headerBytes > MAX_HEADER_BYTES) {
@@ -422,6 +462,8 @@ public final class TriggerServer {
         byte[] buf = new byte[contentLength];
         int read = 0;
         while (read < contentLength) {
+          // v0.1.3: 본문을 한 바이트씩 늦게 보내도 전체 기한을 넘기면 408(SocketTimeoutException)로 끝난다.
+          armDeadline(socket, deadlineNanos);
           int n = in.read(buf, read, contentLength - read);
           if (n < 0) break;
           read += n;
@@ -488,11 +530,25 @@ public final class TriggerServer {
     }
   }
 
-  /** 한 줄(\r\n 또는 \n)을 최대 {@code max} 바이트까지 읽는다. EOF면 null. */
-  private static String readLine(InputStream in, int max) throws IOException {
+  /**
+   * v0.1.3: 요청 읽기의 전체 기한을 매 read마다 다시 걸어 준다(남은 시간이 0 이하면 SocketTimeoutException).
+   * soTimeout은 read() 호출 한 번에만 적용되므로 이 재설정이 없으면 한 바이트씩 늦게 보내는 클라이언트가
+   * 기한을 넘겨 계속 붙잡을 수 있다.
+   */
+  private static void armDeadline(Socket socket, long deadlineNanos) throws IOException {
+    long leftMs = (deadlineNanos - System.nanoTime()) / 1_000_000L;
+    if (leftMs <= 0L) throw new SocketTimeoutException("request deadline exceeded");
+    socket.setSoTimeout((int) Math.min(3000L, leftMs));
+  }
+
+  /** 한 줄(\r\n 또는 \n)을 최대 {@code max} 바이트까지 읽는다. EOF면 null. v0.1.3: 전체 기한(deadlineNanos) 포함. */
+  private static String readLine(InputStream in, int max, Socket socket, long deadlineNanos) throws IOException {
     StringBuilder sb = new StringBuilder();
     int b;
-    while ((b = in.read()) >= 0) {
+    while (true) {
+      armDeadline(socket, deadlineNanos);
+      b = in.read();
+      if (b < 0) break;
       if (b == '\n') break;
       if (b != '\r') sb.append((char) b);
       if (sb.length() > max) return sb.toString();

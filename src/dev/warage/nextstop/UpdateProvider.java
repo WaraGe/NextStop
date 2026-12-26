@@ -57,10 +57,17 @@ public final class UpdateProvider extends ContentProvider {
     if (path.isEmpty() || path.indexOf('/') >= 0) return null;
     if (!isSafeName(path)) return null;
     try {
-      File dir = updatesDir(c).getCanonicalFile();
-      File f = new File(dir, path).getCanonicalFile();
+      // v0.1.3: 심볼릭 링크 거부 — cache/updates 자체나 요청한 APK 항목이 링크면 서빙하지 않는다.
+      // 링크를 따라간 정규 경로가 같은 디렉터리 안이어도 링크는 다른 파일을 가리킬 수 있으므로
+      // 링크를 따라가지 않은(NOFOLLOW) 실제 일반 파일만 허용한다(디렉터리·FIFO 등도 거절).
+      File rawDir = updatesDir(c);
+      if (AppUpdater.isSymlink(rawDir)) return null;
+      File raw = new File(rawDir, path);
+      if (AppUpdater.isSymlink(raw) || !AppUpdater.isRegularNoFollow(raw)) return null;
+      File dir = rawDir.getCanonicalFile();
+      File f = raw.getCanonicalFile();
       if (!dir.equals(f.getParentFile())) return null;
-      if (!f.isFile()) return null;
+      if (!f.isFile() || AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return null;
       return f;
     } catch (Exception e) {
       return null;

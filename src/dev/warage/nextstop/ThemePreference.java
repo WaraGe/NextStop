@@ -21,7 +21,9 @@ final class ThemePreference {
   static String mode(Context c) {
     String raw;
     try {
-      raw = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, ThemeMode.DARK);
+      // v0.1.3: typed getString 대신 getAll() 스냅샷 + SafePrefs(타입이 어긋나면 기본값).
+      raw = SafePrefs.of(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getAll())
+          .getString(KEY, ThemeMode.DARK);
     } catch (RuntimeException e) {
       raw = ThemeMode.DARK;
     }

@@ -1147,6 +1147,8 @@ public final class MainActivity extends Activity {
     Views.caption(card, "미리 알림: " + NextStopService.tripPreText() + " · 정거장 " + NextStopService.tripTotalStops() + "개 구간");
     // v0.1.2: 이 구간에서 도착 알림이 소리·진동·무음 중 무엇으로 울리는지 한 줄로 표시한다.
     Views.caption(card, alertModeLine());
+    // v0.1.3: ±1분·±2분 보정이 실제로 적용됐는지·얼마나 더해졌는지 한 줄로 보여 준다.
+    Views.caption(card, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));
     if (NextStopService.gpsListening()) {
       tripGpsView = Views.caption(card, "GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
     }
@@ -1188,10 +1190,9 @@ public final class MainActivity extends Activity {
   }
 
   private int progressOf() {
-    long total = NextStopService.tripTotalMs();
-    if (total <= 0) return 0;
-    long rem = NextStopService.tripRemainingMs();
-    return (int) Math.max(0, Math.min(1000, Math.round((total - rem) * 1000.0 / total)));
+    // v0.1.3: 보정(±1/±2분)을 반영한 전체 시간 기준 진행률 — 연장하면 뒤로, 단축하면 앞으로 간다.
+    return CountdownNote.progressPermille(
+        NextStopService.tripTotalMs(), NextStopService.tripAdjustMs(), NextStopService.tripRemainingMs());
   }
 
   private void buildIdleTripCard(LinearLayout page) {

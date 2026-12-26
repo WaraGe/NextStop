@@ -1,5 +1,68 @@
 # NextStop — Changelog
 
+## v0.1.3 — 2026-12-26
+
+`versionCode 13` · `versionName 0.1.3` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (13번째 릴리스: SafePrefs 형 안전 저장값 · APK 심볼릭 링크 방어 · 로컬 서버 5초 요청 기한 · 탑승 중 시간 보정 한 줄)
+
+### 새 기능 — 탑승 중 시간 보정 한 줄 표시 (`CountdownNote`, `MainActivity`)
+- 탑승 중 **하차 카운트다운 카드**에 ±1분 · ±2분 미세 조정의 결과가 한 줄로 남습니다:
+  `시간 보정 없음 · 예상 12분` / `시간 보정 +2분(늦춤) · 원래 예상 12분 → 지금 14분` / `시간 보정 −1분(앞당김) · 원래 예상 12분 → 지금 11분`.
+- 진행 막대도 보정을 반영한 전체 시간을 기준으로 다시 계산합니다(`CountdownNote.progressPermille`) — 예전에는 원래 예상 시간만 기준이라
+  시간을 연장하면 진행 막대가 0%로 되돌아갔습니다. `RideCountdown.adjustMs()` · `adjustedTotalMs()` · `NextStopService.tripAdjustMs()`로
+  현재 보정을 읽습니다.
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`SafePrefs` 형 안전 저장값 (신규, 순수 Java)** — `SharedPreferences.getInt/getString/getLong/getBoolean`은 저장된 값이 다른 형이면
+  `ClassCastException`을 던집니다. `UpdateCenter`의 업데이트 상태·스누즈·대기 APK, `ThemePreference`, `LauncherIcons`, `Views.disclosure`가
+  typed getter를 쓰고 있었습니다. 이제 모두 `getAll()` 스냅샷 위의 `SafePrefs`가 형을 확인해 읽고 어긋나면 기본값으로 넘어갑니다.
+  `src/`에서 `SafePrefs.java` 밖의 직접 `getString/getInt/getLong/getBoolean` 호출은 0입니다(소스 계약 테스트).
+- **`AppUpdater.isIntactApk`가 심볼릭 링크를 따라가던 문제** — 링크 너머의 다른 APK를 "온전한 대기 APK"로 받아들였습니다. 이제
+  `isSymlink`/`isRegularNoFollow`(NOFOLLOW_LINKS)로 링크·디렉터리·특수 파일을 거절합니다.
+- **`AppUpdater.cleanupStaleApks` 심볼릭 링크·디렉터리·고아 `.part`** — 링크를 파일로 취급해 링크된 APK를 대기 APK로 남기거나,
+  쓰다 중단된 `NextStop-*.apk.part`가 영원히 남았습니다. 이제 링크는 링크만 삭제(대상 무변경), 디렉터리·다른 앱 파일은 보존,
+  6시간(`STALE_PART_AGE_MS`)을 넘은 고아 `NextStop-*.apk.part`만 정리하며(최근 `.part`·남겨 둘 대기 APK의 `.part`·다른 앱 `.part` 보존)
+  정리 대상은 여전히 `NextStop-` 접두로 한정합니다.
+- **`AppUpdater.storeVerifiedApk` 링크 통한 쓰기·링크된 `updates` 디렉터리** — 미리 만들어 둔 심볼릭 링크 `.part`를 따라 그 대상 파일에
+  APK 바이트를 쓰거나, `cache/updates` 자체가 링크면 다른 곳에 쓸 수 있었습니다. 이제 링크·비일반 `.part`는 링크만 지우고 거절,
+  링크된 `updates` 디렉터리는 `IOException("cache dir")`, rename 결과가 링크·비일반 파일이면 실패로 처리, 정리 루프도 디렉터리를 건드리지 않습니다.
+- **`UpdateProvider.resolveApk` 심볼릭 링크 거부** — 정규 경로가 같은 디렉터리 안이어도 링크는 서빙하지 않습니다(요청 항목·`updates` 디렉터리 링크 모두 거절,
+  링크를 따라가지 않은 일반 파일만 서빙). 정규 부모 경로 검사는 유지합니다.
+- **`TriggerServer` slowloris 전체 기한** — `soTimeout(3초)`은 `read()` 한 번에만 적용되어 1바이트를 2.9초 간격으로 보내면 16슬롯을
+  몇 시간이고 붙잡을 수 있었습니다. 이제 연결 시작부터 요청 전체(요청 줄·헤더·본문)를 읽는 기한 `REQUEST_DEADLINE_MS = 5000`을
+  매 read 전에 `armDeadline`으로 다시 걸고, 넘으면 408 `timeout`으로 끝냅니다.
+- **`TriggerServer` 503 과다 연결 거절이 accept 스레드를 막던 문제** — 슬롯이 찬 동안 새 연결마다 accept 스레드가 503 쓰기·드레인(최대 ~650ms)을
+  하느라 새 연결이 그동안 못 들어왔습니다. 이제 상한 있는 작업 스레드(`MAX_REJECT_WORKERS = 16`, 이름 `NextStopTriggerReject`)에서 보내고,
+  상한을 넘으면 곧바로 닫습니다.
+- **도착·미리 알림 실행 중 예외로 카운트다운이 `00:00`에 멈추던 문제 (`NextStopService` 티커)** — `AlightRunner.fire`/`preAlert`가 예외를 내면
+  `trip = null`·`maybeStopSelf()`·다음 틱 예약이 건너뛰어졌습니다. 이제 티커와 서버 콜백이 알림 실행을 `try/catch (RuntimeException)`으로 감싸고
+  `AlightRunner.ensureChannels`도 ROM 채널 예외를 삼킵니다. 도착 직후 재시작(`RideCountdown.start`)이 보정·도착 플래그를 모두 초기화하는 것 확인.
+- **`BackupFiles` BOM만 있는 파일** — 맨 앞 BOM 하나만 떼고 `trim` 해서 BOM 두 개·BOM+공백 파일이 "비어 있음"이 아니라 JSON 구문 오류로 보였습니다.
+  `isBlankIgnoringBom`으로 모든 U+FEFF를 빼고 공백만 남으면 `empty`입니다.
+- **`BackupCodec` 문서 중간 BOM·숨은 제어 문자** — 문서 중간 BOM(U+FEFF)은 공백처럼 건너뛰되 문자열 값 안의 BOM과 NUL 같은 숨은 제어 문자
+  (`\u0000` 등, 줄바꿈·탭·캐리지리턴은 보존)는 가져올 때 지웁니다. 숫자 사이 BOM(`1\uFEFF2`)은 `bad_json`입니다.
+- **`BackupCodec` 경로형 노선 id** — `.` · `..` · `.hidden` · `a..b` · 끝이 `.` 인 id와 영문·숫자가 없는 id(`-_-`, `--`)를 폐기합니다(새 id 부여).
+- **`RouteCodec` / `RideBook` 저장 줄 숫자** — `Integer.parseInt`/`Long.parseLong`이 받아 주던 `+3`·전각 숫자(`１２`)를 거절하고
+  분·경보·`lastAt`은 0~9 ASCII 숫자만 읽습니다(숫자가 아니면 깨진 줄로 건너뜀).
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `SafePrefs`: 저장 형이 다른 8조합·누락·null 스냅샷·`contains`, 소스 계약(직접 typed getter 0).
+- 심볼릭 링크: `isIntactApk`/`cleanupStaleApks`/`storeVerifiedApk`/`UpdateProvider`(소스 계약) — 링크된 대기 APK·`.idsig`/`.part` 링크·외부 링크·디렉터리,
+  고아 `.part` 6시간 경계(최근·남겨 둘 대기 APK·다른 앱 보존), 링크된 `.part`로 쓰기 거부·링크된 목적지 교체·링크된 `updates` 거부.
+- `TriggerServer`: 요청 줄 1바이트씩 700ms 간격 → 408(≈5초), 400자 label 긴 URL 200·60코드포인트 절단, 16KB 초과 431, 질의 1500쌍 200,
+  잘못된 UTF-8 바이트(요청 줄·헤더) 200, 16 슬롯 포화 중 10개 과다 연결 전부 503 JSON·슬롯 해제 직후 1.5초 안에 200.
+- `RideCountdown`/`MediaPause`/`CountdownNote`: `adjustedTotalMs`·`adjustMs`·±60분 상한·±2분 0 절단·도착 후 재시작 초기화, 포커스 요청 예외 뒤 재확인,
+  1분·90초·30초 표기, 보정 없음/+2/−1/−5분 문구, 진행률 0·500·429·600·1000 경계.
+- `BackupFiles`/`BackupCodec`/`RouteCodec`: BOM 1·2개·공백 섞임·0바이트·0반환 후 EOF, 중간 BOM(토큰 사이·숫자 사이·값 안·앱 이름), NUL/BEL 정리와
+  줄바꿈·탭 보존, 경로형 id 12종 폐기·정상 id 5종 보존, `+3`·전각·`+1` 줄 건너뜀·공백 숫자·범위 밖 10분·`parseAsciiLong` 5종.
+
+### 테스트
+- `sh tests/run-tests.sh`: **2722 체크** 통과 (v0.1.2 2583 + v0.1.3 감사·개선 139).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 13, versionName 0.1.3, 권한 8개).
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.3.md`,
+  `docs/SOURCES.md` §18, `docs/BENCHMARK.md` §14.
+
 ## v0.1.2 — 2026-12-26
 
 `versionCode 12` · `versionName 0.1.2` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (12번째 릴리스: HTML5 주석 6상태·CDATA/DOCTYPE 경계·요청 밀수 방어·Host/Origin 403 + 도착 알림 상태 1줄)

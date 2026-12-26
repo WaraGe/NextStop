@@ -164,9 +164,22 @@ public final class BackupFiles {
           "bad_encoding",
           "UTF-8 텍스트로 읽을 수 없는 파일입니다. NextStop에서 [파일로 내보내기]로 저장한 JSON 파일인지 확인하세요.");
     }
-    String body = text.startsWith("\uFEFF") ? text.substring(1) : text;
-    if (body.trim().isEmpty()) return empty();
+    // v0.1.3: BOM(U+FEFF)이 맨 앞이든 문서 중간이든, 여러 개든 빈 내용 판정에서는 모두 무시한다.
+    // 예전에는 맨 앞 BOM 하나만 떼고 trim 했으므로 BOM 두 개·BOM+공백만 있는 파일이 "비어 있음"이 아니라
+    // JSON 구문 오류로 보였다.
+    if (isBlankIgnoringBom(text)) return empty();
     return ReadResult.ok(text);
+  }
+
+  /** v0.1.3: 모든 U+FEFF를 뺀 나머지가 공백뿐인지. null·빈 문자열도 true. */
+  static boolean isBlankIgnoringBom(String text) {
+    if (text == null) return true;
+    StringBuilder sb = new StringBuilder(text.length());
+    for (int i = 0; i < text.length(); i++) {
+      char ch = text.charAt(i);
+      if (ch != '\uFEFF') sb.append(ch);
+    }
+    return sb.toString().trim().isEmpty();
   }
 
   private static ReadResult empty() {

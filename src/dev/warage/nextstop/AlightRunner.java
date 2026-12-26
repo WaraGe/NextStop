@@ -31,6 +31,14 @@ final class AlightRunner {
 
   static void ensureChannels(Context context) {
     if (Build.VERSION.SDK_INT < 26) return;
+    // v0.1.3: 일부 ROM에서 알림 서비스 조회·채널 생성이 예외를 내도 하차 알림의 나머지 단계는 진행한다.
+    try {
+      ensureChannelsUnchecked(context);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private static void ensureChannelsUnchecked(Context context) {
     NotificationManager nm = context.getSystemService(NotificationManager.class);
     if (nm == null) return;
     NotificationChannel service =
