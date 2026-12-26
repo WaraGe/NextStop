@@ -58,11 +58,13 @@ public final class BackupFiles {
   /**
    * 내보내기 파일의 제안 이름 {@code NextStop-backup-YYYYMMDD-HHmm.json}.
    * 시각은 {@code zone}(null이면 UTC) 기준이며 음수 시각은 0으로 본다.
+   * v0.1.8: 17~18자리 같은 비정상 epoch도 {@link BackupStamp#MAX_AT_MS}(UTC+14에서도 9999-12-31 23:59)로
+   * 제한해 파일명 날짜가 언제나 8자리 연도·4자리 분으로 끝나게 한다(예전에는 8자리 연도 파일명이 나왔다).
    */
   public static String suggestedName(long nowMs, TimeZone zone) {
     SimpleDateFormat f = new SimpleDateFormat(STAMP_PATTERN, Locale.US);
     f.setTimeZone(zone == null ? TimeZone.getTimeZone("UTC") : zone);
-    return PREFIX + f.format(new Date(Math.max(0L, nowMs))) + SUFFIX;
+    return PREFIX + f.format(new Date(Math.min(BackupStamp.MAX_AT_MS, Math.max(0L, nowMs)))) + SUFFIX;
   }
 
   /** 파일 읽기 결과. ok=false면 code·message에 사람이 읽을 사유가 있다. */

@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.7";
+  public static final String VERSION = "0.1.8";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1830,6 +1830,10 @@ public final class AppUpdater {
    * {@code <link>}+특성으로 읽어 canonical을 받아들였다(HTML5 태그 이름은 "link<link"). 태그·속성
    * 이름·meta 종류 비교도 {@link #asciiEqualsIgnoreCase}로만 한다 — 점 없는 i·켈빈 기호 같은 유니코드
    * 비슷한 글자가 ASCII 키워드로 접히지 않는다.
+   *
+   * <p>v0.1.8: 속성 값을 HTML5처럼 숫자 문자 참조 디코드({@link #decodeNumericRefs})한 뒤 판정한다 —
+   * {@code href="/releases&#47;tag&#47;v0.1.8"}·{@code rel="canon&#105;cal"}·{@code property="og:u&#114;l"}을
+   * HTML5와 같은 뜻으로 읽는다. 디코드 결과가 U+FFFD거나 ASCII 키워드가 아니면 받아들이지 않는다.
    */
   private static String[] parseReleaseMetaTag(String rawTag) {
     if (rawTag == null || rawTag.length() < 3) return null;
@@ -1879,6 +1883,9 @@ public final class AppUpdater {
           value = rawTag.substring(vs, p);
         }
       }
+      // v0.1.8: HTML5는 속성 값의 문자 참조를 디코드한다 — &#47; · &#x2F; 같은 숫자 참조가 든
+      // canonical/og:url/twitter:url 링크와 rel·property를 HTML5와 같은 뜻으로 읽는다.
+      if (!value.isEmpty()) value = decodeNumericRefs(value);
       if (!attr.isEmpty() && !attrs.containsKey(attr)) attrs.put(attr, value);
     }
     if (isLink) {
@@ -1903,6 +1910,122 @@ public final class AppUpdater {
       if (tag != null && isReleaseTag(tag)) return new String[] {null, null, tag};
     }
     return null;
+  }
+
+  /**
+   * v0.1.8: HTML5 숫자 문자 참조(character reference)를 속성 값에서 디코드한다 — {@code &#65;}(10진수) ·
+   * {@code &#x41;}(16진수, x/X)이며 끝의 {@code ;}는 선택이다(HTML5 속성 값의 역사적 규칙).
+   *
+   * <ul>
+   *   <li>{@code &#0;} · 서로게이트({@code 0xD800–0xDFFF}) · {@code 0x10FFFF} 초과는 U+FFFD — NUL이나
+   *       짝 없는 서로게이트가 비교를 빠져나가지 못한다.
+   *   <li>C1 제어 문자 {@code 0x80–0x9F}는 HTML5가 정한 windows-1252 표로 매핑한다
+   *       ({@code &#128;} → € U+20AC, {@code &#x99;} → ™ …; 표에 없는 0x81·0x8D·0x8F·0x90·0x9D는 그대로).
+   *   <li>속성 값에서 {@code ;} 없이 바로 뒤에 {@code =}나 ASCII 영숫자가 오면(역사적 규칙) 디코드하지 않는다 —
+   *       {@code href="/x&#47=2"} 는 글자 그대로다. 따옴표·공백·값 끝이 뒤에 오면 디코드한다.
+   *   <li>{@code &#} · {@code &#x} 뒤에 ASCII 숫자가 없거나, 전각 숫자({@code &#４７;})·비ASCII 글자는
+   *       글자 그대로 둔다.
+   * </ul>
+   *
+   * <p>이름 있는 참조({@code &amp;} · {@code &sol;} …)는 디코드하지 않는다 — 스캐너가 필요로 하는 것은
+   * 숫자 참조이고, 뒤의 태그·rel 판정은 ASCII만 받아들이므로 U+FFFD·비슷한 글자가 릴리스 태그나
+   * {@code canonical}로 이어지지 않는다. 모든 글자는 한 번씩만 보며(선형), 숫자 열의 누적 값은
+   * {@code 0x110000}에서 포화시켜 1MB짜리 숫자 열에서도 넘치지 않는다. 단일 패스라
+   * {@code &#38;#47;} 은 {@code &#47;} 로 남고 다시 치환되지 않는다.
+   */
+  static String decodeNumericRefs(String raw) {
+    if (raw == null || raw.indexOf('&') < 0) return raw == null ? "" : raw;
+    StringBuilder sb = new StringBuilder(raw.length());
+    int n = raw.length();
+    for (int i = 0; i < n; i++) {
+      char c = raw.charAt(i);
+      if (c != '&' || i + 2 >= n || raw.charAt(i + 1) != '#') {
+        sb.append(c);
+        continue;
+      }
+      int j = i + 2;
+      boolean hex = raw.charAt(j) == 'x' || raw.charAt(j) == 'X';
+      if (hex) j++;
+      int digitsStart = j;
+      int base = hex ? 16 : 10;
+      int value = 0;
+      while (j < n) {
+        int d = refDigit(raw.charAt(j), hex);
+        if (d < 0) break;
+        if (value <= 0x10FFFF) {
+          value = value * base + d;
+          if (value > 0x10FFFF) value = 0x110000;
+        }
+        j++;
+      }
+      if (j == digitsStart) {
+        // "&#" / "&#x" with no ASCII digit is not a character reference: literal text.
+        sb.append(c);
+        continue;
+      }
+      boolean semicolon = j < n && raw.charAt(j) == ';';
+      char next = j < n ? raw.charAt(j) : 0;
+      if (!semicolon && (next == '=' || isAsciiAlnum(next))) {
+        // HTML5 historical attribute rule: an unterminated reference before '=' or a letter/digit stays literal.
+        sb.append(c);
+        continue;
+      }
+      sb.appendCodePoint(numericRefCodePoint(value));
+      i = semicolon ? j : j - 1;
+    }
+    return sb.toString();
+  }
+
+  /** One ASCII digit of {@code &#…} (decimal) or {@code &#x…} (hex), or -1. */
+  private static int refDigit(char c, boolean hex) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (hex) {
+      if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+      if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    }
+    return -1;
+  }
+
+  private static boolean isAsciiAlnum(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+  }
+
+  /** HTML5 numeric character reference end state → code point. */
+  private static int numericRefCodePoint(int value) {
+    if (value == 0 || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) return 0xFFFD;
+    if (value >= 0x80 && value <= 0x9F) {
+      switch (value) {
+        case 0x80: return 0x20AC;
+        case 0x82: return 0x201A;
+        case 0x83: return 0x0192;
+        case 0x84: return 0x201E;
+        case 0x85: return 0x2026;
+        case 0x86: return 0x2020;
+        case 0x87: return 0x2021;
+        case 0x88: return 0x02C6;
+        case 0x89: return 0x2030;
+        case 0x8A: return 0x0160;
+        case 0x8B: return 0x2039;
+        case 0x8C: return 0x0152;
+        case 0x8E: return 0x017D;
+        case 0x91: return 0x2018;
+        case 0x92: return 0x2019;
+        case 0x93: return 0x201C;
+        case 0x94: return 0x201D;
+        case 0x95: return 0x2022;
+        case 0x96: return 0x2013;
+        case 0x97: return 0x2014;
+        case 0x98: return 0x02DC;
+        case 0x99: return 0x2122;
+        case 0x9A: return 0x0161;
+        case 0x9B: return 0x203A;
+        case 0x9C: return 0x0153;
+        case 0x9E: return 0x017E;
+        case 0x9F: return 0x0178;
+        default: return value; // 0x81, 0x8D, 0x8F, 0x90, 0x9D are not mapped by windows-1252
+      }
+    }
+    return value;
   }
 
   private static boolean isHtmlSpace(char c) {

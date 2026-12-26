@@ -643,6 +643,11 @@ public final class MainActivity extends Activity {
     bg.setColor(ink(selected ? R.color.op_primary : R.color.op_choice_fill));
     bg.setStroke(Math.max(1, dp(1)), ink(selected ? R.color.op_primary : R.color.op_choice_stroke));
     chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
+    // v0.1.8: 다시 칠할 때 선택 상태와 TalkBack 설명도 같이 바꾼다 — 예전에는 노선 다이얼로그의
+    // 지역 칩을 바꿔도 setSelected·contentDescription이 처음 선택에 머물러 TalkBack이 옛 선택을 읽었다.
+    chip.setSelected(selected);
+    String label = chip.getText() == null ? "" : chip.getText().toString();
+    chip.setContentDescription(selected ? Lang.f("a11y_chip_selected", label) : label);
   }
 
   /**
@@ -1978,27 +1983,37 @@ public final class MainActivity extends Activity {
     render();
   }
 
-  /** v0.1.5: 마지막 JSON 백업 시각과 당시 수를 설정 저장소에 문자열로 남긴다(백업 카드 한 줄). */
+  /**
+   * v0.1.5: 마지막 JSON 백업 시각과 당시 수를 설정 저장소에 문자열로 남긴다(백업 카드 한 줄).
+   * v0.1.8: 내보낸 내용의 SHA-256 지문({@link BackupCodec#backupSignature})도 함께 남겨 개수가 같아도
+   * 내용이 바뀐 백업을 감지한다.
+   */
   private void recordBackupStamp(long atMs) {
     try {
       settings().edit().putString(BackupStamp.KEY,
           BackupStamp.encode(atMs, routeStore().size(), rideBook().pinned().size(),
-              rideBook().recent().size(), rideBook().aliasCount())).apply();
+              rideBook().recent().size(), rideBook().aliasCount(),
+              BackupCodec.backupSignature(routeStore(), rideBook()))).apply();
     } catch (RuntimeException ignored) {
     }
   }
 
-  /** v0.1.5: 백업 카드의 "마지막 JSON 백업" 한 줄. 저장값은 getAll()로 형 안전하게 읽는다. */
+  /** v0.1.5: 백업 카드의 "마지막 JSON 백업" 한 줄. 저장값은 getAll()로 형 안전하게 읽는다. v0.1.8: 지금 내용 지문과 비교한다. */
   private String backupStampLine() {
     Object raw = null;
     try {
       raw = settings().getAll().get(BackupStamp.KEY);
     } catch (RuntimeException ignored) {
     }
+    String signature = null;
+    try {
+      signature = BackupCodec.backupSignature(routeStore(), rideBook());
+    } catch (RuntimeException ignored) {
+    }
     return BackupStamp.line(
         raw == null ? null : String.valueOf(raw),
         routeStore().size(), rideBook().pinned().size(), rideBook().recent().size(),
-        rideBook().aliasCount(), TimeZone.getDefault());
+        rideBook().aliasCount(), signature, TimeZone.getDefault());
   }
 
   /** v0.1.0: 내보낸 내용 요약 — 노선 · ★즐겨찾기 · 최근 · 별칭 수와 글자 수. */
@@ -2519,8 +2534,14 @@ public final class MainActivity extends Activity {
       }
       int m = 20;
       // v0.1.5: 입력칸의 숫자는 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자·앞의 '+' 거절).
+      // v0.1.8: 17~18자리 같은 잘못된 입력을 조용히 20분으로 바꿔 저장하지 않고 사유를 보여 준다.
       Integer raw = RouteCodec.parseAsciiInt(minutes.getText().toString());
       if (raw != null && raw.intValue() >= 1 && raw.intValue() <= 600) m = raw.intValue();
+      else if (!minutes.getText().toString().trim().isEmpty()) {
+        error.setText("예상 소요 시간은 1~600 사이의 숫자로 입력하세요.");
+        error.setVisibility(View.VISIBLE);
+        return;
+      }
       List<String> stopList = splitStops(stops.getText().toString());
       String routeNoText = routeNo.getText().toString().trim();
       String routeTypeText = routeType.getText().toString().trim();
@@ -3204,8 +3225,14 @@ public final class MainActivity extends Activity {
       Button saveMin = smallButton("분 저장", true, () -> {
         int v = value;
         // v0.1.5: 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자는 거절하고 저장하지 않는다).
+        // v0.1.8: 17~18자리 같은 잘못된 입력은 조용히 넘기지 않고 안내한다.
         Integer parsed = RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString());
-        if (parsed != null) v = parsed.intValue();
+        if (parsed != null) {
+          v = parsed.intValue();
+        } else if (!preMinutesEdit.getText().toString().trim().isEmpty()) {
+          toast("미리 알림은 1~30분 사이의 숫자로 입력하세요");
+          return;
+        }
         setPreAlert(RideCountdown.MODE_MINUTES, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, v));
       });
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);

@@ -3,18 +3,23 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.7**（`versionCode 17`）。
+目前版本：**v0.1.8**（`versionCode 18`）。
 
+> **v0.1.8 — 基於 SHA-256 內容指紋的備份變更偵測（`backupSignature`）· HTML5 數字字元參照解碼（`decodeNumericRefs`）· 對話框地區晶片 TalkBack 狀態（`styleDialogChip`）· 17~18 位輸入提示**
+> - **實用改進 — 基於 SHA-256 內容指紋的備份變更偵測（`BackupCodec.backupSignature`、`BackupStamp`）**：最後一次 JSON 備份記錄匯出內容的 64 位十六進位 SHA-256 指紋，即使路線/收藏/最近/別名的數量不變，只要備註、站點、收藏狀態或別名內容改變，卡片列就會變為 `이후 변경됨 — 다시 백업하세요`。沒有指紋的 v0.1.5~v0.1.7 五欄位紀錄仍按數量規則比較。
+> - **深度稽核修正（重現 + 回歸測試）**：`AppUpdater.parseReleaseMetaTag` 現在解碼屬性值中的 HTML5 數字字元參照（`decodeNumericRefs`），`href="/releases&#47;tag&#47;v0.1.8"`、`rel="canon&#105;cal"` 依 HTML5 解析（`&#0;`、代理項、`> 0x10FFFF` → `U+FFFD`；C1 0x80–0x9F → windows-1252；單遍）。`MainActivity.styleDialogChip` 切換地區晶片時同步更新 TalkBack 選取狀態（`setSelected` + `contentDescription`）。`BackupFiles.suggestedName` 將 17~18 位 epoch 限制到 `MAX_AT_MS`，預計時間 / N分鐘前輸入框對 17~18 位非法輸入給出提示而不是靜默忽略。
+> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**3071 項檢查**）、`zipalign -c 4`、`apksigner verify`（v3-only 原金鑰）、`aapt dump badging`（versionCode 18，8 個權限）。6 種語言 README（韓語優先）。
+> - **先前版本（v0.1.7，versionCode 17）**：下車提醒狀態徽章（`badgeWarning`）· 選擇晶片無障礙（`a11y_chip_selected`）· HTML5 標籤開啟狀態（`isAsciiAlpha`）· 僅 ASCII 的大小寫比較（`asciiEqualsIgnoreCase`）。**先前版本（v0.1.6，versionCode 16）**：HTML5 多詞元 `rel`（`relHasCanonical`）· 到達通知測試預覽（`previewLine`/`testOutcome`）· 返回時重新繪製（`needsResumeRender`）。**先前版本（v0.1.5，versionCode 15）**：`attrStep` · U+2028/U+2029 · `Lang.format` · `BackupStamp`。
 > **v0.1.7 — 下車提醒狀態徽章（`badgeWarning`）· 選擇晶片無障礙（`a11y_chip_selected`）· HTML5 標籤開啟狀態（`isAsciiAlpha`）· 完整 HTML5 標籤名 · 僅 ASCII 的大小寫比較（`asciiEqualsIgnoreCase`）**
 > - **實用改進 — 下車提醒狀態徽章 + 選擇晶片無障礙（`AlertMode.badgeWarning`、`MainActivity.alertModeBadge`、`Lang` `a11y_chip_selected`）**：`ALERT ACTIONS`·`TEST` 卡片標題列顯示目前提醒方式徽章（`소리 + 진동` / `진동만` / `진동만 · 권한 없음` / `무음`），無聲或缺少通知權限時改為警告色；`choiceChip`（快速開始範圍·路線·公車篩選·選擇晶片）向 TalkBack 播報 `전체 (선택됨)` 這樣的選取狀態。
 > - **深度稽核修正（重現 + 回歸測試）**：`AppUpdater.readHtmlTag` 依 HTML5 標籤開啟狀態處理，`<3 <link rel="canonical" …>`、`<<`、`< b` 等零散的 `<` 不再吞掉後面的 canonical 連結（`isAsciiAlpha`）；`parseReleaseMetaTag` 依到空白、`/`、`>` 為止的完整 HTML5 標籤名判斷 `<link`/`<meta`。標籤、屬性名、`rel` 與 meta `property`/`name` 比較統一為僅折疊 ASCII 的 `asciiEqualsIgnoreCase`，克耳文符號（U+212A）與土耳其 ı/İ 不再折疊成 `href`、`property`、`canonical`。屬性值內 `<!--`·`<![CDATA[`·`<?` 18 種、標籤開啟 9 種、標籤名/折疊 13 種均有回歸測試；並複核了 `TriggerServer` 的 U+2028/U+2029/C1/全形數字、`BackupStamp`、`BackupFiles` NOFOLLOW 與硬連結 `.part` 防護。
-> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**2986 項檢查**）、`zipalign -c 4`、`apksigner verify`（v3-only 原金鑰）、`aapt dump badging`（versionCode 17，8 個權限）。6 種語言 README（韓語優先）。
+> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**3071 項檢查**）、`zipalign -c 4`、`apksigner verify`（v3-only 原金鑰）、`aapt dump badging`（versionCode 17，8 個權限）。6 種語言 README（韓語優先）。
 > - **先前版本（v0.1.6，versionCode 16）**：HTML5 多詞元 `rel`（`relHasCanonical`）· 碼點標籤長度預算 · C1 控制字元 · 到達通知測試預覽（`previewLine`/`testOutcome`）· 返回時重新繪製（`needsResumeRender`）· TOCTOU 加固 · `MAX_AT_MS` 四位數年份上限。 **先前版本（v0.1.5，versionCode 15）**：HTML5 屬性狀態機（`attrStep`）· U+2028/U+2029 · `Lang.format` · `BackupStamp`。**先前版本（v0.1.4，versionCode 14）**：捷徑 URL 複製成功狀態強調（`CopyNote`）· 整體 150 ms 排空期限（`DRAIN_DEADLINE_MS`）· 0 位元組流 64 次攔截（`HTML_ZERO_READ_LIMIT`）。**先前版本（v0.1.3，versionCode 13）**：`SafePrefs` · APK 符號連結防護 · `REQUEST_DEADLINE_MS` 5 秒期限 · `CountdownNote`。**先前版本（v0.1.2，versionCode 12）**：`AlertMode` · Host/Origin 403 · HTML5 `--!>` 註解。**先前版本（v0.1.1）**：捷徑設定檢查（`ShortcutCheck`）· 短區間預先提醒在出發後立刻響的問題修正。
 
 ## 分頁與區段
@@ -48,7 +53,7 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（2986 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3071 項檢查）
 ```
 
 簽章（僅 APK Signature Scheme v3，minSdk 28）：
@@ -58,7 +63,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.7.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.8.apk nextstop-unsigned.apk
 ```
 
 發行用 keystore 位於倉庫之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -108,7 +113,7 @@ docs/releases/             各版本發行說明
 
 捷運車站列表來自各路線的韓文維基百科車站表；梁山線與 2 號線梁山中央的開通狀態（2026-12-31）依據 2026-12-11 至 24 日報導的釜山交通公社/釜山市公告。預計時間是將公開的全線耗時換算為各路線平均速度的近似值（1 號線 0.52 · 2 號線 0.51 · 3 號線 0.50 · 4 號線 0.52 · 東海線 0.84 · 釜山–金海輕軌 0.60 · 梁山線 0.50 km/分），不含轉乘與候車時間。轉乘提示依據車站表的轉乘標記並核對對稱；梁山線老圃·梁山中央免出閘轉乘來自釜山交通公社 2026-12-24 公告。公車與城際客運示例於 2026-12-26 依據公開資料查證，來源見 [docs/SOURCES.md](docs/SOURCES.md)。時刻表與票價會變動，乘車前請確認營運方的官方資訊。
 
-v0.1.7 未在實機驗證的內容：**卡片標題列提醒徽章**（`AlertMode.badgeWarning`·`alertModeBadge` 渲染與警告色）、**選擇晶片的 TalkBack 朗讀**（`a11y_chip_selected`）、真實 GitHub 發行頁 HTML 的標籤開啟與標籤名邊界。v0.1.6 未在實機驗證的內容：**到達通知測試預覽**（`AlertMode.previewLine`·`testOutcome` 渲染）、從其他應用返回時的重繪（`needsResumeRender`）與通知開關即時刷新、Android 實機 `UpdateProvider.openFile` 的 `O_NOFOLLOW`·`S_ISREG` 路徑（僅原始碼契約測試）、真實 GitHub 發行 HTML 的多詞元 `rel`。v0.1.5 未在實機驗證的內容：**最後 JSON 備份一行**（`BackupStamp` — 卡片說明的實際渲染與真實剪貼簿成功/失敗）、真實 Android 裝置上的連結 `cache/updates` 拒絕、真實 GitHub 發行 HTML 的屬性邊界（`attrStep`）。v0.1.4 未在實機驗證的內容：**捷徑 URL 複製成功狀態強調**（`CopyNote` — `✓ 복사됨` 按鈕、狀態列、檢查卡片提示的實際渲染與剪貼簿寫入）、在真實 Wi-Fi 下用戶端持續滴位元組時 150 ms 後伺服器槽位是否釋放與 503 拒絕通訊端清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 開啟、真實 GitHub 發行 HTML 的引號邊界。沿用先前版本的局限：**乘車中時間修正一行**（`CountdownNote`）與修正後進度條的實際渲染（文案與計算僅 JVM 測試與原始碼契約測試）、在真實裝置與檔案系統上的**符號連結拒絕**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 僅本機 JVM 檔案系統測試；Android `UpdateProvider` 僅原始碼契約測試）、真實 Wi-Fi 下 **slowloris 與超載 503 拒絕**的體驗（僅本機通訊端測試）、在 OPPO Pad Mini（OPD2515）等實機上的安裝執行與倒數卡片實際版面（360dp 預算與文案僅 JVM 單元測試）、真實 iPhone 捷徑或其他網頁觸發的 Host/Origin 403 拒絕、SAF 檔案選擇介面、真實 GitHub 發行 HTML、真實影片應用程式的媒體暫停/無聲通知頻道/震動模式，以及公共資料入口的即時到達 API（僅提供金鑰保存鉤子）。
+v0.1.8 未在實機驗證的內容：**基於指紋的備份變更偵測**（`BackupStamp`·`backupSignature` 卡片列的實際切換）、**HTML5 數字字元參照解碼**（真實 GitHub 發行頁 HTML 的 `&#47;` 連結）、切換對話框地區晶片後的 TalkBack 選取狀態、17~18 位輸入錯誤提示的顯示。 v0.1.7 未在實機驗證的內容：**卡片標題列提醒徽章**（`AlertMode.badgeWarning`·`alertModeBadge` 渲染與警告色）、**選擇晶片的 TalkBack 朗讀**（`a11y_chip_selected`）、真實 GitHub 發行頁 HTML 的標籤開啟與標籤名邊界。v0.1.6 未在實機驗證的內容：**到達通知測試預覽**（`AlertMode.previewLine`·`testOutcome` 渲染）、從其他應用返回時的重繪（`needsResumeRender`）與通知開關即時刷新、Android 實機 `UpdateProvider.openFile` 的 `O_NOFOLLOW`·`S_ISREG` 路徑（僅原始碼契約測試）、真實 GitHub 發行 HTML 的多詞元 `rel`。v0.1.5 未在實機驗證的內容：**最後 JSON 備份一行**（`BackupStamp` — 卡片說明的實際渲染與真實剪貼簿成功/失敗）、真實 Android 裝置上的連結 `cache/updates` 拒絕、真實 GitHub 發行 HTML 的屬性邊界（`attrStep`）。v0.1.4 未在實機驗證的內容：**捷徑 URL 複製成功狀態強調**（`CopyNote` — `✓ 복사됨` 按鈕、狀態列、檢查卡片提示的實際渲染與剪貼簿寫入）、在真實 Wi-Fi 下用戶端持續滴位元組時 150 ms 後伺服器槽位是否釋放與 503 拒絕通訊端清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 開啟、真實 GitHub 發行 HTML 的引號邊界。沿用先前版本的局限：**乘車中時間修正一行**（`CountdownNote`）與修正後進度條的實際渲染（文案與計算僅 JVM 測試與原始碼契約測試）、在真實裝置與檔案系統上的**符號連結拒絕**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 僅本機 JVM 檔案系統測試；Android `UpdateProvider` 僅原始碼契約測試）、真實 Wi-Fi 下 **slowloris 與超載 503 拒絕**的體驗（僅本機通訊端測試）、在 OPPO Pad Mini（OPD2515）等實機上的安裝執行與倒數卡片實際版面（360dp 預算與文案僅 JVM 單元測試）、真實 iPhone 捷徑或其他網頁觸發的 Host/Origin 403 拒絕、SAF 檔案選擇介面、真實 GitHub 發行 HTML、真實影片應用程式的媒體暫停/無聲通知頻道/震動模式，以及公共資料入口的即時到達 API（僅提供金鑰保存鉤子）。
 
 ## 授權
 

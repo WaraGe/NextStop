@@ -104,6 +104,7 @@ public final class NextStopTest {
     v015Audit();
     v016Audit();
     v017Audit();
+    v018Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -564,7 +565,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.7", ping.response.body.contains("\"version\":\"0.1.7\""));
+    ok("ping body reports version 0.1.8", ping.response.body.contains("\"version\":\"0.1.8\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -845,8 +846,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.7 / versionCode 17",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.7\"") && manifest.contains("android:versionCode=\"17\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.8 / versionCode 18",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.8\"") && manifest.contains("android:versionCode=\"18\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -881,8 +882,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.7", "0.1.7", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.7", "NextStop/0.1.7", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.8", "0.1.8", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.8", "NextStop/0.1.8", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4993,7 +4994,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.7", read("tests/run-tests.sh").contains("NextStop v0.1.7"));
+    ok("tests/run-tests.sh header names v0.1.8", read("tests/run-tests.sh").contains("NextStop v0.1.8"));
   }
 
   private static void v010Audit() {
@@ -7831,6 +7832,364 @@ public final class NextStopTest {
     ok("all 6 READMEs keep the v0.1.6 tokens (versionCode 16, relHasCanonical, needsResumeRender)", keepOld17);
     ok("docs/SOURCES.md §22 and docs/BENCHMARK.md §18 record the v0.1.7 audit",
         read("docs/SOURCES.md").contains("## 22. v0.1.7") && read("docs/BENCHMARK.md").contains("## 18. v0.1.7"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.8
+
+  private static void v018Audit() {
+    String updater18 = read("src/dev/warage/nextstop/AppUpdater.java");
+    String stamp18 = read("src/dev/warage/nextstop/BackupStamp.java");
+    String codec18 = read("src/dev/warage/nextstop/BackupCodec.java");
+    String files18 = read("src/dev/warage/nextstop/BackupFiles.java");
+    String main18 = read("src/dev/warage/nextstop/MainActivity.java");
+    String trigger18 = read("src/dev/warage/nextstop/TriggerServer.java");
+    String alert18 = read("src/dev/warage/nextstop/AlertMode.java");
+    String lang18 = read("src/dev/warage/nextstop/Lang.java");
+    String provider18 = read("src/dev/warage/nextstop/UpdateProvider.java");
+    final int[] chunks18 = {1, 2, 3, 7, 4096};
+    TimeZone kst18 = TimeZone.getTimeZone("Asia/Seoul");
+
+    System.out.println("== v0.1.8 BackupCodec.backupSignature: SHA-256 content fingerprint (same counts, different content → different signature)");
+    List<BusRoute> rA = new ArrayList<>();
+    rA.add(new BusRoute("u-a", "부산", "1003", "간선", "노포", "서면", Arrays.asList("노포", "부산대"), 25, 1, "1,900원", "출근", false));
+    List<RideBook.Ride> bA = new ArrayList<>();
+    bA.add(new RideBook.Ride("1", "서면", "노포", true, 1000L));
+    bA.add(new RideBook.Ride("2", "서면", "해운대", false, 2000L));
+    List<RideBook.AliasEntry> aA = new ArrayList<>();
+    aA.add(new RideBook.AliasEntry("1", "서면", "노포", "출근길"));
+    String sigA = BackupCodec.backupSignature(rA, bA, aA);
+    ok("backupSignature is 64 lower-case hex chars", sigA != null && sigA.matches("[0-9a-f]{64}"));
+    eq("empty/null lists hash the same empty backup",
+        BackupCodec.backupSignature((List<BusRoute>) null, (List<RideBook.Ride>) null, (List<RideBook.AliasEntry>) null),
+        BackupCodec.backupSignature(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>()));
+    eq("signature equals SHA-256(SIGNATURE_DOMAIN + exportJson(..., 0))",
+        sha256(BackupCodec.SIGNATURE_DOMAIN + BackupCodec.exportJson(rA, bA, aA, 0L)), sigA);
+    ok("exportedAt does not change the fingerprint",
+        !BackupCodec.exportJson(rA, bA, aA, 111L).equals(BackupCodec.exportJson(rA, bA, aA, 999L))
+            && sigA.equals(BackupCodec.backupSignature(rA, bA, aA)));
+    List<BusRoute> rB = new ArrayList<>();
+    rB.add(new BusRoute("u-a", "부산", "1003", "간선", "노포", "서면", Arrays.asList("노포", "부산대"), 25, 1, "1,900원", "퇴근", false));
+    List<BusRoute> rSwap = new ArrayList<>();
+    rSwap.add(new BusRoute("u-z", "부산", "1004", "간선", "노포", "서면", Arrays.asList("노포", "부산대"), 25, 1, "1,900원", "출근", false));
+    List<RideBook.Ride> bSwap = new ArrayList<>();
+    bSwap.add(new RideBook.Ride("1", "서면", "노포", false, 1000L));
+    bSwap.add(new RideBook.Ride("2", "서면", "해운대", true, 2000L));
+    List<RideBook.Ride> bTime = new ArrayList<>();
+    bTime.add(new RideBook.Ride("1", "서면", "노포", true, 1000L));
+    bTime.add(new RideBook.Ride("2", "서면", "해운대", false, 2001L));
+    List<RideBook.AliasEntry> aB = new ArrayList<>();
+    aB.add(new RideBook.AliasEntry("1", "서면", "노포", "퇴근길"));
+    String sigNote = BackupCodec.backupSignature(rB, bA, aA);
+    ok("a route with the same count but a different field (note) changes the fingerprint",
+        !sigA.equals(sigNote) && !sigA.equals(BackupCodec.backupSignature(rSwap, bA, aA)));
+    ok("swapping pinned/recent with the same counts (1/1) changes the fingerprint",
+        !sigA.equals(BackupCodec.backupSignature(rA, bSwap, aA)));
+    ok("changing lastAt or alias text changes the fingerprint",
+        !sigA.equals(BackupCodec.backupSignature(rA, bTime, aA)) && !sigA.equals(BackupCodec.backupSignature(rA, bA, aB)));
+    String exported18 = BackupCodec.exportJson(rA, bA, aA, 12345L);
+    BackupCodec.Result parsed18 = BackupCodec.parse(exported18);
+    final Map<String, String> routeMem18 = new HashMap<>();
+    final Map<String, String> rideMem18 = new HashMap<>();
+    RouteStore rs18 = new RouteStore(new RouteStore.Storage() {
+      @Override public String get(String key) { return routeMem18.get(key); }
+      @Override public void put(String key, String value) { routeMem18.put(key, value); }
+    });
+    RideBook rb18 = new RideBook(new RideBook.Storage() {
+      @Override public String get(String key) { return rideMem18.get(key); }
+      @Override public void put(String key, String value) { rideMem18.put(key, value); }
+    });
+    BackupCodec.Result applied18 = parsed18.ok
+        ? BackupCodec.apply(parsed18.parsed, BackupCodec.Mode.OVERWRITE, rs18, rb18) : null;
+    ok("export → parse → overwrite restore keeps the same fingerprint (store overload matches list overload)",
+        parsed18.ok && applied18 != null && applied18.ok && sigA.equals(BackupCodec.backupSignature(rs18, rb18))
+            && sigA.equals(BackupCodec.backupSignature(rA, bA, aA)));
+    ok("null stores hash like the empty backup",
+        BackupCodec.backupSignature((RouteStore) null, (RideBook) null)
+            .equals(BackupCodec.backupSignature(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>())));
+    ok("BackupCodec/BackupStamp source defines backupSignature, SIGNATURE_DOMAIN and the signature field",
+        codec18.contains("public static final String SIGNATURE_DOMAIN") && codec18.contains("public static String backupSignature(")
+            && codec18.contains("AppUpdater.sha256Hex(canonical.getBytes(StandardCharsets.UTF_8))")
+            && stamp18.contains("public final String signature;") && stamp18.contains("public boolean hasSignature()")
+            && stamp18.contains("public static final int SIGNATURE_CHARS = 64;"));
+
+    System.out.println("== v0.1.8 BackupStamp: content signature line (same counts, changed content → 다시 백업하세요) + legacy 5-field count fallback");
+    Calendar kstCal18 = Calendar.getInstance(kst18);
+    kstCal18.clear();
+    kstCal18.set(2026, Calendar.DECEMBER, 26, 17, 30, 0);
+    long at18 = kstCal18.getTimeInMillis();
+    String enc18 = BackupStamp.encode(at18, 3, 1, 2, 1, sigA);
+    eq("encode with a signature appends |signature", at18 + "|3|1|2|1|" + sigA, enc18);
+    BackupStamp.Stamp dec18 = BackupStamp.decode(enc18);
+    ok("decode round-trips time, counts and signature",
+        dec18 != null && dec18.atMs == at18 && dec18.routes == 3 && dec18.pinned == 1 && dec18.recent == 2
+            && dec18.aliases == 1 && sigA.equals(dec18.signature) && dec18.hasSignature());
+    eq("normalizeSignature trims and lowercases ASCII hex", sigA, BackupStamp.normalizeSignature("  " + sigA.toUpperCase() + "  "));
+    ok("normalizeSignature rejects null, wrong length, non-hex and full-width letters",
+        "".equals(BackupStamp.normalizeSignature(null)) && "".equals(BackupStamp.normalizeSignature(""))
+            && "".equals(BackupStamp.normalizeSignature(sigA.substring(1))) && "".equals(BackupStamp.normalizeSignature(sigA + "a"))
+            && "".equals(BackupStamp.normalizeSignature(sigA.substring(0, 63) + "g"))
+            && "".equals(BackupStamp.normalizeSignature(sigA.substring(0, 63) + "\uFF41")));
+    ok("isWellFormedSignature accepts only 64 lower-case hex chars",
+        BackupStamp.isWellFormedSignature(sigA) && !BackupStamp.isWellFormedSignature(sigA.toUpperCase())
+            && !BackupStamp.isWellFormedSignature(null) && !BackupStamp.isWellFormedSignature("abc"));
+    ok("encode with an invalid signature falls back to the 5-field legacy format; uppercase is normalized",
+        BackupStamp.encode(at18, 3, 1, 2, 1, "abc").equals(at18 + "|3|1|2|1")
+            && BackupStamp.encode(at18, 3, 1, 2, 1, null).equals(at18 + "|3|1|2|1")
+            && BackupStamp.encode(at18, 3, 1, 2, 1, sigA.toUpperCase()).equals(at18 + "|3|1|2|1|" + sigA));
+    BackupStamp.Stamp legacy18 = BackupStamp.decode(at18 + "|3|1|2|1");
+    ok("a legacy 5-field stamp has no signature and keeps the count rule",
+        legacy18 != null && !legacy18.hasSignature() && "".equals(legacy18.signature));
+    BackupStamp.Stamp upper18 = BackupStamp.decode(at18 + "|3|1|2|1|" + sigA.toUpperCase());
+    ok("decode accepts uppercase signature hex and normalizes it to lower case", upper18 != null && sigA.equals(upper18.signature));
+    ok("6-field stamps with a malformed signature are rejected",
+        BackupStamp.decode("1|2|3|4|5|6") == null && BackupStamp.decode(at18 + "|3|1|2|1|" + sigA.substring(1)) == null
+            && BackupStamp.decode(at18 + "|3|1|2|1|" + sigA + "0") == null
+            && BackupStamp.decode(at18 + "|3|1|2|1|" + sigA.substring(0, 63) + "g") == null
+            && BackupStamp.decode(at18 + "|3|1|2|1|") == null
+            && BackupStamp.decode(at18 + "|3|1|2|1|" + sigA.substring(0, 63) + "\u0085") == null);
+    ok("17~18-digit atMs stays rejected with a signature field, MAX_AT_MS round-trips",
+        BackupStamp.decode("9999999999999999|3|1|2|1|" + sigA) == null
+            && BackupStamp.decode("99999999999999999|3|1|2|1|" + sigA) == null
+            && BackupStamp.decode("999999999999999999|3|1|2|1|" + sigA) == null
+            && BackupStamp.decode(BackupStamp.MAX_AT_MS + "|3|1|2|1|" + sigA) != null
+            && BackupStamp.decode(BackupStamp.MAX_AT_MS + "|3|1|2|1|" + sigA).atMs == BackupStamp.MAX_AT_MS);
+    ok("count overflow, full-width digits and extra fields stay rejected in 6-field stamps",
+        BackupStamp.decode("1|2147483648|0|0|0|" + sigA) == null
+            && BackupStamp.decode("\uFF11|2|3|4|5|" + sigA) == null
+            && BackupStamp.decode(at18 + "|3|1|2|1|" + sigA + "|x") == null
+            && BackupStamp.decode(at18 + "|3|1|2") == null);
+    ok("a signature-bearing stamp matches only the same content signature (same counts, different content → changed)",
+        BackupStamp.matches(dec18, 3, 1, 2, 1, sigA) && !BackupStamp.matches(dec18, 3, 1, 2, 1, sigNote)
+            && !BackupStamp.matches(dec18, 4, 1, 2, 1, sigA));
+    ok("a signature-bearing stamp with a missing/invalid current signature is changed, not silently same",
+        !BackupStamp.matches(dec18, 3, 1, 2, 1, null) && !BackupStamp.matches(dec18, 3, 1, 2, 1, "")
+            && !BackupStamp.matches(dec18, 3, 1, 2, 1, "abc"));
+    ok("a legacy 5-field stamp falls back to the count rule even when a current signature is supplied",
+        BackupStamp.matches(legacy18, 3, 1, 2, 1, sigNote) && BackupStamp.matches(legacy18, 3, 1, 2, 1, sigA)
+            && !BackupStamp.matches(legacy18, 4, 1, 2, 1, sigNote) && BackupStamp.matches(legacy18, 3, 1, 2, 1));
+    eq("v0.1.8 line: same content → 지금과 같음",
+        "마지막 JSON 백업: 2026-12-26 17:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음",
+        BackupStamp.line(enc18, 3, 1, 2, 1, sigA, kst18));
+    eq("v0.1.8 line: same counts but changed content → 이후 변경됨 — 다시 백업하세요",
+        "마지막 JSON 백업: 2026-12-26 17:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 이후 변경됨 — 다시 백업하세요",
+        BackupStamp.line(enc18, 3, 1, 2, 1, sigNote, kst18));
+    eq("legacy 5-field line still reports 지금과 같음 by counts",
+        "마지막 JSON 백업: 2026-12-26 17:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음",
+        BackupStamp.line(at18 + "|3|1|2|1", 3, 1, 2, 1, sigNote, kst18));
+    eq("no record still shows NONE_LINE with a signature argument", BackupStamp.NONE_LINE,
+        BackupStamp.line((String) null, 3, 1, 2, 1, sigA, kst18));
+    ok("Stamp normalizes an uppercase/invalid signature",
+        sigA.equals(new BackupStamp.Stamp(at18, 3, 1, 2, 1, sigA.toUpperCase()).signature)
+            && !new BackupStamp.Stamp(at18, 3, 1, 2, 1, "bad").hasSignature());
+    ok("MainActivity records and compares the backup content signature, keeping `recordBackupStamp(now);` on both success paths",
+        count(main18, "BackupCodec.backupSignature(routeStore(), rideBook())") == 2
+            && main18.contains("rideBook().aliasCount(), signature, TimeZone.getDefault());")
+            && main18.contains("if (copyToClipboard(json)) {\n      recordBackupStamp(now);")
+            && count(main18, "recordBackupStamp(now);") == 2);
+    float[] stampW18 = tokenWidth17(
+        "마지막 JSON 백업: 2026-12-26 15:30 · 노선 100개 · ★ 즐겨찾기 4개 · 최근 4개 · 별칭 16개 · 이후 변경됨 — 다시 백업하세요");
+    ok("backup stamp line still fits the 360dp caption budget",
+        stampW18[1] <= NarrowLayout.cardContentWidthDp(360) && stampW18[0] <= NarrowLayout.cardContentWidthDp(360) * 5f);
+
+    System.out.println("== v0.1.8 AppUpdater.decodeNumericRefs: HTML5 numeric character references (NUL/surrogate/>0x10FFFF → U+FFFD, C1 → windows-1252)");
+    eq("decimal &#47; → /", "/", AppUpdater.decodeNumericRefs("&#47;"));
+    eq("hex &#x2F; → /", "/", AppUpdater.decodeNumericRefs("&#x2F;"));
+    eq("uppercase X &#X2f; → /", "/", AppUpdater.decodeNumericRefs("&#X2f;"));
+    eq("unterminated &#47 at the end of the value → /", "/", AppUpdater.decodeNumericRefs("&#47"));
+    eq("unterminated before a space decodes", "/ x", AppUpdater.decodeNumericRefs("&#47 x"));
+    eq("historical attribute rule: &#47 followed by '=' stays literal", "&#47=2", AppUpdater.decodeNumericRefs("&#47=2"));
+    eq("historical attribute rule: &#47 followed by an ASCII letter stays literal", "&#47x", AppUpdater.decodeNumericRefs("&#47x"));
+    eq("&#0; → U+FFFD", "\uFFFD", AppUpdater.decodeNumericRefs("&#0;"));
+    eq("surrogate &#xD800; → U+FFFD", "\uFFFD", AppUpdater.decodeNumericRefs("&#xD800;"));
+    eq("decimal surrogate &#55296; → U+FFFD", "\uFFFD", AppUpdater.decodeNumericRefs("&#55296;"));
+    eq("&#x110000; → U+FFFD", "\uFFFD", AppUpdater.decodeNumericRefs("&#x110000;"));
+    eq("&#1114112; → U+FFFD", "\uFFFD", AppUpdater.decodeNumericRefs("&#1114112;"));
+    eq("an overlong digit run saturates to U+FFFD", "\uFFFD", AppUpdater.decodeNumericRefs("&#" + repeat("9", 200) + ";"));
+    eq("&#x10FFFF; is the valid maximum (U+10FFFF)", String.valueOf(Character.toChars(0x10FFFF)), AppUpdater.decodeNumericRefs("&#x10FFFF;"));
+    eq("C1 128 → windows-1252 €", "\u20AC", AppUpdater.decodeNumericRefs("&#128;"));
+    eq("C1 0x80 → € (hex)", "\u20AC", AppUpdater.decodeNumericRefs("&#x80;"));
+    eq("C1 0x99 → ™", "\u2122", AppUpdater.decodeNumericRefs("&#x99;"));
+    eq("C1 0x94 → ”", "\u201D", AppUpdater.decodeNumericRefs("&#x94;"));
+    eq("C1 159 → Ÿ", "\u0178", AppUpdater.decodeNumericRefs("&#159;"));
+    eq("unmapped C1 0x81 stays as itself", "\u0081", AppUpdater.decodeNumericRefs("&#x81;"));
+    eq("unmapped C1 0x9D stays as itself", "\u009D", AppUpdater.decodeNumericRefs("&#x9D;"));
+    eq("no digits stays literal", "&#;", AppUpdater.decodeNumericRefs("&#;"));
+    eq("&#x with no digits stays literal", "&#x;", AppUpdater.decodeNumericRefs("&#x;"));
+    eq("full-width digits are not decoded", "&#４７;", AppUpdater.decodeNumericRefs("&#４７;"));
+    eq("single pass: &#38;#47; is not decoded twice", "&#47;", AppUpdater.decodeNumericRefs("&#38;#47;"));
+    eq("named references are left as written", "&amp;", AppUpdater.decodeNumericRefs("&amp;"));
+    eq("embedded reference in a path", "/releases/tag/v0.1.8", AppUpdater.decodeNumericRefs("/releases&#47;tag&#47;v0.1.8"));
+    ok("decodeNumericRefs handles null/empty/plain strings",
+        "".equals(AppUpdater.decodeNumericRefs(null)) && "".equals(AppUpdater.decodeNumericRefs(""))
+            && "plain/path".equals(AppUpdater.decodeNumericRefs("plain/path")));
+
+    String pre18 = "<a href=\"/releases/tag/v9.9.9\">x</a>";
+    String[][] refCases18 = {
+      {"canonical href with decimal &#47;", pre18 + "<link rel=\"canonical\" href=\"/releases&#47;tag&#47;v0.1.8\">", "v0.1.8"},
+      {"canonical href with hex &#x2F;", pre18 + "<link rel=\"canonical\" href=\"/releases&#x2F;tag&#x2F;v0.1.8\">", "v0.1.8"},
+      {"rel token canon&#105;cal", pre18 + "<link rel=\"canon&#105;cal\" href=\"/releases/tag/v0.1.8\">", "v0.1.8"},
+      {"og:url property og:u&#114;l", pre18 + "<meta property=\"og:u&#114;l\" content=\"/releases/tag/v0.1.8\">", "v0.1.8"},
+      {"twitter:url content with &#47;", pre18 + "<meta name=\"twitter:url\" content=\"/releases&#47;tag&#47;v0.1.8\">", "v0.1.8"},
+      {"dot encoded &#x2E;", pre18 + "<link rel=\"canonical\" href=\"/releases/tag/v0.1&#x2E;8\">", "v0.1.8"},
+      {"unquoted href with numeric references", pre18 + "<link rel=canonical href=/releases&#47;tag&#47;v0.1.8>", "v0.1.8"},
+      {"&#128; (€) in rel is not canonical", pre18 + "<link rel=\"canon&#128;ical\" href=\"/releases/tag/v0.1.8\">", "v9.9.9"},
+      {"&#0; in the path becomes U+FFFD, so no /releases/tag/ link", pre18 + "<link rel=\"canonical\" href=\"/releases&#0;tag/v0.1.8\">", "v9.9.9"},
+      {"surrogate in the path is rejected", pre18 + "<link rel=\"canonical\" href=\"/releases&#xD800;tag/v0.1.8\">", "v9.9.9"},
+      {"&#x110000; in the path is rejected", pre18 + "<link rel=\"canonical\" href=\"/releases&#x110000;tag/v0.1.8\">", "v9.9.9"},
+      {"unterminated &#47 before '=' stays literal", pre18 + "<link rel=\"canonical\" href=\"/releases&#47=tag/v0.1.8\">", "v9.9.9"},
+      {"&#38;#47; is not decoded twice → no canonical", pre18 + "<link rel=\"canonical\" href=\"/releases&#38;#47;tag/v0.1.8\">", "v9.9.9"},
+      {"full-width digits in a reference stay literal", pre18 + "<link rel=\"canonical\" href=\"/releases&#４７;tag/v0.1.8\">", "v9.9.9"}
+    };
+    boolean allRefs18 = true;
+    for (String[] c : refCases18) {
+      for (int chunk : chunks18) {
+        String got = htmlTag(c[1], chunk);
+        if (!c[2].equals(got)) {
+          allRefs18 = false;
+          System.err.println("  v0.1.8 numeric-ref mismatch (chunk " + chunk + ") " + c[0] + " → " + got);
+        }
+      }
+    }
+    ok("attribute numeric character references decode like HTML5 for canonical/og:url/twitter:url (chunks 1..4096)", allRefs18);
+    ok("AppUpdater applies decodeNumericRefs to attribute values in parseReleaseMetaTag",
+        updater18.contains("if (!value.isEmpty()) value = decodeNumericRefs(value);")
+            && updater18.contains("static String decodeNumericRefs(String raw)")
+            && updater18.contains("sb.appendCodePoint(numericRefCodePoint(value));"));
+    ok("re-check: isAsciiAlpha/asciiEqualsIgnoreCase/relHasCanonical/attrStep/O_NOFOLLOW stay in place",
+        updater18.contains("private static boolean isAsciiAlpha(char c)")
+            && updater18.contains("static boolean asciiEqualsIgnoreCase(CharSequence s, int from, int to, String word)")
+            && updater18.contains("static boolean relHasCanonical(String rel)")
+            && updater18.contains("static int attrStep(int state, char c)")
+            && provider18.contains("OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC")
+            && files18.contains("Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)"));
+    ok("re-check: ASCII folding still rejects lookalikes and attrStep tracks quoted values",
+        AppUpdater.asciiEqualsIgnoreCase("CANONICAL", 0, 9, "canonical")
+            && !AppUpdater.asciiEqualsIgnoreCase("canon\u0131cal", 0, 9, "canonical")
+            && AppUpdater.relHasCanonical("canonical alternate")
+            && !AppUpdater.relHasCanonical("canonical\u000balternate")
+            && AppUpdater.attrStep(AppUpdater.ATTR_VALUE_DQ, '"') == AppUpdater.ATTR_AFTER_VALUE
+            && AppUpdater.attrStep(AppUpdater.ATTR_VALUE_DQ, '>') == AppUpdater.ATTR_VALUE_DQ);
+
+    System.out.println("== v0.1.8 re-check: 17~18-digit abnormal inputs, 16-connection 503, 150ms drain, badge wrap at 360dp, TalkBack");
+    TriggerServer.Result pre18res = TriggerServer.respond(
+        "GET", "/alight?token=tok18&label=노포&pre=99999999999999999&preMin=999999999999999999", "", "", "tok18");
+    ok("17~18-digit pre/preMin are ignored (plain iPhone 단축어 source)",
+        pre18res.response.status == 200 && "iPhone 단축어".equals(pre18res.source) && "노포".equals(pre18res.triggerLabel));
+    TriggerServer srv18 = new TriggerServer(0, "tok18-0123456789", null);
+    List<Socket> slow18 = new ArrayList<>();
+    try {
+      int p18 = srv18.start();
+      String cl17 = raw(p18, "POST /alight?token=tok18-0123456789&label=big HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 99999999999999999\r\n\r\n");
+      ok("17-digit Content-Length → 413 body_too_large", cl17.startsWith("HTTP/1.1 413") && cl17.contains("body_too_large"));
+      String cl18b = raw(p18, "POST /alight?token=tok18-0123456789&label=big HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 999999999999999999\r\n\r\n");
+      ok("18-digit Content-Length → 413 body_too_large", cl18b.startsWith("HTTP/1.1 413") && cl18b.contains("body_too_large"));
+      for (int i = 0; i < TriggerServer.MAX_CONNECTIONS; i++) {
+        Socket s = new Socket();
+        s.connect(new InetSocketAddress("127.0.0.1", p18), 2000);
+        slow18.add(s);
+      }
+      Thread.sleep(250);
+      String busy18 = raw(p18, "GET /ping HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      ok("all 16 slots busy → 17th connection gets 503 too_many_connections JSON",
+          busy18.startsWith("HTTP/1.1 503") && busy18.contains("too_many_connections"));
+      slow18.remove(0).close();
+      boolean freed18 = false;
+      for (int i = 0; i < 30 && !freed18; i++) {
+        Thread.sleep(100);
+        if (TriggerServer.probe("127.0.0.1", p18, 1000) == 200) freed18 = true;
+      }
+      ok("closing one slow connection frees a slot for /ping", freed18);
+    } catch (Exception e) {
+      ok("v0.1.8 TriggerServer pool exception: " + e, false);
+    } finally {
+      for (Socket s : slow18) {
+        try {
+          s.close();
+        } catch (IOException ignored) {
+        }
+      }
+      srv18.stop();
+    }
+    ok("drain constants and the total-deadline loop are unchanged (150ms / 64KB / 5s request deadline)",
+        TriggerServer.DRAIN_DEADLINE_MS == 150 && TriggerServer.DRAIN_MAX_BYTES == 64 * 1024
+            && TriggerServer.REQUEST_DEADLINE_MS == 5000
+            && trigger18.contains("long deadlineNanos = System.nanoTime() + DRAIN_DEADLINE_MS * 1_000_000L;")
+            && trigger18.contains("if (leftMs <= 0L) break;")
+            && trigger18.contains("socket.setSoTimeout((int) Math.min((long) DRAIN_DEADLINE_MS, leftMs));"));
+    RideCountdown huge18 = new RideCountdown(99999999999999999L, RideCountdown.MODE_MINUTES, 3, 0);
+    huge18.start(0L);
+    ok("17-digit totalMs stays positive and bounded (remainingMinutesCeil saturates, alight still fires)",
+        huge18.remainingMinutesCeil(0L) == Integer.MAX_VALUE && huge18.remainingMs(0L) == 99999999999999999L
+            && huge18.tick(99999999999999999L) == RideCountdown.Event.ALIGHT);
+    RideCountdown preMax18 = new RideCountdown(10 * 60000L, RideCountdown.MODE_MINUTES, Integer.MAX_VALUE, 0);
+    preMax18.start(0L);
+    ok("preValue Integer.MAX_VALUE does not overflow preValue*60000L (pre-alert fires on the first tick)",
+        preMax18.tick(1000L) == RideCountdown.Event.PRE_ALERT);
+    ok("MainActivity rejects a 17~18-digit 예상 소요 시간 with an error instead of silently saving 20",
+        main18.contains("예상 소요 시간은 1~600 사이의 숫자로 입력하세요.")
+            && main18.contains("else if (!minutes.getText().toString().trim().isEmpty()) {")
+            && main18.contains("RouteCodec.parseAsciiInt(minutes.getText().toString())"));
+    ok("N분 전 field rejects a non-numeric (17~18-digit) entry with an 안내 instead of saving",
+        main18.contains("미리 알림은 1~30분 사이의 숫자로 입력하세요")
+            && main18.contains("else if (!preMinutesEdit.getText().toString().trim().isEmpty()) {")
+            && main18.contains("RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString())"));
+    ok("styleDialogChip now updates setSelected and the TalkBack content description, not only colors",
+        main18.contains("chip.setSelected(selected);")
+            && main18.contains("String label = chip.getText() == null ? \"\" : chip.getText().toString();")
+            && main18.contains("chip.setContentDescription(selected ? Lang.f(\"a11y_chip_selected\", label) : label);"));
+    String hugeName18 = BackupFiles.suggestedName(99999999999999999L, kst18);
+    String hugeName18b = BackupFiles.suggestedName(999999999999999999L, TimeZone.getTimeZone("UTC"));
+    ok("suggestedName clamps 17~18-digit epochs to a 4-digit year (pattern length 34)",
+        "NextStop-backup-99991231-1859.json".equals(hugeName18)
+            && "NextStop-backup-99991231-0959.json".equals(hugeName18b) && hugeName18.length() == 34);
+    float cardW18 = NarrowLayout.cardContentWidthDp(360);
+    boolean alertFits18 = true;
+    for (boolean vib : new boolean[] {true, false}) {
+      for (boolean snd : new boolean[] {true, false}) {
+        for (boolean allow : new boolean[] {true, false}) {
+          String b = AlertMode.badge(vib, snd, allow);
+          String l = AlertMode.line(vib, snd, allow);
+          String p = AlertMode.previewLine(vib, snd, allow);
+          if (tokenWidth17(b)[0] + 16f > cardW18) alertFits18 = false;
+          if (tokenWidth17(l)[1] > cardW18 || tokenWidth17(p)[1] > cardW18) alertFits18 = false;
+        }
+      }
+    }
+    ok("every AlertMode badge/line/preview fits 360dp (badge ≤ 272dp, no unbreakable token wider than 288dp)", alertFits18);
+    float overW18 = tokenWidth17("ALERT ACTIONS")[0] + 13 * 0.08f * 11f;
+    float badgeW18 = tokenWidth17(AlertMode.badge(true, true, false))[0] + 16f + 8f;
+    ok("header row (ALERT ACTIONS overline + warning badge '진동만 · 권한 없음') fits the 360dp card width",
+        overW18 + badgeW18 <= cardW18);
+    eq("a11y_chip_selected phrase intact", "전체 (선택됨)", Lang.f("a11y_chip_selected", "전체"));
+    ok("choiceChip still exposes selected state to TalkBack and badgeWarning still flags only degraded states",
+        main18.contains("t.setSelected(selected);")
+            && main18.contains("t.setContentDescription(selected ? Lang.f(\"a11y_chip_selected\", label) : label);")
+            && lang18.contains("case \"a11y_chip_selected\":")
+            && AlertMode.badgeWarning(false, true, true) && AlertMode.badgeWarning(true, true, false)
+            && !AlertMode.badgeWarning(true, false, true) && !AlertMode.badgeWarning(true, true, true)
+            && alert18.contains("public static boolean badgeWarning(boolean vibratePopupOn, boolean soundOn, boolean notificationsAllowed)"));
+
+    System.out.println("== v0.1.8 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    String changelog18 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.8 section before v0.1.7",
+        changelog18.indexOf("## v0.1.8 —") >= 0 && changelog18.indexOf("## v0.1.8 —") < changelog18.indexOf("## v0.1.7 —"));
+    String rel18doc = read("docs/releases/v0.1.8.md");
+    ok("docs/releases/v0.1.8.md names versionCode 18, backupSignature, decodeNumericRefs, styleDialogChip and 8 permissions",
+        rel18doc.contains("versionCode 18") && rel18doc.contains("v0.1.8") && rel18doc.contains("backupSignature")
+            && rel18doc.contains("decodeNumericRefs") && rel18doc.contains("styleDialogChip") && rel18doc.contains("8개"));
+    String[] readmes18 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName18 = true, allDescribe18 = true, keepOld18 = true;
+    for (String f : readmes18) {
+      String s = read(f);
+      if (!(s.contains("v0.1.8") && s.contains("versionCode 18") && s.contains("(docs/releases/v0.1.8.md)"))) allName18 = false;
+      if (!(s.contains("backupSignature") && s.contains("decodeNumericRefs") && s.contains("styleDialogChip"))) allDescribe18 = false;
+      if (!(s.contains("v0.1.7") && s.contains("versionCode 17") && s.contains("asciiEqualsIgnoreCase") && s.contains("badgeWarning"))) keepOld18 = false;
+    }
+    ok("all 6 READMEs name v0.1.8 / versionCode 18 and link docs/releases/v0.1.8.md", allName18);
+    ok("all 6 READMEs describe the v0.1.8 items (backupSignature, decodeNumericRefs, styleDialogChip)", allDescribe18);
+    ok("all 6 READMEs keep the v0.1.7 tokens (versionCode 17, asciiEqualsIgnoreCase, badgeWarning)", keepOld18);
+    ok("docs/SOURCES.md §23 and docs/BENCHMARK.md §19 record the v0.1.8 audit",
+        read("docs/SOURCES.md").contains("## 23. v0.1.8") && read("docs/BENCHMARK.md").contains("## 19. v0.1.8"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

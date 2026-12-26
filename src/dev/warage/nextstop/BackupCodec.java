@@ -2,6 +2,7 @@
 // NextStop v0.0.6 — 즐겨찾기·최근 탑승·별칭·사용자 버스 노선 JSON 백업/복원 · 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -174,6 +175,38 @@ public final class BackupCodec {
   }
 
   // ---------------------------------------------------------------- export
+
+  /**
+   * v0.1.8: 백업 내용 지문({@link #backupSignature})에 섞는 도메인 접두어. 같은 JSON 바이트가
+   * 다른 용도로 해시돼도 이 백업 지문과 겹치지 않게 한다.
+   */
+  public static final String SIGNATURE_DOMAIN = "nextstop.backup.v1\n";
+
+  /**
+   * v0.1.8: 백업 내용의 SHA-256 지문 — 64자리 소문자 16진수.
+   *
+   * <p>정규 형식은 {@link #SIGNATURE_DOMAIN} + {@link #exportJson(List, List, List, long)}(시각 0 고정)이다.
+   * {@code exportedAt}은 0으로 고정해 언제 백업하든 같은 내용이면 같은 지문이 나오고, 노선·구간·별칭의
+   * 필드(메모·요금·경유지·즐겨찾기·마지막 탑승 시각·별칭 등) 중 하나라도 바뀌면 지문이 달라진다 —
+   * 노선/즐겨찾기/최근/별칭 개수가 같아도 내용이 바뀐 백업을 {@link BackupStamp} 한 줄이
+   * {@code 이후 변경됨 — 다시 백업하세요}로 감지한다. 빈 목록·null은 모두 같은 빈 백업 지문이다.
+   *
+   * <p>{@link #exportJson(List, List, List, long)}과 정확히 같은 항목·같은 순서를 해시하므로, 내보낸 JSON을
+   * 그대로 다시 불러왔을 때의 내용과 지문이 일치한다.
+   */
+  public static String backupSignature(
+      List<BusRoute> routes, List<RideBook.Ride> rides, List<RideBook.AliasEntry> aliases) {
+    String canonical = SIGNATURE_DOMAIN + exportJson(routes, rides, aliases, 0L);
+    return AppUpdater.sha256Hex(canonical.getBytes(StandardCharsets.UTF_8));
+  }
+
+  /** v0.1.8: 지금 저장소(내 노선 · 즐겨찾기/최근 · 별칭) 전체의 백업 내용 지문. */
+  public static String backupSignature(RouteStore routes, RideBook rides) {
+    List<BusRoute> r = routes == null ? Collections.<BusRoute>emptyList() : routes.all();
+    List<RideBook.Ride> b = rides == null ? Collections.<RideBook.Ride>emptyList() : rides.quickList();
+    List<RideBook.AliasEntry> a = rides == null ? Collections.<RideBook.AliasEntry>emptyList() : rides.aliases();
+    return backupSignature(r, b, a);
+  }
 
   /** 저장소 전체를 JSON으로 내보낸다. 내보낼 것이 없어도 유효한 빈 백업을 만든다. */
   public static String exportJson(RouteStore routes, RideBook rides, long nowMs) {

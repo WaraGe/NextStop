@@ -1,5 +1,36 @@
 # NextStop — Changelog
 
+## v0.1.8 — 2026-12-26
+
+`versionCode 18` · `versionName 0.1.8` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (18번째 릴리스: SHA-256 내용 지문 기반 백업 변경 감지(`backupSignature`) · HTML5 숫자 문자 참조 디코드(`decodeNumericRefs`) · 다이얼로그 지역 칩 TalkBack(`styleDialogChip`) · 17~18자리 입력 안내)
+
+### 새 기능 — SHA-256 내용 지문 기반 백업 변경 감지 (`BackupCodec.backupSignature`, `BackupStamp` 지문 필드)
+- `BackupCodec.backupSignature(routes, rides, aliases)` · `backupSignature(routeStore(), rideBook())`: 내보낸 백업 내용의 SHA-256 지문(64자리 소문자 16진수). 정규 형식은 `SIGNATURE_DOMAIN`(`nextstop.backup.v1\n`) + `exportJson(..., exportedAt=0)`이라 언제 백업해도 같은 내용이면 같은 지문이고, 노선의 메모·요금·경유지·번호, 즐겨찾기 고정 상태·마지막 탑승 시각, 별칭 글자 중 하나라도 바뀌면 지문이 달라집니다.
+- `BackupStamp` 저장 형식이 6필드 `at|routes|pinned|recent|aliases|signature`로 확장됩니다. 카드 한 줄은 이제 **개수가 같아도 내용이 바뀌면** ` · 이후 변경됨 — 다시 백업하세요`로 바뀝니다(예: 노선 3개·즐겨찾기 1개 그대로인데 노선 메모만 수정 → 예전엔 `지금과 같음`, 이제 `이후 변경됨`).
+- 지문이 없는 v0.1.5~v0.1.7의 5필드 스탬프는 예전처럼 개수 규칙으로 비교합니다(그때 백업 내용은 기록되지 않았으므로 바뀌었다고 단정하지 않음). 손상된 지문(길이·16진수 아님, 전각·C1 등)이 든 6필드 값은 깨진 스탬프로 보고 `마지막 JSON 백업: 아직 없음`을 보여 줍니다. `BackupStamp.normalizeSignature`/`isWellFormedSignature`/`Stamp.hasSignature()` 공개.
+- 내보내기 → 붙여넣기/파일 → 덮어쓰기 복원 왕복이 같은 지문을 유지합니다(내보낸 JSON과 같은 항목·순서를 해시).
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+1. **`AppUpdater.parseReleaseMetaTag` — HTML5 숫자 문자 참조 미디코드 (`decodeNumericRefs`)** — 속성 값을 원문 그대로 읽어 `href="/releases&#47;tag&#47;v0.1.8"`·`rel="canon&#105;cal"`·`property="og:u&#114;l"` 같은 HTML5-유효 링크를 canonical/og:url로 보지 못했습니다(앞의 `<a>` 링크 v9.9.9 반환). 이제 HTML5처럼 숫자 문자 참조(10진수 `&#47;`·16진수 `&#x2F;`, 끝 `;` 선택·속성 값에서 `;` 없이 뒤에 `=`/영숫자면 리터럴)를 디코드합니다. `&#0;`·서로게이트(`&#xD800;`)·`&#x110000;` 이상은 `U+FFFD`, C1 `0x80–0x9F`는 windows-1252 표(`&#128;`→€, `&#x99;`→™, 표에 없는 0x81·0x8D·0x8F·0x90·0x9D는 그대로). 이름 있는 참조(`&amp;` 등)는 디코드하지 않으며 단일 패스(`&#38;#47;` → `&#47;`, 다시 치환 없음), 숫자 열은 `0x110000`에서 포화.
+2. **`MainActivity.styleDialogChip` — 노선 다이얼로그 지역 칩의 TalkBack 선택 상태 stale** — 지역 칩을 눌러 선택을 바꾸면 `styleDialogChip`이 색만 다시 칠하고 `setSelected`·`contentDescription`을 갱신하지 않아 TalkBack이 처음 선택한 지역을 계속 `(선택됨)`으로 읽었습니다 → 이제 선택 상태와 `a11y_chip_selected` 설명도 함께 갱신.
+3. **`BackupFiles.suggestedName` — 17~18자리 비정상 epoch** — `MAX_AT_MS` 상한이 없어 `99999999999999999` 같은 epoch에서 8자리 연도 파일명이 나왔습니다 → `BackupStamp.MAX_AT_MS`(UTC+14에서도 9999-12-31 23:59)로 제한해 파일명이 항상 `YYYYMMDD-HHmm`(길이 34)입니다.
+4. **`MainActivity` 예상 소요 시간·N분 전 입력칸 — 비정상 숫자를 조용히 버리던 것** — 17~18자리·범위 밖(600 초과 등) 입력이 `parseAsciiInt` null→기본 20분으로 조용히 저장되거나 이전 값이 그대로 남았습니다 → 예상 소요 시간은 `예상 소요 시간은 1~600 사이의 숫자로 입력하세요.`, N분 전은 `미리 알림은 1~30분 사이의 숫자로 입력하세요`로 안내하고 저장하지 않습니다(빈 칸은 기존처럼 기본·이전 값 유지).
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `backupSignature`: 64자리 소문자 16진수, `exportedAt` 무관, 빈/null 목록 동일 지문, 같은 개수의 메모·노선 교체·즐겨찾기 스왑·`lastAt`·별칭 변경 시 지문 달라짐, 내보내기→파싱→덮어쓰기 복원 왕복 후 같은 지문, 저장소 오버로드/목록 오버로드 일치.
+- `BackupStamp`: 6필드 인코드/디코드 왕복, 대문자 지문 소문자 정규화, 잘못된 지문 6종 거부, 17~18자리 atMs·건수 오버플로·전각·C1·필드 수 거부 유지, 지문 있음·개수 같음·내용 다름 → `이후 변경됨`, 지문 없는 5필드 스탬프 → 개수 규칙 폴백, 현재 지문 누락 시 changed, `Stamp` 생성자 정규화, 360dp 줄바꿈 폭 예산, `MainActivity` 기록·비교 호출(두 성공 경로 모두 `recordBackupStamp(now);`).
+- `decodeNumericRefs` 단위 31종(10진·16진·미종료·`=`/영숫자 리터럴 규칙·`&#0;`·서로게이트·`0x110000` 초과·200자리 포화·`0x10FFFF` 최댓값·C1 windows-1252 6종·미매핑 C1·숫자 없음·전각·단일 패스·이름 참조·경로 내 참조·null/빈 값), HTML 14종 × 청크 1·2·3·7·4096.
+- 재확인: `isAsciiAlpha`·`asciiEqualsIgnoreCase`·`relHasCanonical`·`attrStep`·`UpdateProvider` `O_NOFOLLOW`·`BackupFiles` `NOFOLLOW_LINKS`, `TriggerServer` 17~18자리 `pre`/`preMin`·17~18자리 `Content-Length` → 413·16 슬롯 포화 17번째 연결 503 `too_many_connections`·슬롯 해제 후 `/ping` 200·드레인 150ms/64KB·요청 기한 5초, `RideCountdown` 17자리 `totalMs`(양수 유지·`remainingMinutesCeil` 포화·도착)·`preValue` `Integer.MAX_VALUE` 오버플로 없음, `AlertMode` 배지·한 줄·미리보기 8조합 360dp 폭 예산(헤더 줄 `ALERT ACTIONS`+`진동만 · 권한 없음` ≤ 288dp), `choiceChip` TalkBack·`a11y_chip_selected`·`badgeWarning`.
+- 상태: 순수 단색 배경·불투명 다이얼로그·5종 아이콘·권한 8개 변경 없음.
+
+### 테스트
+- `sh tests/run-tests.sh`: **3071 체크** 통과 (v0.1.7 2986 + v0.1.8 감사·개선 85).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 18, versionName 0.1.8, 권한 8개).
+- APK: `NextStop-0.1.8.apk` (564,379 bytes) · SHA-256 `46afc6d0df823c43a4e1e262b2f5d33debdedcd6da0e42ee669b3d4f657ea106`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.8.md`, `docs/SOURCES.md` §23, `docs/BENCHMARK.md` §19.
+
 ## v0.1.7 — 2026-12-26
 
 `versionCode 17` · `versionName 0.1.7` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (17번째 릴리스: 하차 알림 상태 배지 + 선택 칩 접근성 · HTML5 태그 열기(`isAsciiAlpha`) · HTML5 태그 이름 전체 범위 · ASCII 전용 대소문자 비교(`asciiEqualsIgnoreCase`))
