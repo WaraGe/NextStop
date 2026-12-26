@@ -103,6 +103,7 @@ public final class NextStopTest {
     v014Audit();
     v015Audit();
     v016Audit();
+    v017Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -563,7 +564,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.6", ping.response.body.contains("\"version\":\"0.1.6\""));
+    ok("ping body reports version 0.1.7", ping.response.body.contains("\"version\":\"0.1.7\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -844,8 +845,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.6 / versionCode 16",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.6\"") && manifest.contains("android:versionCode=\"16\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.7 / versionCode 17",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.7\"") && manifest.contains("android:versionCode=\"17\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -880,8 +881,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.6", "0.1.6", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.6", "NextStop/0.1.6", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.7", "0.1.7", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.7", "NextStop/0.1.7", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4992,7 +4993,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.6", read("tests/run-tests.sh").contains("NextStop v0.1.6"));
+    ok("tests/run-tests.sh header names v0.1.7", read("tests/run-tests.sh").contains("NextStop v0.1.7"));
   }
 
   private static void v010Audit() {
@@ -7532,6 +7533,304 @@ public final class NextStopTest {
     ok("all 6 READMEs name v0.1.6 / versionCode 16 and link docs/releases/v0.1.6.md", allName16);
     ok("all 6 READMEs describe the v0.1.6 items (relHasCanonical, MAX_AT_MS, previewLine, needsResumeRender)", allDescribe16);
     ok("all 6 READMEs keep the v0.1.5 tokens (versionCode 15, attrStep, BackupStamp)", keepOld16);
+  }
+
+
+  // ---------------------------------------------------------------- v0.1.7
+  /** 13sp 캡션 한 줄의 대략적 폭(총 폭, 가장 긴 공백 없는 토막) — v0.1.5 `BackupStamp` 360dp 예산과 같은 어림. */
+  private static float[] tokenWidth17(String s) {
+    float total = 0f, token = 0f, maxToken = 0f;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == ' ') {
+        total += 3.5f;
+        if (token > maxToken) maxToken = token;
+        token = 0f;
+        continue;
+      }
+      float w = (c == '·' || c == '★' || c == '—' || c == '✓' || c == '→') ? 8f : (c < 0x80 ? 6.6f : 12.5f);
+      total += w;
+      token += w;
+    }
+    if (token > maxToken) maxToken = token;
+    return new float[] {total, maxToken};
+  }
+
+  private static void v017Audit() {
+    String updater17 = read("src/dev/warage/nextstop/AppUpdater.java");
+    String trigger17 = read("src/dev/warage/nextstop/TriggerServer.java");
+    String main17 = read("src/dev/warage/nextstop/MainActivity.java");
+    String alert17 = read("src/dev/warage/nextstop/AlertMode.java");
+    String lang17 = read("src/dev/warage/nextstop/Lang.java");
+    String stamp17 = read("src/dev/warage/nextstop/BackupStamp.java");
+    String files17 = read("src/dev/warage/nextstop/BackupFiles.java");
+    String provider17 = read("src/dev/warage/nextstop/UpdateProvider.java");
+    final int[] chunks17 = {1, 2, 3, 7, 4096};
+
+    System.out.println("== v0.1.7 AppUpdater.readHtmlTag: <!-- / <![CDATA[ / <? inside attribute values are data, not comments/CDATA that swallow canonical");
+    String pre17 = "<a href=\"/releases/tag/v9.9.9\">x</a>";
+    String real17 = "<link rel=\"canonical\" href=\"/releases/tag/v0.1.7\">";
+    String[][] html17 = {
+      {"quoted <!-- in an ordinary element", "<div title=\"<!--\">" + real17, "v0.1.7"},
+      {"single-quoted value with a commented-out fake canonical is data", "<div title='<!-- <link rel=\"canonical\" href=\"/releases/tag/v9.9.9\">'>" + real17, "v0.1.7"},
+      {"quoted <![CDATA[ in an ordinary element", "<div data-x=\"<![CDATA[\">" + real17, "v0.1.7"},
+      {"quoted CDATA-like text with a fake canonical is data", "<div data-x=\"<![CDATA[ <link rel='canonical' href='/releases/tag/v9.9.9'>\">" + real17, "v0.1.7"},
+      {"quoted <? in an ordinary element", "<div title=\"<?php\">" + real17, "v0.1.7"},
+      {"two construct-like values on one element", "<div title=\"<!--\" data-y=\"<![CDATA[\">" + real17, "v0.1.7"},
+      {"single-quoted <!-- on an img", "<img alt='<!--'>" + real17, "v0.1.7"},
+      {"unquoted <!-- value ends at its own '>'", "<div title=<!-->" + real17, "v0.1.7"},
+      {"unquoted <!-- then quoted CDATA stays in the header", "<div title=<!-- data-y=\"<![CDATA[\">" + real17, "v0.1.7"},
+      {"quoted '>' before <!-- stays inside the value", "<div title=\"a> <!--\">" + real17, "v0.1.7"},
+      {"earlier link + element with <!-- → canonical still wins", pre17 + "<div title=\"<!--\">" + real17, "v0.1.7"},
+      {"element with <!-- then canonical then end tag + earlier link", "<div title=\"<!--\">" + real17 + "</div>" + pre17, "v0.1.7"},
+      {"end tag whose attribute contains <!-- is skipped whole", "</div title=\"<!--\">" + real17, "v0.1.7"},
+      {"canonical element's own quoted <!-- value", "<link rel=\"canonical\" href=\"/releases/tag/v0.1.7\" title=\"<!--\">" + pre17, "v0.1.7"},
+      {"link with a quoted <![CDATA[ ]]> value before rel", "<link data-x=\"<![CDATA[ x ]]>\" rel=\"canonical\" href=\"/releases/tag/v0.1.7\">" + pre17, "v0.1.7"},
+      {"link with a quoted <? value before rel", "<link data-x=\"<?\" rel=\"canonical\" href=\"/releases/tag/v0.1.7\">" + pre17, "v0.1.7"},
+      {"fallback link after an element with <!-- in an attribute", "<div title=\"<!--\"><a href=\"/releases/tag/v0.1.7\">x</a>", "v0.1.7"},
+      {"fallback link after an unquoted <!-- attribute value", "<p data-t=<!--><a href=\"/releases/tag/v0.1.7\">x</a>", "v0.1.7"},
+    };
+    boolean allHtml17 = true;
+    for (String[] c : html17) {
+      for (int chunk : chunks17) {
+        String got = htmlTag(c[1], chunk);
+        if (!c[2].equals(got)) {
+          allHtml17 = false;
+          System.err.println("  v0.1.7 html mismatch (chunk " + chunk + ") " + c[0] + " → " + got);
+        }
+      }
+    }
+    ok("attribute values with <!-- / <![CDATA[ / <? never turn into comments/CDATA; canonical (or the fallback link) is read for chunk sizes 1..4096", allHtml17);
+
+    System.out.println("== v0.1.7 AppUpdater.readHtmlTag: HTML5 tag open / end tag open state (a stray '<' cannot swallow the canonical link)");
+    String[][] open17 = {
+      {"'<3' is text, not a tag", pre17 + "<3 " + real17, "v0.1.7"},
+      {"'< ' (space) is text", pre17 + "< " + real17, "v0.1.7"},
+      {"comparison 'a <= b' is text", pre17 + "a <= b " + real17, "v0.1.7"},
+      {"'<<' is a literal '<' then a real link tag", pre17 + "<<" + real17, "v0.1.7"},
+      {"'x < y' is text", pre17 + "x < y " + real17, "v0.1.7"},
+      {"'</>' closes an empty end tag immediately", pre17 + "</>" + real17, "v0.1.7"},
+      {"'</' + non-letter is an HTML5 bogus comment to the first '>' (swallows the link, fallback v9.9.9)", pre17 + "</ " + real17, "v9.9.9"},
+      {"bogus comment from '</3' closes at its own '>', then '<3' is text", pre17 + "</3><3 " + real17, "v0.1.7"},
+      {"'<3' with no earlier link still finds the canonical", "<3 " + real17, "v0.1.7"},
+    };
+    boolean allOpen17 = true;
+    for (String[] c : open17) {
+      for (int chunk : chunks17) {
+        String got = htmlTag(c[1], chunk);
+        if (!c[2].equals(got)) {
+          allOpen17 = false;
+          System.err.println("  v0.1.7 tag-open mismatch (chunk " + chunk + ") " + c[0] + " → " + got);
+        }
+      }
+    }
+    ok("HTML5 tag open state: '<' + non-letter is literal text (reconsumed in data); '</' + non-letter is a bogus comment", allOpen17);
+    ok("readHtmlTag classifies the byte after '<' with ASCII letters only and tracks end tag open",
+        updater17.contains("if (!isAsciiAlpha(c)) {") && updater17.contains("boolean endTagOpen = false;")
+            && updater17.contains("endTagOpen = true;") && updater17.contains("} else if (endTagOpen) {")
+            && updater17.contains("private static boolean isAsciiAlpha(char c)"));
+    ok("a '<' inside a quoted attribute value is still attribute data (attrStep quote state decides the tag end)",
+        updater17.contains("if (c == '>' && !attrInQuotedValue(attrState)) {") && updater17.contains("static boolean attrInQuotedValue(int state)"));
+
+    System.out.println("== v0.1.7 AppUpdater: HTML5 tag name span + ASCII-only case folding (asciiEqualsIgnoreCase; no dotless ı / İ / Kelvin sign folding)");
+    String[][] fold17 = {
+      {"malformed 'link<link' tag name is not a link element", pre17 + "<link<link rel=\"canonical\" href=\"/releases/tag/v9.9.9\">" + real17, "v0.1.7"},
+      {"'link.x' tag name is not link", pre17 + "<link.x rel=\"canonical\" href=\"/releases/tag/v9.9.9\">" + real17, "v0.1.7"},
+      {"Kelvin sign in tag name 'lin\u212A' is not link", pre17 + "<lin\u212A rel=\"canonical\" href=\"/releases/tag/v9.9.9\">" + real17, "v0.1.7"},
+      {"Kelvin sign in attr name 'hr\u212Af' is not href", pre17 + "<link rel=\"canonical\" hr\u212Af=\"/releases/tag/v9.9.9\">" + real17, "v0.1.7"},
+      {"Kelvin sign in meta attr 'propert\u212A' is not property", pre17 + "<meta propert\u212A=\"og:url\" content=\"/releases/tag/v9.9.9\">" + real17, "v0.1.7"},
+      {"dotted İ in rel is not canonical", pre17 + "<link rel=\"canon\u0130cal\" href=\"/releases/tag/v0.1.7\">", "v9.9.9"},
+      {"dotless ı in rel is not canonical", pre17 + "<link rel=\"canon\u0131cal\" href=\"/releases/tag/v0.1.7\">", "v9.9.9"},
+      {"dotless ı in twitter:url is not accepted", pre17 + "<meta property=\"tw\u0131tter:url\" content=\"/releases/tag/v0.1.7\">", "v9.9.9"},
+      {"dotted İ in twitter:url is not accepted", pre17 + "<meta property=\"tw\u0130tter:url\" content=\"/releases/tag/v0.1.7\">", "v9.9.9"},
+      {"solidus right after the tag name (<link/rel=...>) is still a link", "<link/rel=\"canonical\" href=\"/releases/tag/v0.1.7\">" + pre17, "v0.1.7"},
+      {"uppercase LINK REL HREF (ASCII fold)", pre17 + "<LINK REL=\"CANONICAL\" HREF=\"/releases/tag/v0.1.7\">", "v0.1.7"},
+      {"uppercase META PROPERTY CONTENT og:url (ASCII fold)", pre17 + "<META PROPERTY=\"OG:URL\" CONTENT=\"/releases/tag/v0.1.7\">", "v0.1.7"},
+      {"padded meta property is trimmed", "<meta property=\"  og:url \" content=\"/releases/tag/v0.1.7\">" + pre17, "v0.1.7"},
+    };
+    boolean allFold17 = true;
+    for (String[] c : fold17) {
+      for (int chunk : chunks17) {
+        String got = htmlTag(c[1], chunk);
+        if (!c[2].equals(got)) {
+          allFold17 = false;
+          System.err.println("  v0.1.7 folding mismatch (chunk " + chunk + ") " + c[0] + " → " + got);
+        }
+      }
+    }
+    ok("tag name is the full HTML5 name (to whitespace / '/' / '>') and every keyword compare is ASCII-only", allFold17);
+    ok("asciiEqualsIgnoreCase matches ASCII letters case-insensitively and rejects lookalikes / wrong spans",
+        AppUpdater.asciiEqualsIgnoreCase("canonical", 0, 9, "canonical")
+            && AppUpdater.asciiEqualsIgnoreCase("CANONICAL", 0, 9, "canonical")
+            && AppUpdater.asciiEqualsIgnoreCase("LINK", 0, 4, "link")
+            && !AppUpdater.asciiEqualsIgnoreCase("canon\u0131cal", 0, 9, "canonical")
+            && !AppUpdater.asciiEqualsIgnoreCase("canon\u0130cal", 0, 9, "canonical")
+            && !AppUpdater.asciiEqualsIgnoreCase("l\u0131nk", 0, 4, "link")
+            && !AppUpdater.asciiEqualsIgnoreCase("lin\u212A", 0, 4, "link")
+            && !AppUpdater.asciiEqualsIgnoreCase("link", 0, 5, "link")
+            && !AppUpdater.asciiEqualsIgnoreCase("link", 0, 3, "link")
+            && !AppUpdater.asciiEqualsIgnoreCase("link", -1, 4, "link")
+            && !AppUpdater.asciiEqualsIgnoreCase(null, 0, 1, "link"));
+    ok("relHasCanonical does not fold dotless ı / dotted İ / Kelvin lookalikes into canonical",
+        !AppUpdater.relHasCanonical("canon\u0131cal") && !AppUpdater.relHasCanonical("canon\u0130cal")
+            && !AppUpdater.relHasCanonical("canon\u212Aical"));
+    ok("AppUpdater defines asciiEqualsIgnoreCase(CharSequence, from, to, word) and no longer lowercases tag/attr words with Locale.ROOT",
+        updater17.contains("static boolean asciiEqualsIgnoreCase(CharSequence s, int from, int to, String word)")
+            && updater17.contains("if (isHtmlSpace(ch) || ch == '/' || ch == '>') break;")
+            && updater17.contains("boolean isLink = asciiEqualsIgnoreCase(rawTag, nameStart, nameEnd, \"link\");")
+            && !updater17.contains("rawTag.substring(nameStart, p).toLowerCase(Locale.ROOT)")
+            && !updater17.contains("kind.trim().toLowerCase(Locale.ROOT)")
+            && !updater17.contains("rawTag.substring(ns, p).toLowerCase(Locale.ROOT)"));
+
+    System.out.println("== v0.1.7 re-check: TriggerServer U+2028/2029 · C1 · full-width digits · Host/Origin; BackupStamp; BackupFiles NOFOLLOW; hard-link .part");
+    TriggerServer.Result ls17 = TriggerServer.respond("GET",
+        "/alight?token=tok17&label=A%E2%80%A8B%E2%80%A9C%0AD%C2%85E", "", "", "tok17");
+    eq("label U+2028/U+2029/newline → spaces and C1 removed", "A B C DE", ls17.triggerLabel);
+    ok("response JSON carries no U+2028/U+2029/C1 from the label",
+        ls17.response.status == 200 && ls17.response.body.indexOf('\u2028') < 0
+            && ls17.response.body.indexOf('\u2029') < 0 && ls17.response.body.indexOf('\u0085') < 0);
+    TriggerServer.Result fw17 = TriggerServer.respond("GET",
+        "/alight?token=tok17&label=%EB%85%B8%ED%8F%AC&pre=%EF%BC%91&preMin=%EF%BC%93", "", "", "tok17");
+    ok("full-width pre/preMin digits are not accepted (source stays plain iPhone 단축어)",
+        fw17.response.status == 200 && "iPhone 단축어".equals(fw17.source));
+    Map<String, String> h17 = new HashMap<>();
+    h17.put("Host", "127.0.0.1:8765");
+    h17.put("Origin", "http://127.0.0.1:8765");
+    eq("same-origin Host + Origin → 200 /ping", 200, TriggerServer.respond("GET", "/ping", "", "", "tok17", h17).response.status);
+    h17.put("Origin", "http://evil.example");
+    eq("cross origin → 403", 403, TriggerServer.respond("GET", "/ping", "", "", "tok17", h17).response.status);
+    h17.put("Origin", "http://127.0.0.1:8765");
+    h17.put("Host", "127.0.0.1:\uFF18\uFF17\uFF16\uFF15");
+    eq("full-width digits in the Host port → 403 forbidden_host", 403, TriggerServer.respond("GET", "/ping", "", "", "tok17", h17).response.status);
+    ok("TriggerServer still sanitizes U+2028/U+2029/C1, checks ASCII digits and the Host/Origin boundary in source",
+        trigger17.contains("cp == 0x2028 || cp == 0x2029") && trigger17.contains("Character.isISOControl(cp)")
+            && trigger17.contains("if (c < '0' || c > '9') return false;"));
+    ok("BackupStamp.decode rejects U+2028/U+2029 and full-width digits in any field",
+        BackupStamp.decode("1\u20282|0|0|0|0") == null && BackupStamp.decode("1|2|3|4|5\u2029") == null
+            && BackupStamp.decode("\uFF11|2|3|4|5") == null && stamp17.contains("if (v[0].longValue() > MAX_AT_MS) return null;"));
+    ok("BackupFiles.readFile still opens with NOFOLLOW_LINKS; storeVerifiedApk unlinks .part; UpdateProvider uses O_NOFOLLOW",
+        files17.contains("Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)")
+            && updater17.contains("java.nio.file.Files.delete(tmp.toPath())")
+            && updater17.contains("if (isSymlink(tmp) || !isRegularNoFollow(tmp)) throw new IOException(\"unsafe partial file\");")
+            && provider17.contains("OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW | OsConstants.O_CLOEXEC"));
+    File base17 = new File("build/test-tmp-v017");
+    deleteTree(base17);
+    base17.mkdirs();
+    try {
+      File good17 = new File(base17, "good.json");
+      Files.write(good17.toPath(), "{\"app\":\"NextStop\"}".getBytes(StandardCharsets.UTF_8));
+      BackupFiles.ReadResult rGood17 = BackupFiles.readFile(good17, BackupFiles.MAX_FILE_BYTES);
+      ok("BackupFiles.readFile reads a regular file", rGood17.ok && rGood17.text.contains("NextStop"));
+      File link17 = new File(base17, "link.json");
+      Files.createSymbolicLink(link17.toPath(), good17.toPath());
+      BackupFiles.ReadResult rLink17 = BackupFiles.readFile(link17, BackupFiles.MAX_FILE_BYTES);
+      ok("BackupFiles.readFile still refuses a symlink with not_regular", !rLink17.ok && "not_regular".equals(rLink17.code));
+      final Map<String, String> mem17 = new HashMap<>();
+      mem17.put(RouteStore.KEY, "\u2028\u2029\uFEFF");
+      RouteStore store17 = new RouteStore(new RouteStore.Storage() {
+        @Override public String get(String key) { return mem17.get(key); }
+        @Override public void put(String key, String value) { mem17.put(key, value); }
+      });
+      ok("RouteStore treats a U+2028/U+2029/BOM-only stored value as empty (no corrupted backup copy)",
+          store17.all().isEmpty() && store17.backupRaw() == null);
+      File dir17 = new File(base17, "updates");
+      dir17.mkdirs();
+      File victim17 = new File(base17, "victim.bin");
+      Files.write(victim17.toPath(), "KEEP".getBytes(StandardCharsets.UTF_8));
+      File part17 = new File(dir17, "NextStop-0.1.7.apk.part");
+      boolean linked17 = true;
+      try {
+        Files.createLink(part17.toPath(), victim17.toPath());
+      } catch (UnsupportedOperationException | IOException noLink) {
+        linked17 = false;
+      }
+      File stored17 = AppUpdater.storeVerifiedApk(dir17, "NextStop-0.1.7.apk", new byte[] {1, 3, 7});
+      if (linked17) {
+        ok("storeVerifiedApk still unlinks a hard-linked .part instead of truncating the other file",
+            "KEEP".equals(new String(Files.readAllBytes(victim17.toPath()), StandardCharsets.UTF_8))
+                && Arrays.equals(new byte[] {1, 3, 7}, Files.readAllBytes(stored17.toPath())));
+      } else {
+        ok("hard link could not be created on this filesystem (skipped)", true);
+      }
+    } catch (Exception e) {
+      ok("v0.1.7 extra filesystem tests exception: " + e, false);
+    } finally {
+      deleteTree(base17);
+    }
+
+    System.out.println("== v0.1.7 UX: alert mode badge on the ALERT/TEST cards + selected state for choice chips; 360dp wrap & rotation state");
+    ok("AlertMode.badgeWarning flags only silent (vibrate+popup off) or missing notification permission",
+        AlertMode.badgeWarning(false, true, true) && AlertMode.badgeWarning(true, true, false)
+            && !AlertMode.badgeWarning(true, false, true) && !AlertMode.badgeWarning(true, true, true));
+    ok("badge text pairs with the warning state",
+        "무음".equals(AlertMode.badge(false, true, true)) && AlertMode.badgeWarning(false, true, true)
+            && "진동만 · 권한 없음".equals(AlertMode.badge(true, true, false)) && AlertMode.badgeWarning(true, true, false)
+            && "진동만".equals(AlertMode.badge(true, false, true)) && !AlertMode.badgeWarning(true, false, true)
+            && "소리 + 진동".equals(AlertMode.badge(true, true, true)) && !AlertMode.badgeWarning(true, true, true));
+    ok("AlertMode source defines badgeWarning next to badge",
+        alert17.contains("public static boolean badgeWarning(boolean vibratePopupOn, boolean soundOn, boolean notificationsAllowed)"));
+    ok("ALERT ACTIONS and TEST cards show the alert mode badge in their header (warning colors only when degraded)",
+        main17.contains("private TextView alertModeBadge()")
+            && main17.contains("Views.cardHeaderBadge(card, \"ALERT ACTIONS\", alertModeBadge(), \"하차 알림 동작\"")
+            && main17.contains("Views.cardHeaderBadge(card, \"TEST\", alertModeBadge(), \"하차 알림 테스트\"")
+            && main17.contains("AlertMode.badgeWarning(vib, sound, allowed)")
+            && main17.contains("warn ? R.color.op_warning : R.color.op_primary,")
+            && main17.contains("warn ? R.color.op_warning_container : R.color.op_primary_container);"));
+    eq("Lang has an a11y chip-selected phrase", "전체 (선택됨)", Lang.f("a11y_chip_selected", "전체"));
+    ok("choiceChip exposes its selected state to TalkBack (setSelected + contentDescription)",
+        lang17.contains("case \"a11y_chip_selected\":") && main17.contains("t.setSelected(selected);")
+            && main17.contains("t.setContentDescription(selected ? Lang.f(\"a11y_chip_selected\", label) : label);"));
+    float card17 = NarrowLayout.cardContentWidthDp(360);
+    float[] cw17 = tokenWidth17(CopyNote.copiedLine("192.168.0.5", 8765, "노포역", "1정거장 전"));
+    float[] aw17 = tokenWidth17(CountdownNote.adjustLine(120000L, 720000L));
+    float[] sw17 = tokenWidth17("마지막 JSON 백업: 2026-12-26 15:30 · 노선 100개 · ★ 즐겨찾기 4개 · 최근 4개 · 별칭 16개 · 이후 변경됨 — 다시 백업하세요");
+    ok("CopyNote / CountdownNote / BackupStamp lines wrap at 360dp (no unbreakable token wider than the 288dp card content)",
+        cw17[1] <= card17 && aw17[1] <= card17 && sw17[1] <= card17
+            && cw17[0] > card17 && sw17[0] > card17 && sw17[0] <= card17 * 5f);
+    String[] savedKeys17 = {"copiedShortcutUrl", "copiedShortcutLine", "backupNotice", "backupNoticeError",
+        "lastAlightTitle", "lastAlightMessage", "lastAlightPauseText", "quickQuery", "quickScope", "savedQuery",
+        "triggerLabel", "shortcutPreOption", "scrollY"};
+    int saveStart17 = main17.indexOf("protected void onSaveInstanceState");
+    int saveEnd17 = main17.indexOf("private boolean needsResumeRender;");
+    int restoreEnd17 = main17.indexOf("lastDark = ThemePreference.dark(this);");
+    boolean saveRestore17 = saveStart17 >= 0 && saveEnd17 > saveStart17 && restoreEnd17 > 0;
+    if (saveRestore17) {
+      String saveBlock17 = main17.substring(saveStart17, saveEnd17);
+      String restoreBlock17 = main17.substring(0, restoreEnd17);
+      for (String k : savedKeys17) {
+        if (!saveBlock17.contains("\"" + k + "\"") || !restoreBlock17.contains("\"" + k + "\"")) saveRestore17 = false;
+      }
+    }
+    ok("rotation / recreation preserves copied-URL status, notices, last alight and quick-start query state", saveRestore17);
+    ok("onResume renders once on return and then reschedules the trip tick; onPause flags the pending re-render",
+        main17.contains("if (returning) render();\n    scheduleTripTick();")
+            && main17.contains("needsResumeRender = true;") && main17.contains("boolean returning = needsResumeRender;\n    needsResumeRender = false;"));
+    ok("alert toggles still re-render immediately so the new header badge, AlertMode line and test preview stay in sync",
+        main17.contains("setBoolSetting(AlightSettings.KEY_VIBRATE_POPUP, isChecked);") && main17.contains("setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked);\n          render();")
+            && main17.contains("Views.caption(card, AlertMode.previewLine(") && main17.contains("AlertMode.testOutcome(vibPreview, soundPreview, notifAllowed)"));
+
+    System.out.println("== v0.1.7 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    String changelog17 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.7 section before v0.1.6",
+        changelog17.indexOf("## v0.1.7 —") >= 0 && changelog17.indexOf("## v0.1.7 —") < changelog17.indexOf("## v0.1.6 —"));
+    String rel17doc = read("docs/releases/v0.1.7.md");
+    ok("docs/releases/v0.1.7.md names versionCode 17, asciiEqualsIgnoreCase, isAsciiAlpha, badgeWarning, a11y_chip_selected and 8 permissions",
+        rel17doc.contains("versionCode 17") && rel17doc.contains("v0.1.7") && rel17doc.contains("asciiEqualsIgnoreCase")
+            && rel17doc.contains("isAsciiAlpha") && rel17doc.contains("badgeWarning") && rel17doc.contains("a11y_chip_selected")
+            && rel17doc.contains("8개"));
+    String[] readmes17 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName17 = true, allDescribe17 = true, keepOld17 = true;
+    for (String f : readmes17) {
+      String s = read(f);
+      if (!(s.contains("v0.1.7") && s.contains("versionCode 17") && s.contains("(docs/releases/v0.1.7.md)"))) allName17 = false;
+      if (!(s.contains("asciiEqualsIgnoreCase") && s.contains("isAsciiAlpha") && s.contains("badgeWarning") && s.contains("a11y_chip_selected"))) allDescribe17 = false;
+      if (!(s.contains("v0.1.6") && s.contains("versionCode 16") && s.contains("relHasCanonical") && s.contains("needsResumeRender"))) keepOld17 = false;
+    }
+    ok("all 6 READMEs name v0.1.7 / versionCode 17 and link docs/releases/v0.1.7.md", allName17);
+    ok("all 6 READMEs describe the v0.1.7 items (asciiEqualsIgnoreCase, isAsciiAlpha, badgeWarning, a11y_chip_selected)", allDescribe17);
+    ok("all 6 READMEs keep the v0.1.6 tokens (versionCode 16, relHasCanonical, needsResumeRender)", keepOld17);
+    ok("docs/SOURCES.md §22 and docs/BENCHMARK.md §18 record the v0.1.7 audit",
+        read("docs/SOURCES.md").contains("## 22. v0.1.7") && read("docs/BENCHMARK.md").contains("## 18. v0.1.7"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

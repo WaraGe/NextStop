@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.6";
+  public static final String VERSION = "0.1.7";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1429,6 +1429,15 @@ public final class AppUpdater {
    * 효과)로 다루는데 — 구분자·키워드는 모두 ASCII라 토큰 판정은 HTML5와 같다 — 길이 예산만 바이트로
    * 세면 한글 제목(한 글자 3바이트)이 든 링크 태그가 4096바이트에서 먼저 넘쳐 canonical 링크를 놓쳤다.
    * 이제 UTF-8 연속 바이트(10xxxxxx)는 앞 글자의 일부로 보고 새 글자만 센다.
+   *
+   * <p>v0.1.7: HTML5의 <b>태그 열기(tag open) · 종료 태그 열기(end tag open)</b> 상태를 그대로 따른다.
+   * 데이터 상태의 {@code '<'}는 뒤에 ASCII 영문자(또는 {@code !}·{@code ?}·{@code /})가 올 때만 태그를
+   * 연다 — {@code '<'} 다음이 그 밖의 글자(예: {@code <3}, {@code < b}, {@code <<})이면 HTML5처럼 그냥
+   * 글자로 보고 다음 글자를 데이터 상태에서 다시 본다. 예전에는 {@code <3 <link rel="canonical" …>}를
+   * 한 태그로 삼켜 뒤의 canonical 링크를 놓쳤다(앞의 링크 v9.9.9가 반환됨).
+   * {@code </} 다음이 ASCII 영문자가 아니면 bogus comment(첫 '>'까지)로 건너뛴다.
+   * 속성 값 안의 {@code <!--}·{@code <![CDATA[}·{@code <?}는 v0.1.5의 {@link #attrStep} 상태 기계가
+   * 인용부호 안 글자로 처리하므로 주석/CDATA/선언으로 오인해 canonical을 삼키지 않는다(회귀 테스트).
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
@@ -1473,6 +1482,7 @@ public final class AppUpdater {
     int cdataBrackets = 0;
     int attrState = ATTR_TAG_NAME;
     int tagChars = 0; // v0.1.6: 태그 안에서 센 글자(코드 포인트) 수 — 연속 바이트는 세지 않는다
+    boolean endTagOpen = false; // v0.1.7: "</" 직후 — 다음 글자가 ASCII 영문자면 종료 태그, 아니면 bogus comment
     StringBuilder currentTag = new StringBuilder();
 
     while (true) {
@@ -1617,6 +1627,36 @@ public final class AppUpdater {
             state = ST_BOGUS; // 처리 명령어 <?… 는 bogus comment로서 첫 '>'까지
             continue;
           }
+          if (c == '/') {
+            // v0.1.7: "</" — 다음 글자를 end tag open 상태에서 본다.
+            currentTag.append(c);
+            endTagOpen = true;
+            continue;
+          }
+          if (!isAsciiAlpha(c)) {
+            // v0.1.7: HTML5 tag open 상태 — '<' 뒤에 ASCII 영문자가 아니면 '<'는 그냥 글자이고
+            // 다음 글자를 데이터 상태에서 다시 본다. 이 '<'가 뒤의 canonical 링크를 태그 안으로
+            // 삼키지 않게 한다(<3 · < b · << 등). 새 태그가 될 수 있도록 '<'만 다시 태그로 연다.
+            state = ST_DATA;
+            tagOverflow = false;
+            attrState = ATTR_TAG_NAME;
+            tagChars = 0;
+            currentTag.setLength(0);
+            if (c == '<') {
+              state = ST_TAG;
+              currentTag.append('<');
+            }
+            continue;
+          }
+        } else if (endTagOpen) {
+          // v0.1.7: HTML5 end tag open 상태 — "</" 뒤에 ASCII 영문자가 아니면 종료 태그가 아니라
+          // 첫 '>'까지의 bogus comment다(HTML5처럼 '>' 하나면 그 자리에서 닫힌다).
+          endTagOpen = false;
+          if (!isAsciiAlpha(c)) {
+            currentTag.setLength(0);
+            state = c == '>' ? ST_DATA : ST_BOGUS;
+            continue;
+          }
         }
         if (tagLen >= 2 && currentTag.charAt(1) == '!') {
           // v0.1.2: "<!" 뒤는 "<!--"(주석) · "<![CDATA[" · "<!DOCTYPE" · 그 밖(bogus comment)로 나눈다.
@@ -1742,25 +1782,54 @@ public final class AppUpdater {
       while (i < n && isHtmlSpace(rel.charAt(i))) i++;
       int start = i;
       while (i < n && !isHtmlSpace(rel.charAt(i))) i++;
-      int len = i - start;
-      if (len == 9 && asciiRegionEqualsIgnoreCase(rel, start, "canonical")) return true;
+      if (asciiEqualsIgnoreCase(rel, start, i, "canonical")) return true;
     }
     return false;
   }
 
-  /** v0.1.6: ASCII만 대소문자를 가리지 않고 {@code rel}의 [start, start+word.length())가 word인지. */
-  private static boolean asciiRegionEqualsIgnoreCase(String s, int start, String word) {
-    if (start < 0 || start + word.length() > s.length()) return false;
+  /**
+   * v0.1.6/v0.1.7: ASCII 대소문자만 가린다(HTML5 ASCII case-insensitive). {@code s[from, to)}가
+   * {@code word}와 같으면 true. {@link String#equalsIgnoreCase}·{@code toLowerCase(Locale.ROOT)}는
+   * 유니코드 대소문자 접기를 해 터키어 점 없는 i(U+0131)·점 있는 İ(U+0130)·켈빈 기호(U+212A)처럼
+   * ASCII처럼 보이는 글자를 'i'·'k'와 같은 글자로 받아들일 수 있어, HTML5가 ASCII로만 정의한
+   * 키워드 비교(태그·속성 이름, rel 토큰, meta property/name)에는 쓰지 않는다.
+   */
+  static boolean asciiEqualsIgnoreCase(CharSequence s, int from, int to, String word) {
+    if (s == null || word == null || from < 0 || to < from || to > s.length()) return false;
+    if (to - from != word.length()) return false;
     for (int k = 0; k < word.length(); k++) {
-      if (asciiLower(s.charAt(start + k)) != word.charAt(k)) return false;
+      if (asciiLower(s.charAt(from + k)) != asciiLower(word.charAt(k))) return false;
     }
     return true;
+  }
+
+  /** v0.1.7: ASCII 대문자만 소문자로 바꾼 문자열(다른 글자는 그대로 — 유니코드 접기 없음). */
+  private static String asciiLower(String s) {
+    if (s == null) return null;
+    StringBuilder sb = null;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      char l = asciiLower(c);
+      if (sb != null) {
+        sb.append(l);
+      } else if (l != c) {
+        sb = new StringBuilder(s.length());
+        sb.append(s, 0, i).append(l);
+      }
+    }
+    return sb == null ? s : sb.toString();
   }
 
   /**
    * v0.0.8: 완결된 태그 하나({@code <link …>} 또는 {@code <meta …>})를 해석해
    * {@code {canonical, og:url, twitter:url}} 후보 태그를 돌려준다(해당 없음 null). 태그·속성 이름은
-   * 대소문자를 가리지 않고, 속성 순서·인용부호("…"/'…')·여러 rel 토큰·자기 닫힘('/>')을 지원한다.
+   * ASCII 대소문자만 가리고, 속성 순서·인용부호("…"/'…')·여러 rel 토큰·자기 닫힘('/>')을 지원한다.
+   *
+   * <p>v0.1.7: HTML5처럼 태그 이름은 태그의 첫 글자부터 <b>공백·'/'·'&gt;'까지 전체</b>다. 예전에는
+   * 앞의 ASCII 영문자만 읽고 거기서 멈춰 {@code <link<link rel="canonical" href=…>}처럼 깨진 태그를
+   * {@code <link>}+특성으로 읽어 canonical을 받아들였다(HTML5 태그 이름은 "link<link"). 태그·속성
+   * 이름·meta 종류 비교도 {@link #asciiEqualsIgnoreCase}로만 한다 — 점 없는 i·켈빈 기호 같은 유니코드
+   * 비슷한 글자가 ASCII 키워드로 접히지 않는다.
    */
   private static String[] parseReleaseMetaTag(String rawTag) {
     if (rawTag == null || rawTag.length() < 3) return null;
@@ -1768,9 +1837,16 @@ public final class AppUpdater {
     int p = 1;
     while (p < n && isHtmlSpace(rawTag.charAt(p))) p++;
     int nameStart = p;
-    while (p < n && ((rawTag.charAt(p) >= 'a' && rawTag.charAt(p) <= 'z') || (rawTag.charAt(p) >= 'A' && rawTag.charAt(p) <= 'Z'))) p++;
-    String name = rawTag.substring(nameStart, p).toLowerCase(Locale.ROOT);
-    if (!name.equals("link") && !name.equals("meta")) return null;
+    // HTML5 tag name 상태: 공백·'/'·'>' 전까지가 태그 이름이다(인용부호·'='·'<'도 이름의 글자).
+    while (p < n) {
+      char ch = rawTag.charAt(p);
+      if (isHtmlSpace(ch) || ch == '/' || ch == '>') break;
+      p++;
+    }
+    int nameEnd = p;
+    boolean isLink = asciiEqualsIgnoreCase(rawTag, nameStart, nameEnd, "link");
+    boolean isMeta = !isLink && asciiEqualsIgnoreCase(rawTag, nameStart, nameEnd, "meta");
+    if (!isLink && !isMeta) return null;
     Map<String, String> attrs = new LinkedHashMap<>();
     while (p < n) {
       while (p < n && (isHtmlSpace(rawTag.charAt(p)) || rawTag.charAt(p) == '/')) p++;
@@ -1785,7 +1861,7 @@ public final class AppUpdater {
         p++;
         continue;
       }
-      String attr = rawTag.substring(ns, p).toLowerCase(Locale.ROOT);
+      String attr = asciiLower(rawTag.substring(ns, p));
       while (p < n && isHtmlSpace(rawTag.charAt(p))) p++;
       String value = "";
       if (p < n && rawTag.charAt(p) == '=') {
@@ -1805,7 +1881,7 @@ public final class AppUpdater {
       }
       if (!attr.isEmpty() && !attrs.containsKey(attr)) attrs.put(attr, value);
     }
-    if (name.equals("link")) {
+    if (isLink) {
       // v0.1.6: HTML5 공백 토큰 집합 규칙(relHasCanonical) — rel="canonical alternate"·"alternate canonical" 등
       if (!relHasCanonical(attrs.get("rel"))) return null;
       String tag = tagFromReleaseLocation(attrs.get("href"));
@@ -1815,11 +1891,14 @@ public final class AppUpdater {
     String kind = attrs.get("property");
     if (kind == null) kind = attrs.get("name");
     if (kind == null) return null;
-    kind = kind.trim().toLowerCase(Locale.ROOT);
-    if (kind.equals("og:url")) {
+    int ks = 0;
+    int ke = kind.length();
+    while (ks < ke && kind.charAt(ks) <= ' ') ks++;
+    while (ke > ks && kind.charAt(ke - 1) <= ' ') ke--;
+    if (asciiEqualsIgnoreCase(kind, ks, ke, "og:url")) {
       String tag = tagFromReleaseLocation(attrs.get("content"));
       if (tag != null && isReleaseTag(tag)) return new String[] {null, tag, null};
-    } else if (kind.equals("twitter:url")) {
+    } else if (asciiEqualsIgnoreCase(kind, ks, ke, "twitter:url")) {
       String tag = tagFromReleaseLocation(attrs.get("content"));
       if (tag != null && isReleaseTag(tag)) return new String[] {null, null, tag};
     }
@@ -1833,6 +1912,11 @@ public final class AppUpdater {
   /** ASCII 대문자만 소문자로(HTML5의 ASCII case-insensitive 비교용). */
   private static char asciiLower(char c) {
     return (c >= 'A' && c <= 'Z') ? (char) (c + 32) : c;
+  }
+
+  /** v0.1.7: ASCII 영문자(A–Z · a–z)인지 — HTML5 tag open / end tag open 상태 판정용. */
+  private static boolean isAsciiAlpha(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
   }
 
   private static boolean isReleaseTagByte(byte b) {

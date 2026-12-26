@@ -3,19 +3,19 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.1.6** (`versionCode 16`).
+현재 버전: **v0.1.7** (`versionCode 17`).
 
-> **v0.1.6 — HTML5 `rel` 토큰 집합(`relHasCanonical`) · 태그 길이 예산을 글자(코드 포인트)로 · C1 제어 문자 정리 · 도착 알림 테스트 미리보기(`previewLine`/`testOutcome`) · 복귀 시 상태 재동기화(`needsResumeRender`) · TOCTOU 방어 보강**
-> - **실용 개선 — 도착 알림 테스트 미리보기 (`AlertMode.previewLine` · `testOutcome`, `MainActivity`)**: 하차 알림 테스트 카드의 버튼 위에 지금 설정에서 실제로 울릴 내용을 먼저 보여 줍니다 — `테스트 미리보기: 소리 + 진동 + 상단 알림` / `테스트 미리보기: 진동 + 상단 알림 (소리 꺼짐)` / `테스트 미리보기: 진동만 — 알림 권한이 없어 상단 알림·소리가 안 울립니다` / `테스트 미리보기: 앱 안내만 표시 (진동 + 알림 팝업 꺼짐)`. 결과 팝업도 항상 "진동·알림이 함께 동작했습니다."라고 적던 것을 실제 동작에 맞게 `AlertMode.testOutcome`으로 바꿨습니다.
-> - **심층 감사 수정(재현 + 회귀 테스트)**: `AppUpdater`가 `rel`을 HTML5 ASCII 공백 토큰 집합으로 나누고(`relHasCanonical` — `canonical alternate` 인정, 수직 탭·NBSP·U+2028·U+3000은 비구분), 태그 길이 예산을 바이트가 아니라 코드 포인트로 세어 한글 제목이 긴 canonical 링크 태그가 넘치지 않게 했습니다. `TriggerServer` 라벨·`CopyNote.copiedLine`이 C1 제어 문자(U+0080–U+009F)를 걸러 내고 `BackupCodec`은 C1을 `\uXXXX`로 내보냅니다. `BackupStamp`는 16~18자리 시각(`318857-05-21` 같은 연도)을 깨진 값으로 거부합니다(`MAX_AT_MS`). `isIntactApk`는 `NOFOLLOW_LINKS` 스트림 하나 + `ZipInputStream`, `storeVerifiedApk`는 남은 `.part`를 먼저 지워 하드 링크 대상 보존, `UpdateProvider.openFile`은 `O_NOFOLLOW` + `S_ISREG` + `dup`. `MainActivity`는 다른 앱 복귀(`needsResumeRender`)와 알림 토글 변경 때 다시 그려 `AlertMode`·`CountdownNote`·`CopyNote`·`BackupStamp`를 동기화합니다.
-> - **검증**: `sh tests/run-tests.sh` (JVM + 실소켓 + 로컬 HTTP 스텁, **2949 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 16, 권한 8개). README 6개 언어(한국어 우선).
-> - **이전(v0.1.5, versionCode 15)**: HTML5 특성 상태 기계(`attrStep`) · U+2028/U+2029 · `Lang.format` · `BackupStamp`. **이전(v0.1.4, versionCode 14)**: 단축어 URL 복사 성공 상태 강조(`CopyNote`) · 드레인 전체 150ms 기한(`DRAIN_DEADLINE_MS`) · 0바이트 스트림 64회 차단(`HTML_ZERO_READ_LIMIT`). **이전(v0.1.3, versionCode 13)**: SafePrefs · APK 심볼릭 링크 방어 · `REQUEST_DEADLINE_MS` 5초 기한 · `CountdownNote`. **이전(v0.1.2, versionCode 12)**: AlertMode · Host/Origin 403 · HTML5 주석 `--!>` 6상태. **이전(v0.1.1)**: 단축어 설정 점검(`ShortcutCheck`) · 짧은 구간 미리 알림이 출발 직후에 울리던 문제 수정.
+> **v0.1.7 — 하차 알림 상태 배지(`badgeWarning`) · 선택 칩 접근성(`a11y_chip_selected`) · HTML5 태그 열기(`isAsciiAlpha`) · 태그 이름 전체 범위 · ASCII 전용 대소문자 비교(`asciiEqualsIgnoreCase`)**
+> - **실용 개선 — 하차 알림 상태 배지 + 선택 칩 접근성 (`AlertMode.badgeWarning`, `MainActivity.alertModeBadge`, `Lang` `a11y_chip_selected`)**: `ALERT ACTIONS`·`TEST` 카드 머리에 지금 알림 방식 배지(`소리 + 진동` / `진동만` / `진동만 · 권한 없음` / `무음`)를 붙이고, 무음·권한 없음이면 경고 색으로 바꿉니다. `choiceChip`(빠른 시작 범위·노선·버스 필터·선택 칩)이 TalkBack에 `전체 (선택됨)`처럼 선택 상태를 알립니다.
+> - **심층 감사 수정(재현 + 회귀 테스트)**: `AppUpdater.readHtmlTag`가 HTML5 태그 열기 상태를 따라 `<3 <link rel="canonical" …>`·`<<`·`< b` 같은 글자가 뒤의 canonical 링크를 삼키지 않게 했고(`isAsciiAlpha`), `parseReleaseMetaTag`는 공백·`/`·`>`까지의 HTML5 태그 이름 전체로 `<link`/`<meta`를 판정합니다. 태그·속성 이름·`rel`·meta `property`/`name` 비교는 ASCII만 접는 `asciiEqualsIgnoreCase`로 통일해 켈빈 기호(U+212A)·터키어 ı/İ가 `href`·`property`·`canonical`로 접히지 않습니다. 속성 값 안 `<!--`·`<![CDATA[`·`<?` 18종, 태그 열기 9종, 태그 이름·접기 13종을 회귀 테스트로 묶었고 `TriggerServer` U+2028/U+2029/C1·전각, `BackupStamp`, `BackupFiles` NOFOLLOW·하드 링크 `.part`를 재확인했습니다.
+> - **검증**: `sh tests/run-tests.sh` (JVM + 실소켓 + 로컬 HTTP 스텁, **2986 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 17, 권한 8개). README 6개 언어(한국어 우선).
+> - **이전(v0.1.6, versionCode 16)**: HTML5 다중 토큰 rel(`relHasCanonical`) · 코드 포인트 태그 예산 · C1 제어 문자 · 도착 알림 테스트 미리보기(`previewLine`/`testOutcome`) · 복귀 재렌더(`needsResumeRender`) · TOCTOU 보강 · `MAX_AT_MS` 4자리 연도 상한. **이전(v0.1.5, versionCode 15)**: HTML5 특성 상태 기계(`attrStep`) · U+2028/U+2029 · `Lang.format` · `BackupStamp`. **이전(v0.1.4, versionCode 14)**: 단축어 URL 복사 성공 상태 강조(`CopyNote`) · 드레인 전체 150ms 기한(`DRAIN_DEADLINE_MS`) · 0바이트 스트림 64회 차단(`HTML_ZERO_READ_LIMIT`). **이전(v0.1.3, versionCode 13)**: SafePrefs · APK 심볼릭 링크 방어 · `REQUEST_DEADLINE_MS` 5초 기한 · `CountdownNote`. **이전(v0.1.2, versionCode 12)**: AlertMode · Host/Origin 403 · HTML5 주석 `--!>` 6상태. **이전(v0.1.1)**: 단축어 설정 점검(`ShortcutCheck`) · 짧은 구간 미리 알림이 출발 직후에 울리던 문제 수정.
 
 ## 탭 구성
 
@@ -48,7 +48,7 @@ NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2949 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (2986 체크)
 ```
 
 서명(APK Signature Scheme v3 전용, minSdk 28):
@@ -58,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.5.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.7.apk nextstop-unsigned.apk
 ```
 
 릴리스 keystore는 저장소 밖 `/workspace/nextstop-keystore/`에 있습니다(`*.jks`·`keystore.env` 커밋 금지).
@@ -70,7 +70,7 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
 AndroidManifest.xml        package dev.warage.nextstop · 5 <activity-alias> 런처 아이콘
 build.sh                   aapt2 + javac + d8 + zipalign
 src/dev/warage/nextstop/
-  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 검색·반대 방향·도착 예정·버스 검색·알림 소리·단축어 URL 도우미·SAF 백업 파일 v0.0.9·앱 정보 요약 배지·다이얼로그 팔레트 즉시 재적용 v0.1.0·단축어 설정 점검 v0.1.1) · shortcut URL copy highlight v0.1.4
+  MainActivity.java        3탭 Liquid Glass UI (빠른 시작 검색·반대 방향·도착 예정·버스 검색·알림 소리·단축어 URL 도우미·SAF 백업 파일 v0.0.9·앱 정보 요약 배지·다이얼로그 팔레트 즉시 재적용 v0.1.0·단축어 설정 점검 v0.1.1) · shortcut URL copy highlight v0.1.4 · v0.1.7 alertModeBadge header badge + choiceChip a11y
   QuickFilter.java         최근·즐겨찾기 구간(별칭·역·노선)·저장 노선(번호·정류장·메모) 빠른 검색·범위 필터 — 순수 Java (v0.0.8)
   NextStopService.java     포그라운드 서비스: TriggerServer + RideCountdown + GPS 상태 (단조 시계 elapsedRealtime)
   AlightRunner.java        영상 일시정지 + 진동(패턴 선택) + 알림 + 앱 내 이벤트 (소리/무음 채널)
@@ -83,7 +83,7 @@ src/dev/warage/nextstop/
   BackupFiles.java         SAF 백업 파일 내보내기/불러오기 도우미(제안 파일명·4MB 상한·엄격 UTF-8) — 순수 Java (v0.0.9) · v0.1.2 symlink/0-byte-stream guard · v0.1.4 NOFOLLOW_LINKS open
   AppSummary.java          앱 정보·진단 한 줄 요약 배지와 백업 내보내기 요약 문구(버전·권한·노선/역·내 노선 수) — 순수 Java (v0.1.0)
   ShortcutCheck.java       단축어 웹훅 설정 점검(서버·토큰·LAN 주소·알림 권한 4/4 배지·콜아웃·해결 안내) — 순수 Java (v0.1.1)
-  AlertMode.java           도착 알림 상태 1줄(소리+진동 / 진동만 / 소리 꺼짐 / 무음 / 알림 권한 없음) — 순수 Java (v0.1.2)
+  AlertMode.java           도착 알림 상태 1줄(소리+진동 / 진동만 / 소리 꺼짐 / 무음 / 알림 권한 없음) — 순수 Java (v0.1.2) · v0.1.7 badgeWarning header badge
   CountdownNote.java       탑승 중 시간 보정 한 줄(`시간 보정 +2분(늦춤) · 원래 예상 → 지금`)과 보정 반영 진행률 — 순수 Java (v0.1.3)
   CopyNote.java            단축어 URL 복사 성공 상태 강조(`✓ URL 복사됨 · 주소 · 라벨 · 미리 알림`, `✓ 복사됨` 버튼, 점검 카드 콜아웃) — 순수 Java (v0.1.4)
   BackupStamp.java         마지막 JSON 백업 시각·당시 수 한 줄(백업 카드 캡션, 지금과 같음/이후 변경됨)과 저장 인코딩 — 순수 Java (v0.1.5)
@@ -94,7 +94,7 @@ src/dev/warage/nextstop/
   TriggerServer/UrlBuilder.java  로컬 HTTP 웹훅 + URL 이스케이프 (16 연결 상한 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex · v0.1.5 U+2028/U+2029 label cleanup
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  순수 Java 코어 (단위 테스트)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  공용 Liquid Glass 프레임
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  앱 내 업데이트 (GitHub Releases + SHA-256, canonical/og:url 태그 우선, 엄격 sha256sum 파서, 손상·오래된 APK 정리 v0.0.8, 예산에 잘린 태그 거절 v0.0.9, \uXXXX 4자리 검사·NextStop- 접두 정리 v0.1.0·폴백 주석/DOCTYPE/PI 건너뜀·빈 주석 `<!-->` v0.1.1) · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig · v0.1.5 attrStep HTML5 attribute state machine · linked updates dir refused
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  앱 내 업데이트 (GitHub Releases + SHA-256, canonical/og:url 태그 우선, 엄격 sha256sum 파서, 손상·오래된 APK 정리 v0.0.8, 예산에 잘린 태그 거절 v0.0.9, \uXXXX 4자리 검사·NextStop- 접두 정리 v0.1.0·폴백 주석/DOCTYPE/PI 건너뜀·빈 주석 `<!-->` v0.1.1) · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig · v0.1.5 attrStep HTML5 attribute state machine · linked updates dir refused · v0.1.7 HTML5 tag open/end tag open (isAsciiAlpha) · full tag name · asciiEqualsIgnoreCase
   IconChoice/LauncherIcons.java  런처 아이콘 5종
 res/                       values(-night) colors/styles, 벡터 아이콘, 5종 mipmap 아이콘
 tests/                     NextStopTest.java + run-tests.sh
@@ -114,7 +114,7 @@ docs/releases/             버전별 릴리스 노트
 근거입니다. 버스·시외버스 예시는 2026-12-26 공개 자료로 확인했으며 출처는 [docs/SOURCES.md](docs/SOURCES.md)에
 있습니다. 시간표와 요금은 바뀔 수 있으니 탑승 전 운영기관의 공식 안내를 확인하세요.
 
-v0.1.6에서 실기기로 확인하지 못한 것: **도착 알림 테스트 미리보기**(`AlertMode.previewLine`·`testOutcome` 렌더링), 다른 앱 복귀 시 재렌더(`needsResumeRender`)와 하차 알림 토글 즉시 갱신 체감, Android 실기기의 `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 경로(소스 계약 테스트만), 실제 GitHub 릴리스 HTML의 다중 토큰 `rel`. v0.1.5에서 실기기로 확인하지 못한 것: **마지막 JSON 백업 한 줄**(`BackupStamp` — 카드 캡션 렌더링과 실제 클립보드 쓰기 성공/실패 체감), Android 실기기의 링크된 `cache/updates` 거부, 실제 GitHub 릴리스 HTML의 특성 경계(`attrStep`). v0.1.4에서 실기기로 확인하지 못한 것: **단축어 URL 복사 상태 강조**(`CopyNote` — `✓ 복사됨` 버튼·상태 줄·점검 카드 콜아웃의 실제 렌더링과 클립보드 쓰기), 실제 Wi-Fi에서 드립 클라이언트가 있어도 150ms 뒤 서버 슬롯이 풀리는지와 503 거절 소켓 정리, Android에서의 `LinkOption.NOFOLLOW_LINKS` 열기, 실제 GitHub 릴리스 HTML의 인용부호 경계. 앞선 버전부터 이어지는 한계: **탑승 중 시간 보정 한 줄**(`CountdownNote`)과 보정 반영 진행률의 실제 렌더링(문구·계산은 JVM 테스트와 소스 계약 테스트만), 실제 기기·실제 파일 시스템에서의 **심볼릭 링크 거절**(`isIntactApk`·`cleanupStaleApks`·`storeVerifiedApk`·`UpdateProvider` — 로컬 JVM 파일 시스템 테스트만; Android `UpdateProvider`는 소스 계약 테스트만), 실제 Wi-Fi에서 **slowloris·과다 연결 503 거절**의 체감(로컬 소켓 테스트만), OPPO Pad Mini(OPD2515)나 다른 기기에서의 설치·실행과 카운트다운 카드의 실제 레이아웃(360dp 예산·문구는 JVM 단위 테스트만), 실제 iPhone 단축어·다른 웹페이지에서의 Host/Origin 403 거절, SAF 파일 선택 화면, 실제 GitHub 릴리스 HTML·실제 영상 앱 미디어 일시정지·알림 소리/무음 채널·진동 패턴 체감, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공).
+v0.1.7에서 실기기로 확인하지 못한 것: **카드 머리 알림 방식 배지**(`AlertMode.badgeWarning`·`alertModeBadge` 렌더링과 경고 색), **선택 칩 TalkBack 읽기**(`a11y_chip_selected`), 실제 GitHub 릴리스 HTML의 태그 열기·태그 이름 경계. v0.1.6에서 실기기로 확인하지 못한 것: **도착 알림 테스트 미리보기**(`AlertMode.previewLine`·`testOutcome` 렌더링), 다른 앱 복귀 시 재렌더(`needsResumeRender`)와 하차 알림 토글 즉시 갱신 체감, Android 실기기의 `UpdateProvider.openFile` `O_NOFOLLOW`·`S_ISREG` 경로(소스 계약 테스트만), 실제 GitHub 릴리스 HTML의 다중 토큰 `rel`. v0.1.5에서 실기기로 확인하지 못한 것: **마지막 JSON 백업 한 줄**(`BackupStamp` — 카드 캡션 렌더링과 실제 클립보드 쓰기 성공/실패 체감), Android 실기기의 링크된 `cache/updates` 거부, 실제 GitHub 릴리스 HTML의 특성 경계(`attrStep`). v0.1.4에서 실기기로 확인하지 못한 것: **단축어 URL 복사 상태 강조**(`CopyNote` — `✓ 복사됨` 버튼·상태 줄·점검 카드 콜아웃의 실제 렌더링과 클립보드 쓰기), 실제 Wi-Fi에서 드립 클라이언트가 있어도 150ms 뒤 서버 슬롯이 풀리는지와 503 거절 소켓 정리, Android에서의 `LinkOption.NOFOLLOW_LINKS` 열기, 실제 GitHub 릴리스 HTML의 인용부호 경계. 앞선 버전부터 이어지는 한계: **탑승 중 시간 보정 한 줄**(`CountdownNote`)과 보정 반영 진행률의 실제 렌더링(문구·계산은 JVM 테스트와 소스 계약 테스트만), 실제 기기·실제 파일 시스템에서의 **심볼릭 링크 거절**(`isIntactApk`·`cleanupStaleApks`·`storeVerifiedApk`·`UpdateProvider` — 로컬 JVM 파일 시스템 테스트만; Android `UpdateProvider`는 소스 계약 테스트만), 실제 Wi-Fi에서 **slowloris·과다 연결 503 거절**의 체감(로컬 소켓 테스트만), OPPO Pad Mini(OPD2515)나 다른 기기에서의 설치·실행과 카운트다운 카드의 실제 레이아웃(360dp 예산·문구는 JVM 단위 테스트만), 실제 iPhone 단축어·다른 웹페이지에서의 Host/Origin 403 거절, SAF 파일 선택 화면, 실제 GitHub 릴리스 HTML·실제 영상 앱 미디어 일시정지·알림 소리/무음 채널·진동 패턴 체감, 공공데이터포털 실시간 도착 API(키 보관 훅만 제공).
 
 ## 라이선스
 

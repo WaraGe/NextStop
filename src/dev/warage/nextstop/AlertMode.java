@@ -42,6 +42,16 @@ public final class AlertMode {
   }
 
   /**
+   * v0.1.7: {@link #badge}를 카드 머리의 상태 배지로 보여 줄 때 경고 색(노랑)을 칠할지.
+   * 진동 + 알림 팝업이 꺼져 아무것도 울리지 않거나(무음), 알림 권한이 없어 상단 알림·소리가
+   * 빠지는(진동만 · 권한 없음) 상태다. 소리만 꺼진 "진동만"은 진동·상단 알림이 그대로 울리므로
+   * 기본 색을 유지한다.
+   */
+  public static boolean badgeWarning(boolean vibratePopupOn, boolean soundOn, boolean notificationsAllowed) {
+    return !vibratePopupOn || !notificationsAllowed;
+  }
+
+  /**
    * v0.1.6: 하차 알림 테스트 카드에 보여 줄 미리보기 한 줄 — 테스트 버튼을 누르면 실제로 무엇이 울리는지.
    * {@link AlightRunner#fire}와 같은 규칙(진동+알림 팝업이 꺼져 있으면 아무것도 울리지 않고 앱 안내만,
    * 알림 권한이 없으면 진동만).

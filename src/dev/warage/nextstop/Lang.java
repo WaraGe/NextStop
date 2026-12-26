@@ -18,6 +18,8 @@ final class Lang {
         return "%s (선택됨)";
       case "a11y_lang_unselected":
         return "%s";
+      case "a11y_chip_selected":
+        return "%s (선택됨)";
       case "a11y_expanded":
         return "%s 펼쳐짐";
       case "a11y_collapsed":

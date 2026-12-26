@@ -1,5 +1,34 @@
 # NextStop — Changelog
 
+## v0.1.7 — 2026-12-26
+
+`versionCode 17` · `versionName 0.1.7` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (17번째 릴리스: 하차 알림 상태 배지 + 선택 칩 접근성 · HTML5 태그 열기(`isAsciiAlpha`) · HTML5 태그 이름 전체 범위 · ASCII 전용 대소문자 비교(`asciiEqualsIgnoreCase`))
+
+### 새 기능 — 하차 알림 상태 배지 + 선택 칩 접근성 (`AlertMode.badgeWarning`, `MainActivity.alertModeBadge`, `Lang` `a11y_chip_selected`)
+- `ALERT ACTIONS · 하차 알림 동작` 카드와 `TEST · 하차 알림 테스트` 카드 머리에 지금 알림 방식 배지를 붙입니다 — `소리 + 진동` / `진동만` / `진동만 · 권한 없음` / `무음`.
+- 무음(진동 + 알림 팝업 꺼짐)이거나 알림 권한이 없으면 배지가 경고 색(`op_warning`)으로 바뀝니다(`AlertMode.badgeWarning`). 소리만 꺼진 `진동만`은 진동·상단 알림이 그대로 울리므로 기본 색을 유지합니다.
+- 토글 콜백의 `render()`(v0.1.6)로 카드 머리 배지·`AlertMode.line` 한 줄·테스트 미리보기가 함께 바로 바뀝니다.
+- 선택 칩(`choiceChip` — 빠른 시작 범위 칩, 노선 칩, 버스 필터 칩, 하차 지점 선택 칩, 미리 알림 선택 칩)이 `setSelected(selected)` + contentDescription `전체 (선택됨)`(`Lang` `a11y_chip_selected`)으로 TalkBack에 선택 상태를 알립니다.
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+1. **`AppUpdater.readHtmlTag` HTML5 태그 열기(tag open) · 종료 태그 열기(end tag open)** — 데이터 상태의 `'<'` 뒤에 ASCII 영문자(`!`·`?`·`/` 제외)가 아니면 HTML5처럼 `'<'`는 그냥 글자이고 다음 글자를 데이터 상태에서 다시 봅니다. 예전에는 `<3 <link rel="canonical" …>`를 한 태그로 삼켜 뒤의 canonical 링크를 놓쳤습니다(앞의 링크 v9.9.9 반환 → 이제 v0.1.7). `</` 다음이 ASCII 영문자가 아니면 bogus comment로 첫 `>`까지 건너뜁니다(`</>`는 그 자리에서 끝).
+2. **`AppUpdater.parseReleaseMetaTag` HTML5 태그 이름 전체 범위** — 예전에는 태그 이름의 앞 ASCII 영문자만 읽고 멈춰 `<link<link rel="canonical" …>`·`<link.x …>`를 `<link>` 요소로 받아들였습니다(HTML5 태그 이름은 `link<link`·`link.x`). 이제 공백·`/`·`>`까지가 태그 이름이고 정확히 `link`/`meta`일 때만 후보입니다(`<link/rel="canonical" …>`는 HTML5처럼 link).
+3. **`AppUpdater` ASCII 전용 대소문자 비교(`asciiEqualsIgnoreCase`)** — 태그 이름·속성 이름·`rel` 토큰·meta `property`/`name` 비교를 `toLowerCase(Locale.ROOT)`·유니코드 접기 대신 ASCII(A–Z)만 접는 헬퍼로 바꿨습니다. 재현: 켈빈 기호(U+212A)가 든 `<link rel="canonical" hrKf="…/releases/tag/v9.9.9">`·`<meta propertK="og:url" …>`가 `href`·`property`로 접혀 가짜 v9.9.9를 받아들였습니다 → 이제 거부. 터키어 점 없는 ı(U+0131)·점 있는 İ(U+0130)·켈빈 기호가 `canonical`·`twitter:url`로 접히지 않습니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- 속성 값 안의 `<!--`·`<![CDATA[`·`<?`는 `attrStep` 상태 기계가 인용부호 안 글자로 처리해 주석/CDATA/선언으로 오인하지 않음(18종 × 청크 1·2·3·7·4096).
+- 태그 열기 9종, 태그 이름·ASCII 접기 13종 × 청크 5종, `asciiEqualsIgnoreCase` 단위 11종, `relHasCanonical`의 `canonıcal`·`canonİcal`·`canonKical` 거부.
+- 재확인: `TriggerServer` U+2028/U+2029/줄바꿈 → 공백·C1 제거·응답 JSON 무 C1·전각 `pre`/`preMin` 거부·Host/Origin 403(같은 출처 200·교차 출처 403·전각 포트 Host 403), `BackupStamp.decode` U+2028/U+2029·전각 거부, `BackupFiles.readFile` `NOFOLLOW_LINKS`·심볼릭 링크 `not_regular`, `RouteStore` U+2028/U+2029/BOM-only 저장값 빈 값 처리, 하드 링크 `.part` 대상 보존, `UpdateProvider.openFile` `O_NOFOLLOW`.
+- 상태: `CopyNote`·`CountdownNote`·`BackupStamp` 한 줄의 360dp 토막 폭 예산, 회전·재생성 시 상태 키 13종 저장·복원, `onResume` 복귀 렌더 뒤 틱 재예약, 알림 토글 즉시 재렌더.
+
+### 테스트
+- `sh tests/run-tests.sh`: **2986 체크** 통과 (v0.1.6 2949 + v0.1.7 감사·개선 37).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 17, versionName 0.1.7, 권한 8개).
+- APK: `NextStop-0.1.7.apk` (560,283 bytes) · SHA-256 `831694ffffda8187517944a16c677f35f4345cc0f21fd1d6c91e247a0629f0fd`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.7.md`, `docs/SOURCES.md` §22, `docs/BENCHMARK.md` §18.
+
 ## v0.1.6 — 2026-12-26
 
 `versionCode 16` · `versionName 0.1.6` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (16번째 릴리스: HTML5 다중 토큰 `rel`(`relHasCanonical`) · 태그 길이 예산을 글자(코드 포인트)로 · C1 제어 문자 정리 · 도착 알림 테스트 미리보기(`previewLine`/`testOutcome`) · 복귀 시 상태 재동기화(`needsResumeRender`) · TOCTOU 방어 보강)

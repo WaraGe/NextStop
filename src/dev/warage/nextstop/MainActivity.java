@@ -424,6 +424,22 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.7: 지금 도착 알림 방식(소리 + 진동 / 진동만 / 무음 / 진동만 · 권한 없음)을 카드 머리의
+   * 상태 배지로 보여 준다. 무음(진동 + 알림 팝업 꺼짐)이나 알림 권한이 없으면 경고 색으로 눈에 띄게
+   * 하고, 설정을 바꾸면 토글 콜백의 render()로 카드 머리 배지와 아래 한 줄이 함께 바로 바뀐다.
+   */
+  private TextView alertModeBadge() {
+    boolean vib = boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP);
+    boolean sound = boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND);
+    boolean allowed = AlightRunner.notificationsAllowed(this);
+    boolean warn = AlertMode.badgeWarning(vib, sound, allowed);
+    return tag(
+        AlertMode.badge(vib, sound, allowed),
+        warn ? R.color.op_warning : R.color.op_primary,
+        warn ? R.color.op_warning_container : R.color.op_primary_container);
+  }
+
+  /**
    * v0.1.1: 정수 설정값을 getAll()로 읽어 해석한다. 예전의 typed getInt 호출은
    * 저장된 값의 타입이 어긋나면(문자열·불리언 등) ClassCastException으로 화면을 그리다 앱을 죽였다.
    * boolSetting을 v0.0.2에서 getAll()로 바꿔 둔 것과 같은 이유다.
@@ -783,6 +799,9 @@ public final class MainActivity extends Activity {
     t.setGravity(Gravity.CENTER);
     t.setClickable(true);
     t.setFocusable(true);
+    // v0.1.7: TalkBack이 "전체"인지 "전체 (선택됨)"인지 읽어 주도록 선택 상태를 알린다.
+    t.setSelected(selected);
+    t.setContentDescription(selected ? Lang.f("a11y_chip_selected", label) : label);
     t.setOnClickListener(v -> onClick.run());
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     lp.setMargins(0, 0, dp(8), 0);
@@ -3112,7 +3131,8 @@ public final class MainActivity extends Activity {
 
   private void buildAlertCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
-    Views.cardHeader(card, "ALERT ACTIONS", "하차 알림 동작", "하차 시점과 미리 알림에서 할 일을 정합니다.");
+    // v0.1.7: 카드 머리에 지금 알림 방식 배지를 두어 토글을 만지기 전에도 소리·진동 상태를 바로 보게 한다.
+    Views.cardHeaderBadge(card, "ALERT ACTIONS", alertModeBadge(), "하차 알림 동작", "하차 시점과 미리 알림에서 할 일을 정합니다.");
     Views.toggleRow(card, "영상·미디어 일시정지",
         "KEYCODE_MEDIA_PAUSE 정지 키를 먼저 보내고, 안 되면 오디오 포커스를 잠깐 가져와 재생을 멈춥니다.",
         boolSetting(AlightSettings.KEY_MEDIA_PAUSE, AlightSettings.DEFAULT_MEDIA_PAUSE),
@@ -3216,7 +3236,8 @@ public final class MainActivity extends Activity {
 
   private void buildTestCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
-    Views.cardHeader(card, "TEST", "하차 알림 테스트", "설치 직후 이 버튼으로 영상 일시정지·진동·알림 팝업을 바로 확인하세요. 재생 중인 영상이 있으면 함께 멈춥니다.");
+    // v0.1.7: 테스트 카드 머리에도 지금 알림 방식 배지를 두어 미리보기 한 줄과 함께 한눈에 보게 한다.
+    Views.cardHeaderBadge(card, "TEST", alertModeBadge(), "하차 알림 테스트", "설치 직후 이 버튼으로 영상 일시정지·진동·알림 팝업을 바로 확인하세요. 재생 중인 영상이 있으면 함께 멈춥니다.");
     // v0.1.6: 지금 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)에서 테스트가 실제로 무엇을 울리는지 먼저 알려 준다.
     Views.caption(card, AlertMode.previewLine(
         boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
