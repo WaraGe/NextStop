@@ -66,20 +66,29 @@ final class AlightRunner {
     return c.getApplicationContext().getSharedPreferences(AlightSettings.PREFS, Context.MODE_PRIVATE);
   }
 
+  /**
+   * v0.1.1: 설정값을 getAll()로 읽는다. typed getString은 저장 타입이 어긋나면
+   * ClassCastException으로 하차 알림 도중 앱을 죽일 수 있다.
+   */
+  private static String prefText(Context c, String key) {
+    Object v = prefs(c).getAll().get(key);
+    return AlightSettings.prefText(v);
+  }
+
   static boolean mediaPauseEnabled(Context c) {
     return AlightSettings.parseBool(
-        prefs(c).getString(AlightSettings.KEY_MEDIA_PAUSE, null), AlightSettings.DEFAULT_MEDIA_PAUSE);
+        prefText(c, AlightSettings.KEY_MEDIA_PAUSE), AlightSettings.DEFAULT_MEDIA_PAUSE);
   }
 
   static boolean vibratePopupEnabled(Context c) {
     return AlightSettings.parseBool(
-        prefs(c).getString(AlightSettings.KEY_VIBRATE_POPUP, null), AlightSettings.DEFAULT_VIBRATE_POPUP);
+        prefText(c, AlightSettings.KEY_VIBRATE_POPUP), AlightSettings.DEFAULT_VIBRATE_POPUP);
   }
 
   /** v0.0.3: 알림 소리 설정(기본 켜짐). 꺼져 있으면 무음 알림 채널을 쓴다. */
   static boolean alertSoundEnabled(Context c) {
     return AlightSettings.parseBool(
-        prefs(c).getString(AlightSettings.KEY_ALERT_SOUND, null), AlightSettings.DEFAULT_ALERT_SOUND);
+        prefText(c, AlightSettings.KEY_ALERT_SOUND), AlightSettings.DEFAULT_ALERT_SOUND);
   }
 
   /** 지금 게시할 알림 채널 ID. 소리 설정이 꺼져 있으면 무음 채널. */
@@ -89,7 +98,7 @@ final class AlightRunner {
 
   /** v0.0.4: 도착 알림 진동 패턴 id(기본·강하게·길게·짧게). 모르는 저장값은 기본. */
   static String vibratePatternId(Context c) {
-    return VibrationChoice.normalize(prefs(c).getString(AlightSettings.KEY_VIBRATE_PATTERN, null));
+    return VibrationChoice.normalize(prefText(c, AlightSettings.KEY_VIBRATE_PATTERN));
   }
 
   /** 하차 알림을 실행하고 영상 일시정지 결과를 돌려준다. */

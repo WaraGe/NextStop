@@ -36,6 +36,15 @@ public final class AlightSettings {
   public static final int DEFAULT_PRE_VALUE = 1;
   public static final boolean DEFAULT_GPS = false;
 
+  /**
+   * v0.1.1: SharedPreferences.getAll()로 읽은 값을 문자열로 안전하게 해석한다.
+   * null이면 null, 다른 타입(숫자·불리언)이면 String.valueOf로 넘긴다 —
+   * typed getString은 저장 타입이 어긋나면 ClassCastException을 던진다.
+   */
+  public static String prefText(Object raw) {
+    return raw == null ? null : String.valueOf(raw);
+  }
+
   /** "1"/"true"/"on" → true. null/빈 값이면 기본값. */
   public static boolean parseBool(String raw, boolean fallback) {
     if (raw == null) return fallback;
@@ -78,6 +87,31 @@ public final class AlightSettings {
     return p == null ? DEFAULT_PORT : p;
   }
 
+  /**
+   * v0.1.1: SharedPreferences.getAll()로 읽은 값을 정수로 안전하게 해석한다.
+   *
+   * <p>Android의 {@code getInt(key, default)}는 저장된 값이 다른 타입(문자열·불리언)이면
+   * ClassCastException으로 앱을 죽인다. {@code getAll()} 맵의 값을 이 함수로 풀면 타입이 어긋난
+   * 값도 기본값으로 조용히 넘어간다. 앞뒤 공백은 허용하되 부호 "+"·전각 숫자·소수·공백 섞인
+   * 숫자는 거절한다.
+   */
+  public static int intPref(Object raw, int fallback) {
+    if (raw == null) return fallback;
+    String s = String.valueOf(raw).trim();
+    if (s.isEmpty() || s.length() > 9) return fallback;
+    int start = s.charAt(0) == '-' ? 1 : 0;
+    if (start == s.length()) return fallback;
+    for (int i = start; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return fallback;
+    }
+    try {
+      return Integer.parseInt(s);
+    } catch (NumberFormatException e) {
+      return fallback;
+    }
+  }
+
   public static int normalizePreMode(int mode) {
     return mode == RideCountdown.MODE_MINUTES ? RideCountdown.MODE_MINUTES : RideCountdown.MODE_STOPS;
   }
@@ -99,12 +133,38 @@ public final class AlightSettings {
    * <p>노선 데이터에 중간 정류장이 없거나(stops 0) 승차·하차 두 정류장만 적혀 1개로 세어지는
    * 구간(예: 노포→석계·양산→해운대 시외버스)은 "1정거장 전"이 출발 직후 첫 틱에 바로 울려
    * 버린다. 정거장 수를 모를 때처럼 분 단위 미리 알림으로 대신한다(최소 2분).
+   *
+   * <p>v0.1.1: 구간 길이(예상 분)까지 보는 {@link #preAlertPlan(int, int, int, int)}에 위임한다.
    */
   public static int[] preAlertPlan(int stops, int mode, int value) {
+    return preAlertPlan(stops, 0, mode, value);
+  }
+
+  /**
+   * v0.1.1: 구간 길이(정거장 수 {@code stops}, 예상 {@code minutes})까지 보고 미리 알림 계획을 정한다.
+   *
+   * <ul>
+   *   <li>정거장 모드에서 stops ≤ 1 → 분 모드(최소 2분)로 대체(기존 규칙).
+   *   <li>정거장 모드에서 미리 알림 값 ≥ stops → {@code stops - 1}로 낮춤. 예전에는 2정거장 구간에
+   *       "2정거장 전"을 고르면 출발 0.5초 뒤 첫 틱에 바로 울렸다.
+   *   <li>분 모드에서 미리 알림 값 ≥ 예상 분 → 최대 {@code minutes - 1}로 낮춤(최소 1분). 예전에는
+   *       2분짜리 1정거장 구간이 "2분 전"으로 바뀌어 출발하자마자 울렸다.
+   *   <li>{@code minutes ≤ 0}이면(길이를 모르면) 위 분 모드 낮춤은 하지 않는다(하위 호환).
+   * </ul>
+   */
+  public static int[] preAlertPlan(int stops, int minutes, int mode, int value) {
     int m = normalizePreMode(mode);
     int v = normalizePreValue(m, value);
-    if (m == RideCountdown.MODE_STOPS && stops <= 1) {
-      return new int[] {RideCountdown.MODE_MINUTES, Math.max(2, Math.min(30, v == 1 ? 2 : v))};
+    if (m == RideCountdown.MODE_STOPS) {
+      if (stops <= 1) {
+        m = RideCountdown.MODE_MINUTES;
+        v = Math.max(2, Math.min(30, v == 1 ? 2 : v));
+      } else if (v >= stops) {
+        v = stops - 1;
+      }
+    }
+    if (m == RideCountdown.MODE_MINUTES && minutes > 0 && v >= minutes) {
+      v = Math.max(1, minutes - 1);
     }
     return new int[] {m, v};
   }

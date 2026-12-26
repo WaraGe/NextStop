@@ -3,19 +3,18 @@
 [한국어](README.md) | **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **Busan · Yangsan alight alerts & video pause** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.0 release notes](docs/releases/v0.1.0.md) · [v0.0.9 release notes](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md)
+[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.1 release notes](docs/releases/v0.1.1.md) · [v0.1.0 release notes](docs/releases/v0.1.0.md) · [v0.0.9 release notes](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md)
 
 NextStop helps you get off at the right stop. Pick a Busan/Yangsan subway station or bus stop, start a countdown,
 and NextStop **pauses the video you are watching, vibrates and pops an alert** when you arrive. On a tablet without
 GPS (OPPO Pad Mini OPD2515) an **iPhone Shortcuts location automation** can call NextStop's local webhook instead.
 
-Current version: **v0.1.0** (`versionCode 10`).
+Current version: **v0.1.1** (`versionCode 11`).
 
-> **v0.1.0 — app info & diagnostics summary badge · final regression audit · v0.1.0 minor milestone**
-> - **App info · diagnostics card (`AppSummary`)**: the settings tab now ends with an `APP · app info · diagnostics` card. It shows a **one-line summary badge** `v0.1.0 · 8 permissions · 166 stations · 15 routes · my routes N` next to the version (`v0.1.0 · 10`), declared permission count (8 · no storage permission), saved route count, built-in data (7 subway lines · 166 stations · 15 curated bus routes) and saved data (★ favorites · recent · aliases). Nothing is hard-coded: every number is read from the installed package info, manifest permissions, built-in data and stores.
-> - **SAF backup export success notice**: exporting to a file or copying the backup now splits the exported counts into **routes · ★ favorites · recent · aliases**.
-> - **Deep regression audit fixes (reproduced + regression tests)**: JSON `\uXXXX` escapes in `AppUpdater` and `BackupCodec` accepted signs (`\u+123`, `\u-123`) and full-width digits; they now require exactly four ASCII hex digits, and a leading `+` on a JSON number is rejected too. `BackupCodec` now drops unpaired surrogates on export as well, so export → parse → export is byte-identical from the first round. Update cleanup is scoped to `NextStop-` prefixed files: other apps' `.apk` · `.idsig` · `.part` files are preserved while stale `NextStop-*.apk.idsig` companions are removed too (`storeVerifiedApk`'s `.part` cleanup is prefix-guarded as well). An open dialog is no longer closed on a system night/day switch — `restyleActiveDialog()` repaints its background, texts, fields, buttons and chips in place, and `presentDialog` detaches the previous dialog before dismissing it so its dismiss listener cannot clear the new palette hooks.
-> - **Verified**: `sh tests/run-tests.sh` (JVM + live sockets + local HTTP stubs, **2398 checks**), `zipalign -c 4`, `apksigner verify` (existing v3-only key), `aapt dump badging` (versionCode 10, 8 permissions). README in 6 languages (Korean primary).
+> **v0.1.1 — Shortcut setup check · HTML comment/DOCTYPE fallback scan fix · short-trip pre-alert fix**
+> - **Shortcut setup check (`ShortcutCheck`)**: the `SHORTCUTS GUIDE` card in the settings tab now starts with a **`Shortcut check 4/4`** badge and callout that checks the four things the iPhone Shortcuts webhook needs: the trigger server running (off / starting / start failed), the token format (32 lowercase hex), an iPhone-reachable LAN address (Wi-Fi or hotspot) and notification permission. It summarises them in one line (`Server running · Token OK · 1 LAN address · Notifications allowed`) and adds a fix for every failed item (turn the server on, change the port, re-issue the token, connect Wi-Fi/hotspot, allow notifications). Every value is read from live state when the screen is drawn.
+> - **Deep audit fixes (reproduced + regression tests)**: the fallback `/releases/tag/` scan in `AppUpdater.readHtmlTag` no longer picks links inside HTML comments (`<!-- … -->`), `<!DOCTYPE>`/`<![CDATA[…]]>` declarations or `<?…?>` processing instructions; it skips them with the same rules as the tag scanner. HTML5 empty comments `<!-->` and `<!--->` now close immediately (they used to swallow the rest of the page and hide the real canonical link), and `>` inside a quoted attribute still never ends a tag. The subway tab now goes through `preAlertPlan` too, so a 1-stop trip (Seomyeon → Bujeon, 2 minutes) no longer fires "1 stop before" right after boarding (the first tick at 0.5 s) — a pre-alert value at or above the trip length is lowered by one step (1-stop trips fall back to minutes). Settings whose stored type is wrong no longer crash the screen with `ClassCastException` (`pre_mode`, `pre_value`, vibration pattern, API key now read via `getAll()` + `AlightSettings.intPref()`).
+> - **Verified**: `sh tests/run-tests.sh` (JVM + live sockets + local HTTP stubs, **2486 checks**), `zipalign -c 4`, `apksigner verify` (existing v3-only key), `aapt dump badging` (versionCode 11, 8 permissions). README in 6 languages (Korean primary).
 
 ## Tabs & sections
 
@@ -48,7 +47,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (2398 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (2486 checks)
 ```
 
 Sign (APK Signature Scheme v3 only, minSdk 28):
@@ -58,7 +57,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.0.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.1.apk nextstop-unsigned.apk
 ```
 
 The release keystore lives outside the repository at `/workspace/nextstop-keystore/` (never commit `*.jks` or
@@ -82,6 +81,7 @@ src/dev/warage/nextstop/
   BackupCodec.java         JSON backup/restore codec (saved routes · rides · nicknames, schema 1, merge/overwrite, top-level members only · depth 64 v0.0.9, strict \uXXXX · idempotent export v0.1.0) — pure Java (v0.0.6)
   BackupFiles.java         SAF backup file export/import helper (suggested name · 4MB cap · strict UTF-8) — pure Java (v0.0.9)
   AppSummary.java          app info/diagnostics one-line badge and backup export summary text — pure Java (v0.1.0)
+  ShortcutCheck.java       shortcut webhook setup check (server · token · LAN address · notification permission 4/4 badge, callout and fix hints) — pure Java (v0.1.1)
   VibrationChoice.java     arrival vibration patterns (standard · strong · long · short) — pure Java (v0.0.4)
   ClockText.java           estimated arrival HH:MM (v0.0.2)
   RideCountdown.java       countdown state machine (pre-alert / alight / pause / cancel; no events while paused)
@@ -109,7 +109,7 @@ for symmetry; the gate-free transfer at Nopo and YangsanJungang on the Yangsan L
 2026-12-24 announcement. Bus and coach examples were verified on 2026-12-26 from public sources listed in
 [docs/SOURCES.md](docs/SOURCES.md). Timetables and fares change; always check the operator's official information.
 
-Not verified on a physical device at v0.1.0: installing/running on an OPPO Pad Mini (OPD2515) or other device, the **App info · diagnostics card and its one-line summary badge**, live dialog palette refresh while a system night/day switch happens with a dialog open (JVM unit tests and source-contract tests only), the **SAF export to file / import from file** flow (system document picker, suggested name `NextStop-backup-YYYYMMDD-HHmm.json`, choosing the save location, rejecting files over 4MB, messages for non-UTF-8 and empty files, and the result surviving recreation/rotation while the picker is open — JVM unit tests and source-contract tests only), real GitHub release HTML tag extraction (local HTTP stub only), a real iPhone Shortcuts automation calling the complete URL and per-address LAN [Test] on the same Wi-Fi/hotspot, media pause, quiet alert channel and vibration feel in real video apps, and the live public-data-portal arrival API (only the key storage hook is provided).
+Not verified on a physical device at v0.1.1: rendering of the **shortcut setup check badge and callout** and the live state of its four items (server start failure reason · LAN address detection · Android 13+ notification permission), when the pre-alert actually rings on a short subway hop (Seomyeon → Bujeon etc.; state-machine unit tests only), installing/running on an OPPO Pad Mini (OPD2515) or other device, the **App info · diagnostics card and its one-line summary badge**, live dialog palette refresh while a system night/day switch happens with a dialog open (JVM unit tests and source-contract tests only), the **SAF export to file / import from file** flow (system document picker, suggested name `NextStop-backup-YYYYMMDD-HHmm.json`, choosing the save location, rejecting files over 4MB, messages for non-UTF-8 and empty files, and the result surviving recreation/rotation while the picker is open — JVM unit tests and source-contract tests only), real GitHub release HTML tag extraction (local HTTP stub only), a real iPhone Shortcuts automation calling the complete URL and per-address LAN [Test] on the same Wi-Fi/hotspot, media pause, quiet alert channel and vibration feel in real video apps, and the live public-data-portal arrival API (only the key storage hook is provided).
 
 ## License
 

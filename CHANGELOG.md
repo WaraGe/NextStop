@@ -1,5 +1,36 @@
 # NextStop — Changelog
 
+## v0.1.1 — 2026-12-26
+
+`versionCode 11` · `versionName 0.1.1` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (11번째 릴리스: v0.1.0 심층 QA·회귀 감사 + 실용 개선)
+
+### 새 기능 — 단축어 웹훅 설정 점검 요약 (`ShortcutCheck`, `MainActivity`)
+- 연동·설정 탭 `SHORTCUTS GUIDE`(iPhone 단축어 설정 5단계) 카드 맨 위에 **`단축어 점검 4/4`** 배지와 콜아웃을 추가했습니다.
+  **서버 실행(꺼짐·시작 중·시작 실패 구분) · 토큰 형식(32자리 16진) · iPhone 접속 LAN 주소(Wi-Fi/핫스팟) · 알림 권한** 4가지를
+  `서버 실행 중 · 토큰 정상 · LAN 주소 1개 · 알림 권한 허용`처럼 한 줄로 요약하고, 실패한 항목마다 해결 안내(서버 켜기, 포트 바꾸기,
+  토큰 새로 만들기, Wi-Fi/핫스팟 연결, 알림 허용)를 붙입니다. 값은 그릴 때마다 실제 서비스·토큰·네트워크 주소·권한에서 읽습니다.
+- 순수 Java `ShortcutCheck`가 배지·제목·요약·해결 안내와 배지 폭 추정(`badgeWidthDp`)을 담당해 JVM 테스트가 모든 조합과 360dp 폭(≈98.5dp ≤ 288dp)을 검증합니다.
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+- **`AppUpdater.readHtmlTag` 폴백 스캔이 주석·선언·처리 명령어 안 링크를 집어감**: canonical/og:url 태그 스캐너는 주석·`<!DOCTYPE>`·`<?…?>`를 건너뛰었지만, 첫 `/releases/tag/` 링크를 찾는 폴백 KMP는 문서 전체 바이트를 그대로 훑어 `<!-- /releases/tag/v9.9.9 -->`·`<!DOCTYPE …>`·`<?…?>`·`<![CDATA[…]]>` 안의 링크를 버전으로 받아들였습니다. 이제 폴백도 같은 규칙으로 건너뛰고, 건너뛰는 구역이 부분 일치를 끊도록 진행 중이던 마커·태그 후보를 버립니다. 닫히지 않은 주석·PI는 문서 끝까지 건너뜁니다.
+- **HTML5 빈 주석 `<!-->` · `<!--->`**: 여는 즉시 닫히는 빈 주석을 문서 끝까지 삼켜 뒤의 canonical 링크를 놓치던 문제를 고쳤습니다(보통 주석 `<!---->`·`<!-- x -->`는 그대로 건너뜀).
+- **짧은 구간에서 미리 알림이 출발 직후 바로 울리던 문제 (`AlightSettings.preAlertPlan`, `MainActivity`)**: 지하철 탭이 버스와 달리 `preAlertPlan`을 거치지 않아 1정거장 구간(1호선 서면→부전, 2분)의 기본 "1정거장 전"이 출발 0.5초 뒤 첫 틱에 바로 울렸고, 2정거장 구간의 "2정거장 전"도 마찬가지였습니다. 지하철도 `preAlertPlan(정거장 수, 예상 분, 모드, 값)`을 거치게 하고, 정거장 모드는 값 ≥ 정거장 수일 때 `정거장 수 - 1`로, 분 모드는 값 ≥ 예상 분일 때 `예상 분 - 1`(최소 1분)로 낮춥니다. 선택 카드의 미리 알림 문구는 실제 적용될 계획을 보여 주고, 자동 조정이면 `(짧은 구간이라 자동 조정)`을 붙입니다.
+- **설정 저장값 타입 불일치 `ClassCastException` (`AlightSettings.intPref`, `MainActivity`)**: `pre_mode`·`pre_value`(getInt), 진동 패턴·API 키(getString)를 `getAll()`+`intPref`/`stringSetting`으로 읽어, 타입이 어긋난 저장값에도 죽지 않게 했습니다. `intPref`는 앞뒤 공백만 허용하고 `+3`·전각 숫자·소수·불리언·10자리 이상은 기본값으로 처리합니다. 하차 알림(`AlightRunner`)·서비스(`NextStopService`)의 불리언 설정·패턴·토큰 읽기도 `getAll()` + `AlightSettings.prefText`로 타입 안전하게 바꿨습니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- **`readHtmlTag` 선형 시간**: 1.4MB 주석 안 마커 10만 개, 1.5MB 단일 태그(넘침), 3만 개 `<meta>` 태그, 40k 태그 페이지가 수십 ms에 끝남. 청크 1·2·3·7·4096에서 같은 결과. 인용 속성 안 `>`(`title="a>b"`, `content="/releases/tag/v0.1.0?x=>"`)와 인용 속성 안의 `<!--` 경계.
+- **고정 시드 퍼지 1,500회**: 무작위 문자열을 `readHtmlTag`·`parseReleaseJson`·`BackupCodec.parse`·`RouteCodec.decode/dec`·`UrlBuilder.parseQuery`·`TriggerServer.respond`·`MetroData.search`·`AppUpdater.summarizeBody/tagFromReleaseLocation`·`BackupFiles.decode`에 넣어 예외 0건, `RouteStore`/`RideBook` 손상 저장값에도 예외 0건.
+- **`preAlertPlan` 경계**: 2·3정거장 × 값 1·2, 1정거장 2분/14분, 4분·20분·1분 × "10분 전", 길이 미상(0분).
+- **`ShortcutCheck`**: 4항목 통과/서버 꺼짐·시작 중·시작 실패/토큰 이상/LAN 0·3개/알림 권한 없음, 해결 안내, 수정 불가 목록, 360dp 배지 폭.
+- 감사용 스트레스 프로브(별도): `TriggerServer` 16 슬롯 포화 503 · 200 동시 요청 전부 200/503 · 같은 포트 즉시 재시작 20/20 · 같은 포트 두 번째 서버 거부 · 20KB 요청 줄 431 · 종료 후 서버 스레드 0.
+
+### 테스트
+- `sh tests/run-tests.sh`: **2486 체크** 통과 (v0.1.0 2398 + v0.1.1 감사·개선 88).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 11, versionName 0.1.1, 권한 8개).
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.1.md`.
+
 ## v0.1.0 — 2026-12-26
 
 `versionCode 10` · `versionName 0.1.0` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (10번째 릴리스: 0.0.9 → 0.1.0 마이너 도약)

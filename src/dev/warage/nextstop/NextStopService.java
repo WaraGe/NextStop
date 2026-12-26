@@ -171,10 +171,15 @@ public final class NextStopService extends Service {
     return c.getApplicationContext().getSharedPreferences(AlightSettings.PREFS, Context.MODE_PRIVATE);
   }
 
+  /** v0.1.1: 설정값을 getAll()로 읽어 저장 타입이 어긋나도 ClassCastException이 나지 않게 한다. */
+  private static String prefText(Context c, String key) {
+    return AlightSettings.prefText(prefs(c).getAll().get(key));
+  }
+
   /** 설치당 한 번 만드는 32자리 16진 트리거 토큰. */
   public static String ensureToken(Context c) {
     SharedPreferences p = prefs(c);
-    String token = p.getString(AlightSettings.KEY_TOKEN, null);
+    String token = AlightSettings.prefText(p.getAll().get(AlightSettings.KEY_TOKEN));
     if (AlightSettings.isTokenFormat(token)) return token;
     byte[] raw = new byte[16];
     new SecureRandom().nextBytes(raw);
@@ -199,11 +204,11 @@ public final class NextStopService extends Service {
   }
 
   public static boolean serverWanted(Context c) {
-    return AlightSettings.parseBool(prefs(c).getString(AlightSettings.KEY_SERVER_WANTED, null), false);
+    return AlightSettings.parseBool(prefText(c, AlightSettings.KEY_SERVER_WANTED), false);
   }
 
   public static boolean gpsWanted(Context c) {
-    return AlightSettings.parseBool(prefs(c).getString(AlightSettings.KEY_GPS, null), AlightSettings.DEFAULT_GPS);
+    return AlightSettings.parseBool(prefText(c, AlightSettings.KEY_GPS), AlightSettings.DEFAULT_GPS);
   }
 
   private static void launch(Context c, Intent i) {

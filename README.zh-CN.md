@@ -3,19 +3,18 @@
 [한국어](README.md) | [English](README.en.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下车提醒与视频暂停** — 纯 Java 安卓应用（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.0 发布说明](docs/releases/v0.1.0.md) · [v0.0.9 发布说明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.1 发布说明](docs/releases/v0.1.1.md) · [v0.1.0 发布说明](docs/releases/v0.1.0.md) · [v0.0.9 发布说明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
 
 NextStop 帮你在正确的站下车：选择釜山/梁山的城市轨道交通车站或公交站并开始倒计时，到达时 NextStop 会
 **暂停正在播放的视频，并振动、弹出提醒**。在没有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 快捷指令的位置自动化**调用 NextStop 的本地 Webhook。
 
-当前版本：**v0.1.0**（`versionCode 10`）。
+当前版本：**v0.1.1**（`versionCode 11`）。
 
-> **v0.1.0 — 应用信息·诊断摘要徽章 · 最终回归审计 · v0.1.0 小版本跃迁**
-> - **应用信息 · 诊断卡片（`AppSummary`）**：设置标签页末尾新增 `APP · 应用信息 · 诊断` 卡片。显示 **一行摘要徽章** `v0.1.0 · 权限 8 项 · 166 站 · 15 条线路 · 我的线路 N 条`，以及版本（`v0.1.0 · 10`）、声明的权限数（8 项 · 无存储权限）、我的线路数、内置数据（地铁 7 条线路 · 166 个车站 · 精选公交 15 条线路）和我的保存（★收藏·最近·昵称）。数值不硬编码，每次都从已安装包信息、清单权限、内置数据和存储计算。
-> - **SAF 备份导出成功提示**：导出到文件·备份复制成功文案会分别显示实际导出的 **线路数 · ★收藏数 · 最近数 · 昵称数**。
-> - **深度回归审计修正（复现 + 回归测试）**：`AppUpdater`·`BackupCodec` 的 JSON `\uXXXX` 转义曾接受正负号（`\u+123`·`\u-123`）和全角数字，现改为只接受 4 位 ASCII 十六进制，并拒绝 JSON 数字前的 `+`。`BackupCodec` 在导出时也丢弃孤立代理项，导出→解析→再导出从第一轮起字节一致。更新清理限定为 `NextStop-` 前缀文件，保留其他应用的 `.apk`·`.idsig`·`.part`，并一并删除过期的 `NextStop-*.apk.idsig`（`storeVerifiedApk` 的 `.part` 清理也加前缀保护）。系统深浅色切换时不再关闭已打开的对话框，而由 `restyleActiveDialog()` 立即重绘背景·文字·输入框·按钮·选择芯片的颜色；打开新对话框时先解除旧引用，避免旧 dismiss 监听器清掉新调色板钩子。
-> - **验证**：`sh tests/run-tests.sh`（JVM + 真实套接字 + 本地 HTTP 桩，**2398 项检查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 密钥）、`aapt dump badging`（versionCode 10、8 项权限）。6 种语言 README（韩语为主）。
+> **v0.1.1 — 快捷指令 Webhook 设置检查 · HTML 注释/DOCTYPE 回退扫描修复 · 短区间提醒修复**
+> - **快捷指令设置检查（`ShortcutCheck`）**：设置标签页的 `SHORTCUTS GUIDE` 卡片顶部新增 **`快捷指令检查 4/4`** 徽章和提示框，检查 iPhone 快捷指令 Webhook 所需的 4 项：触发服务器是否运行（关闭·启动中·启动失败）、令牌格式（32 位小写十六进制）、iPhone 可访问的局域网地址（Wi-Fi/热点）和通知权限。通过时一行摘要 `服务器运行中 · 令牌正常 · 局域网地址 1 个 · 已允许通知`，失败项逐条给出解决办法（打开服务器、更换端口、重新生成令牌、连接 Wi-Fi/热点、允许通知）。所有数值都在绘制时从实际状态读取。
+> - **深度审计修复（复现 + 回归测试）**：`AppUpdater.readHtmlTag` 的回退 `/releases/tag/` 扫描不再抓取 HTML 注释（`<!-- … -->`）、`<!DOCTYPE>`/`<![CDATA[…]]>` 声明和 `<?…?>` 处理指令中的链接；HTML5 空注释 `<!-->` 和 `<!--->` 现在立即闭合（以前会吞掉后面的真正 canonical 链接），引号属性内的 `>` 仍然不会截断标签。地铁标签页也改走 `preAlertPlan`，1 站区间（西面 → 釜田，2 分钟）的“1 站前”不再在出发后立刻（0.5 秒的第一个 tick）响起——预提醒值大于等于区间长度时降低一档（1 站区间改为按分钟）。存储类型错乱的设置（`pre_mode`、`pre_value`、振动模式、API 密钥）改用 `getAll()` + `AlightSettings.intPref()` 读取，不再因 `ClassCastException` 崩溃。
+> - **验证**：`sh tests/run-tests.sh`（JVM + 真实套接字 + 本地 HTTP 桩，**2486 项检查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 密钥）、`aapt dump badging`（versionCode 11，8 个权限）。README 6 种语言（韩语优先）。
 
 ## 标签页与分区
 
@@ -48,7 +47,7 @@ NextStop 帮你在正确的站下车：选择釜山/梁山的城市轨道交通�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（2398 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（2486 项检查）
 ```
 
 签名（仅 APK Signature Scheme v3，minSdk 28）：
@@ -58,7 +57,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.0.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.1.apk nextstop-unsigned.apk
 ```
 
 发布用 keystore 位于仓库之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -82,6 +81,7 @@ src/dev/warage/nextstop/
   BackupCodec.java         JSON 备份·恢复编解码（我的线路·乘车·昵称，schema 1，合并/覆盖，仅最上层成员·深度 64 v0.0.9，严格 \uXXXX·幂等导出 v0.1.0）— 纯 Java（v0.0.6）
   BackupFiles.java         SAF 备份文件导出/导入助手（建议文件名·4MB 上限·严格 UTF-8）— 纯 Java（v0.0.9）
   AppSummary.java          应用信息·诊断一行摘要徽章与备份导出摘要文案 — 纯 Java（v0.1.0）
+  ShortcutCheck.java       快捷指令 Webhook 设置检查（服务器·令牌·局域网地址·通知权限 4/4 徽章、提示框与解决办法）— 纯 Java（v0.1.1）
   VibrationChoice.java     到达振动模式 4 种（标准·强·长·短）— 纯 Java（v0.0.4）
   ClockText.java           预计到达时刻 HH:MM（v0.0.2）
   RideCountdown.java       倒计时状态机（提前提醒 / 下车 / 暂停 / 取消，暂停中不产生事件）
@@ -102,7 +102,7 @@ docs/releases/             各版本发布说明
 
 地铁车站列表来自各线路的韩文维基百科车站表；梁山线与 2 号线梁山中央的开通状态（2026-12-31）依据 2026-12-11 至 24 日报道的釜山交通公社/釜山市公告。预计时间是公开的全线耗时换算为各线路平均速度的近似值（1 号线 0.52 · 2 号线 0.51 · 3 号线 0.50 · 4 号线 0.52 · 东海线 0.84 · 釜山–金海轻轨 0.60 · 梁山线 0.50 km/分），不含换乘与候车时间。换乘提示依据车站表的换乘标记并核对对称；梁山线老圃·梁山中央免出闸换乘来自釜山交通公社 2026-12-24 公告。公交与城际大巴示例于 2026-12-26 依据公开资料核实，来源见 [docs/SOURCES.md](docs/SOURCES.md)。时刻表与票价会变化，乘车前请确认运营方的官方信息。
 
-v0.1.0 未在真机验证的内容：OPPO Pad Mini（OPD2515）或其他设备上的安装与运行与 **应用信息 · 诊断卡片·一行摘要徽章**、系统深浅色切换时已打开对话框的即时调色板重绘（仅 JVM 单元测试与源码契约测试）、**SAF 导出到文件·从文件导入**（系统文件选择界面、建议文件名 `NextStop-backup-YYYYMMDD-HHmm.json`、选择保存位置、拒绝超过 4MB 的文件、非 UTF-8 与空文件提示、文件选择中旋转/重建后结果继续 — 仅 JVM 单元测试与源码契约测试）、真实 GitHub 发布页 HTML 的标签提取（仅本地 HTTP 桩测试）、真实 iPhone 快捷指令调用完整 URL 与同 Wi‑Fi/热点下 LAN 地址 [连接测试]、真实视频 App 的媒体暂停·提醒声音/静音渠道·振动感、公共数据门户实时到达 API（仅提供密钥保存入口）。
+v0.1.1 未在真机验证的内容：**快捷指令设置检查徽章与提示框**的实际渲染及 4 项检查在真机上的状态（服务器启动失败原因 · LAN 地址检测 · Android 13+ 通知权限）、短地铁区间（西面→釜田等）事前提醒的实际响起时机（仅状态机单元测试）、OPPO Pad Mini（OPD2515）或其他设备上的安装与运行与 **应用信息 · 诊断卡片·一行摘要徽章**、系统深浅色切换时已打开对话框的即时调色板重绘（仅 JVM 单元测试与源码契约测试）、**SAF 导出到文件·从文件导入**（系统文件选择界面、建议文件名 `NextStop-backup-YYYYMMDD-HHmm.json`、选择保存位置、拒绝超过 4MB 的文件、非 UTF-8 与空文件提示、文件选择中旋转/重建后结果继续 — 仅 JVM 单元测试与源码契约测试）、真实 GitHub 发布页 HTML 的标签提取（仅本地 HTTP 桩测试）、真实 iPhone 快捷指令调用完整 URL 与同 Wi‑Fi/热点下 LAN 地址 [连接测试]、真实视频 App 的媒体暂停·提醒声音/静音渠道·振动感、公共数据门户实时到达 API（仅提供密钥保存入口）。
 
 ## 许可证
 

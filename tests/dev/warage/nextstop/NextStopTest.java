@@ -96,6 +96,7 @@ public final class NextStopTest {
     v008Audit();
     v009Audit();
     v010Audit();
+    v011Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -556,7 +557,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.0", ping.response.body.contains("\"version\":\"0.1.0\""));
+    ok("ping body reports version 0.1.1", ping.response.body.contains("\"version\":\"0.1.1\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -837,8 +838,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.0 / versionCode 10",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.0\"") && manifest.contains("android:versionCode=\"10\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.1 / versionCode 11",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.1\"") && manifest.contains("android:versionCode=\"11\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -873,8 +874,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.0", "0.1.0", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.0", "NextStop/0.1.0", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.1", "0.1.1", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.1", "NextStop/0.1.1", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1988,7 +1989,7 @@ public final class NextStopTest {
     eq("no 1-stop bus route left with stop pre-alert", 0, oneStopBad);
     eq("all other 14 curated bus routes keep stop-based pre-alert", 12, manyStopOk);
     eq("no multi-stop bus route converted to minutes", 0, manyStopBad);
-    ok("startBusTrip uses preAlertPlan", main.contains("AlightSettings.preAlertPlan(stops, mode, value)"));
+    ok("startBusTrip uses preAlertPlan", main.contains("AlightSettings.preAlertPlan(stops, r.estMinutes, mode, value)"));
     RideCountdown tiny = new RideCountdown(14 * 60000L, RideCountdown.MODE_STOPS, 1, 1);
     tiny.start(0);
     eq("1-stop stops mode fires pre-alert on first tick (why the bus plan converts it)", RideCountdown.Event.PRE_ALERT, tiny.tick(500L));
@@ -4985,7 +4986,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.0", read("tests/run-tests.sh").contains("NextStop v0.1.0"));
+    ok("tests/run-tests.sh header names v0.1.1", read("tests/run-tests.sh").contains("NextStop v0.1.1"));
   }
 
   private static void v010Audit() {
@@ -5533,9 +5534,9 @@ public final class NextStopTest {
       String s = read(f);
       eq(f + " keeps 7 H2 sections (v0.1.0 parity)", 7, count(s, "\n## "));
       ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers10[i]));
-      ok(f + " names the current version v0.1.0", s.contains("v0.1.0") && s.contains("versionCode 10"));
-      ok(f + " links release notes v0.1.0 and keeps v0.0.9/v0.0.8 links",
-          s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)") && s.contains("(docs/releases/v0.0.8.md)"));
+      ok(f + " names the current version v0.1.1", s.contains("v0.1.1") && s.contains("versionCode 11"));
+      ok(f + " links release notes v0.1.1 and keeps v0.1.0/v0.0.9 links",
+          s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
       ok(f + " states the 4MB file cap", s.contains("4MB"));
       boolean localOk = true;
@@ -5565,7 +5566,304 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.0.md names versionCode 10, the badge, palette refresh and audit fixes",
         rel10.contains("versionCode 10") && rel10.contains("AppSummary") && rel10.contains("166")
             && rel10.contains("restyleActiveDialog") && rel10.contains("\\u+123") && rel10.contains("NextStop-"));
-    ok("tests/run-tests.sh header names v0.1.0", read("tests/run-tests.sh").contains("NextStop v0.1.0"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.1
+
+  /** v0.1.1: 주어진 HTML을 정해진 청크 크기로 나눠 readHtmlTag에 넘긴다. */
+  private static String htmlTag(String html, int chunk) {
+    return readHtmlTagSafe(
+        new ChunkedInputStream(html.getBytes(StandardCharsets.UTF_8), new int[] {chunk}),
+        2 * 1024 * 1024);
+  }
+
+  private static void v011Audit() {
+    final long min = 60000L;
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+
+    System.out.println("== v0.1.1 AppUpdater.readHtmlTag: fallback skips comments/DOCTYPE/PI, abrupt comments, quoted '>', linear time");
+    String[] fallbackCases = {
+      "<!-- /releases/tag/v9.9.9 --><a href=\"/releases/tag/v0.1.0\">x</a>",
+      "<!-- <a href=/releases/tag/v9.9.9> --><a href=\"/releases/tag/v0.1.0\">x</a>",
+      "<!DOCTYPE html SYSTEM \"/releases/tag/v9.9.9\"><a href=\"/releases/tag/v0.1.0\">x</a>",
+      "<?xml /releases/tag/v9.9.9 ?><a href=\"/releases/tag/v0.1.0\">x</a>",
+      "<![CDATA[ /releases/tag/v9.9.9 ]]><a href=\"/releases/tag/v0.1.0\">x</a>",
+      "<!-- a --><!-- /releases/tag/v9.9.9 --><a href=\"/releases/tag/v0.1.0\">x</a>",
+      "<!-- /releases/tag/v9.9.9 <!-- x --> --><a href=\"/releases/tag/v0.1.0\">x</a>"
+    };
+    boolean fallbackSkipOk = true;
+    for (String html : fallbackCases) {
+      for (int chunk : new int[] {1, 2, 3, 7, 4096}) {
+        if (!"v0.1.0".equals(htmlTag(html, chunk))) fallbackSkipOk = false;
+      }
+    }
+    ok("fallback /releases/tag/ inside comments, DOCTYPE, PI and CDATA is skipped (chunks 1..4096)", fallbackSkipOk);
+    eq("commented-out link only → null", null, htmlTag("<!-- /releases/tag/v0.1.0 -->", 1));
+    eq("unterminated comment swallows its canonical → null", null,
+        htmlTag("<!-- <link rel=\"canonical\" href=\"/releases/tag/v0.1.0\">", 3));
+    eq("unterminated processing instruction is skipped to the end → null", null,
+        htmlTag("<? /releases/tag/v0.1.0", 2));
+    eq("marker interrupted by a comment is not a release link", null,
+        htmlTag("/releases/tag/<!-- x -->v0.1.0", 1));
+    eq("abrupt comment <!--> closes immediately (the canonical after it wins)", "v0.1.0",
+        htmlTag("<!--><link rel=\"canonical\" href=\"/releases/tag/v0.1.0\"><a href=\"/releases/tag/v9.9.9\">x</a>", 1));
+    eq("abrupt comment <!---> closes immediately (the canonical after it wins)", "v0.1.0",
+        htmlTag("<!---><link rel=\"canonical\" href=\"/releases/tag/v0.1.0\"><a href=\"/releases/tag/v9.9.9\">x</a>", 2));
+    eq("abrupt comment <!--> keeps the fallback link after it", "v0.1.0",
+        htmlTag("<!--><a href=\"/releases/tag/v0.1.0\">x</a>", 1));
+    eq("normal closed comment is still skipped for tag parsing", "v0.1.0",
+        htmlTag("<!-- <link rel=\"canonical\" href=\"/releases/tag/v9.9.9\"> --><link rel=\"canonical\" href=\"/releases/tag/v0.1.0\">", 1));
+    eq("empty closed comment <!----> is skipped", "v0.1.0",
+        htmlTag("<!----><link rel=\"canonical\" href=\"/releases/tag/v0.1.0\">", 1));
+    eq("a comment start inside a quoted attribute is not a comment", "v0.1.0",
+        htmlTag("<link title=\"<!--\" rel=\"canonical\" href=\"/releases/tag/v0.1.0\">", 1));
+    eq("quoted '>' inside the canonical link", "v0.1.0",
+        htmlTag("<link rel=\"canonical\" title=\"a>b\" href=\"/releases/tag/v0.1.0\">", 1));
+    eq("quoted '>' before rel keeps the canonical", "v0.1.0",
+        htmlTag("<link title=\"a > b\" rel=\"canonical\" href=\"/releases/tag/v0.1.0\">", 1));
+    eq("quoted '>' in og:url content does not cut the meta tag", "v0.1.0",
+        htmlTag("<meta content=\"/releases/tag/v0.1.0?x=>\" property=\"og:url\"><a href=\"/releases/tag/v9.9.9\">x</a>", 3));
+
+    StringBuilder inComment = new StringBuilder("<!--");
+    for (int i = 0; i < 100000; i++) inComment.append("/releases/tag/");
+    long t0 = System.currentTimeMillis();
+    String commentRes = readHtmlTagSafe(
+        new ChunkedInputStream(inComment.toString().getBytes(StandardCharsets.UTF_8), new int[] {4096}),
+        2 * 1024 * 1024);
+    long commentMs = System.currentTimeMillis() - t0;
+    ok("1.4MB of markers inside an unterminated comment returns null quickly (" + commentMs + "ms < 1500)",
+        commentRes == null && commentMs < 1500L);
+
+    StringBuilder oneTag = new StringBuilder("<a ");
+    for (int i = 0; i < 1500000; i++) oneTag.append('x');
+    oneTag.append("><link rel=\"canonical\" href=\"/releases/tag/v0.1.1\">");
+    t0 = System.currentTimeMillis();
+    String oneTagRes = readHtmlTagSafe(
+        new ChunkedInputStream(oneTag.toString().getBytes(StandardCharsets.UTF_8), new int[] {1024}),
+        2 * 1024 * 1024);
+    long oneTagMs = System.currentTimeMillis() - t0;
+    ok("a 1.5MB single tag overflows in one pass and the following canonical is found (" + oneTagMs + "ms < 1500)",
+        "v0.1.1".equals(oneTagRes) && oneTagMs < 1500L);
+
+    StringBuilder manyMeta = new StringBuilder();
+    for (int i = 0; i < 30000; i++) manyMeta.append("<meta name=\"og:url\" content=\"x\">");
+    t0 = System.currentTimeMillis();
+    String manyMetaRes = readHtmlTagSafe(
+        new ChunkedInputStream(manyMeta.toString().getBytes(StandardCharsets.UTF_8), new int[] {4096}),
+        2 * 1024 * 1024);
+    long manyMetaMs = System.currentTimeMillis() - t0;
+    ok("30k complete meta tags scan linearly and return null (" + manyMetaMs + "ms < 1500)",
+        manyMetaRes == null && manyMetaMs < 1500L);
+
+    System.out.println("== v0.1.1 pre-alert plan: short subway/bus trips no longer alert at boarding");
+    int[] clamped2 = AlightSettings.preAlertPlan(2, 6, RideCountdown.MODE_STOPS, 2);
+    ok("2-stop trip + '2 stops before' is lowered to 1 stop before",
+        clamped2[0] == RideCountdown.MODE_STOPS && clamped2[1] == 1);
+    int[] keep2of3 = AlightSettings.preAlertPlan(3, 8, RideCountdown.MODE_STOPS, 2);
+    ok("3-stop trip + '2 stops before' stays 2", keep2of3[0] == RideCountdown.MODE_STOPS && keep2of3[1] == 2);
+    int[] oneStop2min = AlightSettings.preAlertPlan(1, 2, RideCountdown.MODE_STOPS, 1);
+    ok("1-stop 2-minute trip → minutes/1 (not '2 minutes before' at boarding)",
+        oneStop2min[0] == RideCountdown.MODE_MINUTES && oneStop2min[1] == 1);
+    int[] oneStopLong = AlightSettings.preAlertPlan(1, 14, RideCountdown.MODE_STOPS, 1);
+    ok("1-stop 14-minute trip → minutes/2 (unchanged bus rule)",
+        oneStopLong[0] == RideCountdown.MODE_MINUTES && oneStopLong[1] == 2);
+    int[] shortMinutes = AlightSettings.preAlertPlan(5, 4, RideCountdown.MODE_MINUTES, 10);
+    ok("4-minute trip + '10 min before' is lowered to 3",
+        shortMinutes[0] == RideCountdown.MODE_MINUTES && shortMinutes[1] == 3);
+    int[] longMinutes = AlightSettings.preAlertPlan(5, 20, RideCountdown.MODE_MINUTES, 10);
+    ok("20-minute trip + '10 min before' stays 10",
+        longMinutes[0] == RideCountdown.MODE_MINUTES && longMinutes[1] == 10);
+    int[] noLength = AlightSettings.preAlertPlan(5, 0, RideCountdown.MODE_MINUTES, 10);
+    ok("unknown trip length (0 min) leaves minutes mode alone",
+        noLength[0] == RideCountdown.MODE_MINUTES && noLength[1] == 10);
+    int[] oneMin = AlightSettings.preAlertPlan(5, 1, RideCountdown.MODE_MINUTES, 10);
+    ok("1-minute trip clamps to minutes/1", oneMin[0] == RideCountdown.MODE_MINUTES && oneMin[1] == 1);
+
+    RideCountdown rawTwo = new RideCountdown(6 * min, RideCountdown.MODE_STOPS, 2, 2);
+    rawTwo.start(0L);
+    eq("(repro) raw 2-stop trip + preValue 2 fires PRE_ALERT at 0.5s", RideCountdown.Event.PRE_ALERT, rawTwo.tick(500L));
+    RideCountdown fixedTwo = new RideCountdown(6 * min, clamped2[0], clamped2[1], 2);
+    fixedTwo.start(0L);
+    eq("clamped 2-stop plan: no pre-alert on the first tick", RideCountdown.Event.NONE, fixedTwo.tick(500L));
+    eq("clamped 2-stop plan: pre-alert when 1 stop is left (halfway)", RideCountdown.Event.PRE_ALERT, fixedTwo.tick(3 * min));
+    eq("clamped 2-stop plan: pre-alert only once", RideCountdown.Event.NONE, fixedTwo.tick(4 * min));
+
+    MetroData.Line line1 = MetroData.line("1");
+    MetroData.Trip oneStop = MetroData.trip(line1, line1.indexOf("서면"), line1.indexOf("부전"));
+    ok("서면 → 부전 is a 1-stop, 2-minute trip", oneStop != null && oneStop.stops == 1 && oneStop.estMinutes == 2);
+    RideCountdown rawOne = new RideCountdown(oneStop.estMinutes * min, RideCountdown.MODE_STOPS, 1, oneStop.stops);
+    rawOne.start(0L);
+    eq("(repro) raw 1-stop subway trip fires PRE_ALERT at 0.5s", RideCountdown.Event.PRE_ALERT, rawOne.tick(500L));
+    int[] subwayPlan = AlightSettings.preAlertPlan(oneStop.stops, oneStop.estMinutes, RideCountdown.MODE_STOPS, 1);
+    ok("서면 → 부전 with default '1 stop before' plans minutes/1",
+        subwayPlan[0] == RideCountdown.MODE_MINUTES && subwayPlan[1] == 1);
+    RideCountdown subwayRide = new RideCountdown(oneStop.estMinutes * min, subwayPlan[0], subwayPlan[1], oneStop.stops);
+    subwayRide.start(0L);
+    eq("서면 → 부전: no pre-alert right after boarding", RideCountdown.Event.NONE, subwayRide.tick(500L));
+    eq("서면 → 부전: pre-alert 1 minute before arrival", RideCountdown.Event.PRE_ALERT, subwayRide.tick(min));
+    ok("startSubwayTrip routes through preAlertPlan with the trip length",
+        main.contains("AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode(), preValue())"));
+    ok("startSubwayTrip passes the planned mode/value to startTrip",
+        main.contains("NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, plan[0], plan[1])"));
+    ok("selection card caption shows the effective pre-alert plan",
+        main.contains("effectivePreLabel(trip.stops, trip.estMinutes)") && main.contains("private String effectivePreLabel(int stops, int minutes)"));
+    ok("effectivePreLabel notes an automatic adjustment", main.contains("(짧은 구간이라 자동 조정)"));
+
+    System.out.println("== v0.1.1 AlightSettings.intPref + type-safe preference reads");
+    eq("intPref parses an int", 3, AlightSettings.intPref(3, 9));
+    eq("intPref parses a numeric string", 12, AlightSettings.intPref(" 12 ", 9));
+    eq("intPref parses a negative", -1, AlightSettings.intPref("-1", 9));
+    eq("intPref rejects a leading plus", 9, AlightSettings.intPref("+3", 9));
+    eq("intPref rejects full-width digits", 9, AlightSettings.intPref("３", 9));
+    eq("intPref rejects text", 9, AlightSettings.intPref("abc", 9));
+    eq("intPref rejects a boolean", 9, AlightSettings.intPref(Boolean.TRUE, 9));
+    eq("intPref rejects a decimal", 9, AlightSettings.intPref("2.5", 9));
+    eq("intPref rejects null", 9, AlightSettings.intPref(null, 9));
+    eq("intPref rejects empty", 9, AlightSettings.intPref("  ", 9));
+    eq("intPref rejects overflow", 9, AlightSettings.intPref("99999999999", 9));
+    eq("intPref rejects a lone minus", 9, AlightSettings.intPref("-", 9));
+    eq("intPref parses '1'", 1, AlightSettings.intPref("1", 9));
+    ok("MainActivity no longer calls typed getInt/getString on settings()",
+        !main.contains("settings().getInt(") && !main.contains("settings().getString("));
+    ok("MainActivity reads settings through intSetting/stringSetting via getAll()",
+        main.contains("private int intSetting(String key, int fallback)")
+            && main.contains("Object v = settings().getAll().get(key);")
+            && main.contains("return AlightSettings.intPref(v, fallback);")
+            && main.contains("private String stringSetting(String key, String fallback)"));
+    ok("preMode/preValue use intSetting",
+        main.contains("AlightSettings.normalizePreMode(intSetting(AlightSettings.KEY_PRE_MODE, AlightSettings.DEFAULT_PRE_MODE))")
+            && main.contains("AlightSettings.normalizePreValue(preMode(), intSetting(AlightSettings.KEY_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE))"));
+    ok("vibration pattern and API key use stringSetting",
+        main.contains("stringSetting(AlightSettings.KEY_VIBRATE_PATTERN, AlightSettings.DEFAULT_VIBRATE_PATTERN)")
+            && main.contains("stringSetting(AlightSettings.KEY_API_KEY, \"\")"));
+    ok("minutes pre-alert reads use intSetting",
+        main.contains("intSetting(AlightSettings.KEY_PRE_VALUE, 3)"));
+    eq("prefText(null) → null", null, AlightSettings.prefText(null));
+    eq("prefText keeps a string", "1", AlightSettings.prefText("1"));
+    eq("prefText stringifies a number", "5", AlightSettings.prefText(5));
+    eq("prefText stringifies a boolean", "true", AlightSettings.prefText(Boolean.TRUE));
+    String runner = read("src/dev/warage/nextstop/AlightRunner.java");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    ok("AlightRunner reads preferences via getAll() (no typed getString)",
+        !runner.contains("prefs(c).getString(") && runner.contains("prefText(c, AlightSettings.KEY_MEDIA_PAUSE)")
+            && runner.contains("prefText(c, AlightSettings.KEY_ALERT_SOUND)")
+            && runner.contains("prefText(c, AlightSettings.KEY_VIBRATE_PATTERN)")
+            && runner.contains("AlightSettings.prefText(v)"));
+    ok("NextStopService reads preferences via getAll() (no typed getString)",
+        !service.contains("prefs(c).getString(") && !service.contains("p.getString(")
+            && service.contains("AlightSettings.prefText(p.getAll().get(AlightSettings.KEY_TOKEN))")
+            && service.contains("prefText(c, AlightSettings.KEY_SERVER_WANTED)")
+            && service.contains("prefText(c, AlightSettings.KEY_GPS)"));
+
+    System.out.println("== v0.1.1 ShortcutCheck: one-line shortcut webhook setup check");
+    ShortcutCheck.Result all = ShortcutCheck.evaluate(true, true, "", 8765, true, 1, true, "노포역");
+    ok("all four checks pass", all.allOk && all.passed == ShortcutCheck.TOTAL && all.failed == 0 && all.fixes.isEmpty());
+    eq("all-pass badge", "단축어 점검 4/4", all.badge);
+    eq("all-pass title", "단축어 설정 점검 통과", all.title);
+    eq("all-pass summary", "서버 실행 중 · 토큰 정상 · LAN 주소 1개 · 알림 권한 허용", all.summary);
+    ShortcutCheck.Result off = ShortcutCheck.evaluate(false, false, "", 8765, true, 0, false, "하차 지점");
+    ok("offline setup fails 3 of 4", off.passed == 1 && off.failed == 3 && !off.allOk);
+    eq("offline badge", "단축어 점검 1/4", off.badge);
+    eq("offline title counts the items to fix", "단축어 설정 점검 1/4 — 3개 확인 필요", off.title);
+    eq("offline summary", "서버 꺼짐 · 토큰 정상 · LAN 주소 없음 · 알림 권한 없음", off.summary);
+    eq("offline fixes count", 3, off.fixes.size());
+    ok("server-off fix points to the toggle", off.fixes.get(0).contains("단축어 트리거 서버 켜기"));
+    ok("LAN fix mentions Wi-Fi and hotspot", off.fixes.get(1).contains("Wi-Fi") && off.fixes.get(1).contains("핫스팟"));
+    ok("notification fix mentions notification permission", off.fixes.get(2).contains("알림 권한"));
+    ShortcutCheck.Result failed = ShortcutCheck.evaluate(true, false, "포트 8765을(를) 열 수 없습니다", 8765, true, 2, true, "");
+    ok("server start failure reports the port and a port hint",
+        !failed.allOk && failed.passed == 3 && failed.summary.contains("서버 시작 실패")
+            && failed.fixes.get(0).contains("포트 8765") && failed.fixes.get(0).contains("포트를 바꿔"));
+    ShortcutCheck.Result starting = ShortcutCheck.evaluate(true, false, "", 8765, true, 2, true, null);
+    ok("server still starting is its own state",
+        starting.passed == 3 && starting.summary.contains("서버 시작 중") && starting.fixes.get(0).contains("켜는 중"));
+    ShortcutCheck.Result badToken = ShortcutCheck.evaluate(true, true, "", 8765, false, 3, true, "노포");
+    ok("bad token fails with a re-issue hint",
+        badToken.passed == 3 && badToken.summary.contains("토큰 이상") && badToken.fixes.get(0).contains("토큰 새로 만들기"));
+    ok("LAN count 3 is reported", ShortcutCheck.evaluate(true, true, "", 8765, true, 3, true, "").summary.contains("LAN 주소 3개"));
+    ok("negative LAN count is treated as zero",
+        ShortcutCheck.evaluate(true, true, "", 8765, true, -3, true, "").summary.contains("LAN 주소 없음"));
+    ok("label does not change the pass count",
+        ShortcutCheck.evaluate(true, true, null, 8765, true, 1, true, null).passed == 4
+            && ShortcutCheck.evaluate(true, true, null, 8765, true, 1, true, "노포역").summary.equals(all.summary));
+    boolean unmodifiable = false;
+    try {
+      off.fixes.add("x");
+    } catch (UnsupportedOperationException expected) {
+      unmodifiable = true;
+    }
+    ok("fixes list is unmodifiable", unmodifiable);
+    ok("shortcut check badge fits the 360dp card content",
+        ShortcutCheck.badgeWidthDp("단축어 점검 4/4") <= NarrowLayout.cardContentWidthDp(360));
+    ok("shortcut guide card shows the check badge and callout",
+        main.contains("ShortcutCheck.Result check = ShortcutCheck.evaluate(")
+            && main.contains("check.allOk ? R.color.op_primary : R.color.op_warning")
+            && main.contains("Views.callout(card, Views.Tone.SUCCESS, check.title, check.summary)")
+            && main.contains("for (String fix : check.fixes)"));
+    ok("shortcut check reads live server, token, LAN and notification state",
+        main.contains("NextStopService.serverWanted(this)")
+            && main.contains("AlightSettings.isTokenFormat(NextStopService.ensureToken(this))")
+            && main.contains("AlightRunner.notificationsAllowed(this)")
+            && main.contains("if (!addr.startsWith(\"127.\")) lanCount++;"));
+
+    // 고정 시드 퍼지: 무작위 입력에도 어떤 순수 Java 코어도 예외를 던지지 않는다.
+    java.util.Random rnd = new java.util.Random(20261226L);
+    String alphabet = "<>!?-'\"=/releasetag0123456789abcdefv. \n\r\u0000한글%&|;:";
+    int fuzzExceptions = 0;
+    for (int iter = 0; iter < 1500; iter++) {
+      StringBuilder sb = new StringBuilder();
+      int len = rnd.nextInt(70);
+      for (int k = 0; k < len; k++) sb.append(alphabet.charAt(rnd.nextInt(alphabet.length())));
+      String s = sb.toString();
+      try {
+        readHtmlTagSafe(new ByteArrayInputStream(s.getBytes(StandardCharsets.UTF_8)), 4096);
+        AppUpdater.parseReleaseJson(s);
+        BackupCodec.parse(s);
+        RouteCodec.decode(s);
+        RouteCodec.dec(s);
+        UrlBuilder.parseQuery(s);
+        TriggerServer.respond(s, s, s, s, "0123456789abcdef0123456789abcdef");
+        MetroData.search(s);
+        AppUpdater.summarizeBody(s, 40);
+        AppUpdater.tagFromReleaseLocation(s);
+        BackupFiles.decode(s.getBytes(StandardCharsets.UTF_8));
+        MapStorage mem = new MapStorage();
+        mem.put(RouteStore.KEY, s);
+        mem.put(RideBook.KEY, s);
+        mem.put(RideBook.ALIAS_KEY, s);
+        RouteStore rs = new RouteStore(mem);
+        rs.all();
+        rs.add(BusData.curated().get(0));
+        RideBook rb = new RideBook(mem);
+        rb.quickList();
+        rb.record("1", "서면", "노포", 5L);
+        rb.togglePin("1", "서면", "노포", 6L);
+        rb.aliases();
+      } catch (Throwable t) {
+        fuzzExceptions++;
+        if (fuzzExceptions <= 3) System.err.println("  fuzz threw " + t + " on <" + s + ">");
+      }
+    }
+    eq("deterministic fuzz (1500 random inputs) never throws", 0, fuzzExceptions);
+
+    System.out.println("== v0.1.1 docs: CHANGELOG + release notes + 6-language README updates");
+    String changelog = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.1 section before v0.1.0",
+        changelog.indexOf("## v0.1.1 —") >= 0
+            && changelog.indexOf("## v0.1.1 —") < changelog.indexOf("## v0.1.0 —"));
+    String rel11 = read("docs/releases/v0.1.1.md");
+    ok("docs/releases/v0.1.1.md names versionCode 11, ShortcutCheck, readHtmlTag and preAlertPlan fixes",
+        rel11.contains("versionCode 11") && rel11.contains("ShortcutCheck")
+            && rel11.contains("readHtmlTag") && rel11.contains("preAlertPlan")
+            && rel11.contains("<!-->") && rel11.contains("intPref") && rel11.contains("8\uac1c"));
+    ok("all 6 READMEs describe the shortcut setup check in their language",
+        read("README.md").contains("단축어 설정 점검") && read("README.en.md").contains("Shortcut setup check")
+            && read("README.zh-CN.md").contains("快捷指令设置检查") && read("README.zh-TW.md").contains("捷徑設定檢查")
+            && read("README.ja.md").contains("ショートカット設定チェック") && read("README.th.md").contains("การตรวจสอบการตั้งค่า Shortcuts"));
+    ok("all 6 READMEs describe the short-trip pre-alert fix in their language",
+        read("README.md").contains("출발 직후") && read("README.en.md").contains("right after boarding")
+            && read("README.zh-CN.md").contains("出发后") && read("README.zh-TW.md").contains("出發後")
+            && read("README.ja.md").contains("出発直後") && read("README.th.md").contains("หลังขึ้นรถ"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

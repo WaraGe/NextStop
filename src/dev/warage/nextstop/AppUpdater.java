@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.0";
+  public static final String VERSION = "0.1.1";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1219,6 +1219,14 @@ public final class AppUpdater {
    * 그동안 모은 잘린 조각을 태그로 돌려주지 않는다. v0.0.7까지는 2MB 예산이 태그 중간을 자르면
    * {@code v0.0} 같은 잘린 태그를 업데이트 버전으로 받아들일 수 있었다 — 이제는 태그를 끝내는 구분
    * 글자(인용부호·공백·문서 끝)까지 실제로 읽었을 때만 후보로 인정한다.
+   *
+   * <p>v0.1.1: <b>폴백 스캔도 태그 스캐너와 같은 규칙으로 주석·선언·처리 명령어를 건너뛴다.</b>
+   * v0.0.9까지는 폴백 KMP가 문서 전체 바이트를 그대로 훑어, 주석 처리된
+   * {@code <!-- /releases/tag/v9.9.9 -->}·{@code <!DOCTYPE …>}·{@code <?…?>} 안의 링크가
+   * canonical/og:url 없는 페이지에서 진짜 링크보다 먼저 나오면 그 태그를 버전으로 받아들였다.
+   * 또한 HTML5의 빈 주석 {@code <!-->}·{@code <!--->}는 여는 즉시 닫히도록 했다(예전에는 문서 끝까지
+   * 주석으로 삼켜 뒤의 canonical 링크를 보지 못했다). 두 규칙 모두 바이트 단위 상태 기계라
+   * 청크 경계와 무관하고, 모든 바이트를 한 번씩만 보므로 선형 시간이다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
@@ -1241,6 +1249,8 @@ public final class AppUpdater {
     boolean tagOverflow = false;
     boolean inComment = false;
     boolean inBogus = false;
+    /** v0.1.1: 방금 {@code <!--}를 읽어 아직 주석 내용이 없는 상태(빈 주석 {@code <!-->}·{@code <!--->}). */
+    boolean commentStart = false;
     int commentDashes = 0;
     char quote = 0;
     char prevSig = 0;
@@ -1261,7 +1271,12 @@ public final class AppUpdater {
         char c = (char) (b & 0xff);
 
         // ---- 폴백 KMP: 첫 /releases/tag/<tag> ----
-        if (fallbackTag == null) {
+        // v0.1.1: 주석·선언(<!DOCTYPE>·<![CDATA[…]]>)·처리 명령어(<?…?>) 안의 링크는 링크가 아니다.
+        // 건너뛰는 구역은 글자 흐름을 끊으므로 진행 중이던 마커/태그 후보를 버린다.
+        if (inComment || inBogus) {
+          tagBuf = null;
+          matched = 0;
+        } else if (fallbackTag == null) {
           if (tagBuf != null) {
             if (b >= 0 && isReleaseTagByte(b)) {
               if (tagBuf.length() < 64) {
@@ -1295,8 +1310,12 @@ public final class AppUpdater {
           if (c == '-') {
             commentDashes++;
           } else {
-            if (c == '>' && commentDashes >= 2) inComment = false;
+            // v0.1.1: HTML5는 {@code <!-->}·{@code <!--->}를 빈 주석으로 보고 여는 즉시 닫는다.
+            // 예전에는 이 둘을 문서 끝까지 주석으로 삼켜 뒤의 canonical 링크를 놓쳤다.
+            boolean abrupt = commentStart && (commentDashes == 0 || commentDashes == 1);
+            if (c == '>' && (commentDashes >= 2 || abrupt)) inComment = false;
             commentDashes = 0;
+            commentStart = false;
           }
           continue;
         }
@@ -1345,6 +1364,7 @@ public final class AppUpdater {
           if (c == '-') {
             inTag = false;
             inComment = true;
+            commentStart = true;
             commentDashes = 0;
           } else {
             inTag = false;

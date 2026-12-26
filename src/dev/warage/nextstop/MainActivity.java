@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.0 — 부산·양산 하차 알림 & 영상 일시정지.
+// NextStop v0.1.1 — 부산·양산 하차 알림 & 영상 일시정지.
 // UI: PadFont/PadCTS 계열의 Liquid Glass 프레임(단색 무채색 배경, 플로팅 독, 불투명 다이얼로그).
 package dev.warage.nextstop;
 
@@ -390,12 +390,28 @@ public final class MainActivity extends Activity {
     settings().edit().putString(key, AlightSettings.storeBool(value)).apply();
   }
 
+  /**
+   * v0.1.1: 정수 설정값을 getAll()로 읽어 해석한다. 예전의 typed getInt 호출은
+   * 저장된 값의 타입이 어긋나면(문자열·불리언 등) ClassCastException으로 화면을 그리다 앱을 죽였다.
+   * boolSetting을 v0.0.2에서 getAll()로 바꿔 둔 것과 같은 이유다.
+   */
+  private int intSetting(String key, int fallback) {
+    Object v = settings().getAll().get(key);
+    return AlightSettings.intPref(v, fallback);
+  }
+
+  /** v0.1.1: 문자열 설정값을 getAll()로 읽는다(타입이 어긋난 값은 String.valueOf로 넘긴다). */
+  private String stringSetting(String key, String fallback) {
+    Object v = settings().getAll().get(key);
+    return v == null ? fallback : String.valueOf(v);
+  }
+
   private int preMode() {
-    return AlightSettings.normalizePreMode(settings().getInt(AlightSettings.KEY_PRE_MODE, AlightSettings.DEFAULT_PRE_MODE));
+    return AlightSettings.normalizePreMode(intSetting(AlightSettings.KEY_PRE_MODE, AlightSettings.DEFAULT_PRE_MODE));
   }
 
   private int preValue() {
-    return AlightSettings.normalizePreValue(preMode(), settings().getInt(AlightSettings.KEY_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
+    return AlightSettings.normalizePreValue(preMode(), intSetting(AlightSettings.KEY_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
   }
 
   private RouteStore routeStore() {
@@ -1410,11 +1426,28 @@ public final class MainActivity extends Activity {
     boardIdx = from;
     targetIdx = to;
     stationQuery = "";
-    NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, preMode(), preValue());
+    // v0.1.1: 버스처럼 지하철도 preAlertPlan을 거친다. 예전에는 1정거장 구간(예: 서면→부전)에서
+    // "1정거장 전"이 출발 0.5초 뒤 첫 틱에 바로 울리고, 2정거장 구간에 "2정거장 전"을 고르면
+    // 마찬가지로 출발하자마자 미리 알림이 울렸다.
+    int[] plan = AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode(), preValue());
+    NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, plan[0], plan[1]);
     rideBook().record(line.id, line.stations[from].name, line.stations[to].name, System.currentTimeMillis());
     requestNotifPermissionIfNeeded();
     toast("하차 카운트다운을 시작했습니다");
     postRender(250);
+  }
+
+  /**
+   * v0.1.1: 이 구간에 실제로 적용될 미리 알림 문구. 설정값이 그대로 쓰이면 "1정거장 전",
+   * 짧은 구간이라 자동으로 바꿔야 하면 예: "2분 전 (짧은 구간이라 자동 조정)".
+   */
+  private String effectivePreLabel(int stops, int minutes) {
+    int mode = preMode();
+    int value = preValue();
+    int[] plan = AlightSettings.preAlertPlan(stops, minutes, mode, value);
+    String label = AlightSettings.preLabel(plan[0], plan[1]);
+    if (plan[0] != mode || plan[1] != value) label += " (짧은 구간이라 자동 조정)";
+    return label;
   }
 
   private void buildLineChips(LinearLayout page) {
@@ -1480,7 +1513,7 @@ public final class MainActivity extends Activity {
     Views.title(card, from.name + " → " + to.name);
     String detail = "정거장 " + trip.stops + "개 · " + String.format(Locale.US, "%.1f", trip.km) + "km · 예상 " + trip.estMinutes + "분 · " + etaForMinutes(trip.estMinutes);
     Views.body(card, detail);
-    Views.caption(card, "예상 시간은 " + line.shortName + " 평균 " + MetroData.speedText(line) + "km/분 기준 근사치이며 환승·대기 시간은 포함하지 않습니다. 미리 알림: " + AlightSettings.preLabel(preMode(), preValue()));
+    Views.caption(card, "예상 시간은 " + line.shortName + " 평균 " + MetroData.speedText(line) + "km/분 기준 근사치이며 환승·대기 시간은 포함하지 않습니다. 미리 알림: " + effectivePreLabel(trip.stops, trip.estMinutes));
     String transferNote = MetroData.transferNote(line, boardIdx, targetIdx);
     if (!transferNote.isEmpty()) Views.caption(card, transferNote);
     LinearLayout btns = Views.actions(card);
@@ -2289,7 +2322,8 @@ public final class MainActivity extends Activity {
     if (r.alertBefore > 0 && mode == RideCountdown.MODE_STOPS) value = r.alertBefore;
     // v0.0.4: 중간 정류장 정보가 없어 1개로 세어지는 구간(예: 노포→석계 시외버스)은 출발 직후
     // "1정거장 전"이 바로 울리므로 분 단위로 대신한다(AlightSettings.preAlertPlan).
-    int[] plan = AlightSettings.preAlertPlan(stops, mode, value);
+    // v0.1.1: 예상 분까지 넘겨 짧은 구간에서 미리 알림이 출발 직후 바로 울리지 않게 한다.
+    int[] plan = AlightSettings.preAlertPlan(stops, r.estMinutes, mode, value);
     mode = plan[0];
     value = plan[1];
     String label = r.badge() + " · " + r.title();
@@ -2500,7 +2534,7 @@ public final class MainActivity extends Activity {
   private void buildApiCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "PUBLIC DATA", "공공데이터포털 인증키", "TAGO(국가대중교통정보센터) 버스 도착정보 API에 쓸 사용자 인증키입니다.");
-    String saved = settings().getString(AlightSettings.KEY_API_KEY, "");
+    String saved = stringSetting(AlightSettings.KEY_API_KEY, "");
     boolean set = AlightSettings.keySet(saved);
     card.addView(Views.statusRow(card, "API 키 상태", set, set ? "저장됨 · " + AlightSettings.maskKey(saved) : "미설정"), new LinearLayout.LayoutParams(-1, -2));
     apiKeyEdit = field("서비스 키 입력 (data.go.kr)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -2852,7 +2886,33 @@ public final class MainActivity extends Activity {
 
   private void buildShortcutGuideCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
-    Views.cardHeader(card, "SHORTCUTS GUIDE", "iPhone 단축어 설정 (5단계)", "iPhone '단축어' 앱의 오토메이션으로 장소 도착 시 위 URL을 부르게 합니다.");
+    // v0.1.1: 단축어 웹훅이 실제로 동작하는지 4가지를 한 줄로 점검한다(서버 · 토큰 · LAN 주소 · 알림 권한).
+    // [테스트]가 "응답 없음"이라고 나올 때 어디를 먼저 봐야 하는지 이 카드 맨 위에서 바로 보인다.
+    int lanCount = 0;
+    for (String addr : localAddresses()) {
+      if (!addr.startsWith("127.")) lanCount++;
+    }
+    final ShortcutCheck.Result check = ShortcutCheck.evaluate(
+        NextStopService.serverWanted(this),
+        NextStopService.isServerOn(),
+        NextStopService.serverError(),
+        NextStopService.portOf(this),
+        AlightSettings.isTokenFormat(NextStopService.ensureToken(this)),
+        lanCount,
+        AlightRunner.notificationsAllowed(this),
+        triggerLabel);
+    Views.cardHeaderBadge(card, "SHORTCUTS GUIDE",
+        tag(check.badge, check.allOk ? R.color.op_primary : R.color.op_warning,
+            check.allOk ? R.color.op_primary_container : R.color.op_warning_container),
+        "iPhone 단축어 설정 (5단계)",
+        "iPhone '단축어' 앱의 오토메이션으로 장소 도착 시 위 URL을 부르게 합니다.");
+    if (check.allOk) {
+      Views.callout(card, Views.Tone.SUCCESS, check.title, check.summary);
+    } else {
+      StringBuilder checkText = new StringBuilder(check.summary);
+      for (String fix : check.fixes) checkText.append('\n').append("• ").append(fix);
+      Views.callout(card, Views.Tone.WARNING, check.title, checkText.toString());
+    }
     String[] steps = {
       "1. iPhone '단축어' 앱 → 하단 '오토메이션' → ＋ 버튼",
       "2. '특정 장소' 선택 → 하차할 장소와 '도착 시' 지정 → 다음",
@@ -2945,7 +3005,7 @@ public final class MainActivity extends Activity {
     vl.setPadding(0, 0, 0, dp(2));
     final String vibId =
         VibrationChoice.normalize(
-            settings().getString(AlightSettings.KEY_VIBRATE_PATTERN, AlightSettings.DEFAULT_VIBRATE_PATTERN));
+            stringSetting(AlightSettings.KEY_VIBRATE_PATTERN, AlightSettings.DEFAULT_VIBRATE_PATTERN));
     Views.caption(card, "현재 설정: " + VibrationChoice.label(vibId) + " · " + VibrationChoice.detail(vibId));
     List<VibrationChoice.Option> vopts = VibrationChoice.options();
     for (int i = 0; i < vopts.size(); i += 2) {
@@ -2977,8 +3037,8 @@ public final class MainActivity extends Activity {
     minRow.setPadding(dp(3), 0, dp(3), 0);
     card.addView(minRow, new LinearLayout.LayoutParams(-1, -2));
     Views.langChoiceCell(minRow, "N분 전" + (mode == RideCountdown.MODE_MINUTES ? " (현재 " + value + "분)" : ""),
-        mode == RideCountdown.MODE_MINUTES && value == settings().getInt(AlightSettings.KEY_PRE_VALUE, 3),
-        () -> setPreAlert(RideCountdown.MODE_MINUTES, Math.max(1, settings().getInt(AlightSettings.KEY_PRE_VALUE, 3))));
+        mode == RideCountdown.MODE_MINUTES && value == intSetting(AlightSettings.KEY_PRE_VALUE, 3),
+        () -> setPreAlert(RideCountdown.MODE_MINUTES, Math.max(1, intSetting(AlightSettings.KEY_PRE_VALUE, 3))));
     if (mode == RideCountdown.MODE_MINUTES) {
       LinearLayout minEditRow = new LinearLayout(this);
       minEditRow.setOrientation(LinearLayout.HORIZONTAL);
