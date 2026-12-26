@@ -101,6 +101,7 @@ public final class NextStopTest {
     v012Audit();
     v013Audit();
     v014Audit();
+    v015Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -561,7 +562,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.4", ping.response.body.contains("\"version\":\"0.1.4\""));
+    ok("ping body reports version 0.1.5", ping.response.body.contains("\"version\":\"0.1.5\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -842,8 +843,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.4 / versionCode 14",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.4\"") && manifest.contains("android:versionCode=\"14\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.5 / versionCode 15",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.5\"") && manifest.contains("android:versionCode=\"15\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -878,8 +879,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.4", "0.1.4", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.4", "NextStop/0.1.4", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.5", "0.1.5", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.5", "NextStop/0.1.5", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4990,7 +4991,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.4", read("tests/run-tests.sh").contains("NextStop v0.1.4"));
+    ok("tests/run-tests.sh header names v0.1.5", read("tests/run-tests.sh").contains("NextStop v0.1.5"));
   }
 
   private static void v010Audit() {
@@ -6972,6 +6973,285 @@ public final class NextStopTest {
     ok("all 6 READMEs name v0.1.4 / versionCode 14 and link docs/releases/v0.1.4.md", allName14);
     ok("all 6 READMEs describe the v0.1.4 items (DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", allDescribe14);
     ok("all 6 READMEs keep the v0.1.3 tokens (versionCode 13, SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", keepOld14);
+  }
+
+  // ---------------------------------------------------------------- v0.1.5
+
+  private static void v015Audit() {
+    final String token = "0123456789abcdef0123456789abcdef";
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String updater15 = read("src/dev/warage/nextstop/AppUpdater.java");
+    String codec15 = read("src/dev/warage/nextstop/BackupCodec.java");
+    String ridebook15 = read("src/dev/warage/nextstop/RideBook.java");
+    String trigger15 = read("src/dev/warage/nextstop/TriggerServer.java");
+    final int[] chunks15 = {1, 2, 3, 7, 4096};
+
+    System.out.println("== v0.1.5 AppUpdater.readHtmlTag: HTML5 attribute state machine (attrStep) — quotes, stray quotes, single-quoted rel, tag boundary");
+    eq("attrStep tag name + space → before name", AppUpdater.ATTR_BEFORE_NAME, AppUpdater.attrStep(AppUpdater.ATTR_TAG_NAME, ' '));
+    eq("attrStep tag name + '/' → self closing", AppUpdater.ATTR_SELF_CLOSING, AppUpdater.attrStep(AppUpdater.ATTR_TAG_NAME, '/'));
+    eq("attrStep tag name keeps letters", AppUpdater.ATTR_TAG_NAME, AppUpdater.attrStep(AppUpdater.ATTR_TAG_NAME, 'k'));
+    eq("attrStep before-name quote is an attribute-name character (not a value quote)", AppUpdater.ATTR_NAME, AppUpdater.attrStep(AppUpdater.ATTR_BEFORE_NAME, '"'));
+    eq("attrStep before-name '=' is an attribute-name character", AppUpdater.ATTR_NAME, AppUpdater.attrStep(AppUpdater.ATTR_BEFORE_NAME, '='));
+    eq("attrStep name + '=' → before value", AppUpdater.ATTR_BEFORE_VALUE, AppUpdater.attrStep(AppUpdater.ATTR_NAME, '='));
+    eq("attrStep name + space → after name", AppUpdater.ATTR_AFTER_NAME, AppUpdater.attrStep(AppUpdater.ATTR_NAME, ' '));
+    eq("attrStep after-name '=' → before value", AppUpdater.ATTR_BEFORE_VALUE, AppUpdater.attrStep(AppUpdater.ATTR_AFTER_NAME, '='));
+    eq("attrStep after-name letter restarts an attribute name", AppUpdater.ATTR_NAME, AppUpdater.attrStep(AppUpdater.ATTR_AFTER_NAME, 'h'));
+    eq("attrStep before-value '\"' opens a double-quoted value", AppUpdater.ATTR_VALUE_DQ, AppUpdater.attrStep(AppUpdater.ATTR_BEFORE_VALUE, '"'));
+    eq("attrStep before-value '\\'' opens a single-quoted value", AppUpdater.ATTR_VALUE_SQ, AppUpdater.attrStep(AppUpdater.ATTR_BEFORE_VALUE, '\''));
+    eq("attrStep before-value '>' ends the tag (caller)", AppUpdater.ATTR_BEFORE_VALUE, AppUpdater.attrStep(AppUpdater.ATTR_BEFORE_VALUE, '>'));
+    eq("attrStep before-value letter starts an unquoted value", AppUpdater.ATTR_VALUE_UNQUOTED, AppUpdater.attrStep(AppUpdater.ATTR_BEFORE_VALUE, 'c'));
+    eq("attrStep unquoted value keeps a quote as a literal", AppUpdater.ATTR_VALUE_UNQUOTED, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_UNQUOTED, '"'));
+    eq("attrStep unquoted value keeps '=' as a literal", AppUpdater.ATTR_VALUE_UNQUOTED, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_UNQUOTED, '='));
+    eq("attrStep unquoted value ends at whitespace", AppUpdater.ATTR_BEFORE_NAME, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_UNQUOTED, ' '));
+    eq("attrStep double-quoted value keeps '>'", AppUpdater.ATTR_VALUE_DQ, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_DQ, '>'));
+    eq("attrStep closing double quote → after value", AppUpdater.ATTR_AFTER_VALUE, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_DQ, '"'));
+    eq("attrStep single-quoted value keeps '\"'", AppUpdater.ATTR_VALUE_SQ, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_SQ, '"'));
+    eq("attrStep closing single quote → after value", AppUpdater.ATTR_AFTER_VALUE, AppUpdater.attrStep(AppUpdater.ATTR_VALUE_SQ, '\''));
+    eq("attrStep after-value letter starts the next attribute immediately (no whitespace)", AppUpdater.ATTR_NAME, AppUpdater.attrStep(AppUpdater.ATTR_AFTER_VALUE, 'h'));
+    eq("attrStep after-value '=' is not a value separator", AppUpdater.ATTR_NAME, AppUpdater.attrStep(AppUpdater.ATTR_AFTER_VALUE, '='));
+    eq("attrStep after-value '/' → self closing", AppUpdater.ATTR_SELF_CLOSING, AppUpdater.attrStep(AppUpdater.ATTR_AFTER_VALUE, '/'));
+    eq("attrStep self-closing letter restarts an attribute name", AppUpdater.ATTR_NAME, AppUpdater.attrStep(AppUpdater.ATTR_SELF_CLOSING, 'r'));
+    ok("attrInQuotedValue true only inside quoted values",
+        AppUpdater.attrInQuotedValue(AppUpdater.ATTR_VALUE_DQ) && AppUpdater.attrInQuotedValue(AppUpdater.ATTR_VALUE_SQ)
+            && !AppUpdater.attrInQuotedValue(AppUpdater.ATTR_BEFORE_VALUE) && !AppUpdater.attrInQuotedValue(AppUpdater.ATTR_VALUE_UNQUOTED));
+    ok("readHtmlTag drives tags with attrStep and no longer keeps prevSig",
+        updater15.contains("attrState = attrStep(attrState, c);")
+            && updater15.contains("int attrState = ATTR_TAG_NAME;")
+            && updater15.contains("if (c == '>' && !attrInQuotedValue(attrState)) {")
+            && !updater15.contains("char prevSig = 0;") && !updater15.contains("prevSig == '='"));
+
+    String prefix15 = "<a href=\"/releases/tag/v9.9.9\">x</a>";
+    String[][] htmlCases15 = {
+      {"canonical after a closed quote without whitespace (rel=\"canonical\"href=…)", prefix15 + "<link rel=\"canonical\"href=\"/releases/tag/v0.1.5\">", "v0.1.5"},
+      {"spaces around '=' with a single-quoted rel", prefix15 + "<link rel = 'canonical' href = '/releases/tag/v0.1.5'>", "v0.1.5"},
+      {"single-quoted value containing '>'", prefix15 + "<link rel='canonical' title='a > b' href='/releases/tag/v0.1.5'>", "v0.1.5"},
+      {"stray '<' inside a tag does not start a new tag (canonical stays whole)", prefix15 + "<link rel=\"canonical\" href=\"/releases/tag/v0.1.5\" <meta property=\"og:url\" content=\"/releases/tag/v0.9.9\">", "v0.1.5"},
+      {"quote inside an unquoted value is literal — canonical still found", prefix15 + "<link rel=canonical href=/releases/tag/v0.1.5?a=\"\"><meta property=\"og:url\" content=\"/releases/tag/v0.9.9\">", "v0.1.5"},
+      {"stray quote after a closed quoted value", prefix15 + "<link rel=\"canonical\" href=\"/releases/tag/v0.1.5\" title=\"x\" \"><a href=\"/releases/tag/v8.8.8\">", "v0.1.5"},
+      {"single-quoted og:url content containing '>'", prefix15 + "<meta property='og:url' content='/releases/tag/v0.1.5>'>", "v0.1.5"},
+      {"'=' right after a closed quote is not another value separator", prefix15 + "<link rel=\"canonical\"= href=\"/releases/tag/v0.1.5\">", "v0.1.5"},
+      {"unquoted href with a trailing slash before '>'", prefix15 + "<link rel=canonical href=/releases/tag/v0.1.5/ >", "v0.1.5"},
+      {"double-quoted title with '>' before rel", prefix15 + "<link title=\"a > b\" rel=\"canonical\" href=\"/releases/tag/v0.1.5\">", "v0.1.5"},
+      {"single-quoted href is still recognized", prefix15 + "<link rel='canonical' href='/releases/tag/v0.1.5'>", "v0.1.5"},
+      {"newline inside the tag before '>'", prefix15 + "<link rel=\"canonical\" href=\"/releases/tag/v0.1.5\"\n>", "v0.1.5"},
+    };
+    boolean allHtml15 = true;
+    for (String[] c : htmlCases15) {
+      for (int chunk : chunks15) {
+        String got = htmlTag(c[1], chunk);
+        if (!c[2].equals(got)) {
+          allHtml15 = false;
+          System.err.println("  v0.1.5 html mismatch (chunk " + chunk + ") " + c[0] + " → " + got);
+        }
+      }
+    }
+    ok("HTML5 attribute state machine cases all resolve to the canonical tag for chunk sizes 1..4096", allHtml15);
+    eq("a canonical link without a release tag still falls back to the earlier link", "v9.9.9",
+        htmlTag(prefix15 + "<link rel=\"canonical\" href=\"/releases/x\">", 1));
+    eq("quoted '>' in og:url content does not end the tag (single quotes)", "v0.1.5",
+        htmlTag(prefix15 + "<meta property='og:url' content='/releases/tag/v0.1.5>'>", 3));
+
+    System.out.println("== v0.1.5 AppUpdater.cleanupStaleApks: symlinked updates directory is refused (no follow)");
+    File base15 = new File("build/test-tmp-v015");
+    deleteTree(base15);
+    File realUpdates = new File(base15, "real-updates");
+    realUpdates.mkdirs();
+    try {
+      File victimApk = new File(realUpdates, "NextStop-0.0.5.apk");
+      Files.write(victimApk.toPath(), new byte[] {1, 2, 3});
+      File linkUpdates = new File(base15, "updates-link");
+      Files.createSymbolicLink(linkUpdates.toPath(), realUpdates.toPath());
+      List<String> remDir = AppUpdater.cleanupStaleApks(linkUpdates, "", "0.1.5");
+      ok("cleanupStaleApks returns nothing for a symlinked directory (link not followed)",
+          remDir.isEmpty() && victimApk.isFile() && AppUpdater.isSymlink(linkUpdates));
+      List<String> remReal = AppUpdater.cleanupStaleApks(realUpdates, "", "0.1.5");
+      ok("the same directory as a plain path still cleans the stale APK",
+          remReal.contains("NextStop-0.0.5.apk") && !victimApk.exists());
+      ok("cleanupStaleApks source guards the symlinked directory (isSymlink before isDirectory)",
+          updater15.contains("if (dir == null || isSymlink(dir) || !dir.isDirectory()) return removed;"));
+    } catch (Exception e) {
+      ok("v0.1.5 symlink updates dir exception: " + e, false);
+    } finally {
+      deleteTree(base15);
+    }
+
+    System.out.println("== v0.1.5 Lang.format: single-pass {N} substitution (no {2} re-substitution)");
+    eq("format replaces {0} {1} in one pass", "A x{1}y B z", Lang.format("A {0} B {1}", "x{1}y", "z"));
+    eq("a value that looks like a placeholder is never expanded again", "{2}-{1}-three", Lang.format("{0}-{1}-{2}", "{2}", "{1}", "three"));
+    eq("null value becomes empty", "a---b", Lang.format("a-{0}-{1}-b", null, ""));
+    eq("null template is empty", "", Lang.format(null, "x"));
+    eq("no args leaves the template untouched", "{0} {1}", Lang.format("{0} {1}"));
+    eq("out-of-range index stays literal", "x {9} y", Lang.format("x {9} y", "a"));
+    eq("non-numeric placeholder stays literal", "{a} v", Lang.format("{a} {0}", "v"));
+    eq("unclosed brace stays literal", "x {0 y", Lang.format("x {0 y", "v"));
+    eq("Lang.f still formats the a11y template", "노선: 3. 눌러서 다시 확인", Lang.f("a11y_check_row", "노선", "3"));
+    ok("BackupStamp builds its line through Lang.format", read("src/dev/warage/nextstop/BackupStamp.java").contains("return Lang.format("));
+
+    System.out.println("== v0.1.5 BackupCodec: U+2028/U+2029 line separators (JSON whitespace, clean to \\n, export escapes)");
+    BackupCodec.Result lsSpace15 = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\u2028\"routes\":[],\u2029\"rides\":[],\"aliases\":[]}");
+    ok("U+2028/U+2029 between JSON tokens count as whitespace", lsSpace15.ok);
+    ok("leading/trailing U+2028 around the JSON document are trimmed", BackupCodec.parse("\u2028 \u2029{\"app\":\"NextStop\",\"schema\":1}\u2028").ok);
+    BackupCodec.Result lsOnly15 = BackupCodec.parse("\u2028\u2029\uFEFF ");
+    ok("a document of only U+2028/U+2029/BOM reports empty", !lsOnly15.ok && "empty".equals(lsOnly15.code));
+    String noteLs = "{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\" A\u2028B \",\"targetStop\":\"C\",\"keyStops\":[\"K\u2029L\"],\"note\":\"x\u2028y\u2029z\"}],\"rides\":[],\"aliases\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"alias\":\"출\u2028근\"}]}";
+    BackupCodec.Result lsParsed = BackupCodec.parse(noteLs);
+    ok("imported note/stop names turn U+2028/U+2029 into \\n", lsParsed.ok
+        && "A\nB".equals(lsParsed.parsed.routes.get(0).boardingStop)
+        && "K\nL".equals(lsParsed.parsed.routes.get(0).keyStops.get(0))
+        && "x\ny\nz".equals(lsParsed.parsed.routes.get(0).note));
+    eq("alias U+2028 becomes a space (single-line label)", "출 근", lsParsed.parsed.aliases.get(0).alias);
+    eq("stripHiddenControls converts U+2028/U+2029 to \\n and keeps \\n", "a\nb\nc", BackupCodec.stripHiddenControls("a\u2028b\u2029c"));
+    ok("stripHiddenControls still drops NUL and U+FEFF", "a\nb".equals(BackupCodec.stripHiddenControls("a\u0000\nb\uFEFF")));
+    ok("BackupCodec source cleans U+2028/U+2029 and escapes them on export",
+        codec15.contains("static boolean isLineSeparator(char c)") && codec15.contains("sb.append(\"\\\\u2028\");")
+            && codec15.contains("sb.append(\"\\\\u2029\");") && codec15.contains("sb.append(isLineSeparator(ch) ? '\\n' : ch);"));
+    List<BusRoute> lsRoutes = new ArrayList<>();
+    lsRoutes.add(new BusRoute("u-ls", "부산", "17", "일반", "승차", "하차", Arrays.asList("경유"), 12, 1, "", "메모\u2028줄\u2029끝", false));
+    String lsExport = BackupCodec.exportJson(lsRoutes, new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 5L);
+    ok("export escapes U+2028/U+2029 instead of writing them raw",
+        lsExport.contains("\\u2028") && lsExport.contains("\\u2029") && !lsExport.contains("\u2028") && !lsExport.contains("\u2029"));
+    RouteStore lsStore = new RouteStore(new MapStorage());
+    RideBook lsBook = new RideBook(new MapStorage());
+    BackupCodec.Result lsApplied = BackupCodec.apply(BackupCodec.parse(lsExport).parsed, BackupCodec.Mode.OVERWRITE, lsStore, lsBook);
+    String lsExport2 = BackupCodec.exportJson(lsStore, lsBook, 5L);
+    ok("escaped U+2028 round-trips to one \\n and re-exports idempotently",
+        lsApplied.ok && "메모\n줄\n끝".equals(lsStore.all().get(0).note)
+            && lsExport2.equals(BackupCodec.exportJson(lsStore, lsBook, 5L)) && !lsExport2.contains("\u2028"));
+    ok("BackupFiles.isBlankIgnoringBom treats U+2028/U+2029 as blank",
+        BackupFiles.isBlankIgnoringBom("\u2028\u2029\uFEFF ") && BackupFiles.isBlankIgnoringBom(null)
+            && !BackupFiles.isBlankIgnoringBom("\u2028x"));
+    MapStorage lsMem = new MapStorage();
+    RideBook rbLs = new RideBook(lsMem);
+    rbLs.record("1", "서면", "노포", 10L);
+    rbLs.setAlias("1", "서면", "노포", "출\u2028근\u2029길");
+    ok("RideBook alias sanitizer turns U+2028/U+2029 into spaces and persists the clean value",
+        "출 근 길".equals(rbLs.alias("1", "서면", "노포")) && "출 근 길".equals(new RideBook(lsMem).alias("1", "서면", "노포"))
+            && ridebook15.contains("cp == 0x2028 || cp == 0x2029"));
+    TriggerServer.Result lsLabel = TriggerServer.respond(
+        "GET", "/alight?token=" + token + "&label=a%E2%80%A8b%E2%80%A9c", "", "", token);
+    eq("TriggerServer label turns U+2028/U+2029 into spaces", "a b c", lsLabel.triggerLabel);
+    ok("TriggerServer sanitizeLabel source handles U+2028/U+2029", trigger15.contains("cp == 0x2028 || cp == 0x2029"));
+
+    System.out.println("== v0.1.5 full-width / Arabic-Indic digits rejected in backup JSON, updater JSON and opacity prefs");
+    BackupCodec.Result dig15 = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":\"\uFF11\uFF12\",\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":\"\uFF12\uFF10\",\"alertBefore\":\"\u0663\u0664\"}],\"rides\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"lastAt\":\"\u0663\u0664\"}],\"aliases\":[]}");
+    ok("full-width/Arabic digit strings fall back (exportedAt 0, estMinutes 20, alertBefore 0, lastAt 0)", dig15.ok
+        && dig15.parsed.exportedAt == 0L && dig15.parsed.routes.get(0).estMinutes == 20
+        && dig15.parsed.routes.get(0).alertBefore == 0 && dig15.parsed.rides.get(0).lastAt == 0L);
+    BackupCodec.Result digOk15 = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":\" 1700000000000 \",\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":\"25\"}],\"rides\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"lastAt\":\"34\"}],\"aliases\":[]}");
+    ok("plain ASCII digit strings (with spaces) still parse", digOk15.ok && digOk15.parsed.exportedAt == 1700000000000L
+        && digOk15.parsed.routes.get(0).estMinutes == 25 && digOk15.parsed.rides.get(0).lastAt == 34L);
+    BackupCodec.Result plusNum15 = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":\"+5\"}]}");
+    eq("leading '+' in a string number is rejected (fallback 20)", 20, plusNum15.parsed.routes.get(0).estMinutes);
+    AppUpdater.ReleaseInfo upNum = AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"assets\":[{\"name\":\"a.apk\",\"size\":\"\uFF11\uFF12\"},{\"name\":\"b.apk\",\"size\":\"+12\"},{\"name\":\"c.apk\",\"size\":\" 34 \"}]}");
+    ok("AppUpdater asset size accepts plain ASCII digits only", upNum != null && upNum.assets.get(0).size == 0L
+        && upNum.assets.get(1).size == 0L && upNum.assets.get(2).size == 34L);
+    eq("GlassOpacity.parse accepts a plain ASCII percent", 42, GlassOpacity.parse(" 42 "));
+    eq("GlassOpacity.parse keeps negative for clamping", -7, GlassOpacity.parse("-7"));
+    eq("GlassOpacity.parse rejects a full-width digit", GlassOpacity.INVALID, GlassOpacity.parse("\uFF17"));
+    eq("GlassOpacity.parse rejects an Arabic-Indic digit", GlassOpacity.INVALID, GlassOpacity.parse("\u0667"));
+    eq("GlassOpacity.parse rejects a leading '+'", GlassOpacity.INVALID, GlassOpacity.parse("+7"));
+    ok("MainActivity has no lenient Integer.parseInt left (dialogs use RouteCodec.parseAsciiInt)",
+        !main.contains("Integer.parseInt(") && main.contains("RouteCodec.parseAsciiInt(minutes.getText().toString())")
+            && main.contains("RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString())"));
+
+    System.out.println("== v0.1.5 clipboard success/failure consistency + CopyNote one-line + rotation/recreation state");
+    ok("backup copy checks copyToClipboard and records the backup stamp only on success",
+        main.contains("if (copyToClipboard(json)) {\n      recordBackupStamp(now);")
+            && main.contains("백업 JSON을 클립보드에 복사하지 못했습니다")
+            && main.contains("toast(\"백업 JSON을 복사하지 못했습니다\")"));
+    ok("token copy checks the clipboard result", main.contains("if (copyToClipboard(token)) {")
+        && main.contains("토큰을 복사하지 못했습니다"));
+    int urlCopyStart = main.indexOf("private void onCopyShortcutUrl(String host, String url) {");
+    int urlCopyEnd = main.indexOf("private String currentCopiedShortcutLine()", urlCopyStart);
+    String urlCopyBody = urlCopyStart >= 0 && urlCopyEnd > urlCopyStart ? main.substring(urlCopyStart, urlCopyEnd) : "";
+    ok("a failed shortcut URL copy keeps the previous copied state (clipboard is unchanged)",
+        urlCopyBody.contains("toast(CopyNote.failedToast());") && !urlCopyBody.contains("copiedShortcutUrl = null"));
+    eq("CopyNote.copiedLine keeps the status on one line (newlines/U+2028 → spaces)",
+        "✓ URL 복사됨 · 10.0.0.1:8765 · 라벨 '노포 역 A' · 미리 알림 1정거장 전",
+        CopyNote.copiedLine("10.0.0.1", 8765, "노포\n역\u2028A", "1정거장\n전"));
+    ok("copy/backup/notice state survives recreation (Bundle or prefs)",
+        main.contains("out.putString(\"copiedShortcutUrl\", copiedShortcutUrl);")
+            && main.contains("out.putString(\"backupNotice\", backupNotice);")
+            && main.contains("out.putInt(\"shortcutPreOption\", shortcutPreOption);")
+            && main.contains("raw = settings().getAll().get(BackupStamp.KEY);"));
+    ok("active trip card shows AlertMode and CountdownNote lines from service state on every render",
+        main.contains("Views.caption(card, alertModeLine());")
+            && main.contains("Views.caption(card, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));"));
+
+    System.out.println("== v0.1.5 BackupStamp: last JSON backup time + counts line on the backup card");
+    Calendar kst15 = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
+    kst15.clear();
+    kst15.set(2026, Calendar.DECEMBER, 26, 15, 30, 0);
+    long at15 = kst15.getTimeInMillis();
+    TimeZone kstZone = TimeZone.getTimeZone("Asia/Seoul");
+    eq("stampText KST", "2026-12-26 15:30", BackupStamp.stampText(at15, kstZone));
+    eq("stampText UTC", "2026-12-26 06:30", BackupStamp.stampText(at15, TimeZone.getTimeZone("UTC")));
+    eq("stampText null zone is UTC", "2026-12-26 06:30", BackupStamp.stampText(at15, null));
+    eq("stampText negative is epoch", "1970-01-01 00:00", BackupStamp.stampText(-5L, TimeZone.getTimeZone("UTC")));
+    String enc15 = BackupStamp.encode(at15, 3, 1, 2, 1);
+    eq("encode format", at15 + "|3|1|2|1", enc15);
+    BackupStamp.Stamp dec15 = BackupStamp.decode(enc15);
+    ok("decode/encode roundtrip", dec15 != null && dec15.atMs == at15 && dec15.routes == 3
+        && dec15.pinned == 1 && dec15.recent == 2 && dec15.aliases == 1);
+    ok("decode rejects malformed stamps",
+        BackupStamp.decode(null) == null && BackupStamp.decode("") == null && BackupStamp.decode("1|2|3|4") == null
+            && BackupStamp.decode("a|2|3|4|5") == null && BackupStamp.decode("1|2|3|4|5|6") == null
+            && BackupStamp.decode("1|+2|3|4|5") == null && BackupStamp.decode("1|\uFF12|3|4|5") == null);
+    ok("encode clamps negative counts and time", "0|0|0|0|0".equals(BackupStamp.encode(-9L, -1, -2, -3, -4)));
+    eq("no record → NONE_LINE", BackupStamp.NONE_LINE, BackupStamp.line((String) null, 3, 1, 2, 1, kstZone));
+    eq("no record via corrupted value", BackupStamp.NONE_LINE, BackupStamp.line("garbage", 3, 1, 2, 1, kstZone));
+    eq("record with the same counts → 지금과 같음",
+        "마지막 JSON 백업: 2026-12-26 15:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음",
+        BackupStamp.line(enc15, 3, 1, 2, 1, kstZone));
+    eq("record with changed counts → 다시 백업하세요",
+        "마지막 JSON 백업: 2026-12-26 15:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 이후 변경됨 — 다시 백업하세요",
+        BackupStamp.line(enc15, 4, 1, 2, 1, kstZone));
+    ok("matches clamps negative current counts",
+        BackupStamp.matches(BackupStamp.decode("0|0|0|0|0"), -1, -1, -1, -1)
+            && !BackupStamp.matches(null, 0, 0, 0, 0) && !BackupStamp.matches(dec15, 3, 1, 2, 0));
+    String widest15 = "마지막 JSON 백업: 2026-12-26 15:30 · 노선 100개 · ★ 즐겨찾기 4개 · 최근 4개 · 별칭 16개 · 이후 변경됨 — 다시 백업하세요";
+    float total15 = 0f, token15 = 0f, maxToken15 = 0f;
+    for (int i = 0; i < widest15.length(); i++) {
+      char c = widest15.charAt(i);
+      if (c == ' ') {
+        total15 += 3.5f;
+        if (token15 > maxToken15) maxToken15 = token15;
+        token15 = 0f;
+        continue;
+      }
+      float w = (c == '·' || c == '★' || c == '—') ? 8f : (c < 0x80 ? 6.6f : 12.5f);
+      total15 += w;
+      token15 += w;
+    }
+    if (token15 > maxToken15) maxToken15 = token15;
+    ok("backup stamp line is a wrapping caption at 360dp (no unbreakable word wider than the 288dp card content)",
+        maxToken15 <= NarrowLayout.cardContentWidthDp(360) && total15 > NarrowLayout.cardContentWidthDp(360)
+            && total15 <= NarrowLayout.cardContentWidthDp(360) * 5f
+            && main.contains("Views.caption(card, backupStampLine());"));
+    ok("backup card records the stamp after both copy and file export", count(main, "recordBackupStamp(now);") == 2
+        && main.contains("recordBackupStamp(now);\n    backupNotice = \"백업 파일을 저장했습니다"));
+
+    System.out.println("== v0.1.5 docs: CHANGELOG + release notes + 6-language READMEs");
+    String changelog15 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.5 section before v0.1.4",
+        changelog15.indexOf("## v0.1.5 —") >= 0 && changelog15.indexOf("## v0.1.5 —") < changelog15.indexOf("## v0.1.4 —"));
+    String rel15doc = read("docs/releases/v0.1.5.md");
+    ok("docs/releases/v0.1.5.md names versionCode 15, attrStep, U+2028, Lang.format, BackupStamp and 8 permissions",
+        rel15doc.contains("versionCode 15") && rel15doc.contains("attrStep") && rel15doc.contains("U+2028")
+            && rel15doc.contains("Lang.format") && rel15doc.contains("BackupStamp") && rel15doc.contains("8개"));
+    String[] readmes15 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName15 = true, allDescribe15 = true, keepOld15 = true;
+    for (String f : readmes15) {
+      String s = read(f);
+      if (!(s.contains("v0.1.5") && s.contains("versionCode 15") && s.contains("(docs/releases/v0.1.5.md)"))) allName15 = false;
+      if (!(s.contains("attrStep") && s.contains("BackupStamp") && s.contains("U+2028") && s.contains("Lang.format"))) allDescribe15 = false;
+      if (!(s.contains("v0.1.4") && s.contains("versionCode 14") && s.contains("DRAIN_DEADLINE_MS")
+          && s.contains("HTML_ZERO_READ_LIMIT") && s.contains("CopyNote"))) keepOld15 = false;
+    }
+    ok("all 6 READMEs name v0.1.5 / versionCode 15 and link docs/releases/v0.1.5.md", allName15);
+    ok("all 6 READMEs describe the v0.1.5 items (attrStep, U+2028, Lang.format, BackupStamp)", allDescribe15);
+    ok("all 6 READMEs keep the v0.1.4 tokens (versionCode 14, DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", keepOld15);
+    ok("tests/run-tests.sh lists BackupStamp.java", read("tests/run-tests.sh").contains("BackupStamp.java"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

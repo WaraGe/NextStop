@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.4";
+  public static final String VERSION = "0.1.5";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -412,7 +412,8 @@ public final class AppUpdater {
    */
   public static List<String> cleanupStaleApks(File dir, String pendingFileName, String currentVersion) {
     List<String> removed = new ArrayList<>();
-    if (dir == null || !dir.isDirectory()) return removed;
+    // v0.1.5: cache/updates 자체가 심볼릭 링크면 그 대상 디렉터리의 파일을 정리하지 않는다(링크를 따라가지 않음).
+    if (dir == null || isSymlink(dir) || !dir.isDirectory()) return removed;
     File[] files = dir.listFiles();
     if (files == null) return removed;
     String keep = pendingFileName == null ? "" : pendingFileName;
@@ -575,8 +576,16 @@ public final class AppUpdater {
   private static long num(Object o) {
     if (o instanceof Number) return ((Number) o).longValue();
     if (o instanceof String) {
+      // v0.1.5: 0~9 ASCII 숫자만 읽는다 — Long.parseLong이 받아 주던 앞의 '+'·전각·아랍어 숫자는 거절.
+      String s = ((String) o).trim();
+      int start = !s.isEmpty() && s.charAt(0) == '-' ? 1 : 0;
+      if (start == s.length()) return 0L;
+      for (int i = start; i < s.length(); i++) {
+        char c = s.charAt(i);
+        if (c < '0' || c > '9') return 0L;
+      }
       try {
-        return Long.parseLong(((String) o).trim());
+        return Long.parseLong(s);
       } catch (NumberFormatException ignored) {
       }
     }
@@ -623,7 +632,8 @@ public final class AppUpdater {
     private void ws() {
       while (i < s.length()) {
         char c = s.charAt(i);
-        if (c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '\uFEFF') i++;
+        // v0.1.5: U+2028(줄 구분자)·U+2029(문단 구분자)도 공백으로 본다.
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '\uFEFF' || c == '\u2028' || c == '\u2029') i++;
         else break;
       }
     }
@@ -1266,6 +1276,90 @@ public final class AppUpdater {
     return f;
   }
 
+  // ---------------------------------------------------------------- v0.1.5 HTML5 attribute state machine
+
+  /** 태그 이름을 읽는 중. */
+  static final int ATTR_TAG_NAME = 0;
+  /** 특성 이름 앞(공백 무시). */
+  static final int ATTR_BEFORE_NAME = 1;
+  /** 특성 이름을 읽는 중. */
+  static final int ATTR_NAME = 2;
+  /** 특성 이름 뒤(공백 뒤 '='를 기다리는 중). */
+  static final int ATTR_AFTER_NAME = 3;
+  /** 특성 값 앞(공백 뒤 따옴표 또는 따옴표 없는 값을 기다리는 중). */
+  static final int ATTR_BEFORE_VALUE = 4;
+  /** 큰따옴표로 묶은 특성 값 안. */
+  static final int ATTR_VALUE_DQ = 5;
+  /** 작은따옴표로 묶은 특성 값 안. */
+  static final int ATTR_VALUE_SQ = 6;
+  /** 따옴표 없는 특성 값 안. */
+  static final int ATTR_VALUE_UNQUOTED = 7;
+  /** 닫힌 인용부호 값 뒤. */
+  static final int ATTR_AFTER_VALUE = 8;
+  /** 자기 닫힘 '/' 뒤(다음 '>'를 기다림). */
+  static final int ATTR_SELF_CLOSING = 9;
+
+  /**
+   * v0.1.5: HTML5 토크나이저의 태그 내부 단계를 그대로 옮긴 특성 상태 기계다.
+   *
+   * <p>v0.1.4까지는 "직전 비공백 글자가 '='인가(prevSig)"라는 어림으로 인용부호를 열었다. 그래서
+   * (1) 따옴표 없는 특성 값 속의 '=' 뒤에 온 인용부호를 값의 시작으로 오인했고,
+   * (2) 닫힌 값 뒤 '='·인용부호가 이어지는 비정상 태그에서 진짜 경계를 잃었으며,
+   * (3) 태그 안의 '<'를 새 태그 시작으로 보고 태그를 쪼개 canonical 링크를 놓쳤다.
+   *
+   * <p>여기서는 HTML5처럼 {@code '='} 다음(공백 허용)에서만 인용부호 값을 열고, 따옴표 없는 값은
+   * 공백에서만 끝나며, 닫힌 인용부호 뒤에 바로 붙은 특성 이름({@code rel="canonical"href=…})도
+   * 받아들인다. 이 함수는 재소비(reconsume) 경우까지 한 호출 안에서 처리해 새 상태만 돌려준다.
+   * 태그의 끝('>')은 호출자({@link #readHtmlTag})가 인용부호 안이 아닐 때만 자른다.
+   */
+  static int attrStep(int state, char c) {
+    switch (state) {
+      case ATTR_TAG_NAME:
+        if (isHtmlSpace(c)) return ATTR_BEFORE_NAME;
+        if (c == '/') return ATTR_SELF_CLOSING;
+        return ATTR_TAG_NAME; // '>'는 호출자가 태그 끝으로 처리하고, 인용부호·'='도 HTML5처럼 이름의 글자다
+      case ATTR_BEFORE_NAME:
+        if (isHtmlSpace(c)) return ATTR_BEFORE_NAME;
+        if (c == '/') return ATTR_SELF_CLOSING;
+        return c == '>' ? ATTR_BEFORE_NAME : ATTR_NAME; // 인용부호·'='도 HTML5처럼 특성 이름의 글자
+      case ATTR_NAME:
+        if (isHtmlSpace(c)) return ATTR_AFTER_NAME;
+        if (c == '/') return ATTR_SELF_CLOSING;
+        if (c == '=') return ATTR_BEFORE_VALUE;
+        return ATTR_NAME;
+      case ATTR_AFTER_NAME:
+        if (isHtmlSpace(c)) return ATTR_AFTER_NAME;
+        if (c == '/') return ATTR_SELF_CLOSING;
+        if (c == '=') return ATTR_BEFORE_VALUE;
+        return c == '>' ? ATTR_AFTER_NAME : attrStep(ATTR_BEFORE_NAME, c);
+      case ATTR_BEFORE_VALUE:
+        if (isHtmlSpace(c)) return ATTR_BEFORE_VALUE;
+        if (c == '"') return ATTR_VALUE_DQ;
+        if (c == '\'') return ATTR_VALUE_SQ;
+        return c == '>' ? ATTR_BEFORE_VALUE : attrStep(ATTR_VALUE_UNQUOTED, c);
+      case ATTR_VALUE_DQ:
+        return c == '"' ? ATTR_AFTER_VALUE : ATTR_VALUE_DQ;
+      case ATTR_VALUE_SQ:
+        return c == '\'' ? ATTR_AFTER_VALUE : ATTR_VALUE_SQ;
+      case ATTR_VALUE_UNQUOTED:
+        if (isHtmlSpace(c)) return ATTR_BEFORE_NAME;
+        return ATTR_VALUE_UNQUOTED; // 따옴표도 값의 글자다
+      case ATTR_AFTER_VALUE:
+        if (isHtmlSpace(c)) return ATTR_BEFORE_NAME;
+        if (c == '/') return ATTR_SELF_CLOSING;
+        return c == '>' ? ATTR_AFTER_VALUE : attrStep(ATTR_BEFORE_NAME, c);
+      case ATTR_SELF_CLOSING:
+        return c == '>' ? ATTR_SELF_CLOSING : attrStep(ATTR_BEFORE_NAME, c);
+      default:
+        return ATTR_NAME;
+    }
+  }
+
+  /** v0.1.5: 지금 상태가 따옴표로 묶은 특성 값 안인지(그 안의 '>'는 태그를 끝내지 않는다). */
+  static boolean attrInQuotedValue(int state) {
+    return state == ATTR_VALUE_DQ || state == ATTR_VALUE_SQ;
+  }
+
   /**
    * v0.0.8: github.com 릴리스 HTML 본문에서 릴리스 태그를 <b>바이트 증분 스캐너</b>로 읽는다.
    *
@@ -1305,6 +1399,11 @@ public final class AppUpdater {
    * ({@link #HTML_ZERO_READ_LIMIT}번 연속 0까지 허용). 그 중단은 EOF가 아니라서 잘린 태그 조각을 후보로
    * 받지 않는다. 닫힌 인용부호 뒤에 길 잃은 인용부호가 온 경우를 새 값의 시작으로 오인하던 prevSig 흔적도
    * 고쳐(닫는 인용부호를 prevSig로 남김) 다음 태그의 canonical을 놓치지 않는다.
+   *
+   * <p>v0.1.5: 태그 안 인용부호·경계 판정을 prevSig 어림 대신 {@link #attrStep(int, char)} HTML5 특성
+   * 상태 기계로 바꿨다 — '=' 뒤에서만(공백 허용) 인용부호 값이 열리고, 따옴표 없는 값 안의 인용부호·'='는
+   * 글자이며, 닫힌 값 뒤에 바로 붙은 특성({@code rel="canonical"href=…})도 읽고, 태그 안의 '<'는 새 태그를
+   * 시작하지 않는다(HTML5처럼 특성 이름의 글자). 그래서 깨진 태그 하나가 뒤의 canonical 링크를 가르지 않는다.
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
     if (in == null || maxBytes <= 0) return null;
@@ -1346,8 +1445,7 @@ public final class AppUpdater {
     boolean tagOverflow = false;
     char doctypeQuote = 0;
     int cdataBrackets = 0;
-    char quote = 0;
-    char prevSig = 0;
+    int attrState = ATTR_TAG_NAME;
     StringBuilder currentTag = new StringBuilder();
 
     while (true) {
@@ -1472,8 +1570,7 @@ public final class AppUpdater {
             if (c == '<') {
               state = ST_TAG;
               tagOverflow = false;
-              quote = 0;
-              prevSig = 0;
+              attrState = ATTR_TAG_NAME;
               currentTag.setLength(0);
               currentTag.append('<');
             }
@@ -1481,19 +1578,7 @@ public final class AppUpdater {
           default:
             break; // ST_TAG — 아래 태그 처리
         }
-        // --- 태그 안 ---
-        if (quote != 0) {
-          if (c == quote) {
-            quote = 0;
-            // v0.1.4: 닫는 인용부호를 prevSig에 남긴다. 예전에는 인용부호 안에서 prevSig가 갱신되지 않아
-            // 값 바로 뒤의 prevSig가 '='인 채로 남았고, 닫힌 값 뒤에 붙은 길 잃은 인용부호를 새 값의 시작으로
-            // 오인해 다음 태그의 '>'까지 쓸어 담았다(뒤의 canonical 링크를 놓침).
-            prevSig = c;
-          }
-          if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
-          else tagOverflow = true;
-          continue;
-        }
+        // --- 태그 안 (v0.1.5: HTML5 특성 상태 기계 attrStep) ---
         int tagLen = currentTag.length();
         if (tagLen == 1) {
           if (c == '!') {
@@ -1558,13 +1643,9 @@ public final class AppUpdater {
           }
           continue;
         }
-        if (c == '"' || c == '\'') {
-          if (prevSig == '=') quote = c;
-          if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
-          else tagOverflow = true;
-          continue;
-        }
-        if (c == '>') {
+        // v0.1.5: 태그 안의 '<'는 HTML5처럼 그냥 특성 이름·값의 글자다(새 태그를 시작하지 않는다).
+        // 따옴표로 묶은 특성 값 안의 '>'도 태그를 끝내지 않는다 — 인용부호 밖의 '>'만 태그의 끝이다.
+        if (c == '>' && !attrInQuotedValue(attrState)) {
           state = ST_DATA;
           if (!tagOverflow) {
             currentTag.append(c);
@@ -1577,18 +1658,9 @@ public final class AppUpdater {
           }
           continue;
         }
-        if (c == '<') {
-          state = ST_TAG;
-          tagOverflow = false;
-          quote = 0;
-          prevSig = 0;
-          currentTag.setLength(0);
-          currentTag.append('<');
-          continue;
-        }
+        attrState = attrStep(attrState, c);
         if (currentTag.length() < MAX_TAG_CHARS) currentTag.append(c);
         else tagOverflow = true;
-        if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f') prevSig = c;
       }
       if (stop) break;
     }

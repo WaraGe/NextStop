@@ -90,7 +90,15 @@ public final class GlassOpacity {
   public static int parse(String raw) {
     if (raw == null) return INVALID;
     String s = raw.trim();
-    if (s.isEmpty()) return INVALID;
+    if (s.isEmpty() || s.length() > 12) return INVALID;
+    // v0.1.5: 0~9 ASCII 숫자만(맨 앞 '-' 허용). Integer.parseInt가 받아 주던 앞의 '+'·전각 숫자("７")·
+    // 아랍어 숫자("٧")를 거절한다.
+    int start = s.charAt(0) == '-' ? 1 : 0;
+    if (start == s.length()) return INVALID;
+    for (int i = start; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return INVALID;
+    }
     try {
       return Integer.parseInt(s);
     } catch (NumberFormatException e) {

@@ -1,5 +1,42 @@
 # NextStop — Changelog
 
+## v0.1.5 — 2026-12-26
+
+`versionCode 15` · `versionName 0.1.5` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (15번째 릴리스: HTML5 특성 상태 기계 `attrStep` · U+2028/U+2029 줄 구분자 정리 · `Lang.format` 단일 패스 치환 · 마지막 JSON 백업 한 줄 `BackupStamp`)
+
+### 새 기능 — 마지막 JSON 백업 한 줄 (`BackupStamp`, `MainActivity`)
+- 내 노선의 **백업 · 복원 (JSON)** 카드 머리 아래에 마지막 JSON 백업 시각과 그때 내보낸 수를 한 줄로 보여 줍니다:
+  - 기록 없음: `마지막 JSON 백업: 아직 없음 — [백업 복사] 또는 [파일로 내보내기]로 저장하세요.`
+  - 기록 있음: `마지막 JSON 백업: 2026-12-26 15:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음`
+  - 그 뒤 노선·즐겨찾기·최근·별칭이 바뀌면 끝이 ` · 이후 변경됨 — 다시 백업하세요`로 바뀝니다.
+- [백업 복사]가 **성공한** 경우와 SAF [파일로 내보내기]가 성공한 경우에만 기록합니다(클립보드 쓰기 실패·파일 저장 실패는 기록하지 않음). 기록은 `SharedPreferences("settings")`의 `backup_stamp_v1` = `at|routes|pinned|recent|aliases` 문자열이고 `getAll()`로 형 안전하게 읽습니다. 화면 재생성·회전에도 유지됩니다.
+- `Lang.format(template, args…)` — `{0}`·`{1}` 자리표시자를 **단일 패스**로 한 번만 치환하는 템플릿 헬퍼(값 안의 `{2}`가 다시 치환되지 않음). `BackupStamp` 한 줄이 이 헬퍼로 만들어집니다.
+
+### 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+1. **`AppUpdater.readHtmlTag` HTML5 특성 상태 기계 (`attrStep`)** — 태그 안 인용부호·경계 판정을 v0.1.4의 `prevSig` 어림 대신 HTML5 토크나이저의 단계(태그 이름 · 특성 이름 앞/안/뒤 · 값 앞 · 큰/작은따옴표 값 · 따옴표 없는 값 · 닫힌 값 뒤 · 자기 닫힘)로 바꿨습니다. `=` 뒤에서만(공백 허용) 인용부호 값이 열리고, 따옴표 없는 값 안의 인용부호·`=`는 글자이며, 닫힌 값 뒤 바로 붙은 특성(`rel="canonical"href=…`)도 읽습니다. 특히 태그 안의 `<`를 새 태그 시작으로 보던 것을 HTML5처럼 특성 글자로 처리해, 깨진 태그 하나가 뒤의 canonical 링크를 가르지 않습니다(재현: `<a href="/releases/tag/v9.9.9">x</a><link rel="canonical" href="/releases/tag/v0.1.5" <meta property="og:url" content="/releases/tag/v0.9.9">` → 예전 `og:url` v0.9.9, 이제 canonical v0.1.5).
+2. **`AppUpdater.cleanupStaleApks` 링크된 `updates` 디렉터리** — `cache/updates` 자체가 심볼릭 링크면 그 대상 디렉터리의 `NextStop-*.apk`를 정리하던 것을 거절(`isSymlink(dir)`).
+3. **`BackupCodec` U+2028/U+2029 줄 구분자** — JSON 공백으로 인정(붙여넣은 백업의 토큰 사이·앞뒤 U+2028/U+2029), 문자열 값은 `stripHiddenControls`가 `\n`으로 정리, 내보내기는 `\u2028`/`\u2029`로 이스케이프, `BackupFiles.isBlankIgnoringBom`도 공백으로 봅니다. 별칭(`RideBook.sanitizeAlias`)과 `TriggerServer.sanitizeLabel`은 공백으로 바꿔 한 줄 라벨을 지키고, `CopyNote.copiedLine`도 한 줄로 다듬습니다.
+4. **전각·아랍어 숫자 거부** — `BackupCodec.longValue`(문자열 숫자), `AppUpdater.num`, `GlassOpacity.parse`가 `Long/Integer.parseInt`의 전각(`２０`·`７`)·아랍어(`٣٤`)·앞의 `+`를 받아들이던 것을 0~9 ASCII 숫자만으로 제한. `MainActivity`의 예상 소요 시간·N분 전 입력칸도 `RouteCodec.parseAsciiInt`를 씁니다(`Integer.parseInt` 직접 호출 0).
+5. **`copyToClipboard` 성공/실패 상태 일관성** — [백업 복사]와 [토큰 복사]가 반환값을 무시하고 실패해도 성공 안내·토스트를 띄우던 것 → 실패하면 실패 안내. [URL 복사]가 실패하면 클립보드는 바뀌지 않으므로 앞서 성공한 복사 상태(`✓ 복사됨`·상태 줄)를 지우지 않습니다.
+
+### 함께 확인한 경계 (회귀 테스트 추가)
+- `attrStep` 전이 24종(태그 이름·공백·자기 닫힘·`=` 앞뒤·따옴표 열기/닫기·따옴표 없는 값의 인용부호/`=`·닫힌 값 뒤 즉시 특성·자기 닫힘 뒤 특성)과 `attrInQuotedValue`.
+- `readHtmlTag` 청크 1·2·3·7·4096: 공백 없는 `rel="canonical"href=…`, `rel = 'canonical'`(작은따옴표), 작은따옴표 값 안 `>`, 태그 안 `<`, 따옴표 없는 값의 인용부호, 닫힌 값 뒤 길 잃은 인용부호, 닫힌 값 뒤 `=`, `href=…/ >`, rel 앞 `>`가 든 인용 값, 줄바꿈이 든 태그, canonical 없는 링크의 이전 링크 폴백.
+- `cleanupStaleApks`: 링크된 `updates` 디렉터리(빈 결과·대상 보존), 같은 디렉터리 일반 경로는 정리.
+- `Lang.format`: 값 안 `{1}`/`{2}` 재치환 없음, null 값·null 템플릿·인자 없음·범위 밖 인덱스·숫자 아닌 표시·닫히지 않은 중괄호.
+- `BackupCodec`: U+2028/U+2029 공백 파싱, U+2028/U+2029만 있는 문서의 `empty`, 메모·정류장 `\n` 정리, 별칭 공백, 내보내기 이스케이프·다시 파싱 후 `\n` 멱등, 문자열 숫자 전각/아랍어/`+` 거부·ASCII 허용.
+- `BackupStamp`: `stampText`(KST·UTC·null·음수), `encode`/`decode` 왕복·잘못된 형식 7종·음수 보정, 같은 수 `지금과 같음`·바뀐 수 `다시 백업하세요`, 360dp 줄바꿈 폭 예산.
+- 회전·재생성 상태: `copiedShortcutUrl`·`copiedShortcutLine`·`backupNotice`·`shortcutPreOption` 저장, 백업 기록은 prefs에서 `getAll()`로 읽음, 탑승 중 카드의 `AlertMode`·`CountdownNote` 한 줄 재확인.
+- `GlassOpacity.parse`·`AppUpdater` 자산 크기·`CopyNote.oneLine`.
+
+### 테스트
+- `sh tests/run-tests.sh`: **2897 체크** 통과 (v0.1.4 2804 + v0.1.5 감사·개선 93).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 15, versionName 0.1.5, 권한 8개).
+- APK: `NextStop-0.1.5.apk` (560,283 bytes) · SHA-256 `f1f1850b4e517faad7a84b8c739360cec7d2b9c0f31bdf47fbb5eda4c0967280`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.5.md`, `docs/SOURCES.md` §20, `docs/BENCHMARK.md` §16.
+
 ## v0.1.4 — 2026-12-26
 
 `versionCode 14` · `versionName 0.1.4` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (14번째 릴리스: 단축어 URL 복사 상태 강조 · 드레인 전체 150ms 기한 · 0바이트 스트림 64회 차단 · 인용부호 prevSig · NOFOLLOW 열기 · BOM 전용 저장값 · ASCII 16진수)

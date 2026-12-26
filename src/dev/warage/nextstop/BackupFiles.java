@@ -180,15 +180,16 @@ public final class BackupFiles {
     return ReadResult.ok(text);
   }
 
-  /** v0.1.3: 모든 U+FEFF를 뺀 나머지가 공백뿐인지. null·빈 문자열도 true. v0.1.4: 저장소 복구 검사에서도 쓴다. */
+  /** v0.1.3: 모든 U+FEFF를 뺀 나머지가 공백뿐인지. null·빈 문자열도 true. v0.1.4: 저장소 복구 검사에서도 쓴다. v0.1.5: U+2028·U+2029(줄·문단 구분자)도 공백으로 본다. */
   public static boolean isBlankIgnoringBom(String text) {
     if (text == null) return true;
-    StringBuilder sb = new StringBuilder(text.length());
     for (int i = 0; i < text.length(); i++) {
       char ch = text.charAt(i);
-      if (ch != '\uFEFF') sb.append(ch);
+      if (ch == '\uFEFF' || ch <= ' ') continue; // BOM과 String.trim()이 지우는 제어·공백 글자
+      if (Character.isWhitespace(ch)) continue; // U+2028(U+2029 포함) 같은 줄·문단 구분자
+      return false;
     }
-    return sb.toString().trim().isEmpty();
+    return true;
   }
 
   private static ReadResult empty() {

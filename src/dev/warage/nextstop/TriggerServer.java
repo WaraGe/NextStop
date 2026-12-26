@@ -869,7 +869,8 @@ public final class TriggerServer {
     for (int i = 0; i < raw.length(); ) {
       int cp = raw.codePointAt(i);
       i += Character.charCount(cp);
-      if (cp == '\n' || cp == '\r') cp = ' ';
+      // v0.1.5: U+2028·U+2029(줄·문단 구분자)도 줄바꿈으로 보고 공백으로 바꿘다(알림 제목·요약 한 줄이 갈라지지 않게).
+      if (cp == '\n' || cp == '\r' || cp == 0x2028 || cp == 0x2029) cp = ' ';
       if (cp < 0x20 || cp == 0x7f) continue;
       if (Character.isSurrogate((char) cp) && cp <= 0xFFFF) continue; // 짝 없는 서로게이트
       if (count >= 60) break;

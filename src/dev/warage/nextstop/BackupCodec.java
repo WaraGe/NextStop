@@ -293,6 +293,14 @@ public final class BackupCodec {
           case '\f':
             sb.append("\\f");
             break;
+          case '\u2028':
+            // v0.1.5: 줄 구분자·문단 구분자는 \\uXXXX 이스케이프로 내보낸다 — JSON은 허용하지만
+            // JavaScript 문자열·일부 편집기에서 줄바꿈으로 바뀌어 백업 한 줄이 갈라지지 않게.
+            sb.append("\\u2028");
+            break;
+          case '\u2029':
+            sb.append("\\u2029");
+            break;
           default:
             if (c < 0x20) {
               sb.append(String.format(Locale.US, "\\u%04x", (int) c));
@@ -325,7 +333,7 @@ public final class BackupCodec {
     if (raw.length() > MAX_CHARS) return tooLarge(raw.length());
     String s = raw;
     if (!s.isEmpty() && s.charAt(0) == '\uFEFF') s = s.substring(1); // UTF-8 BOM
-    s = s.trim();
+    s = trimJsonSpace(s);
     if (s.isEmpty()) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.");
 
     Object root;
@@ -519,21 +527,24 @@ public final class BackupCodec {
   }
 
   /**
-   * v0.0.8: 짝 없는 서로게이트를 버린 문자열(저장 UTF-8이 '?'로 바뀌며 깨지는 것을 막는다).
+   * v0.1.5: 짝 없는 서로게이트를 버린 문자열(저장 UTF-8이 '?'로 바뀌며 깨지는 것을 막는다).
    * v0.1.3: 보이지 않는 제어 문자(\u0000–\u0008 · \u000B · \u000C · \u000E–\u001F · DEL)도 버린다.
    * 메모의 줄바꿈(\n)·캐리지리턴(\r)·탭(\t)은 글의 일부이므로 그대로 둔다(내보내기·되돌리기가 같은 글).
+   * v0.1.5: U+2028(줄 구분자)·U+2029(문단 구분자)는 줄바꿈(\n)으로 정리한다 — 눈에 보이는 줄바꿈
+   * 글자가 정류장 이름·메모에 그대로 남아 알림·한 줄 요약을 깨뜨리지 않게.
    * 가져온 정류장 이름·메모에 NUL 같은 제어 문자가 저장되어 알림·화면 문구를 깨뜨리지 않게 한다.
    */
   private static String clean(Object o) {
     return RouteCodec.stripLoneSurrogates(stripHiddenControls(text(o)));
   }
 
-  /** v0.1.3: 줄바꿈·캐리지리턴·탭을 제외한 ISO 제어 문자와 U+FEFF(문서 중간 BOM)를 삭제한다. */
+  /** v0.1.3: 줄바꿈·캐리지리턴·탭을 제외한 ISO 제어 문자와 U+FEFF(문서 중간 BOM)를 삭제한다. v0.1.5: U+2028/U+2029는 \n으로. */
   static String stripHiddenControls(String s) {
     if (s == null || s.isEmpty()) return "";
     boolean clean = true;
     for (int i = 0; i < s.length(); i++) {
-      if (isHiddenControl(s.charAt(i))) {
+      char ch = s.charAt(i);
+      if (isHiddenControl(ch) || isLineSeparator(ch)) {
         clean = false;
         break;
       }
@@ -541,9 +552,16 @@ public final class BackupCodec {
     if (clean) return s;
     StringBuilder sb = new StringBuilder(s.length());
     for (int i = 0; i < s.length(); i++) {
-      if (!isHiddenControl(s.charAt(i))) sb.append(s.charAt(i));
+      char ch = s.charAt(i);
+      if (isHiddenControl(ch)) continue;
+      sb.append(isLineSeparator(ch) ? '\n' : ch);
     }
     return sb.toString();
+  }
+
+  /** v0.1.5: U+2028 LINE SEPARATOR · U+2029 PARAGRAPH SEPARATOR. */
+  static boolean isLineSeparator(char c) {
+    return c == '\u2028' || c == '\u2029';
   }
 
   private static boolean isHiddenControl(char c) {
@@ -576,12 +594,36 @@ public final class BackupCodec {
       return (long) d;
     }
     if (o instanceof String) {
+      // v0.1.5: 문자열 숫자는 0~9 ASCII 숫자만(맨 앞 '-' 허용). Long.parseLong이 받아 주던 앞의 '+'·
+      // 전각 숫자("２０")·아랍어 숫자("٣٤")를 거절한다.
+      String s = ((String) o).trim();
+      int start = !s.isEmpty() && s.charAt(0) == '-' ? 1 : 0;
+      if (start == s.length()) return fallback;
+      for (int i = start; i < s.length(); i++) {
+        char c = s.charAt(i);
+        if (c < '0' || c > '9') return fallback;
+      }
       try {
-        return Long.parseLong(((String) o).trim());
+        return Long.parseLong(s);
       } catch (NumberFormatException ignored) {
       }
     }
     return fallback;
+  }
+
+  /** v0.1.5: JSON 공백(스페이스·탭·LF·CR·FF) + BOM + U+2028/U+2029. */
+  private static boolean isJsonSpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\uFEFF'
+        || c == '\u2028' || c == '\u2029';
+  }
+
+  /** v0.1.5: 앞뒤의 JSON 공백(BOM·U+2028/U+2029 포함)을 잘라낸다. */
+  private static String trimJsonSpace(String s) {
+    int a = 0;
+    int b = s.length();
+    while (a < b && isJsonSpace(s.charAt(a))) a++;
+    while (b > a && isJsonSpace(s.charAt(b - 1))) b--;
+    return s.substring(a, b);
   }
 
   /**
@@ -752,7 +794,7 @@ public final class BackupCodec {
     private void ws() {
       while (i < s.length()) {
         char c = s.charAt(i);
-        if (c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '\uFEFF') i++;
+        if (isJsonSpace(c)) i++;
         else break;
       }
     }

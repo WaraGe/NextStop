@@ -33,13 +33,31 @@ public final class CopyNote {
    * 빈 호스트는 "이 기기", 빈 라벨은 "하차 지점", 빈 미리 알림은 "없음"으로 적는다.
    */
   public static String copiedLine(String host, int port, String label, String preLabel) {
-    String h = host == null ? "" : host.trim();
+    String h = oneLine(host);
     if (h.isEmpty()) h = "이 기기";
-    String l = label == null ? "" : label.trim();
+    String l = oneLine(label);
     if (l.isEmpty()) l = "하차 지점";
-    String p = preLabel == null ? "" : preLabel.trim();
+    String p = oneLine(preLabel);
     if (p.isEmpty()) p = "없음";
     return COPIED_PREFIX + " · " + h + ":" + port + " · 라벨 '" + l + "' · 미리 알림 " + p;
+  }
+
+  /**
+   * v0.1.5: 복사 상태 줄은 한 줄이어야 한다. 라벨·호스트에 섞여 들어온 줄바꿈(\n·\r·\t)과
+   * U+2028·U+2029(줄·문단 구분자), 그 밖의 제어 글자는 공백으로 바꾸고 앞뒤를 다듬는다.
+   */
+  static String oneLine(String s) {
+    if (s == null) return "";
+    StringBuilder sb = new StringBuilder(s.length());
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '\n' || c == '\r' || c == '\t' || c == '\u2028' || c == '\u2029' || c < 0x20 || c == 0x7f) {
+        sb.append(' ');
+      } else {
+        sb.append(c);
+      }
+    }
+    return sb.toString().trim();
   }
 
   /** 복사한 뒤 라벨·미리 알림·토큰·포트가 바뀌어 지금 URL과 달라졌을 때의 안내. */

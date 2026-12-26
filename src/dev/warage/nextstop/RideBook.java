@@ -271,7 +271,8 @@ public final class RideBook {
       }
       int cp = ch;
       i++;
-      if (cp == '\n' || cp == '\r' || cp == '\t') cp = ' ';
+      // v0.1.5: U+2028·U+2029(줄·문단 구분자)도 줄바꿈으로 보고 공백으로 바꿘다 — 별칭은 한 줄 표시다.
+      if (cp == '\n' || cp == '\r' || cp == '\t' || cp == 0x2028 || cp == 0x2029) cp = ' ';
       if (Character.isISOControl(cp)) continue;
       full.append((char) cp);
     }

@@ -3,19 +3,19 @@
 [한국어](README.md) | [English](README.en.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下车提醒与视频暂停** — 纯 Java 安卓应用（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.4 发布说明](docs/releases/v0.1.4.md) · [v0.1.3 发布说明](docs/releases/v0.1.3.md) · [v0.1.2 发布说明](docs/releases/v0.1.2.md) · [v0.1.1 发布说明](docs/releases/v0.1.1.md) · [v0.1.0 发布说明](docs/releases/v0.1.0.md) · [v0.0.9 发布说明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.5 发布说明](docs/releases/v0.1.5.md) · [v0.1.4 发布说明](docs/releases/v0.1.4.md) · [v0.1.3 发布说明](docs/releases/v0.1.3.md) · [v0.1.2 发布说明](docs/releases/v0.1.2.md) · [v0.1.1 发布说明](docs/releases/v0.1.1.md) · [v0.1.0 发布说明](docs/releases/v0.1.0.md) · [v0.0.9 发布说明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
 
 NextStop 帮你在正确的站下车：选择釜山/梁山的城市轨道交通车站或公交站并开始倒计时，到达时 NextStop 会
 **暂停正在播放的视频，并振动、弹出提醒**。在没有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 快捷指令的位置自动化**调用 NextStop 的本地 Webhook。
 
-当前版本：**v0.1.4**（`versionCode 14`）。
+当前版本：**v0.1.5**（`versionCode 15`）。
 
-> **v0.1.4 — 快捷指令 URL 复制成功状态强调（`CopyNote`） · 服务器排空总期限 150 ms · 0 字节流 64 次拦截 · 引号/NOFOLLOW/BOM/ASCII 十六进制审计修复**
-> - **实用改进 — 快捷指令 URL 复制成功状态强调（`CopyNote`、`MainActivity`）**：按下 [URL 복사] 后，该地址行的按钮由 `URL 복사` 变为 `✓ 복사됨`，地址列表下方留下状态行 `✓ URL 복사됨 · 192.168.0.5:8765 · 라벨 '노포역' · 미리 알림 1정거장 전`。快捷指令检查卡片（`단축어 점검 4/4`）的提示框也附上同样的复制状态和 `3단계의 'URL 내용 가져오기'에 붙여넣으세요` 指引。标签、预提醒或令牌变化导致已复制 URL 与当前地址不符时，状态改为提示重新复制（`copyToClipboard` 返回是否成功）。
-> - **深度审计修复（复现 + 回归测试）**：`TriggerServer.finishConnection` 的剩余字节排空只对每次读取设 150 ms，413/403/408/503 之后每 40~100 ms 滴 1 字节的客户端可占用 16 个槽位 43 分钟~1.8 小时——现改为**整体 150 ms 期限**（`DRAIN_DEADLINE_MS`），503 拒绝中的套接字也登记到 `connections`，由 `stopAsync()` 立即关闭。`AppUpdater.readHtmlTag` 在持续返回 0 字节的流上会无限循环——现于 64 次连续 0（`HTML_ZERO_READ_LIMIT`）后停止，且该停止不是 EOF，不采用未终止的标签片段。已闭合引号后残留的 `prevSig = '='` 会把多余引号当作新值开头，吞掉下一个标签的 canonical（回退到旧 `og:url`）——现在闭合引号成为 `prevSig`。`BackupFiles.readFile` 以 `LinkOption.NOFOLLOW_LINKS` 打开（消除检查到打开之间的符号链接竞态），`RouteStore`/`RideBook` 不再把只有 BOM 的值存为损坏备份（`isBlankIgnoringBom`），`RouteCodec.dec`/`UrlBuilder.decodeQueryValue` 只接受 ASCII 十六进制数字。
-> - **验证**：`sh tests/run-tests.sh`（JVM + 真实套接字 + 本地 HTTP 桩，**2804 项检查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 密钥）、`aapt dump badging`（versionCode 14，8 项权限）。6 种语言 README（韩语优先）。
-> - **先前版本（v0.1.3，versionCode 13）**：`SafePrefs` 类型安全读取 · APK 符号链接防护 · `REQUEST_DEADLINE_MS` 5 秒请求期限 · 乘车中时间修正一行（`CountdownNote`）。**先前版本（v0.1.2，versionCode 12）**：到达提醒状态一行（`AlertMode`）· Host/Origin 403 · HTML5 注释 `--!>`。**先前版本（v0.1.1）**：快捷指令设置检查（`ShortcutCheck`）· 短区间事前提醒不再在出发后立即响起。
+> **v0.1.5 — HTML5 属性状态机（`attrStep`）· U+2028/U+2029 行分隔符整理 · `Lang.format` 单次遍历替换 · 最后 JSON 备份一行（`BackupStamp`）**
+> - **实用改进 — 最后 JSON 备份一行（`BackupStamp`、`MainActivity`）**：我的线路的备份卡片标题下方显示 `마지막 JSON 백업: 2026-12-26 15:30 · 노선 3개 · ★ 즐겨찾기 1개 · 최근 2개 · 별칭 1개 · 지금과 같음`（最后 JSON 备份时刻与当时导出的数量）。没有记录时显示 `마지막 JSON 백업: 아직 없음 — [백업 복사] 또는 [파일로 내보내기]로 저장하세요.`，备份后数量变化时末尾变为 ` · 이후 변경됨 — 다시 백업하세요`。仅在 [백업 복사] 成功或 SAF 文件导出成功时记录（`backup_stamp_v1`，用 `getAll()` 类型安全读取），画面重建后仍保留。
+> - **深度审计修复（复现 + 回归测试）**：`AppUpdater.readHtmlTag` 的标签内引号·边界判断由 `prevSig` 推测改为 HTML5 属性状态机 **`attrStep`** — 仅在 `=` 后（允许空白）打开引号值，无引号值内的引号与 `=` 按字面处理，读完引号值后紧接的属性（`rel="canonical"href=…`）也能读取，标签内的 `<` 不再开始新标签（损坏的标签不再截断后面的 canonical 链接）。`cleanupStaleApks` 拒绝符号链接的 `cache/updates` 目录。`BackupCodec` 把 **U+2028/U+2029** 视为 JSON 空白、整理为 `\n`、导出时转义为 `\u2028`/`\u2029`；`BackupCodec.longValue`、`AppUpdater.num`、`GlassOpacity.parse` 与输入框拒绝全角/阿拉伯数字和前导 `+`。不再把剪贴板失败报告为成功，[URL 복사] 失败时保留之前的复制状态。
+> - **验证**：`sh tests/run-tests.sh`（JVM + 真实套接字 + 本地 HTTP 桩，**2897 项检查**）、`zipalign -c 4`、`apksigner verify`（原有 v3-only 密钥）、`aapt dump badging`（versionCode 15，8 项权限）。6 种语言 README（韩语优先）。
+> - **先前版本（v0.1.4，versionCode 14）**：快捷指令 URL 复制成功状态强调（`CopyNote`）· 整体 150 ms 排空期限（`DRAIN_DEADLINE_MS`）· 0 字节流 64 次拦截（`HTML_ZERO_READ_LIMIT`）。**先前版本（v0.1.3，versionCode 13）**：`SafePrefs` · APK 符号链接防护 · `REQUEST_DEADLINE_MS` 5 秒期限 · `CountdownNote`。**先前版本（v0.1.2，versionCode 12）**：`AlertMode` · Host/Origin 403 · HTML5 `--!>` 注释。 **先前版本（v0.1.1）**：快捷指令设置检查（`ShortcutCheck`）· 短区间预提醒在出发后立刻响的问题修正。
 
 ## 标签页与分区
 
@@ -58,7 +58,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.4.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.5.apk nextstop-unsigned.apk
 ```
 
 发布用 keystore 位于仓库之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -79,21 +79,22 @@ src/dev/warage/nextstop/
   BusData.java             釜山/梁山/城际精选公交线路 + 搜索（v0.0.3）
   BusRoute/RouteCodec/RouteStore.java  模型（反向副本）、百分号编码、损坏恢复存储
   RideBook.java            最近乘车 · ★收藏 · 通勤预设 · 区间昵称 · 备份导入（v0.0.2，v0.0.3~v0.0.6 加强）
-  BackupCodec.java         JSON 备份·恢复编解码（我的线路·乘车·昵称，schema 1，合并/覆盖，仅最上层成员·深度 64 v0.0.9，严格 \uXXXX·幂等导出 v0.1.0）— 纯 Java（v0.0.6）
+  BackupCodec.java         JSON 备份·恢复编解码（我的线路·乘车·昵称，schema 1，合并/覆盖，仅最上层成员·深度 64 v0.0.9，严格 \uXXXX·幂等导出 v0.1.0）— 纯 Java（v0.0.6） · v0.1.5 U+2028/U+2029 cleanup · strict ASCII string numbers
   BackupFiles.java         SAF 备份文件导出/导入助手（建议文件名·4MB 上限·严格 UTF-8）— 纯 Java（v0.0.9） · v0.1.2 symlink/0-byte-stream guard · v0.1.4 NOFOLLOW_LINKS open
   AppSummary.java          应用信息·诊断一行摘要徽章与备份导出摘要文案 — 纯 Java（v0.1.0）
   ShortcutCheck.java       快捷指令 Webhook 设置检查（服务器·令牌·局域网地址·通知权限 4/4 徽章、提示框与解决办法）— 纯 Java（v0.1.1）
   AlertMode.java           到达提醒状态一行（声音+振动 / 仅振动 / 关闭声音 / 静音 / 无权限）— 纯 Java（v0.1.2）
   CountdownNote.java       乘车中时间修正一行与按修正总时间计算的进度 — 纯 Java（v0.1.3）
   CopyNote.java            快捷指令 URL 复制成功状态强调（`✓ URL 복사됨 · 地址 · 标签 · 预提醒`、`✓ 복사됨` 按钮、检查卡片提示）— 纯 Java（v0.1.4）
+  BackupStamp.java         最后 JSON 备份时刻·当时数量一行（备份卡片说明、相同/之后更改）与存储编码 — 纯 Java（v0.1.5）
   SafePrefs.java           从 getAll() 快照按类型读取的 SharedPreferences 辅助类 — 纯 Java（v0.1.3）
   VibrationChoice.java     到达振动模式 4 种（标准·强·长·短）— 纯 Java（v0.0.4）
   ClockText.java           预计到达时刻 HH:MM（v0.0.2）
   RideCountdown.java       倒计时状态机（提前提醒 / 下车 / 暂停 / 取消，暂停中不产生事件）
-  TriggerServer/UrlBuilder.java  本地 HTTP Webhook + URL 转义（16 连接上限 503、MessageDigest.isEqual） · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex
+  TriggerServer/UrlBuilder.java  本地 HTTP Webhook + URL 转义（16 连接上限 503、MessageDigest.isEqual） · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex · v0.1.5 U+2028/U+2029 label cleanup
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  纯 Java 核心（单元测试）
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  共用 Liquid Glass 框架
-  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  应用内更新（GitHub Releases + SHA-256，canonical/og:url 标签优先、严格 sha256sum 解析、损坏·过旧 APK 清理 v0.0.8、拒绝被预算截断的标签 v0.0.9，\uXXXX 四位校验·NextStop- 前缀清理 v0.1.0） · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig
+  AppUpdater/UpdateCenter/UpdatePopup/UpdateProvider.java  应用内更新（GitHub Releases + SHA-256，canonical/og:url 标签优先、严格 sha256sum 解析、损坏·过旧 APK 清理 v0.0.8、拒绝被预算截断的标签 v0.0.9，\uXXXX 四位校验·NextStop- 前缀清理 v0.1.0） · v0.1.2 HTML5 6-state comments `--!>` · CDATA `]]>` · DOCTYPE quotes · v0.1.3 symlink guards (isIntactApk · cleanupStaleApks · storeVerifiedApk · UpdateProvider) · v0.1.4 HTML_ZERO_READ_LIMIT zero-read stop · closed-quote prevSig · v0.1.5 attrStep HTML5 attribute state machine · linked updates dir refused
   IconChoice/LauncherIcons.java  5 种可选启动图标
 res/                       values(-night) 颜色/样式、矢量图标、5 套 mipmap 图标
 tests/                     NextStopTest.java + run-tests.sh
@@ -107,7 +108,7 @@ docs/releases/             各版本发布说明
 
 地铁车站列表来自各线路的韩文维基百科车站表；梁山线与 2 号线梁山中央的开通状态（2026-12-31）依据 2026-12-11 至 24 日报道的釜山交通公社/釜山市公告。预计时间是公开的全线耗时换算为各线路平均速度的近似值（1 号线 0.52 · 2 号线 0.51 · 3 号线 0.50 · 4 号线 0.52 · 东海线 0.84 · 釜山–金海轻轨 0.60 · 梁山线 0.50 km/分），不含换乘与候车时间。换乘提示依据车站表的换乘标记并核对对称；梁山线老圃·梁山中央免出闸换乘来自釜山交通公社 2026-12-24 公告。公交与城际大巴示例于 2026-12-26 依据公开资料核实，来源见 [docs/SOURCES.md](docs/SOURCES.md)。时刻表与票价会变化，乘车前请确认运营方的官方信息。
 
-v0.1.4 未在真机验证的内容：**快捷指令 URL 复制成功状态强调**（`CopyNote` — `✓ 복사됨` 按钮、状态行、检查卡片提示的实际渲染与剪贴板写入）、在真实 Wi-Fi 下客户端持续滴字节时 150 ms 后服务器槽位是否释放与 503 拒绝套接字清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 打开、真实 GitHub 发布 HTML 的引号边界。沿用先前版本的局限：**乘车中时间修正一行**（`CountdownNote`）与修正后进度条的实际渲染（文案与计算仅 JVM 测试和源码契约测试）、在真实设备与文件系统上的**符号链接拒绝**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 仅本地 JVM 文件系统测试；Android `UpdateProvider` 仅源码契约测试）、真实 Wi-Fi 下 **slowloris 与超载 503 拒绝**的体验（仅本地套接字测试）、在 OPPO Pad Mini（OPD2515）等真机上的安装运行与倒计时卡片实际布局（360dp 预算与文案仅 JVM 单元测试）、真实 iPhone 快捷指令或其他网页触发的 Host/Origin 403 拒绝、SAF 文件选择界面、真实 GitHub 发布 HTML、真实视频应用的媒体暂停/无声通知渠道/振动模式，以及公共数据门户的实时到达 API（仅提供密钥保存钩子）。
+v0.1.5 未在真机验证的内容：**最后 JSON 备份一行**（`BackupStamp` — 卡片说明的实际渲染与真实剪贴板成功/失败）、真实 Android 设备上的链接 `cache/updates` 拒绝、真实 GitHub 发布 HTML 的属性边界（`attrStep`）。v0.1.4 未在真机验证的内容：**快捷指令 URL 复制成功状态强调**（`CopyNote` — `✓ 복사됨` 按钮、状态行、检查卡片提示的实际渲染与剪贴板写入）、在真实 Wi-Fi 下客户端持续滴字节时 150 ms 后服务器槽位是否释放与 503 拒绝套接字清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 打开、真实 GitHub 发布 HTML 的引号边界。沿用先前版本的局限：**乘车中时间修正一行**（`CountdownNote`）与修正后进度条的实际渲染（文案与计算仅 JVM 测试和源码契约测试）、在真实设备与文件系统上的**符号链接拒绝**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 仅本地 JVM 文件系统测试；Android `UpdateProvider` 仅源码契约测试）、真实 Wi-Fi 下 **slowloris 与超载 503 拒绝**的体验（仅本地套接字测试）、在 OPPO Pad Mini（OPD2515）等真机上的安装运行与倒计时卡片实际布局（360dp 预算与文案仅 JVM 单元测试）、真实 iPhone 快捷指令或其他网页触发的 Host/Origin 403 拒绝、SAF 文件选择界面、真实 GitHub 发布 HTML、真实视频应用的媒体暂停/无声通知渠道/振动模式，以及公共数据门户的实时到达 API（仅提供密钥保存钩子）。
 
 ## 许可证
 

@@ -1910,6 +1910,8 @@ public final class MainActivity extends Activity {
     Views.cardHeader(card, "BACKUP · JSON", "백업 · 복원 (JSON)",
         "내 노선 " + routeStore().size() + "개 · 즐겨찾기/최근 " + rideBook().quickList().size()
             + "개 · 별칭 " + rideBook().aliasCount() + "개를 하나의 JSON으로 복사하거나 파일로 내보내고, 붙여넣거나 불러온 JSON으로 복원합니다.");
+    // v0.1.5: 마지막 JSON 백업 시각·당시 수(노선·★즐겨찾기·최근·별칭)와 그 뒤 변경 여부를 한 줄로 보여 준다.
+    Views.caption(card, backupStampLine());
     if (backupNotice != null && !backupNotice.isEmpty()) {
       Views.callout(card, backupNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS,
           backupNoticeError ? "복원 문제" : "백업 결과", backupNotice);
@@ -1929,12 +1931,43 @@ public final class MainActivity extends Activity {
   }
 
   private void doBackupCopy() {
-    String json = BackupCodec.exportJson(routeStore(), rideBook(), System.currentTimeMillis());
-    copyToClipboard(json);
-    backupNotice = "백업 JSON을 복사했습니다 — " + backupCounts(json.length());
-    backupNoticeError = false;
-    toast("백업 JSON을 복사했습니다");
+    long now = System.currentTimeMillis();
+    String json = BackupCodec.exportJson(routeStore(), rideBook(), now);
+    // v0.1.5: 클립보드 쓰기 성공 여부를 확인한다 — 실패했는데 복사했다고 안내하거나 백업 시각을 남기지 않는다.
+    if (copyToClipboard(json)) {
+      recordBackupStamp(now);
+      backupNotice = "백업 JSON을 복사했습니다 — " + backupCounts(json.length());
+      backupNoticeError = false;
+      toast("백업 JSON을 복사했습니다");
+    } else {
+      backupNotice = "백업 JSON을 클립보드에 복사하지 못했습니다 — [파일로 내보내기]를 이용하세요";
+      backupNoticeError = true;
+      toast("백업 JSON을 복사하지 못했습니다");
+    }
     render();
+  }
+
+  /** v0.1.5: 마지막 JSON 백업 시각과 당시 수를 설정 저장소에 문자열로 남긴다(백업 카드 한 줄). */
+  private void recordBackupStamp(long atMs) {
+    try {
+      settings().edit().putString(BackupStamp.KEY,
+          BackupStamp.encode(atMs, routeStore().size(), rideBook().pinned().size(),
+              rideBook().recent().size(), rideBook().aliasCount())).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.5: 백업 카드의 "마지막 JSON 백업" 한 줄. 저장값은 getAll()로 형 안전하게 읽는다. */
+  private String backupStampLine() {
+    Object raw = null;
+    try {
+      raw = settings().getAll().get(BackupStamp.KEY);
+    } catch (RuntimeException ignored) {
+    }
+    return BackupStamp.line(
+        raw == null ? null : String.valueOf(raw),
+        routeStore().size(), rideBook().pinned().size(), rideBook().recent().size(),
+        rideBook().aliasCount(), TimeZone.getDefault());
   }
 
   /** v0.1.0: 내보낸 내용 요약 — 노선 · ★즐겨찾기 · 최근 · 별칭 수와 글자 수. */
@@ -2043,7 +2076,8 @@ public final class MainActivity extends Activity {
   /** v0.0.9: 고른 문서 URI에 현재 백업 JSON을 UTF-8로 쓴다. 실패해도 예외로 화면이 죽지 않는다. */
   private void writeBackupToUri(Uri uri) {
     final String name = displayNameOf(uri);
-    String json = BackupCodec.exportJson(routeStore(), rideBook(), System.currentTimeMillis());
+    long now = System.currentTimeMillis();
+    String json = BackupCodec.exportJson(routeStore(), rideBook(), now);
     try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
       if (out == null) throw new IOException("openOutputStream returned null");
       out.write(json.getBytes(StandardCharsets.UTF_8));
@@ -2055,6 +2089,7 @@ public final class MainActivity extends Activity {
       render();
       return;
     }
+    recordBackupStamp(now);
     backupNotice = "백업 파일을 저장했습니다 — " + name + " · " + backupCounts(json.length());
     backupNoticeError = false;
     toast("백업 파일을 저장했습니다");
@@ -2452,11 +2487,9 @@ public final class MainActivity extends Activity {
         return;
       }
       int m = 20;
-      try {
-        int raw = Integer.parseInt(minutes.getText().toString().trim());
-        if (raw >= 1 && raw <= 600) m = raw;
-      } catch (NumberFormatException ignored) {
-      }
+      // v0.1.5: 입력칸의 숫자는 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자·앞의 '+' 거절).
+      Integer raw = RouteCodec.parseAsciiInt(minutes.getText().toString());
+      if (raw != null && raw.intValue() >= 1 && raw.intValue() <= 600) m = raw.intValue();
       List<String> stopList = splitStops(stops.getText().toString());
       String routeNoText = routeNo.getText().toString().trim();
       String routeTypeText = routeType.getText().toString().trim();
@@ -2837,8 +2870,12 @@ public final class MainActivity extends Activity {
     card.addView(tokenView, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout tokRow = Views.actions(card);
     Views.button(tokRow, "토큰 복사", () -> {
-      copyToClipboard(token);
-      toast("토큰을 복사했습니다");
+      // v0.1.5: 클립보드 쓰기 결과를 확인해 실패하면 성공이라고 안내하지 않는다.
+      if (copyToClipboard(token)) {
+        toast("토큰을 복사했습니다");
+      } else {
+        toast("토큰을 복사하지 못했습니다 — 토큰을 길게 눌러 직접 복사하세요");
+      }
     });
     Views.button(tokRow, "토큰 새로 만들기", () -> {
       NextStopService.regenerateToken(this);
@@ -2924,8 +2961,8 @@ public final class MainActivity extends Activity {
           host, NextStopService.portOf(this), triggerLabel, UrlBuilder.preOptionLabel(shortcutPreOption));
       toast("트리거 URL을 복사했습니다");
     } else {
-      copiedShortcutUrl = null;
-      copiedShortcutLine = null;
+      // v0.1.5: 실패하면 클립보드는 바뀌지 않는다 — 앞서 성공한 복사 상태를 지우지 않고 그대로 둔다
+      // (예전에는 실패해도 상태를 지워, 실제 클립보드에는 남아 있는 URL 표시가 사라졌다).
       toast(CopyNote.failedToast());
     }
     refreshUrlRows();
@@ -3127,10 +3164,9 @@ public final class MainActivity extends Activity {
       minEditRow.addView(preMinutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
       Button saveMin = smallButton("분 저장", true, () -> {
         int v = value;
-        try {
-          v = Integer.parseInt(preMinutesEdit.getText().toString().trim());
-        } catch (Exception ignored) {
-        }
+        // v0.1.5: 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자는 거절하고 저장하지 않는다).
+        Integer parsed = RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString());
+        if (parsed != null) v = parsed.intValue();
         setPreAlert(RideCountdown.MODE_MINUTES, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, v));
       });
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
