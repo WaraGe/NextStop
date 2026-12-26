@@ -178,6 +178,10 @@ public final class MainActivity extends Activity {
   private final Handler main = new Handler(Looper.getMainLooper());
   private FrameLayout frame;
   private ScrollView scroll;
+  /** v0.1.9: 화면 맨 아래에 떠 있는 하단 독. 키보드가 올라오면 숨겨 입력칸을 가리지 않게 한다. */
+  private View dockView;
+  /** v0.1.9: 지금 키보드(IME)가 시스템 내비게이션 바보다 위로 올라와 있는지. */
+  private boolean imeShowing;
   private boolean resumed;
   private RouteStore store;
   private RideBook rides;
@@ -200,7 +204,12 @@ public final class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 30) {
       frame.setOnApplyWindowInsetsListener((v, insets) -> {
         android.graphics.Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-        v.setPadding(b.left, b.top, b.right, b.bottom);
+        // v0.1.9: edge-to-edge(decorFitsSystemWindows=false)에서는 시스템이 키보드만큼 창을 줄여 주지
+        // 않는다. 예전에는 IME 인셋을 무시해 검색·입력칸이 키보드에 그대로 가렸다 → IME 인셋만큼
+        // 프레임 아래를 비우고(adjustResize와 같은 효과) 떠 있는 하단 독은 숨긴다.
+        android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+        v.setPadding(b.left, b.top, b.right, DialogFit.frameBottomPadding(b.bottom, ime.bottom));
+        applyImeDock(DialogFit.imeVisible(ime.bottom, b.bottom));
         return insets;
       });
     }
@@ -349,11 +358,19 @@ public final class MainActivity extends Activity {
     // v0.0.8: 회전만 바뀔 때는 다이얼로그와 입력을 그대로 둔다(재생성·recreate 없음).
     // v0.1.0: 시스템 야간/주간이 바뀌면 열려 있던 다이얼로그를 닫지 않고, 페이지를 다시 그린 뒤
     // 등록된 팔레트 훅으로 다이얼로그의 배경·글자·입력칸·버튼 색을 새 테마로 즉시 다시 칠한다.
+    // v0.1.9: 회전·멀티윈도우 크기 변경 때 열려 있는 다이얼로그 창 폭도 새 화면에 맞춘다(resizeActiveDialog).
     boolean darkNow = ThemePreference.dark(this);
     boolean paletteChanged = darkNow != lastDark;
     lastDark = darkNow;
     render();
+    resizeActiveDialog();
     if (paletteChanged) restyleActiveDialog();
+  }
+
+  /** v0.1.9: 키보드가 올라오면 화면 맨 아래에 떠 있는 하단 독을 숨겨 입력칸을 가리지 않게 한다. */
+  private void applyImeDock(boolean showing) {
+    imeShowing = showing;
+    if (dockView != null) dockView.setVisibility(showing ? View.GONE : View.VISIBLE);
   }
 
   private void registerEvents() {
@@ -669,6 +686,119 @@ public final class MainActivity extends Activity {
     }
   }
 
+  // ---------------------------------------------------------------- v0.1.9 dialog layout (85% height cap, scroll body, fixed buttons)
+
+  /**
+   * v0.1.9: 다이얼로그 창 폭(px) = min(520dp, 화면 폭 − 32dp). 생성할 때와 회전·멀티윈도우 크기
+   * 변경 때마다 지금 configuration(가로/세로)에서 다시 계산한다.
+   */
+  private int dialogWindowWidthPx() {
+    int widthDp = getResources().getConfiguration().screenWidthDp;
+    return Math.max(1, dp(DialogFit.windowWidthDp(widthDp)));
+  }
+
+  /** v0.1.9: 다이얼로그가 쓸 수 있는 높이(px) — 현재 창 크기에서 시스템 바·컷아웃 인셋을 뺀 값. */
+  private int dialogAvailableHeightPx() {
+    int screenH;
+    int top = 0;
+    int bottom = 0;
+    if (Build.VERSION.SDK_INT >= 30) {
+      WindowManager wm = getWindowManager();
+      android.graphics.Rect bounds = wm.getCurrentWindowMetrics().getBounds();
+      screenH = bounds.height();
+      WindowInsets wi = wm.getCurrentWindowMetrics().getWindowInsets();
+      android.graphics.Insets sb = wi.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+      top = sb.top;
+      bottom = sb.bottom;
+    } else {
+      screenH = getResources().getDisplayMetrics().heightPixels;
+    }
+    return DialogFit.availableHeightPx(screenH, top, bottom);
+  }
+
+  /**
+   * v0.1.9: 다이얼로그 상자. 쓸 수 있는 높이의 85%({@link DialogFit#maxBoxHeightPx})를 상한으로 두고,
+   * 스크롤 본문(weight=1)이 남는 높이를 차지한다. 내용이 짧으면 스크롤을 자연 높이로 다시 재 상자도
+   * 내용만큼만 커지고, 길면 상한(또는 키보드가 줄인 창 높이)에서 잘린 채 스크롤되며 하단
+   * [취소]/[저장]/[확인] 버튼은 항상 화면 안에 남는다. (PayCal v0.2.3의 FormDialogBox와 같은 방식)
+   */
+  private final class DialogBox extends LinearLayout {
+    DialogBox(Context c) {
+      super(c);
+      setOrientation(LinearLayout.VERTICAL);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      int mode = MeasureSpec.getMode(heightMeasureSpec);
+      int size = mode == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(heightMeasureSpec);
+      // Dialog가 WRAP_CONTENT로 UNSPECIFIED(0)를 줘도 weight=1 스크롤이 0px로 찌그러지지 않게 AT_MOST(상한)로 잰다.
+      int cap = DialogFit.measureCapPx(dialogAvailableHeightPx(), size);
+      int cappedSpec = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST);
+      super.onMeasure(widthMeasureSpec, cappedSpec);
+      ScrollView sv = scrollChild();
+      if (sv == null) return;
+      View content = sv.getChildCount() > 0 ? sv.getChildAt(0) : null;
+      int inner = sv.getMeasuredHeight() - sv.getPaddingTop() - sv.getPaddingBottom();
+      boolean fits = content == null || content.getMeasuredHeight() <= inner;
+      if (!fits) return;
+      // 내용이 다 들어가면 weight를 잠시 0으로 두고 다시 재서 상자를 내용만큼만 커지게 한다.
+      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) sv.getLayoutParams();
+      if (lp.weight != 0f) {
+        lp.weight = 0f;
+        lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+        super.onMeasure(widthMeasureSpec, cappedSpec);
+        lp.height = 0;
+        lp.weight = 1f;
+      }
+    }
+
+    private ScrollView scrollChild() {
+      for (int i = 0; i < getChildCount(); i++) {
+        View c = getChildAt(i);
+        if (c instanceof ScrollView) return (ScrollView) c;
+      }
+      return null;
+    }
+  }
+
+  /** v0.1.9: 다이얼로그의 스크롤 본문(weight=1). 내용이 길면 여기서만 스크롤되고 하단 버튼은 고정된다. */
+  private ScrollView dialogScrollBody(LinearLayout box, LinearLayout body) {
+    ScrollView sv = new ScrollView(this);
+    sv.setVerticalScrollBarEnabled(false);
+    sv.setFillViewport(false);
+    body.setOrientation(LinearLayout.VERTICAL);
+    sv.addView(body, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+    box.addView(sv, lp);
+    return sv;
+  }
+
+  /**
+   * v0.1.9: 다이얼로그 창 공통 설정 — 투명 배경·폭(min(520dp, 화면−32dp))·WRAP_CONTENT 높이.
+   * SOFT_INPUT_ADJUST_RESIZE로 키보드가 올라오면 창을 키보드 위로 줄여 스크롤 본문·하단 버튼이 가리지
+   * 않게 하고, SOFT_INPUT_STATE_HIDDEN으로 다이얼로그를 여는 순간 첫 입력칸에 포커스가 가 키보드가
+   * 저절로 올라와 폼을 가리는 일을 막는다.
+   */
+  private void applyDialogWindow(Window w) {
+    if (w == null) return;
+    w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+    w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+    w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
+  }
+
+  /** v0.1.9: 회전·멀티윈도우 크기 변경 때 열려 있는 다이얼로그 창 폭을 새 화면에 맞춘다. */
+  private void resizeActiveDialog() {
+    Dialog d = activeDialog;
+    if (d == null) return;
+    try {
+      Window w = d.getWindow();
+      if (w != null) w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
   private void styleSystemBars() {
     boolean dark = ThemePreference.dark(this);
     Window w = getWindow();
@@ -871,6 +1001,7 @@ public final class MainActivity extends Activity {
     styleSystemBars();
     frame.setBackgroundColor(ink(R.color.op_background));
     frame.removeAllViews();
+    dockView = null;
     tripClockView = null;
     tripRemainView = null;
     tripEtaView = null;
@@ -907,7 +1038,10 @@ public final class MainActivity extends Activity {
     FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(navWidth, dp(Views.NAV_BAR_HEIGHT_DP));
     navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
     navLp.bottomMargin = dp(Views.NAV_BAR_MARGIN_DP);
-    frame.addView(GlassDock.wrap(scroll, bottomNav(), 7), navLp);
+    dockView = GlassDock.wrap(scroll, bottomNav(), 7);
+    // v0.1.9: 페이지를 다시 그리는 동안 키보드가 떠 있었으면 새 독도 숨긴 채로 그린다.
+    dockView.setVisibility(imeShowing ? View.GONE : View.VISIBLE);
+    frame.addView(dockView, navLp);
     lastRenderedTabIndex = tabIndex(tab);
     animateIndicator = false;
 
@@ -1436,8 +1570,8 @@ public final class MainActivity extends Activity {
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
+    // v0.1.9: 높이 상한(85%) 안에서 본문만 스크롤되고 [취소]/[저장] 버튼은 항상 아래에 고정된다.
+    DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
     int pad = dp(24);
     box.setPadding(pad, pad, pad, pad);
@@ -1449,21 +1583,27 @@ public final class MainActivity extends Activity {
     trackDialogText(title, R.color.op_text);
     box.addView(title);
 
+    LinearLayout body = new LinearLayout(this);
+    body.setPadding(0, dp(4), 0, dp(4));
+    dialogScrollBody(box, body);
     final String current = rideBook().alias(line.id, ride.from, ride.to);
-    dialogCaption(box, ride.title() + " · " + line.shortName);
+    dialogCaption(body, ride.title() + " · " + line.shortName);
     final EditText input = trackDialogField(field("예: 출근길 (비우면 지워짐)", current, InputType.TYPE_CLASS_TEXT));
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(10), 0, 0);
-    box.addView(input, ilp);
-    dialogCaption(box, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
+    body.addView(input, ilp);
+    dialogCaption(body, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
 
     LinearLayout btns = Views.actions(box);
-    dialogButton(btns, "별칭 지우기", () -> {
-      rideBook().setAlias(line.id, ride.from, ride.to, "");
-      dialog.dismiss();
-      toast("별칭을 지웠습니다");
-      render();
-    });
+    // v0.1.9: 붙인 별칭이 없을 때는 [별칭 지우기]를 보여 주지 않는다(지울 것이 없는데 지웠다고 안내하던 버튼).
+    if (!current.isEmpty()) {
+      dialogButton(btns, "별칭 지우기", () -> {
+        rideBook().setAlias(line.id, ride.from, ride.to, "");
+        dialog.dismiss();
+        toast("별칭을 지웠습니다");
+        render();
+      });
+    }
     dialogButton(btns, "취소", dialog::dismiss);
     dialogPrimaryButton(btns, "저장", () -> {
       String clean = RideBook.sanitizeAlias(input.getText().toString());
@@ -1474,12 +1614,7 @@ public final class MainActivity extends Activity {
     });
 
     dialog.setContentView(box);
-    Window w = dialog.getWindow();
-    if (w != null) {
-      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
-    }
+    applyDialogWindow(dialog.getWindow());
     presentDialog(dialog);
   }
 
@@ -2199,8 +2334,9 @@ public final class MainActivity extends Activity {
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
+    // v0.1.9: 높이 상한(85%) 안에서 안내·입력칸만 스크롤되고 오류·[취소]/[합치기]/[덮어쓰기] 버튼은
+    // 항상 아래에 고정된다(예전에는 WRAP_CONTENT 상자에 키보드가 올라오면 버튼이 가렸다).
+    DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
     int pad = dp(24);
     box.setPadding(pad, pad, pad, pad);
@@ -2230,7 +2366,10 @@ public final class MainActivity extends Activity {
         }
       }
     }
-    if (clipNote != null) dialogCaption(box, clipNote);
+    LinearLayout body = new LinearLayout(this);
+    body.setPadding(0, dp(4), 0, dp(4));
+    dialogScrollBody(box, body);
+    if (clipNote != null) dialogCaption(body, clipNote);
 
     final EditText input = trackDialogField(field("여기에 백업 JSON을 붙여넣으세요", prefill,
         InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
@@ -2242,8 +2381,8 @@ public final class MainActivity extends Activity {
     input.setTypeface(Typeface.MONOSPACE);
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(8), 0, 0);
-    box.addView(input, ilp);
-    dialogCaption(box, "최대 " + BackupCodec.limitLabel() + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
+    body.addView(input, ilp);
+    dialogCaption(body, "최대 " + BackupCodec.limitLabel() + " · UTF-8 BOM 허용 · schema " + BackupCodec.SCHEMA_VERSION
         + ". 합치기는 기존 데이터에 더하고(중복 노선 건너뜀), 덮어쓰기는 지금 데이터를 지우고 백업 내용으로 바꿉니다.");
 
     final TextView error = new TextView(this);
@@ -2260,12 +2399,7 @@ public final class MainActivity extends Activity {
     dialogDangerButton(btns, "덮어쓰기", () -> onBackupRestorePressed(dialog, input, error, BackupCodec.Mode.OVERWRITE));
 
     dialog.setContentView(box);
-    Window w = dialog.getWindow();
-    if (w != null) {
-      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
-    }
+    applyDialogWindow(dialog.getWindow());
     presentDialog(dialog);
   }
 
@@ -2451,8 +2585,9 @@ public final class MainActivity extends Activity {
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     final String[] region = {existing == null ? busFilter.equals("전체") ? BusRoute.REGION_BUSAN : BusRoute.normalizeRegion(busFilter) : existing.region};
 
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
+    // v0.1.9: 높이 상한을 화면의 86%(시스템 바 미고려)에서 쓸 수 있는 높이의 85%로 바꾸고,
+    // 스크롤 본문(weight=1)만 늘어나게 해 [취소]/[저장] 버튼을 항상 아래에 고정한다.
+    DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
     int pad = dp(24);
     box.setPadding(pad, pad, pad, pad);
@@ -2464,14 +2599,9 @@ public final class MainActivity extends Activity {
     trackDialogText(title, R.color.op_text);
     box.addView(title);
 
-    ScrollView sc = new ScrollView(this);
-    sc.setVerticalScrollBarEnabled(false);
     LinearLayout form = new LinearLayout(this);
-    form.setOrientation(LinearLayout.VERTICAL);
     form.setPadding(0, dp(8), 0, dp(4));
-    sc.addView(form, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, 0, 1f);
-    box.addView(sc, slp);
+    dialogScrollBody(box, form);
 
     final LinearLayout regionRow = new LinearLayout(this);
     regionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -2532,7 +2662,9 @@ public final class MainActivity extends Activity {
         error.setVisibility(View.VISIBLE);
         return;
       }
-      int m = 20;
+      // v0.1.9: 빈 칸이면 새 노선은 기본 20분, 수정은 지금 저장된 예상 시간을 유지한다(예전에는 수정에서도
+      // 비우면 조용히 20분으로 바뀌었다).
+      int m = existing == null ? 20 : existing.estMinutes;
       // v0.1.5: 입력칸의 숫자는 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자·앞의 '+' 거절).
       // v0.1.8: 17~18자리 같은 잘못된 입력을 조용히 20분으로 바꿔 저장하지 않고 사유를 보여 준다.
       Integer raw = RouteCodec.parseAsciiInt(minutes.getText().toString());
@@ -2556,7 +2688,7 @@ public final class MainActivity extends Activity {
       }
       BusRoute route = new BusRoute(
           existing == null ? "" : existing.id, region[0], routeNoText,
-          routeTypeText, b, t, stopList, m, 0,
+          routeTypeText, b, t, stopList, m, existing == null ? 0 : existing.alertBefore,
           fareText, noteText, false);
       boolean ok;
       if (existing == null) ok = routeStore().add(route) != null;
@@ -2575,13 +2707,7 @@ public final class MainActivity extends Activity {
     });
 
     dialog.setContentView(box);
-    Window w = dialog.getWindow();
-    if (w != null) {
-      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      int height = (int) (getResources().getDisplayMetrics().heightPixels * 0.86);
-      w.setLayout(Math.max(1, width), height);
-    }
+    applyDialogWindow(dialog.getWindow());
     presentDialog(dialog);
   }
 
@@ -2680,7 +2806,7 @@ public final class MainActivity extends Activity {
   private void buildSettingsPage(LinearLayout page) {
     Views.header(page, "연동 · 설정", "iPhone 단축어 트리거, 하차 알림 동작, GPS, 화면 테마, 글래스 투명도, 아이콘, 업데이트를 섹션별로 나눴습니다.", null);
 
-    section(page, "TRIGGER · iPhone 단축어 위치 트리거", "단축어 웹훅 서버", "iPhone 단축어의 '특정 장소 도착'에서 이 서버 주소를 부르면 하차 알림이 울립니다. NextStop을 닫아도 포그라운드 서비스로 계속 듣습니다.");
+    section(page, "TRIGGER · iPhone 단축어 위치 트리거", "단축어 웹훅 서버", "iPhone 단축어 '자동화'의 '도착'에서 이 서버 주소를 부르면 하차 알림이 울립니다. NextStop을 닫아도 포그라운드 서비스로 계속 듣습니다.");
     buildServerCard(page);
     buildAddressCard(page);
     buildShortcutGuideCard(page);
@@ -3066,7 +3192,7 @@ public final class MainActivity extends Activity {
         tag(check.badge, check.allOk ? R.color.op_primary : R.color.op_warning,
             check.allOk ? R.color.op_primary_container : R.color.op_warning_container),
         "iPhone 단축어 설정 (5단계)",
-        "iPhone '단축어' 앱의 오토메이션으로 장소 도착 시 위 URL을 부르게 합니다.");
+        "iPhone '단축어' 앱의 '자동화'로 장소에 도착할 때 위 URL을 부르게 합니다.");
     if (check.allOk) {
       shortcutCheckSummary = check.summary;
       shortcutCheckCallout = Views.callout(card, Views.Tone.SUCCESS, check.title,
@@ -3080,11 +3206,13 @@ public final class MainActivity extends Activity {
     }
     // v0.1.2: 로컬 서버 보안 경계(Host/Origin 403)를 단축어 안내 카드에 한 줄로 적는다.
     Views.caption(card, ShortcutCheck.boundaryNote());
+    // v0.1.9: iPhone 단축어 앱의 실제 한국어 메뉴 이름으로 맞췄다 — 탭은 '자동화', 위치 트리거는 '도착',
+    // URL 동작은 'URL의 내용 가져오기', 실행 확인은 '실행 전에 묻기 → 묻지 않음'.
     String[] steps = {
-      "1. iPhone '단축어' 앱 → 하단 '오토메이션' → ＋ 버튼",
-      "2. '특정 장소' 선택 → 하차할 장소와 '도착 시' 지정 → 다음",
-      "3. '동작 추가' → 'URL 내용 가져오기' 검색 → 위 [URL 복사]로 복사한 주소 붙여넣기",
-      "4. 고급 옵션에서 '실행 전에 묻기' 끄기 → 완료",
+      "1. iPhone '단축어' 앱 → 하단 '자동화' → ＋ 버튼 → '새로운 자동화'",
+      "2. '도착' 선택 → 위치에서 하차할 장소 고르기(파란 원으로 반경 조정) → 시간 '언제든지' → 다음",
+      "3. '동작 추가' → 'URL의 내용 가져오기' 검색 → 위 [URL 복사]로 복사한 주소 붙여넣기",
+      "4. '실행 전에 묻기' 끄기 → '묻지 않음' → 완료 (iOS 버전에 따라 고급 옵션 안에 있음)",
       "5. 이 화면에서 '단축어 트리거 서버'를 켜 둔 채 NextStop을 백그라운드로 두세요"
     };
     for (String step : steps) {
@@ -3223,17 +3351,15 @@ public final class MainActivity extends Activity {
       preMinutesEdit = field("몇 분 전 (1~30)", String.valueOf(value), InputType.TYPE_CLASS_NUMBER);
       minEditRow.addView(preMinutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
       Button saveMin = smallButton("분 저장", true, () -> {
-        int v = value;
         // v0.1.5: 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자는 거절하고 저장하지 않는다).
         // v0.1.8: 17~18자리 같은 잘못된 입력은 조용히 넘기지 않고 안내한다.
-        Integer parsed = RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString());
-        if (parsed != null) {
-          v = parsed.intValue();
-        } else if (!preMinutesEdit.getText().toString().trim().isEmpty()) {
+        // v0.1.9: 0·31 이상·빈 칸도 조용히 1분/30분/이전 값으로 바꾸지 않고 같은 범위 안내로 거절한다.
+        Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());
+        if (parsed == null) {
           toast("미리 알림은 1~30분 사이의 숫자로 입력하세요");
           return;
         }
-        setPreAlert(RideCountdown.MODE_MINUTES, AlightSettings.normalizePreValue(RideCountdown.MODE_MINUTES, v));
+        setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
       });
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
       bp.setMargins(dp(8), 0, 0, 0);
@@ -3574,8 +3700,11 @@ public final class MainActivity extends Activity {
     }
 
     LinearLayout row = Views.actions(card);
+    // v0.1.9: 내려받는 중에도 버튼이 "확인 중…"으로 바뀌어 무슨 일인지 알 수 없던 것을 지금 단계 문구로 보여 준다.
     Button checkBtn = Views.primaryButton(row,
-        (updateChecking || updateBusy) ? "확인 중…" : "업데이트 확인",
+        (updateChecking || updateBusy)
+            ? (updateBusyText == null || updateBusyText.isEmpty() ? "확인 중…" : updateBusyText)
+            : "업데이트 확인",
         this::onUpdateCheckClick);
     boolean enabled = !updateBusy && !updateChecking;
     checkBtn.setEnabled(enabled);
@@ -3835,8 +3964,9 @@ public final class MainActivity extends Activity {
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
+    // v0.1.9: 업데이트 릴리스 노트처럼 긴 본문도 높이 상한(85%) 안에서 스크롤되고 [확인]/[나중에]
+    // 버튼은 항상 아래에 고정된다.
+    DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
     int pad = dp(28);
     box.setPadding(pad, pad, pad, pad);
@@ -3848,6 +3978,9 @@ public final class MainActivity extends Activity {
     trackDialogText(t, R.color.op_text);
     box.addView(t);
 
+    LinearLayout body = new LinearLayout(this);
+    body.setPadding(0, dp(4), 0, dp(4));
+    dialogScrollBody(box, body);
     TextView m = new TextView(this);
     m.setText(message == null ? "" : message);
     m.setTextSize(Views.BODY);
@@ -3855,7 +3988,7 @@ public final class MainActivity extends Activity {
     m.setLineSpacing(0f, 1.18f);
     LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
     mp.setMargins(0, dp(10), 0, 0);
-    box.addView(m, mp);
+    body.addView(m, mp);
 
     boolean twoButtons = negativeLabel != null;
     LinearLayout row = (twoButtons && !alwaysColumn) ? Views.actions(box) : Views.buttonColumn(box);
@@ -3874,12 +4007,7 @@ public final class MainActivity extends Activity {
     });
 
     dialog.setContentView(box);
-    Window w = dialog.getWindow();
-    if (w != null) {
-      w.setBackgroundDrawable(new ColorDrawable(0x00000000));
-      int width = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32));
-      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
-    }
+    applyDialogWindow(dialog.getWindow());
     presentDialog(dialog);
   }
 

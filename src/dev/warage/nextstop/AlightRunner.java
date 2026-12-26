@@ -26,6 +26,8 @@ final class AlightRunner {
   static final String CH_ALERTS_QUIET = AlightSettings.CHANNEL_ALERTS_QUIET;
   static final String CH_SERVICE = "nextstop_service";
   static final int NOTI_ALERT_ID = 4302;
+  /** v0.1.9: 미리 알림 알림 ID. 도착 알림·알림 취소 때 함께 지워 알림창에 엉뚱한 "곧 하차합니다"가 남지 않게 한다. */
+  static final int NOTI_PRE_ID = 4303;
 
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -163,7 +165,7 @@ final class AlightRunner {
     String text = "곧 하차합니다 · " + whenText;
     if (vibratePopupEnabled(ctx)) {
       vibrateShort(ctx);
-      postNotification(ctx, 4303, "미리 알림 · " + safeLabel, text);
+      postNotification(ctx, NOTI_PRE_ID, "미리 알림 · " + safeLabel, text);
     }
     Intent event = new Intent(NextStopService.BROADCAST_PRE);
     event.setPackage(ctx.getPackageName());
@@ -240,9 +242,22 @@ final class AlightRunner {
     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) {
       try {
+        // v0.1.9: 도착 알림이 울리면 지난 미리 알림("곧 하차합니다")은 이미 지난 안내라 함께 지운다.
+        nm.cancel(NOTI_PRE_ID);
         nm.notify(NOTI_ALERT_ID, b.build());
       } catch (RuntimeException ignored) {
       }
+    }
+  }
+
+  /** v0.1.9: 하차 알림·미리 알림 알림을 알림창에서 지운다(알림 취소·새 출발 때). */
+  static void clearNotifications(Context ctx) {
+    try {
+      NotificationManager nm = (NotificationManager) ctx.getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
+      if (nm == null) return;
+      nm.cancel(NOTI_ALERT_ID);
+      nm.cancel(NOTI_PRE_ID);
+    } catch (RuntimeException ignored) {
     }
   }
 

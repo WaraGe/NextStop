@@ -1,5 +1,31 @@
 # NextStop — Changelog
 
+## v0.1.9 — 2026-12-26
+
+`versionCode 19` · `versionName 0.1.9` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (19번째 릴리스: 실사용 화면·오류 전수 감사 — edge-to-edge IME 인셋(`DialogFit.frameBottomPadding`) · 다이얼로그 85% 높이 상한(`DialogFit`·`DialogBox`) · N분 전 범위 검증(`parsePreMinutes`) · 지난 미리 알림 정리(`NOTI_PRE_ID`) · 단축어 안내 문구)
+
+### 실사용 화면 감사에서 재현·수정한 버그 (전부 회귀 테스트)
+1. **edge-to-edge에서 키보드(IME) 인셋을 무시해 검색·입력칸이 키보드에 가리던 것** — Android 11+에서 `setDecorFitsSystemWindows(false)`로 그리는데 인셋 리스너가 시스템 바·컷아웃만 받고 `WindowInsets.Type.ime()`를 무시했습니다. 이제 `DialogFit.frameBottomPadding(내비바, IME)`만큼 프레임 아래를 비우고, `DialogFit.imeVisible`이면 화면 맨 아래의 하단 독을 숨깁니다. `MainActivity`에 `android:windowSoftInputMode="adjustResize"` 추가(API 28~29 포함).
+2. **다이얼로그 4개 중 3개(별칭·백업 복원·정보)가 높이 상한·스크롤 없이 `WRAP_CONTENT` 상자라 버튼이 화면 밖으로 밀릴 수 있던 것, 노선 다이얼로그는 전체 화면의 86%(시스템 바 미고려) 높이를 쓰던 것** — `DialogFit`(순수 Java: 85% 상한 `maxBoxHeightPx`·창 높이와의 최소 `measureCapPx`·창 폭 `windowWidthDp = min(520, 화면−32)`)와 `MainActivity.DialogBox`(AT_MOST 상한 측정, 내용이 짧으면 자연 높이로 재측정)로 통일. 모든 다이얼로그는 제목 + 스크롤 본문(weight 1) + 하단 고정 버튼 구조가 되고, 창에 `SOFT_INPUT_ADJUST_RESIZE | SOFT_INPUT_STATE_HIDDEN`을 설정합니다.
+3. **회전·멀티윈도우 크기 변경 뒤 열려 있던 다이얼로그가 예전 화면 폭 그대로 남던 것** — `onConfigurationChanged`에서 `resizeActiveDialog()`로 새 `screenWidthDp` 기준 창 폭을 다시 계산합니다(가로 520dp 창이 세로 360dp에서 화면 밖으로 나가던 것).
+4. **N분 전 [분 저장]이 0→1분, 31+→30분으로 조용히 바꾸고 빈 칸은 이전 값을 다시 저장하면서 성공 토스트를 띄우던 것** — `AlightSettings.parsePreMinutes`(ASCII 1~30만, 그 외 null)로 바꿔 0·31 이상·빈 칸·음수·소수·전각/아랍어 숫자·17~18자리 모두 `미리 알림은 1~30분 사이의 숫자로 입력하세요`로 거절하고 저장하지 않습니다.
+5. **노선 수정에서 예상 소요 시간을 비우면 20분으로 바뀌던 것** — `int m = existing == null ? 20 : existing.estMinutes;`로 수정은 저장된 예상 시간을 유지합니다.
+6. **노선 수정이 대표 노선의 `alertBefore`(정류장 전 미리 알림)를 0으로 초기화하던 것** — `existing == null ? 0 : existing.alertBefore`로 유지합니다.
+7. **도착 알림 뒤에도 "미리 알림 · 곧 하차합니다" 알림이 알림창에 남던 것** — 도착 알림 게시 전 `nm.cancel(NOTI_PRE_ID)`(4303 상수화). [알림 취소]·새 출발 때도 `AlightRunner.clearNotifications`로 미리 알림·하차 알림을 함께 지웁니다.
+8. **iPhone 단축어 5단계 안내가 실제 한국어 UI 이름과 달랐던 것** — 탭 `자동화`(예전 `오토메이션`), `도착` 트리거(예전 `특정 장소 → 도착 시`), `URL의 내용 가져오기`, `실행 전에 묻기` → `묻지 않음` → 완료. `CopyNote.guideSummary` 문구도 함께 맞춤.
+9. **구간 별칭 다이얼로그의 [별칭 지우기]가 별칭이 없을 때도 보이던 것** — 별칭이 있을 때만 표시. **업데이트 카드 버튼**은 내려받는 중에도 `확인 중…`으로 바뀌던 것을 지금 단계 문구로 표시.
+
+### 함께 점검해 결함 없음
+- 출발→카운트다운→미리 알림→도착(진동/무음 채널/미디어 일시정지) 흐름(`RideCountdown`·`NextStopService`·`AlightRunner`), ETA·±1/±2분 보정, `AppUpdater`/`UpdateCenter` 확인·다운로드·설치·콜백 인계, `BackupFiles`/`BackupCodec` SAF 경로, 다크/라이트 대비. Windows CMD/PowerShell curl 안내는 앱·문서에 없음(해당 없음).
+
+### 테스트
+- `sh tests/run-tests.sh`: **3154 체크** 통과 (v0.1.8 3071 + v0.1.9 감사·개선).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 19, versionName 0.1.9, 권한 8개).
+- APK: `NextStop-0.1.9.apk` (564,379 bytes) · SHA-256 `91e982ae7a79eb59e7851845bbfffc285eb09932e5d3de673fff0749e1d749e3`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.9.md`, `docs/SOURCES.md` §24, `docs/BENCHMARK.md` §20.
+
 ## v0.1.8 — 2026-12-26
 
 `versionCode 18` · `versionName 0.1.8` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (18번째 릴리스: SHA-256 내용 지문 기반 백업 변경 감지(`backupSignature`) · HTML5 숫자 문자 참조 디코드(`decodeNumericRefs`) · 다이얼로그 지역 칩 TalkBack(`styleDialogChip`) · 17~18자리 입력 안내)

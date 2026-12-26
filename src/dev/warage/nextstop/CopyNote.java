@@ -93,7 +93,7 @@ public final class CopyNote {
   public static String guideSummary(String checkSummary, String copiedLine) {
     String s = checkSummary == null ? "" : checkSummary;
     if (copiedLine == null || copiedLine.isEmpty()) return s;
-    String line = copiedLine + " — 3단계의 'URL 내용 가져오기'에 붙여넣으세요.";
+    String line = copiedLine + " — 3단계의 'URL의 내용 가져오기'에 붙여넣으세요.";
     return s.isEmpty() ? line : s + "\n" + line;
   }
 

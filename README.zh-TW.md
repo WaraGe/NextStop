@@ -3,14 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.8**（`versionCode 18`）。
+目前版本：**v0.1.9**（`versionCode 19`）。
 
+> **v0.1.9 — 實際使用介面與錯誤全面稽核：鍵盤(IME)內距（`DialogFit.frameBottomPadding`）· 對話框 85% 高度上限（`DialogFit`·`DialogBox`）· N 分鐘前範圍驗證（`parsePreMinutes`）· 清理過期的提前提醒（`NOTI_PRE_ID`）· 快捷指令指南名稱**
+> - **實用改進 — 鍵盤不再遮住輸入框**：Android 11+ edge-to-edge 依 `WindowInsets.Type.ime()` 內距留出底部，鍵盤彈出時隱藏懸浮底部列；`MainActivity` 新增 `adjustResize`。
+> - **四個對話框統一為 85% 高度上限 + 可捲動正文 + 底部按鈕固定（`DialogFit`, `MainActivity.DialogBox`）**：別名、JSON 備份還原、資訊對話框的按鈕不再被內容或鍵盤擠出畫面，移除路線對話框的 `heightPixels * 0.86`。`SOFT_INPUT_ADJUST_RESIZE | SOFT_INPUT_STATE_HIDDEN`，旋轉時重新計算視窗寬度（`resizeActiveDialog`）。
+> - **稽核發現並修正的問題**：N 分鐘前儲存把 0→1、31+→30 並靜默重存空值 → 以 `AlightSettings.parsePreMinutes`（ASCII 1~30）拒絕並提示；編輯路線清空預估時間變成 20 分鐘 → 保留原值；編輯路線把 `alertBefore` 歸零 → 保留；到達提醒後提前提醒通知殘留 → 清理（`NOTI_PRE_ID`, `clearNotifications`）；快捷指令 5 步指南改用 iOS 實際韓文名稱（`자동화`·`도착`·`URL의 내용 가져오기`·`실행 전에 묻기`→`묻지 않음`）；無別名時隱藏 [별칭 지우기]；更新按鈕顯示目前步驟。
+> - **驗證**：`sh tests/run-tests.sh`（JVM + 真實通訊端 + 本地 HTTP 樁，**3154 項檢查**）、`zipalign -c 4`、`apksigner verify`（v3-only 原金鑰）、`aapt dump badging`（versionCode 19，8 個權限）。6 種語言 README（韓語優先）。APK `NextStop-0.1.9.apk`（564,379 bytes · SHA-256 `91e982ae…749e3`）。
+> - **先前版本（v0.1.8, versionCode 18）**：基於 SHA-256 內容指紋的備份變更偵測（`backupSignature`）· HTML5 數字字元參照解碼（`decodeNumericRefs`）· 對話框地區晶片 TalkBack 狀態（`styleDialogChip`）· 17~18 位輸入提示。
 > **v0.1.8 — 基於 SHA-256 內容指紋的備份變更偵測（`backupSignature`）· HTML5 數字字元參照解碼（`decodeNumericRefs`）· 對話框地區晶片 TalkBack 狀態（`styleDialogChip`）· 17~18 位輸入提示**
 > - **實用改進 — 基於 SHA-256 內容指紋的備份變更偵測（`BackupCodec.backupSignature`、`BackupStamp`）**：最後一次 JSON 備份記錄匯出內容的 64 位十六進位 SHA-256 指紋，即使路線/收藏/最近/別名的數量不變，只要備註、站點、收藏狀態或別名內容改變，卡片列就會變為 `이후 변경됨 — 다시 백업하세요`。沒有指紋的 v0.1.5~v0.1.7 五欄位紀錄仍按數量規則比較。
 > - **深度稽核修正（重現 + 回歸測試）**：`AppUpdater.parseReleaseMetaTag` 現在解碼屬性值中的 HTML5 數字字元參照（`decodeNumericRefs`），`href="/releases&#47;tag&#47;v0.1.8"`、`rel="canon&#105;cal"` 依 HTML5 解析（`&#0;`、代理項、`> 0x10FFFF` → `U+FFFD`；C1 0x80–0x9F → windows-1252；單遍）。`MainActivity.styleDialogChip` 切換地區晶片時同步更新 TalkBack 選取狀態（`setSelected` + `contentDescription`）。`BackupFiles.suggestedName` 將 17~18 位 epoch 限制到 `MAX_AT_MS`，預計時間 / N分鐘前輸入框對 17~18 位非法輸入給出提示而不是靜默忽略。
@@ -53,7 +59,7 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（3071 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（3154 項檢查）
 ```
 
 簽章（僅 APK Signature Scheme v3，minSdk 28）：
@@ -63,7 +69,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.8.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.9.apk nextstop-unsigned.apk
 ```
 
 發行用 keystore 位於倉庫之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
@@ -113,7 +119,7 @@ docs/releases/             各版本發行說明
 
 捷運車站列表來自各路線的韓文維基百科車站表；梁山線與 2 號線梁山中央的開通狀態（2026-12-31）依據 2026-12-11 至 24 日報導的釜山交通公社/釜山市公告。預計時間是將公開的全線耗時換算為各路線平均速度的近似值（1 號線 0.52 · 2 號線 0.51 · 3 號線 0.50 · 4 號線 0.52 · 東海線 0.84 · 釜山–金海輕軌 0.60 · 梁山線 0.50 km/分），不含轉乘與候車時間。轉乘提示依據車站表的轉乘標記並核對對稱；梁山線老圃·梁山中央免出閘轉乘來自釜山交通公社 2026-12-24 公告。公車與城際客運示例於 2026-12-26 依據公開資料查證，來源見 [docs/SOURCES.md](docs/SOURCES.md)。時刻表與票價會變動，乘車前請確認營運方的官方資訊。
 
-v0.1.8 未在實機驗證的內容：**基於指紋的備份變更偵測**（`BackupStamp`·`backupSignature` 卡片列的實際切換）、**HTML5 數字字元參照解碼**（真實 GitHub 發行頁 HTML 的 `&#47;` 連結）、切換對話框地區晶片後的 TalkBack 選取狀態、17~18 位輸入錯誤提示的顯示。 v0.1.7 未在實機驗證的內容：**卡片標題列提醒徽章**（`AlertMode.badgeWarning`·`alertModeBadge` 渲染與警告色）、**選擇晶片的 TalkBack 朗讀**（`a11y_chip_selected`）、真實 GitHub 發行頁 HTML 的標籤開啟與標籤名邊界。v0.1.6 未在實機驗證的內容：**到達通知測試預覽**（`AlertMode.previewLine`·`testOutcome` 渲染）、從其他應用返回時的重繪（`needsResumeRender`）與通知開關即時刷新、Android 實機 `UpdateProvider.openFile` 的 `O_NOFOLLOW`·`S_ISREG` 路徑（僅原始碼契約測試）、真實 GitHub 發行 HTML 的多詞元 `rel`。v0.1.5 未在實機驗證的內容：**最後 JSON 備份一行**（`BackupStamp` — 卡片說明的實際渲染與真實剪貼簿成功/失敗）、真實 Android 裝置上的連結 `cache/updates` 拒絕、真實 GitHub 發行 HTML 的屬性邊界（`attrStep`）。v0.1.4 未在實機驗證的內容：**捷徑 URL 複製成功狀態強調**（`CopyNote` — `✓ 복사됨` 按鈕、狀態列、檢查卡片提示的實際渲染與剪貼簿寫入）、在真實 Wi-Fi 下用戶端持續滴位元組時 150 ms 後伺服器槽位是否釋放與 503 拒絕通訊端清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 開啟、真實 GitHub 發行 HTML 的引號邊界。沿用先前版本的局限：**乘車中時間修正一行**（`CountdownNote`）與修正後進度條的實際渲染（文案與計算僅 JVM 測試與原始碼契約測試）、在真實裝置與檔案系統上的**符號連結拒絕**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 僅本機 JVM 檔案系統測試；Android `UpdateProvider` 僅原始碼契約測試）、真實 Wi-Fi 下 **slowloris 與超載 503 拒絕**的體驗（僅本機通訊端測試）、在 OPPO Pad Mini（OPD2515）等實機上的安裝執行與倒數卡片實際版面（360dp 預算與文案僅 JVM 單元測試）、真實 iPhone 捷徑或其他網頁觸發的 Host/Origin 403 拒絕、SAF 檔案選擇介面、真實 GitHub 發行 HTML、真實影片應用程式的媒體暫停/無聲通知頻道/震動模式，以及公共資料入口的即時到達 API（僅提供金鑰保存鉤子）。
+v0.1.9 未在實機驗證的內容：**鍵盤(IME)內距、底部列隱藏與 `adjustResize` 體驗**、對話框 85% 高度上限、旋轉時視窗寬度重算與 `SOFT_INPUT_ADJUST_RESIZE`/`STATE_HIDDEN` 渲染、到達提醒後提前提醒通知的清理。 v0.1.8 未在實機驗證的內容：**基於指紋的備份變更偵測**（`BackupStamp`·`backupSignature` 卡片列的實際切換）、**HTML5 數字字元參照解碼**（真實 GitHub 發行頁 HTML 的 `&#47;` 連結）、切換對話框地區晶片後的 TalkBack 選取狀態、17~18 位輸入錯誤提示的顯示。 v0.1.7 未在實機驗證的內容：**卡片標題列提醒徽章**（`AlertMode.badgeWarning`·`alertModeBadge` 渲染與警告色）、**選擇晶片的 TalkBack 朗讀**（`a11y_chip_selected`）、真實 GitHub 發行頁 HTML 的標籤開啟與標籤名邊界。v0.1.6 未在實機驗證的內容：**到達通知測試預覽**（`AlertMode.previewLine`·`testOutcome` 渲染）、從其他應用返回時的重繪（`needsResumeRender`）與通知開關即時刷新、Android 實機 `UpdateProvider.openFile` 的 `O_NOFOLLOW`·`S_ISREG` 路徑（僅原始碼契約測試）、真實 GitHub 發行 HTML 的多詞元 `rel`。v0.1.5 未在實機驗證的內容：**最後 JSON 備份一行**（`BackupStamp` — 卡片說明的實際渲染與真實剪貼簿成功/失敗）、真實 Android 裝置上的連結 `cache/updates` 拒絕、真實 GitHub 發行 HTML 的屬性邊界（`attrStep`）。v0.1.4 未在實機驗證的內容：**捷徑 URL 複製成功狀態強調**（`CopyNote` — `✓ 복사됨` 按鈕、狀態列、檢查卡片提示的實際渲染與剪貼簿寫入）、在真實 Wi-Fi 下用戶端持續滴位元組時 150 ms 後伺服器槽位是否釋放與 503 拒絕通訊端清理、Android 上的 `LinkOption.NOFOLLOW_LINKS` 開啟、真實 GitHub 發行 HTML 的引號邊界。沿用先前版本的局限：**乘車中時間修正一行**（`CountdownNote`）與修正後進度條的實際渲染（文案與計算僅 JVM 測試與原始碼契約測試）、在真實裝置與檔案系統上的**符號連結拒絕**（`isIntactApk`、`cleanupStaleApks`、`storeVerifiedApk`、`UpdateProvider` — 僅本機 JVM 檔案系統測試；Android `UpdateProvider` 僅原始碼契約測試）、真實 Wi-Fi 下 **slowloris 與超載 503 拒絕**的體驗（僅本機通訊端測試）、在 OPPO Pad Mini（OPD2515）等實機上的安裝執行與倒數卡片實際版面（360dp 預算與文案僅 JVM 單元測試）、真實 iPhone 捷徑或其他網頁觸發的 Host/Origin 403 拒絕、SAF 檔案選擇介面、真實 GitHub 發行 HTML、真實影片應用程式的媒體暫停/無聲通知頻道/震動模式，以及公共資料入口的即時到達 API（僅提供金鑰保存鉤子）。
 
 ## 授權
 

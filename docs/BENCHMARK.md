@@ -212,3 +212,9 @@
 - v0.1.8은 내보낸 백업 내용의 **SHA-256 지문**(`BackupCodec.backupSignature`, 64자리 소문자 16진수)을 스탬프의 6번째 필드(`at|routes|pinned|recent|aliases|signature`)로 저장하고, 카드 한 줄이 지금 내용의 지문과 비교한다 — 개수가 같아도 내용이 바뀌면 ` · 이후 변경됨 — 다시 백업하세요`. 지문이 없는 이전 5필드 스탬프는 개수 규칙으로 폴백한다.
 - 함께 고친 것: `AppUpdater.decodeNumericRefs`(속성 값 HTML5 숫자 문자 참조 디코드 — `&#47;`·`&#x2F;`·`&#0;`→U+FFFD·C1→windows-1252), `MainActivity.styleDialogChip`의 TalkBack 선택 상태 갱신, `BackupFiles.suggestedName`의 17~18자리 epoch 상한, 예상 소요 시간·N분 전 입력칸의 비정상 숫자 안내.
 - 의도적으로 넣지 않은 것: 백업 파일 자동 생성·자동 저장(사용자 저장 위치를 앱이 고르지 않음), 지문 이력 저장(마지막 백업 하나만 비교), 지문을 파일명에 넣기(파일명 계약 유지).
+
+## 20. v0.1.9 실사용 화면 감사 (2026-12-26) — 키보드·다이얼로그가 입력칸과 버튼을 가리지 않게
+
+- 하차 알림 앱을 쓰는 순간은 대부분 한 손으로, 이동 중에, 검색창이나 노선 추가 폼을 열고 키보드를 띄운 상태다. PayCal 실기기 피드백에서 드러난 두 결함(폼 다이얼로그 버튼이 화면 밖으로 밀림, 시스템 피커가 기기마다 다름)과 같은 부류가 NextStop에 없는지 360dp 폰·가로 회전·태블릿 기준으로 다이얼로그 4개·입력칸 8개·알림 흐름을 전부 다시 점검했다.
+- v0.1.9는 (1) edge-to-edge 화면에서 `WindowInsets.Type.ime()` 인셋을 받아 키보드 높이만큼 화면 아래를 비우고(`DialogFit.frameBottomPadding`) 키보드가 올라오면 떠 있는 하단 독을 숨기며(`imeVisible`), (2) 모든 다이얼로그를 쓸 수 있는 높이의 **85% 상한 + 스크롤 본문 + 하단 고정 버튼**(`DialogFit`·`MainActivity.DialogBox`)으로 통일하고 `SOFT_INPUT_ADJUST_RESIZE | SOFT_INPUT_STATE_HIDDEN`·회전 시 창 폭 재계산(`resizeActiveDialog`)을 적용했으며, (3) N분 전 0/31+/빈 칸을 범위 안내로 거절(`AlightSettings.parsePreMinutes`)하고 노선 수정의 빈 소요 시간이 20분으로 바뀌거나 `alertBefore`가 초기화되던 것을 고쳤으며, (4) 도착 알림 뒤 남던 미리 알림을 정리(`NOTI_PRE_ID`·`clearNotifications`)하고, (5) iPhone 단축어 5단계 안내를 실제 한국어 UI 이름(`자동화`·`도착`·`URL의 내용 가져오기`·`실행 전에 묻기`→`묻지 않음`)으로 맞췄다.
+- 의도적으로 넣지 않은 것: 다이얼로그 전용 커스텀 키보드(시스템 IME 유지), 다이얼로그 크기 조절·드래그 핸들, 알림 이력 화면, Windows용 curl 테스트 명령 안내(앱의 [테스트] 버튼이 `/ping`을 보냄).

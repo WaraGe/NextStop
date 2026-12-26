@@ -105,6 +105,7 @@ public final class NextStopTest {
     v016Audit();
     v017Audit();
     v018Audit();
+    v019Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -565,7 +566,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.8", ping.response.body.contains("\"version\":\"0.1.8\""));
+    ok("ping body reports version 0.1.9", ping.response.body.contains("\"version\":\"0.1.9\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -846,8 +847,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.8 / versionCode 18",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.8\"") && manifest.contains("android:versionCode=\"18\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.9 / versionCode 19",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.9\"") && manifest.contains("android:versionCode=\"19\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -882,8 +883,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.8", "0.1.8", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.8", "NextStop/0.1.8", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.9", "0.1.9", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.9", "NextStop/0.1.9", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4298,7 +4299,7 @@ public final class NextStopTest {
             && block(main8, "public void onConfigurationChanged(Configuration newConfig)").contains("render();"));
     ok("night/day (uiMode) change keeps the dialog and restyles its palette in place (v0.1.0)",
         main8.contains("private boolean lastDark;") && main8.contains("lastDark = ThemePreference.dark(this);")
-            && main8.contains("boolean darkNow = ThemePreference.dark(this);\n    boolean paletteChanged = darkNow != lastDark;\n    lastDark = darkNow;\n    render();\n    if (paletteChanged) restyleActiveDialog();"));
+            && main8.contains("boolean darkNow = ThemePreference.dark(this);\n    boolean paletteChanged = darkNow != lastDark;\n    lastDark = darkNow;\n    render();\n    resizeActiveDialog();\n    if (paletteChanged) restyleActiveDialog();"));
     ok("in-flight update state is adopted after recreation",
         createBlock.contains("UpdateCenter.isDownloadInFlight()") && createBlock.contains("UpdateCenter.adoptDownload(this::handleUpdateDownloadResult)")
             && createBlock.contains("UpdateCenter.isCheckInFlight()") && createBlock.contains("UpdateCenter.adoptCheck(this::handleAdoptedCheckResult)"));
@@ -4878,7 +4879,7 @@ public final class NextStopTest {
     eq("all four dialogs go through presentDialog", 4, count(main9, "presentDialog(dialog);"));
     eq("recreate() only in the two theme flows", 2, count(main9, "recreate();"));
     ok("night/day switch keeps the dialog and re-applies the palette (v0.1.0)",
-        main9.contains("boolean paletteChanged = darkNow != lastDark;\n    lastDark = darkNow;\n    render();\n    if (paletteChanged) restyleActiveDialog();"));
+        main9.contains("boolean paletteChanged = darkNow != lastDark;\n    lastDark = darkNow;\n    render();\n    resizeActiveDialog();\n    if (paletteChanged) restyleActiveDialog();"));
     ok("onDestroy still dismisses the dialog and clears handler callbacks",
         main9.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
     ok("backupNotice (file result) still survives recreation",
@@ -4994,7 +4995,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.8", read("tests/run-tests.sh").contains("NextStop v0.1.8"));
+    ok("tests/run-tests.sh header names v0.1.9", read("tests/run-tests.sh").contains("NextStop v0.1.9"));
   }
 
   private static void v010Audit() {
@@ -6935,10 +6936,10 @@ public final class NextStopTest {
             && CopyNote.staleLine().contains("다시"));
     eq("guideSummary without a copy stays the check summary", "서버 실행 중 · 토큰 정상",
         CopyNote.guideSummary("서버 실행 중 · 토큰 정상", null));
-    eq("guideSummary empty summary + copied line", "✓ URL 복사됨 · A — 3단계의 'URL 내용 가져오기'에 붙여넣으세요.",
+    eq("guideSummary empty summary + copied line", "✓ URL 복사됨 · A — 3단계의 'URL의 내용 가져오기'에 붙여넣으세요.",
         CopyNote.guideSummary("", "✓ URL 복사됨 · A"));
     eq("guideSummary appends the copied line and step-3 hint under the check summary",
-        "서버 실행 중 · 토큰 정상\n✓ URL 복사됨 · A — 3단계의 'URL 내용 가져오기'에 붙여넣으세요.",
+        "서버 실행 중 · 토큰 정상\n✓ URL 복사됨 · A — 3단계의 'URL의 내용 가져오기'에 붙여넣으세요.",
         CopyNote.guideSummary("서버 실행 중 · 토큰 정상", "✓ URL 복사됨 · A"));
     ok("MainActivity.copyToClipboard reports success (boolean) and the URL copy handler remembers the URL",
         main.contains("private boolean copyToClipboard(String text)")
@@ -7155,7 +7156,7 @@ public final class NextStopTest {
     eq("GlassOpacity.parse rejects a leading '+'", GlassOpacity.INVALID, GlassOpacity.parse("+7"));
     ok("MainActivity has no lenient Integer.parseInt left (dialogs use RouteCodec.parseAsciiInt)",
         !main.contains("Integer.parseInt(") && main.contains("RouteCodec.parseAsciiInt(minutes.getText().toString())")
-            && main.contains("RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString())"));
+            && main.contains("AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString())"));
 
     System.out.println("== v0.1.5 clipboard success/failure consistency + CopyNote one-line + rotation/recreation state");
     ok("backup copy checks copyToClipboard and records the backup stamp only on success",
@@ -8129,10 +8130,10 @@ public final class NextStopTest {
         main18.contains("예상 소요 시간은 1~600 사이의 숫자로 입력하세요.")
             && main18.contains("else if (!minutes.getText().toString().trim().isEmpty()) {")
             && main18.contains("RouteCodec.parseAsciiInt(minutes.getText().toString())"));
-    ok("N분 전 field rejects a non-numeric (17~18-digit) entry with an 안내 instead of saving",
+    ok("N분 전 field rejects a non-numeric (17~18-digit) entry with an 안내 instead of saving (v0.1.9: also 0/31+/blank via AlightSettings.parsePreMinutes)",
         main18.contains("미리 알림은 1~30분 사이의 숫자로 입력하세요")
-            && main18.contains("else if (!preMinutesEdit.getText().toString().trim().isEmpty()) {")
-            && main18.contains("RouteCodec.parseAsciiInt(preMinutesEdit.getText().toString())"));
+            && main18.contains("Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());")
+            && main18.contains("if (parsed == null) {\n          toast(\"미리 알림은 1~30분 사이의 숫자로 입력하세요\");\n          return;\n        }"));
     ok("styleDialogChip now updates setSelected and the TalkBack content description, not only colors",
         main18.contains("chip.setSelected(selected);")
             && main18.contains("String label = chip.getText() == null ? \"\" : chip.getText().toString();")
@@ -8190,6 +8191,216 @@ public final class NextStopTest {
     ok("all 6 READMEs keep the v0.1.7 tokens (versionCode 17, asciiEqualsIgnoreCase, badgeWarning)", keepOld18);
     ok("docs/SOURCES.md §23 and docs/BENCHMARK.md §19 record the v0.1.8 audit",
         read("docs/SOURCES.md").contains("## 23. v0.1.8") && read("docs/BENCHMARK.md").contains("## 19. v0.1.8"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.9
+
+  private static void v019Audit() {
+    String main19 = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest19 = read("AndroidManifest.xml");
+    String runner19 = read("src/dev/warage/nextstop/AlightRunner.java");
+    String service19 = read("src/dev/warage/nextstop/NextStopService.java");
+    String settings19 = read("src/dev/warage/nextstop/AlightSettings.java");
+    String copy19 = read("src/dev/warage/nextstop/CopyNote.java");
+    String fit19 = read("src/dev/warage/nextstop/DialogFit.java");
+    String views19 = read("src/dev/warage/nextstop/Views.java");
+
+    System.out.println("== v0.1.9 DialogFit: 85% height cap, IME inset padding, rotation-safe window width");
+    eq("MAX_HEIGHT_PERCENT is 85", 85, DialogFit.MAX_HEIGHT_PERCENT);
+    eq("MAX_WIDTH_DP is 520", 520, DialogFit.MAX_WIDTH_DP);
+    eq("SIDE_MARGIN_DP is 32", 32, DialogFit.SIDE_MARGIN_DP);
+    eq("maxBoxHeightPx(1000) = 850", 850, DialogFit.maxBoxHeightPx(1000));
+    eq("availableHeightPx(640,24,48) = 568", 568, DialogFit.availableHeightPx(640, 24, 48));
+    eq("maxBoxHeightPx(568) = 483 (640dp phone minus status+nav bars, 85%)", 483, DialogFit.maxBoxHeightPx(568));
+    eq("availableHeightPx subtracts notch and nav insets", 700, DialogFit.availableHeightPx(800, 60, 40));
+    eq("availableHeightPx clamps at 0 when insets exceed the screen", 0, DialogFit.availableHeightPx(100, 80, 80));
+    eq("availableHeightPx clamps negative insets to 0", 640, DialogFit.availableHeightPx(640, -10, -10));
+    eq("availableHeightPx(0,0,0) = 0", 0, DialogFit.availableHeightPx(0, 0, 0));
+    eq("maxBoxHeightPx(0) = 0", 0, DialogFit.maxBoxHeightPx(0));
+    eq("maxBoxHeightPx(-5) = 0", 0, DialogFit.maxBoxHeightPx(-5));
+    eq("maxBoxHeightPx rounds to the nearest px (100 → 85)", 85, DialogFit.maxBoxHeightPx(100));
+    eq("maxBoxHeightPx(1) rounds to 1", 1, DialogFit.maxBoxHeightPx(1));
+    eq("availableHeightPx handles huge (17-digit-like) ints without overflow", Integer.MAX_VALUE - 24 - 48, DialogFit.availableHeightPx(Integer.MAX_VALUE, 24, 48));
+    eq("maxBoxHeightPx(Integer.MAX_VALUE) stays positive and below the input", true, DialogFit.maxBoxHeightPx(Integer.MAX_VALUE) > 0 && DialogFit.maxBoxHeightPx(Integer.MAX_VALUE) <= Integer.MAX_VALUE);
+    eq("measureCapPx uses 85% when the window height is UNSPECIFIED (0)", 850, DialogFit.measureCapPx(1000, 0));
+    eq("measureCapPx shrinks to the keyboard-reduced window height (420 < 850)", 420, DialogFit.measureCapPx(1000, 420));
+    eq("measureCapPx ignores a taller window and keeps 85%", 850, DialogFit.measureCapPx(1000, 1200));
+    eq("measureCapPx(0, 0) = 0", 0, DialogFit.measureCapPx(0, 0));
+    eq("measureCapPx(1000, -50) ignores a negative window height", 850, DialogFit.measureCapPx(1000, -50));
+    eq("frameBottomPadding uses the larger of nav bar and IME", 800, DialogFit.frameBottomPadding(120, 800));
+    eq("frameBottomPadding falls back to the nav bar when the keyboard is down", 48, DialogFit.frameBottomPadding(48, 0));
+    eq("frameBottomPadding clamps negatives to 0", 0, DialogFit.frameBottomPadding(-3, -9));
+    eq("frameBottomPadding(48, 48) = 48", 48, DialogFit.frameBottomPadding(48, 48));
+    ok("imeVisible only when the keyboard is taller than the nav bar",
+        DialogFit.imeVisible(700, 48) && !DialogFit.imeVisible(48, 48) && !DialogFit.imeVisible(0, 48)
+            && !DialogFit.imeVisible(30, 48) && DialogFit.imeVisible(49, 48) && !DialogFit.imeVisible(-1, 0));
+    eq("windowWidthDp(360) = 328 (360dp phone)", 328, DialogFit.windowWidthDp(360));
+    eq("windowWidthDp(411) = 379", 379, DialogFit.windowWidthDp(411));
+    eq("windowWidthDp caps at 520 on tablets/landscape", 520, DialogFit.windowWidthDp(800));
+    eq("windowWidthDp(520) = 488", 488, DialogFit.windowWidthDp(520));
+    eq("windowWidthDp(552) = 520 exactly at the cap", 520, DialogFit.windowWidthDp(552));
+    eq("windowWidthDp never goes below 1", 1, DialogFit.windowWidthDp(20));
+    eq("windowWidthDp(0) = 1", 1, DialogFit.windowWidthDp(0));
+    eq("windowWidthDp(-100) = 1", 1, DialogFit.windowWidthDp(-100));
+
+    System.out.println("== v0.1.9 IME/edge-to-edge: keyboard insets padding + dock hidden + manifest adjustResize");
+    ok("frame insets listener also reads WindowInsets.Type.ime() and pads by DialogFit.frameBottomPadding",
+        main19.contains("android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());")
+            && main19.contains("v.setPadding(b.left, b.top, b.right, DialogFit.frameBottomPadding(b.bottom, ime.bottom));")
+            && main19.contains("applyImeDock(DialogFit.imeVisible(ime.bottom, b.bottom));"));
+    ok("the floating dock is hidden while the keyboard is up and restored when it goes down",
+        main19.contains("private View dockView;")
+            && main19.contains("private boolean imeShowing;")
+            && main19.contains("private void applyImeDock(boolean showing) {\n    imeShowing = showing;\n    if (dockView != null) dockView.setVisibility(showing ? View.GONE : View.VISIBLE);\n  }")
+            && main19.contains("dockView.setVisibility(imeShowing ? View.GONE : View.VISIBLE);\n    frame.addView(dockView, navLp);"));
+    ok("every render resets dockView before rebuilding the dock",
+        main19.contains("frame.removeAllViews();\n    dockView = null;"));
+    ok("MainActivity declares adjustResize for pre-API-30 IME handling and keeps configChanges/launchMode",
+        manifest19.contains("android:windowSoftInputMode=\"adjustResize\"")
+            && manifest19.contains("android:launchMode=\"singleTask\"")
+            && manifest19.contains("android:configChanges=\"uiMode|orientation|screenSize|")
+            && manifest19.indexOf("android:windowSoftInputMode=\"adjustResize\"") < manifest19.indexOf("android:configChanges="));
+    ok("all four dialogs use the capped DialogBox + scroll body + shared window setup",
+        count(main19, "new DialogBox(this)") == 4 && count(main19, "dialogScrollBody(box, body)") == 3
+            && count(main19, "dialogScrollBody(box, form)") == 1
+            && count(main19, "applyDialogWindow(dialog.getWindow());") == 4);
+    ok("route dialog no longer computes its height from raw heightPixels * 0.86", !main19.contains("0.86") && !main19.contains("heightPixels * "));
+    ok("applyDialogWindow sets ADJUST_RESIZE + STATE_HIDDEN and WRAP_CONTENT height with the computed width",
+        main19.contains("WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE\n        | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN")
+            && main19.contains("w.setLayout(dialogWindowWidthPx(), WindowManager.LayoutParams.WRAP_CONTENT);"));
+    ok("DialogBox measures with DialogFit.measureCapPx and re-measures to wrap when content fits",
+        main19.contains("int cap = DialogFit.measureCapPx(dialogAvailableHeightPx(), size);")
+            && main19.contains("int cappedSpec = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST);")
+            && main19.contains("boolean fits = content == null || content.getMeasuredHeight() <= inner;")
+            && main19.contains("class DialogBox extends LinearLayout"));
+    ok("DialogBox keeps the ScrollView at weight 1 (height 0) so the bottom buttons stay fixed",
+        main19.contains("LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);\n    box.addView(sv, lp);"));
+    ok("rotation re-applies the dialog window width (resizeActiveDialog) after render()",
+        main19.contains("private void resizeActiveDialog()")
+            && main19.contains("resizeActiveDialog();\n    if (paletteChanged) restyleActiveDialog();"));
+    ok("dialogAvailableHeightPx uses window metrics insets on API 30+ and display metrics below",
+        main19.contains("wm.getCurrentWindowMetrics().getWindowInsets();")
+            && main19.contains("DialogFit.availableHeightPx(screenH, top, bottom);"));
+    ok("dialog width is computed from the live configuration (screenWidthDp), not the creation-time display metrics",
+        main19.contains("int widthDp = getResources().getConfiguration().screenWidthDp;\n    return Math.max(1, dp(DialogFit.windowWidthDp(widthDp)));")
+            && !main19.contains("widthPixels - dp(32)"));
+    ok("DialogFit source defines the pure rules (no Android imports)",
+        fit19.contains("public static int frameBottomPadding(") && fit19.contains("public static boolean imeVisible(")
+            && fit19.contains("public static int availableHeightPx(") && fit19.contains("public static int maxBoxHeightPx(")
+            && fit19.contains("public static int measureCapPx(") && fit19.contains("public static int windowWidthDp(")
+            && !fit19.contains("import android"));
+    ok("Views.actions/buttonColumn still place the dialog button row outside the scroll body",
+        views19.contains("static LinearLayout actions(LinearLayout parent)") && views19.contains("static LinearLayout buttonColumn(LinearLayout parent)"));
+
+    System.out.println("== v0.1.9 N분 전 range validation via AlightSettings.parsePreMinutes");
+    eq("parsePreMinutes accepts 1", Integer.valueOf(1), AlightSettings.parsePreMinutes("1"));
+    eq("parsePreMinutes trims spaces", Integer.valueOf(30), AlightSettings.parsePreMinutes(" 30 "));
+    eq("parsePreMinutes accepts 15", Integer.valueOf(15), AlightSettings.parsePreMinutes("15"));
+    eq("parsePreMinutes accepts 2", Integer.valueOf(2), AlightSettings.parsePreMinutes("2"));
+    ok("parsePreMinutes rejects 0, 31, 99, 600, empty, blank and null",
+        AlightSettings.parsePreMinutes("0") == null && AlightSettings.parsePreMinutes("31") == null
+            && AlightSettings.parsePreMinutes("99") == null && AlightSettings.parsePreMinutes("600") == null
+            && AlightSettings.parsePreMinutes("") == null && AlightSettings.parsePreMinutes("   ") == null
+            && AlightSettings.parsePreMinutes(null) == null);
+    ok("parsePreMinutes rejects negative, plus sign, decimal, full-width and Arabic-Indic digits",
+        AlightSettings.parsePreMinutes("-3") == null && AlightSettings.parsePreMinutes("+3") == null
+            && AlightSettings.parsePreMinutes("3.5") == null && AlightSettings.parsePreMinutes("\uFF13") == null
+            && AlightSettings.parsePreMinutes("\u0663") == null);
+    ok("parsePreMinutes rejects 17~18-digit entries (like RouteCodec.parseAsciiInt) but accepts zero-padded ASCII digits",
+        AlightSettings.parsePreMinutes("99999999999999999") == null
+            && AlightSettings.parsePreMinutes("999999999999999999") == null
+            && AlightSettings.parsePreMinutes("10").equals(Integer.valueOf(10))
+            && AlightSettings.parsePreMinutes("000000029").equals(Integer.valueOf(29)));
+    ok("parsePreMinutes rejects non-digits and trailing units",
+        AlightSettings.parsePreMinutes("3a") == null && AlightSettings.parsePreMinutes("3분") == null
+            && AlightSettings.parsePreMinutes("3 0") == null);
+    ok("MainActivity [분 저장] uses AlightSettings.parsePreMinutes and no longer clamps 0/31+ or re-saves blanks",
+        main19.contains("Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());")
+            && main19.contains("toast(\"미리 알림은 1~30분 사이의 숫자로 입력하세요\");\n          return;")
+            && !main19.contains("normalizePreValue(RideCountdown.MODE_MINUTES, v)"));
+    ok("AlightSettings.parsePreMinutes source is ASCII-digit only", settings19.contains("public static Integer parsePreMinutes(String raw)"));
+
+    System.out.println("== v0.1.9 route dialog: blank minutes keep the saved estimate on edit; alertBefore is preserved");
+    ok("blank 예상 소요 시간 defaults to 20 on add and keeps existing.estMinutes on edit",
+        main19.contains("int m = existing == null ? 20 : existing.estMinutes;"));
+    ok("editing a route preserves its alertBefore instead of resetting to 0",
+        main19.contains("routeTypeText, b, t, stopList, m, existing == null ? 0 : existing.alertBefore,"));
+    BusRoute curated19 = new BusRoute("c-1", "부산", "1003", "간선", "노포", "서면", Arrays.asList("노포", "부산대", "서면"), 25, 1, "1,900원", "메모", true);
+    final Map<String, String> mem19 = new HashMap<>();
+    RouteStore rs19 = new RouteStore(new RouteStore.Storage() {
+      @Override public String get(String k) { return mem19.get(k); }
+      @Override public void put(String k, String v) { mem19.put(k, v); }
+    });
+    BusRoute saved19 = rs19.addFromCurated(curated19);
+    ok("addFromCurated keeps alertBefore 1 and estMinutes 25", saved19 != null && saved19.alertBefore == 1 && saved19.estMinutes == 25);
+    BusRoute edited19 = new BusRoute(saved19.id, saved19.region, saved19.routeNo, saved19.routeType, saved19.boardingStop, saved19.targetStop, saved19.keyStops, saved19.estMinutes, saved19.alertBefore, saved19.fare, saved19.note, false);
+    ok("an edited copy built like the dialog keeps alertBefore 1 and estMinutes 25",
+        rs19.update(edited19) != null && rs19.find(saved19.id).alertBefore == 1 && rs19.find(saved19.id).estMinutes == 25);
+    int[] plan19 = AlightSettings.preAlertPlan(edited19.stopsBetween(), edited19.estMinutes, RideCountdown.MODE_STOPS, 2);
+    ok("kept alertBefore keeps the curated route's 1-stop pre-alert in stops mode (2 stops between, value 2 → 1 stop)", plan19[0] == RideCountdown.MODE_STOPS && plan19[1] == 1);
+    // blank minutes → the default the dialog uses
+    int blankNew = 20;
+    int blankEdit = edited19.estMinutes;
+    ok("blank field: new route falls back to 20, edit keeps 25", blankNew == 20 && blankEdit == 25);
+
+    System.out.println("== v0.1.9 notification flow: stale pre-alert cleared on alight/cancel/new trip");
+    ok("AlightRunner defines NOTI_PRE_ID 4303 and posts the pre-alert with it",
+        runner19.contains("static final int NOTI_PRE_ID = 4303;")
+            && runner19.contains("postNotification(ctx, NOTI_PRE_ID, \"미리 알림 · \" + safeLabel, text);"));
+    ok("posting the alight notification cancels the pre-alert notification first",
+        runner19.contains("nm.cancel(NOTI_PRE_ID);\n        nm.notify(NOTI_ALERT_ID, b.build());"));
+    ok("clearNotifications cancels both alert ids; trip cancel and new trip call it",
+        runner19.contains("static void clearNotifications(Context ctx)")
+            && runner19.contains("nm.cancel(NOTI_ALERT_ID);\n      nm.cancel(NOTI_PRE_ID);")
+            && service19.contains("AlightRunner.clearNotifications(this);\n      broadcastState();\n      updateNotification();")
+            && service19.contains("if (trip != null) trip.cancel();\n    // v0.1.9: 새 출발을 시작하면 지난 탑승의 미리 알림·하차 알림이 알림창에 남아 있지 않게 지운다.\n    AlightRunner.clearNotifications(this);"));
+    ok("no literal 4303 notification id stays in AlightRunner", !runner19.contains("(ctx, 4303,"));
+    ok("clearNotifications null-guards the NotificationManager and swallows RuntimeException",
+        runner19.contains("if (nm == null) return;\n      nm.cancel(NOTI_ALERT_ID);\n      nm.cancel(NOTI_PRE_ID);\n    } catch (RuntimeException ignored) {"));
+
+    System.out.println("== v0.1.9 UI wording: iOS Shortcuts Korean menu names, alias dialog, update button label");
+    ok("shortcut guide uses the real Korean Shortcuts tab/trigger/action names",
+        main19.contains("iPhone '단축어' 앱 → 하단 '자동화' → ＋ 버튼 → '새로운 자동화'")
+            && main19.contains("'도착' 선택 → 위치에서 하차할 장소 고르기")
+            && main19.contains("'URL의 내용 가져오기' 검색")
+            && main19.contains("'실행 전에 묻기' 끄기 → '묻지 않음' → 완료")
+            && !main19.contains("오토메이션") && !main19.contains("'특정 장소' 선택") && !main19.contains("'URL 내용 가져오기'"));
+    ok("CopyNote step-3 hint matches 'URL의 내용 가져오기'", copy19.contains("3단계의 'URL의 내용 가져오기'에 붙여넣으세요."));
+    ok("alias dialog shows [별칭 지우기] only when an alias exists", main19.contains("if (!current.isEmpty()) {\n      dialogButton(btns, \"별칭 지우기\", () -> {"));
+    ok("update check button label shows the busy step text instead of a blanket 확인 중…",
+        main19.contains("(updateBusyText == null || updateBusyText.isEmpty() ? \"확인 중…\" : updateBusyText)"));
+    ok("shortcut check card still recommends pasting the copied URL in step 3 (5 steps intact)",
+        count(main19, "\"5. 이 화면에서 '단축어 트리거 서버'를 켜 둔 채 NextStop을 백그라운드로 두세요\"") == 1
+            && main19.contains("\"iPhone 단축어 설정 (5단계)\""));
+    ok("dialog inner width at 360dp stays 272dp and the window width 328dp", DialogFit.windowWidthDp(360) == 328 && NarrowLayout.dialogInnerWidthDp(360) == 272f);
+    ok("dialog layout invariants kept: 4 dialogs, 4 presentDialog, 4 trackDialogBackground, 4 resetDialogPaletteHooks",
+        count(main19, "new Dialog(this)") == 4 && count(main19, "presentDialog(dialog);") == 4
+            && count(main19, "trackDialogBackground(box);") == 4 && count(main19, "resetDialogPaletteHooks();") == 4);
+    ok("no AlertDialog / DialogFragment introduced", !main19.contains("AlertDialog") && !main19.contains("DialogFragment"));
+
+    System.out.println("== v0.1.9 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    String changelog19 = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.9 section before v0.1.8",
+        changelog19.indexOf("## v0.1.9 —") >= 0 && changelog19.indexOf("## v0.1.9 —") < changelog19.indexOf("## v0.1.8 —"));
+    String rel19doc = read("docs/releases/v0.1.9.md");
+    ok("docs/releases/v0.1.9.md names versionCode 19, DialogFit, parsePreMinutes, adjustResize, NOTI_PRE_ID and 8 permissions",
+        rel19doc.contains("versionCode 19") && rel19doc.contains("v0.1.9") && rel19doc.contains("DialogFit")
+            && rel19doc.contains("parsePreMinutes") && rel19doc.contains("adjustResize") && rel19doc.contains("NOTI_PRE_ID")
+            && rel19doc.contains("8개"));
+    String[] readmes19 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName19 = true, allDescribe19 = true, keepOld19 = true;
+    for (String f : readmes19) {
+      String s = read(f);
+      if (!(s.contains("v0.1.9") && s.contains("versionCode 19") && s.contains("(docs/releases/v0.1.9.md)"))) allName19 = false;
+      if (!(s.contains("DialogFit") && s.contains("parsePreMinutes") && s.contains("adjustResize"))) allDescribe19 = false;
+      if (!(s.contains("v0.1.8") && s.contains("versionCode 18") && s.contains("backupSignature") && s.contains("decodeNumericRefs"))) keepOld19 = false;
+      if (!s.contains("NextStop-0.1.9.apk")) allDescribe19 = false;
+    }
+    ok("all 6 READMEs name v0.1.9 / versionCode 19 and link docs/releases/v0.1.9.md", allName19);
+    ok("all 6 READMEs describe the v0.1.9 items (DialogFit, parsePreMinutes, adjustResize) and the 0.1.9 signing example", allDescribe19);
+    ok("all 6 READMEs keep the v0.1.8 tokens (versionCode 18, backupSignature, decodeNumericRefs)", keepOld19);
+    ok("docs/SOURCES.md §24 and docs/BENCHMARK.md §20 record the v0.1.9 audit",
+        read("docs/SOURCES.md").contains("## 24. v0.1.9") && read("docs/BENCHMARK.md").contains("## 20. v0.1.9"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

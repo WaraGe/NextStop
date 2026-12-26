@@ -349,6 +349,8 @@ public final class NextStopService extends Service {
       tripLabel = "";
       tripWhenText = "";
       tripTotalMs = 0L;
+      // v0.1.9: 카운트다운을 취소하면 이미 떠 있던 미리 알림·하차 알림도 알림창에서 지운다.
+      AlightRunner.clearNotifications(this);
       broadcastState();
       updateNotification();
     } else if (ACTION_TRIP_ADJUST.equals(action)) {
@@ -399,6 +401,8 @@ public final class NextStopService extends Service {
 
   private void startTripInternal(String label, int minutes, int stops, int preMode, int preValue) {
     if (trip != null) trip.cancel();
+    // v0.1.9: 새 출발을 시작하면 지난 탑승의 미리 알림·하차 알림이 알림창에 남아 있지 않게 지운다.
+    AlightRunner.clearNotifications(this);
     // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
     // 비정상 minutes가 그대로 카운트다운·알림 표기를 넘치게 하지 않게).
     long totalMs = Math.max(1, Math.min(600, minutes)) * 60000L;

@@ -116,6 +116,30 @@ public final class AlightSettings {
     return mode == RideCountdown.MODE_MINUTES ? RideCountdown.MODE_MINUTES : RideCountdown.MODE_STOPS;
   }
 
+  /**
+   * v0.1.9: "N분 전" 입력칸의 글자를 미리 알림 분(1~30)으로 읽는다. 빈 칸·0·31 이상·음수·전각/아랍어 숫자·
+   * 자릿수 초과·17~18자리처럼 범위 밖이거나 숫자가 아닌 값은 모두 null이다.
+   *
+   * <p>예전에는 [분 저장]이 0을 조용히 1분으로, 31 이상을 조용히 30분으로 바꿔 저장하고 빈 칸은 이전 값을
+   * 다시 저장하면서 "1~30 사이" 안내 없이 성공 토스트를 띄웠다. 이제 null이면 같은 안내를 하고 저장하지 않는다.
+   */
+  public static Integer parsePreMinutes(String raw) {
+    if (raw == null) return null;
+    String t = raw.trim();
+    if (t.isEmpty() || t.length() > 9) return null;
+    for (int i = 0; i < t.length(); i++) {
+      char c = t.charAt(i);
+      if (c < '0' || c > '9') return null;
+    }
+    try {
+      int v = Integer.parseInt(t);
+      if (v < 1 || v > 30) return null;
+      return Integer.valueOf(v);
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
   /** 미리 알림 값 정규화: 정거장 모드는 1~2, 분 모드는 1~30. */
   public static int normalizePreValue(int mode, int value) {
     if (mode == RideCountdown.MODE_MINUTES) return Math.max(1, Math.min(30, value));
