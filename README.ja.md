@@ -3,14 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.10**（`versionCode 20`）。
+現在のバージョン：**v0.1.11**（`versionCode 21`）。
+
+> **v0.1.11 — 設定を 6 グループの折りたたみに刷新（`SettingsGroups`）· 下部ドックの自動非表示とアニメーション速度（`DockMotion`）· トークン遮蔽（`SecretMask`）· 診断ログ（`DiagnosticLog`）· 更新の進捗と `.part` 検証（`UpdateProgress`·`downloadVerified`）· 厳格なバックアップ検証（`validateForApply`）**
+> - **設定の刷新**: 設定タブを 6 つの折りたたみグループ（ショートカット連携・降車アラート・GPS・画面・下部ドック・更新/アプリ情報）に分け、最初はすべて閉じた一画面で表示し、同時に 1 つだけ開きます。右側に実際の値の一行要約（`실행 중 · 8765`、`소리 + 진동 · 1정거장 전`、`다크 · 카드 40%`、`자동 숨김 켬 · 1.0×`、`v0.1.11 · 최신`）を出し、回転・テーマ切替でも開閉状態を保ちます（既存の設定カードはすべて維持）。
+> - **便利さと安全**: 下部ドックの自動非表示 ON/OFF と速度 0.5×〜2.0×（`DockMotion`）、Webhook トークン・トリガー URL の既定遮蔽 + 表示/非表示 + 全体値の安全コピー（`SecretMask`）、トークン再生成の確認、トークン・URL・パスを伏せた診断ログの書き出し（`DiagnosticLog`）、更新の進捗（`XX% · X.X / Y.Y MB`、サイズ不明時は不確定バー）+ `.part` のサイズ・SHA-256・APK 健全性チェック後の原子的置換 + [再試行]（`UpdateProgress`·`AppUpdater.downloadVerified`）、スキーマ・型・範囲の検証と失敗項目名（`routes[0].boardingStop`）・部分適用ゼロ（`BackupCodec.validateForApply`）。
+> - **全面監査の修正**: 更新中のテーマロック表示、N 分前の選択状態、メディア一時停止トグルの再描画、同じポート保存時の不要な再起動を除去、クイック開始スコープの復帰（`QuickFilter.reconcileScope`）、保存バス路線の削除確認。
+> - **検証**: `sh tests/run-tests.sh`（**3403 チェック**）、`zipalign -c 4`、`apksigner verify`（v3-only 既存キー）、`aapt dump badging`（versionCode 21、権限 8 個）。APK `NextStop-0.1.11.apk`（580,763 bytes · SHA-256 `560e76cc…fcdeea`）。
 
 > **v0.1.10 — タブレット横向きの更新ポップアップ文字消えを修正: ダイアログのスクロール高さを直接計算（`CappedScrollView`·`DialogFit.scrollMaxHeightPx`）· ダイアログ文字色を常に不透明に（`dialogTextColor`）**
 > - **修正 — 横向き（タブレット）で更新ポップアップの本文が消えた**: v0.1.9 の `DialogBox.onMeasure` はスクロール本文に `height=0, weight=1` を与え、測定中に `lp.weight`/`lp.height` を書き換えて戻していたため、残り高さが小さい横向きウィンドウではスクロール領域が 0px に潰れました。スクロール本文は `CappedScrollView`（weight 0・`WRAP_CONTENT`、測定中に LayoutParams を変更しない）にし、`DialogBox` が固定領域（余白＋タイトル＋エラー行＋ボタン行）を自然高さで先に測定し、予算（使える高さの 85% またはウィンドウ高さ、`DialogFit.measureCapPx`）から固定領域を引いた残りを `DialogFit.scrollMaxHeightPx` でスクロール最大高さにします（残りが無くても 72dp の下限 → 0px にならない）。

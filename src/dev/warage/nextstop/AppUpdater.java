@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.10";
+  public static final String VERSION = "0.1.11";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -2050,6 +2050,213 @@ public final class AppUpdater {
         || b == '_'
         || b == '-'
         || b == '+';
+  }
+
+  /** v0.1.11: 진행률 콜백 — 작업 스레드에서 호출된다. {@code totalBytes}는 Content-Length가 없으면 -1. */
+  public interface ProgressListener {
+    /** 지금까지 받은 바이트 수와 전체 크기(-1 = 모름). */
+    void onProgress(long bytesRead, long totalBytes);
+
+    /** 본문을 다 받고 크기 확인을 마친 뒤, SHA-256·APK 검증을 시작하기 직전에 불린다. */
+    default void onVerifying() {}
+  }
+
+  /**
+   * v0.1.11: HTTP {@code Content-Length} 헤더 읽기 — 없거나 공백·음수·숫자가 아니면 -1(크기 모름),
+   * 아니면 바이트 수(0은 빈 본문으로 유효). 0~9 ASCII 숫자만 받는다.
+   */
+  public static long parseContentLength(String header) {
+    if (header == null) return -1L;
+    String s = header.trim();
+    if (s.isEmpty() || s.length() > 18) return -1L;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return -1L;
+    }
+    try {
+      return Long.parseLong(s);
+    } catch (NumberFormatException e) {
+      return -1L;
+    }
+  }
+
+  /** 파일의 SHA-256 소문자 16진수(심볼릭 링크를 따르지 않는 스트림으로 스트리밍 해시). */
+  public static String sha256Hex(File file) throws IOException {
+    if (file == null || !isRegularNoFollow(file)) throw new IOException("not a regular file");
+    MessageDigest md;
+    try {
+      md = MessageDigest.getInstance("SHA-256");
+    } catch (Exception e) {
+      throw new IOException("SHA-256 unavailable");
+    }
+    try (InputStream in = java.nio.file.Files.newInputStream(
+        file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      byte[] buf = new byte[16 * 1024];
+      int n;
+      while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+    }
+    byte[] digest = md.digest();
+    StringBuilder sb = new StringBuilder(digest.length * 2);
+    for (byte b : digest) {
+      sb.append(Character.forDigit((b >> 4) & 0xf, 16));
+      sb.append(Character.forDigit(b & 0xf, 16));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.11: 릴리스 APK를 {@code dir/fileName} 로 안전하게 내려받는다.
+   *
+   * <p>본문은 {@code <fileName>.part} 에 먼저 쓰고, (1) Content-Length와 릴리스 자산 크기(expectedSize)
+   * 일치, (2) .part 파일의 SHA-256 일치, (3) .part가 실제 APK(ZIP + AndroidManifest.xml + classes.dex)인지
+   * {@link #isIntactApk(File)} 검사 — 세 가지를 <b>모두</b> 통과한 뒤에만 기존 APK를 한 번의 rename으로
+   * 바꾼다. 어느 하나라도 실패하면 새 .part만 지우고 기존 APK는 그대로 둔다(다시 시도 가능). 진행률은
+   * {@link ProgressListener}로 {@code Content-Length} 기준(없거나 자산 크기도 모르면 -1)을 알린다.
+   */
+  public static long downloadVerified(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener) throws IOException {
+    if (url == null || url.trim().isEmpty()) throw new IOException("no url");
+    if (dir == null || !isSafeApkName(fileName)) throw new IOException("unsafe update file name");
+    if (isSymlink(dir)) throw new IOException("cache dir");
+    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
+    String expected = expectedSha256 == null ? "" : expectedSha256.trim().toLowerCase(Locale.ROOT);
+    if (!isSha256Hex(expected)) throw new IOException("no usable SHA-256");
+    if (expectedSize > MAX_APK_BYTES) throw new IOException("APK is larger than 20 MB");
+    File part = new File(dir, fileName + ".part");
+    File dest = new File(dir, fileName);
+    // 미리 만들어 둔 심볼릭/하드 링크 .part를 따라 쓰지 않도록 남아 있던 항목을 먼저 지운다(v0.1.6 규칙).
+    try {
+      if (java.nio.file.Files.exists(part.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        java.nio.file.Files.delete(part.toPath());
+      }
+      if (java.nio.file.Files.exists(part.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        throw new IOException("unsafe partial file");
+      }
+    } catch (IOException | RuntimeException deleteFailed) {
+      throw new IOException("unsafe partial file");
+    }
+    HttpURLConnection conn = null;
+    long total = 0L;
+    try {
+      conn = openFollowingRedirects(url);
+      int code = conn.getResponseCode();
+      if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
+      long contentLength = parseContentLength(conn.getHeaderField("Content-Length"));
+      if (contentLength > MAX_APK_BYTES) throw new IOException("APK is larger than 20 MB");
+      if (expectedSize > 0 && contentLength > 0 && contentLength != expectedSize) {
+        throw new IOException("APK size mismatch");
+      }
+      long progressTotal = contentLength > 0 ? contentLength : (expectedSize > 0 ? expectedSize : -1L);
+      notifyProgress(listener, 0L, progressTotal);
+      try (InputStream in = conn.getInputStream();
+          FileOutputStream out = new FileOutputStream(part)) {
+        if (isSymlink(part) || !isRegularNoFollow(part)) throw new IOException("unsafe partial file");
+        byte[] buf = new byte[16 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+          total += n;
+          if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 20 MB");
+          out.write(buf, 0, n);
+          notifyProgress(listener, total, progressTotal);
+        }
+        out.getFD().sync();
+      }
+      if (contentLength >= 0 && total != contentLength) throw new IOException("download incomplete");
+      if (expectedSize > 0 && total != expectedSize) throw new IOException("APK size mismatch");
+      notifyVerifying(listener);
+      String got = sha256Hex(part);
+      if (!expected.equals(got)) throw new IOException("SHA-256 mismatch");
+      if (!isIntactApk(part)) throw new IOException("APK integrity check failed");
+      if (!part.renameTo(dest)) {
+        if (dest.exists() && !dest.delete()) throw new IOException("old file");
+        if (!part.renameTo(dest)) throw new IOException("rename failed");
+      }
+      if (isSymlink(dest) || !isRegularNoFollow(dest)) {
+        try {
+          java.nio.file.Files.deleteIfExists(dest.toPath());
+        } catch (IOException | RuntimeException ignored) {
+        }
+        throw new IOException("rename failed");
+      }
+      cleanupAfterVerified(dir, fileName);
+      return total;
+    } catch (IOException | RuntimeException e) {
+      try {
+        if (!isSymlink(part) && isRegularNoFollow(part)) part.delete();
+      } catch (RuntimeException ignored) {
+      }
+      if (e instanceof IOException) throw (IOException) e;
+      throw new IOException(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+    } finally {
+      if (conn != null) conn.disconnect();
+    }
+  }
+
+  /** 리다이렉트(301/302/303/307/308)를 최대 5번 따라가 200 응답 연결을 돌려준다. */
+  private static HttpURLConnection openFollowingRedirects(String url) throws IOException {
+    String target = url;
+    for (int hop = 0; hop < 5; hop++) {
+      URL u = new URL(target);
+      HttpURLConnection conn = (HttpURLConnection) u.openConnection();
+      conn.setConnectTimeout(TIMEOUT_MS);
+      conn.setReadTimeout(DOWNLOAD_TIMEOUT_MS);
+      conn.setRequestMethod("GET");
+      conn.setRequestProperty("User-Agent", USER_AGENT);
+      conn.setRequestProperty("Cache-Control", "no-cache");
+      conn.setUseCaches(false);
+      conn.setInstanceFollowRedirects(false);
+      int code = conn.getResponseCode();
+      if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+        String loc = conn.getHeaderField("Location");
+        conn.disconnect();
+        if (loc == null || loc.isEmpty()) throw new IOException("redirect without location");
+        target = new URL(u, loc).toString();
+        continue;
+      }
+      if (code != HttpURLConnection.HTTP_OK) {
+        conn.disconnect();
+        throw new IOException("HTTP " + code);
+      }
+      return conn;
+    }
+    throw new IOException("too many redirects");
+  }
+
+  private static void notifyProgress(ProgressListener listener, long done, long total) {
+    if (listener == null) return;
+    try {
+      listener.onProgress(done, total);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private static void notifyVerifying(ProgressListener listener) {
+    if (listener == null) return;
+    try {
+      listener.onVerifying();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** 새 APK가 자리를 잡은 뒤에만 예전 NextStop-*.apk/.idsig/.part 찌꺼기를 치운다(storeVerifiedApk와 같은 범위). */
+  private static void cleanupAfterVerified(File dir, String fileName) {
+    File[] old = dir.listFiles();
+    if (old == null) return;
+    for (File f : old) {
+      String n = f.getName();
+      if (n.equals(fileName) || n.equals(fileName + ".idsig")) continue;
+      boolean link = isSymlink(f);
+      if (!link && !isRegularNoFollow(f)) continue;
+      boolean own = n.startsWith(APK_PREFIX);
+      boolean oldApk = own && n.endsWith(APK_SUFFIX);
+      boolean stalePart = own && n.endsWith(APK_SUFFIX + ".part");
+      boolean staleIdsig = own && n.endsWith(APK_SUFFIX + ".idsig");
+      if (oldApk || stalePart || staleIdsig) {
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+      }
+    }
   }
 
   /** Downloads a URL into memory (redirects followed, timeout, size cap). Never throws. */

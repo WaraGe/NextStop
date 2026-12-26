@@ -3,13 +3,19 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.1.10** (`versionCode 20`).
+현재 버전: **v0.1.11** (`versionCode 21`).
+
+> **v0.1.11 — 설정 6묶음 접이식 개편(`SettingsGroups`) · 하단 독 자동 숨김·애니메이션 속도(`DockMotion`) · 토큰 가림(`SecretMask`) · 진단 로그(`DiagnosticLog`) · 업데이트 진행률·`.part` 검증(`UpdateProgress`·`downloadVerified`) · 엄격한 백업 검증(`validateForApply`)**
+> - **설정 개편**: `연동 · 설정` 탭을 6개 접이식 묶음(단축어 트리거·하차 알림·GPS·화면·하단 독·업데이트)으로 나눠 처음에는 모두 접힌 한 화면으로 보이고 한 번에 하나만 펼칩니다. 오른쪽 한 줄 요약이 실제 값(실행 중 · 8765 / 소리 + 진동 · 1정거장 전 / 다크 · 카드 40% / 자동 숨김 켬 · 1.0× / v0.1.11 · 최신)을 보여 주며 회전·테마 전환에도 펼침 상태를 유지합니다(기능 손실 없음).
+> - **맞춤 편의·보안**: 하단 독 자동 숨김 ON/OFF와 애니메이션 속도 0.5×~2.0×(`DockMotion`, 탭 선택 표시 이동 포함), 웹훅 토큰·트리거 URL 기본 가림 + [토큰 보기/숨기기] + 전체 값 안전 복사(`SecretMask`), 토큰 새로 만들기 확인 창, 토큰·URL·경로를 가린 진단 로그 내보내기(`DiagnosticLog`), 업데이트 진행률(`XX% · X.X / Y.Y MB`, 크기 모르면 미정 막대) + `.part` 크기·SHA-256·APK 온전함 검사 뒤 원자적 교체 + [다시 시도](`UpdateProgress`·`AppUpdater.downloadVerified`), schema·타입·범위 검증과 실패 항목 이름(`routes[0].boardingStop`)·제로 부분 반영(`BackupCodec.validateForApply`).
+> - **전수 감사 수정**: 업데이트 중 테마 잠금 표시, N분 전 선택 상태, 미디어 일시정지 토글 재렌더, 같은 포트 재저장 시 불필요한 서버 재시작 제거, 빠른 시작 범위가 비면 전체로 복귀(`QuickFilter.reconcileScope`), 저장 노선 삭제 확인 창.
+> - **검증**: `sh tests/run-tests.sh` (**3403 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 21, 권한 8개). APK `NextStop-0.1.11.apk` (580,763 bytes · SHA-256 `560e76cc…fcdeea`).
 
 > **v0.1.10 — 가로 태블릿 업데이트 팝업 글자 안 보임 수정: 다이얼로그 스크롤 높이를 직접 계산(`CappedScrollView`·`DialogFit.scrollMaxHeightPx`) · 불투명 다이얼로그 글자색(`dialogTextColor`)**
 > - **버그 수정 — 가로모드(태블릿)에서 업데이트 팝업 본문 글자가 사라짐**: v0.1.9의 `DialogBox.onMeasure`가 스크롤 본문에 `height=0, weight=1`을 주고 측정 중에 `lp.weight`/`lp.height`를 바꿨다 되돌리는 방식이라, 남는 높이가 작은 창에서 스크롤 영역이 0px로 접혔습니다. 이제 스크롤 본문은 `CappedScrollView`(weight 0 · `WRAP_CONTENT`, 측정 중 LayoutParams 불변)로 두고, `DialogBox`가 고정 영역(패딩+제목+오류 줄+버튼 줄)의 자연 높이를 먼저 잰 뒤 예산(쓸 수 있는 높이의 85% 또는 창 높이, `DialogFit.measureCapPx`)에서 뺀 나머지를 `DialogFit.scrollMaxHeightPx`로 넘겨 스크롤 최대 높이를 직접 정합니다(남는 높이가 없을 때도 72dp 바닥값 → 0px 불가).

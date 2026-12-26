@@ -38,7 +38,7 @@ final class GlassDock {
         Build.VERSION.SDK_INT >= 31 ? new Backdrop(page, d * insetDp) : null;
     if (backdrop != null) dock.addView(backdrop, -1, -1);
     dock.addView(bar, -1, -1);
-    final DockScroll controller = new DockScroll(page, dock, backdrop, d);
+    final DockScroll controller = new DockScroll(page, dock, backdrop, d, page.getContext());
     page.setOnScrollChangeListener(controller);
     if (backdrop != null && page instanceof Views.PageScrollView) {
       ((Views.PageScrollView) page).setOnContentDraw(controller::onPageContentDrawn);
@@ -69,13 +69,20 @@ final class GlassDock {
     final FrameLayout dock;
     final Backdrop backdrop;
     final float d;
+    /** v0.1.11: 공유 ui 저장소의 자동 숨김·애니메이션 속도 설정(설정을 바꾸면 render 로 새로 읽는다). */
+    final boolean autoHide;
+    final int speed;
     int travel;
     boolean hidden;
 
-    DockScroll(ScrollView page, FrameLayout dock, Backdrop backdrop, float d) {
+    DockScroll(ScrollView page, FrameLayout dock, Backdrop backdrop, float d, android.content.Context c) {
       this.dock = dock;
       this.backdrop = backdrop;
       this.d = d;
+      java.util.Map<String, ?> all =
+          c.getSharedPreferences(GlassOpacity.PREFS, android.content.Context.MODE_PRIVATE).getAll();
+      this.autoHide = DockMotion.autoHideFrom(all);
+      this.speed = DockMotion.speedFrom(all);
     }
 
     /** The page re-recorded its display list: pixels behind the dock may have changed. */
@@ -90,14 +97,15 @@ final class GlassDock {
       travel += delta;
       boolean accessible = v.getContext().getSystemService(
           android.view.accessibility.AccessibilityManager.class).isTouchExplorationEnabled();
-      boolean hide = !accessible && y > 24*d && v.canScrollVertically(1)
-          && (hidden ? travel > -6*d : travel > 14*d);
+      // v0.1.11: 숨김 판정·지속 시간을 DockMotion(순수 Java)으로 옮겼다 — 자동 숨김 OFF·TalkBack ON이면 항상 보인다.
+      boolean hide = DockMotion.shouldHide(
+          autoHide, accessible, y, d, v.canScrollVertically(1), travel, hidden);
       if (hide == hidden || dock.getHeight() == 0) return;
       hidden = hide;
       travel = 0;
       if (backdrop != null) backdrop.markDirty();
       dock.animate().translationY(hide ? dock.getHeight()+32*d : 0)
-          .setDuration(hide ? 170 : 215)
+          .setDuration(hide ? DockMotion.hideDurationMs(speed) : DockMotion.showDurationMs(speed))
           .setInterpolator(new android.view.animation.DecelerateInterpolator())
           .setUpdateListener(a -> {
             // The backdrop moves with the dock, so its snapshot region changes each frame.

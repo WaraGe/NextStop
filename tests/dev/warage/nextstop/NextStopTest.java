@@ -107,6 +107,8 @@ public final class NextStopTest {
     v018Audit();
     v019Audit();
     v0110Fix();
+    v0111Features();
+    v0111Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -567,7 +569,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.10", ping.response.body.contains("\"version\":\"0.1.10\""));
+    ok("ping body reports version 0.1.11", ping.response.body.contains("\"version\":\"0.1.11\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -848,8 +850,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.10 / versionCode 20",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.10\"") && manifest.contains("android:versionCode=\"20\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.11 / versionCode 21",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.11\"") && manifest.contains("android:versionCode=\"21\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -884,8 +886,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.10", "0.1.10", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.10", "NextStop/0.1.10", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.11", "0.1.11", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.11", "NextStop/0.1.11", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -4996,7 +4998,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.10", read("tests/run-tests.sh").contains("NextStop v0.1.10"));
+    ok("tests/run-tests.sh header names v0.1.11", read("tests/run-tests.sh").contains("NextStop v0.1.11"));
   }
 
   private static void v010Audit() {
@@ -8635,6 +8637,737 @@ public final class NextStopTest {
     ok("all 6 READMEs carry the 3228-check test count", hasCount11);
     ok("docs/SOURCES.md §25 and docs/BENCHMARK.md §21 record the v0.1.10 fix",
         read("docs/SOURCES.md").contains("## 25. v0.1.10") && read("docs/BENCHMARK.md").contains("## 21. v0.1.10"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.11 — settings accordion, dock motion, masking, diagnostics, update progress, strict backup
+
+  private static void v0111Features() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String dock = read("src/dev/warage/nextstop/GlassDock.java");
+    String glass = read("src/dev/warage/nextstop/LiquidGlassDrawable.java");
+    String updater = read("src/dev/warage/nextstop/AppUpdater.java");
+    String updateCenter = read("src/dev/warage/nextstop/UpdateCenter.java");
+    String codec = read("src/dev/warage/nextstop/BackupCodec.java");
+    String settingsGroupsSrc = read("src/dev/warage/nextstop/SettingsGroups.java");
+    String dockMotionSrc = read("src/dev/warage/nextstop/DockMotion.java");
+    String secretMaskSrc = read("src/dev/warage/nextstop/SecretMask.java");
+    String diagnosticSrc = read("src/dev/warage/nextstop/DiagnosticLog.java");
+
+    System.out.println("== v0.1.11 SettingsGroups: 6 collapsible groups, default collapsed, one at a time");
+    eq("SettingsGroups has 6 groups", 6, SettingsGroups.count());
+    eq("group ids in screen order", "trigger,alert,gps,display,dock,update",
+        String.join(",", SettingsGroups.IDS));
+    ok("every group has a non-empty Korean title",
+        SettingsGroups.TITLES.length == 6 && SettingsGroups.titleAt(0).contains("트리거")
+            && SettingsGroups.titleAt(1).contains("알림") && SettingsGroups.titleAt(2).contains("GPS")
+            && SettingsGroups.titleAt(3).contains("화면") && SettingsGroups.titleAt(4).contains("하단 독")
+            && SettingsGroups.titleAt(5).contains("업데이트"));
+    ok("ids are unique and indexOf/titleAt map both ways",
+        new HashSet<>(Arrays.asList(SettingsGroups.IDS)).size() == 6
+            && SettingsGroups.indexOf(SettingsGroups.DOCK) == 4
+            && "하단 독 표시 · 애니메이션".equals(SettingsGroups.titleAt(4))
+            && SettingsGroups.idAt(99).isEmpty() && SettingsGroups.titleAt(-1).isEmpty()
+            && SettingsGroups.indexOf("nope") == -1 && SettingsGroups.indexOf(null) == -1);
+    eq("default state is all collapsed (NONE = empty string)", "", SettingsGroups.NONE);
+    eq("normalize(null) → collapsed", "", SettingsGroups.normalize(null));
+    eq("normalize(unknown) → collapsed", "", SettingsGroups.normalize("bogus"));
+    eq("normalize(valid) keeps the id", SettingsGroups.UPDATE, SettingsGroups.normalize("update"));
+    ok("nothing is expanded in the default state", !SettingsGroups.isExpanded(SettingsGroups.NONE, SettingsGroups.TRIGGER)
+        && !SettingsGroups.isExpanded(null, SettingsGroups.UPDATE) && !SettingsGroups.isExpanded("bogus", SettingsGroups.DOCK));
+    eq("toggle opens the tapped group", SettingsGroups.ALERT, SettingsGroups.toggle(SettingsGroups.NONE, SettingsGroups.ALERT));
+    eq("tapping the open group closes it", SettingsGroups.NONE, SettingsGroups.toggle(SettingsGroups.ALERT, SettingsGroups.ALERT));
+    eq("tapping another group replaces the open one (accordion)", SettingsGroups.DOCK,
+        SettingsGroups.toggle(SettingsGroups.ALERT, SettingsGroups.DOCK));
+    eq("toggle with an unknown id closes everything", SettingsGroups.NONE, SettingsGroups.toggle(SettingsGroups.ALERT, "nope"));
+    ok("isExpanded only for the open id", SettingsGroups.isExpanded(SettingsGroups.DOCK, SettingsGroups.DOCK)
+        && !SettingsGroups.isExpanded(SettingsGroups.DOCK, SettingsGroups.DISPLAY));
+
+    System.out.println("== v0.1.11 SettingsGroups: live right-aligned subtitles");
+    eq("trigger subtitle running", "실행 중 · 8765",
+        SettingsGroups.triggerSubtitle(true, true, false, 8765));
+    eq("trigger subtitle stopped", "중지됨 · 8765",
+        SettingsGroups.triggerSubtitle(false, false, false, 8765));
+    eq("trigger subtitle starting", "시작 중… · 8765",
+        SettingsGroups.triggerSubtitle(true, false, false, 8765));
+    eq("trigger subtitle failed", "시작 실패 · 8765",
+        SettingsGroups.triggerSubtitle(true, false, true, 8765));
+    eq("trigger subtitle unknown port", "중지됨 · ?", SettingsGroups.triggerSubtitle(false, false, false, 0));
+    eq("alert subtitle sound+vibration with pre label", "소리 + 진동 · 1정거장 전",
+        SettingsGroups.alertSubtitle(true, true, true, "1정거장 전"));
+    eq("alert subtitle vibration only, permission missing", "진동만 · 권한 없음 · 3분 전",
+        SettingsGroups.alertSubtitle(true, false, false, "3분 전"));
+    eq("alert subtitle silent", "무음 · 2정거장 전",
+        SettingsGroups.alertSubtitle(false, true, true, "2정거장 전"));
+    eq("alert subtitle without pre label", "소리 + 진동",
+        SettingsGroups.alertSubtitle(true, true, true, ""));
+    eq("gps subtitles", "사용 가능/위치 꺼짐/권한 필요/GPS 없음/확인 불가",
+        SettingsGroups.gpsSubtitle(GpsSupport.Status.OK) + "/" + SettingsGroups.gpsSubtitle(GpsSupport.Status.LOCATION_OFF)
+            + "/" + SettingsGroups.gpsSubtitle(GpsSupport.Status.NO_PERMISSION) + "/" + SettingsGroups.gpsSubtitle(GpsSupport.Status.NO_PROVIDER)
+            + "/" + SettingsGroups.gpsSubtitle(null));
+    eq("display subtitle dark + card percent", "다크 · 카드 40%",
+        SettingsGroups.displaySubtitle(ThemeMode.DARK, 40));
+    eq("display subtitle system", "자동 · 카드 0%", SettingsGroups.displaySubtitle(ThemeMode.SYSTEM, 0));
+    eq("display subtitle light + clamps percent", "라이트 · 카드 100%",
+        SettingsGroups.displaySubtitle(ThemeMode.LIGHT, 250));
+    eq("display subtitle unknown theme → dark", "다크 · 카드 30%",
+        SettingsGroups.displaySubtitle("bogus", 30));
+    eq("dock subtitle auto-hide on", "자동 숨김 켬 · 1.0×", SettingsGroups.dockSubtitle(true, 100));
+    eq("dock subtitle always show + faster", "항상 표시 · 2.0×", SettingsGroups.dockSubtitle(false, 200));
+    eq("update subtitle latest", "v0.1.11 · 최신", SettingsGroups.updateSubtitle("0.1.11", "0.1.11"));
+    eq("update subtitle unchecked", "v0.1.11 · 확인 전", SettingsGroups.updateSubtitle("0.1.11", ""));
+    eq("update subtitle newer available", "v0.1.11 · 새 버전 v0.1.12", SettingsGroups.updateSubtitle("0.1.11", "v0.1.12"));
+    eq("update subtitle unknown version", "버전 정보 없음", SettingsGroups.updateSubtitle("", "0.1.11"));
+    eq("backup subtitle from stamp (UTC)", "최근 백업 12/26",
+        SettingsGroups.backupSubtitle(
+            BackupStamp.encode(java.time.LocalDateTime.of(2026, 12, 26, 6, 30)
+                .toInstant(java.time.ZoneOffset.UTC).toEpochMilli(), 1, 0, 0, 0),
+            java.time.ZoneId.of("UTC")));
+    eq("backup subtitle missing stamp", "최근 백업 없음", SettingsGroups.backupSubtitle("garbage"));
+
+    System.out.println("== v0.1.11 SettingsGroups source: accordion UI wiring, state survives rotation/theme");
+    ok("settings page loops SettingsGroups and renders group rows + content via buildSettingsGroupContent",
+        settingsGroupsSrc.contains("public static final String[] IDS") && !settingsGroupsSrc.contains("import android")
+            && main.contains("for (int i = 0; i < SettingsGroups.count(); i++) {")
+            && main.contains("boolean expanded = SettingsGroups.isExpanded(expandedSettingsGroup, id);")
+            && main.contains("groupCard.addView(settingsGroupRow(i, expanded));")
+            && main.contains("expandedSettingsGroup = SettingsGroups.toggle(expandedSettingsGroup, id);")
+            && main.contains("private void buildSettingsGroupContent(LinearLayout page, String id)"));
+    ok("the expanded group state is saved/restored through the instance state bundle",
+        main.contains("expandedSettingsGroup = SettingsGroups.normalize(state.getString(\"expandedSettingsGroup\", \"\"));")
+            && main.contains("out.putString(\"expandedSettingsGroup\", SettingsGroups.normalize(expandedSettingsGroup));")
+            && main.contains("private String expandedSettingsGroup = SettingsGroups.NONE;"));
+    ok("group row has title, right subtitle, rotating chevron and TalkBack expanded/collapsed description",
+        main.contains("sub.setGravity(Gravity.END);") && main.contains("chev.setRotation(expanded ? 180 : 0);")
+            && main.contains("row.setContentDescription(title + \" · \" + subtitle + \" · \" + Lang.f(expanded ? \"a11y_expanded\" : \"a11y_collapsed\", title));")
+            && main.contains("row.setMinimumHeight(dp(56));"));
+    ok("every original settings builder still runs inside exactly one expanded group (zero feature loss)",
+        count(main, "buildServerCard(page);") == 1 && count(main, "buildAddressCard(page);") == 1
+            && count(main, "buildShortcutGuideCard(page);") == 1 && count(main, "buildAlertCard(page);") == 1
+            && count(main, "buildTestCard(page);") == 1 && count(main, "buildGpsCard(page);") == 1
+            && count(main, "buildThemeCard(page);") == 1 && count(main, "buildGlassCard(page);") == 1
+            && count(main, "buildIconCard(page);") == 1 && count(main, "buildDockCard(page);") == 1
+            && count(main, "buildUpdateCard(page);") == 1 && count(main, "buildAppInfoCard(page);") == 1
+            && main.contains("buildSettingsTriggerGroup(page)") && main.contains("buildSettingsAlertGroup(page)")
+            && main.contains("buildSettingsGpsGroup(page)") && main.contains("buildSettingsDisplayGroup(page)")
+            && main.contains("buildSettingsDockGroup(page)") && main.contains("buildSettingsUpdateGroup(page)"));
+    ok("settings header still names the two-tab title and mentions 6 groups", main.contains("Views.header(page, \"연동 · 설정\", \"6묶음 설정")
+        && main.contains("settingsGroupSubtitle(SettingsGroups.TRIGGER)") == false
+        && main.contains("if (SettingsGroups.TRIGGER.equals(id))"));
+    ok("accordion keeps pure solid backgrounds (no gradient/orb added to the settings group UI)",
+        !settingsGroupsSrc.contains("Gradient") && !main.contains("RadialGradient")
+            && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014);
+    String rowBlock = block(main, "private LinearLayout settingsGroupRow(final int index, final boolean expanded)");
+    ok("settingsGroupRow has no hardcoded colors (theme-aware ink())",
+        rowBlock.contains("ink(R.color.op_text)") && rowBlock.contains("ink(R.color.op_text_secondary)")
+            && rowBlock.contains("Views.rounded(this, 0xffffffff, 12)"));
+
+    System.out.println("== v0.1.11 DockMotion: auto-hide + animation speed (pure rules)");
+    ok("defaults: auto-hide ON and speed 100 (1.0×)",
+        DockMotion.autoHideFrom(null) && DockMotion.autoHideFrom(new HashMap<String, Object>())
+            && DockMotion.speedFrom(null) == DockMotion.DEFAULT_SPEED
+            && DockMotion.speedFrom(new HashMap<String, Object>()) == 100);
+    HashMap<String, Object> dockMap = new HashMap<>();
+    dockMap.put(DockMotion.P_AUTOHIDE, "0");
+    ok("stored \"0\" turns auto-hide OFF", !DockMotion.autoHideFrom(dockMap));
+    dockMap.put(DockMotion.P_AUTOHIDE, "1");
+    ok("stored \"1\" keeps auto-hide ON", DockMotion.autoHideFrom(dockMap));
+    dockMap.put(DockMotion.P_AUTOHIDE, Boolean.FALSE);
+    ok("boolean FALSE in prefs also turns auto-hide OFF", !DockMotion.autoHideFrom(dockMap));
+    dockMap.put(DockMotion.P_AUTOHIDE, 0);
+    ok("number 0 in prefs turns auto-hide OFF", !DockMotion.autoHideFrom(dockMap));
+    dockMap.put(DockMotion.P_AUTOHIDE, "garbage");
+    ok("corrupt auto-hide value falls back to ON (preserves old behaviour)", DockMotion.autoHideFrom(dockMap));
+    ok("autoHideFromRaw accepts true/false/on/off/yes/no",
+        DockMotion.autoHideFromRaw("true") && DockMotion.autoHideFromRaw("ON") && !DockMotion.autoHideFromRaw("false")
+            && !DockMotion.autoHideFromRaw("off") && !DockMotion.autoHideFromRaw("NO") && DockMotion.autoHideFromRaw(null));
+    eq("storeAutoHide", "1/0", DockMotion.storeAutoHide(true) + "/" + DockMotion.storeAutoHide(false));
+    eq("clampSpeed snaps to 10% steps", "50/60/100/150/200/200/50",
+        DockMotion.clampSpeed(-5) + "/" + DockMotion.clampSpeed(55) + "/" + DockMotion.clampSpeed(100) + "/"
+            + DockMotion.clampSpeed(149) + "/" + DockMotion.clampSpeed(250) + "/" + DockMotion.clampSpeed(205)
+            + "/" + DockMotion.clampSpeed(45));
+    eq("speedFromRaw valid", 150, DockMotion.speedFromRaw(" 150 "));
+    eq("speedFromRaw out-of-range clamps", 200, DockMotion.speedFromRaw("999"));
+    eq("speedFromRaw corrupt falls back to 100", 100, DockMotion.speedFromRaw("abc"));
+    eq("speedFromRaw rejects leading + / full-width / 17-digit → 100",
+        "100/100/100", DockMotion.speedFromRaw("+120") + "/" + DockMotion.speedFromRaw("\uFF11\uFF12\uFF10") + "/" + DockMotion.speedFromRaw("12345678901234567"));
+    HashMap<String, Object> dockSpeedMap = new HashMap<>();
+    dockSpeedMap.put(DockMotion.P_SPEED, 150);
+    eq("number in prefs for speed", 150, DockMotion.speedFrom(dockSpeedMap));
+    dockSpeedMap.put(DockMotion.P_SPEED, "160");
+    eq("string in prefs for speed", 160, DockMotion.speedFrom(dockSpeedMap));
+    dockSpeedMap.put(DockMotion.P_SPEED, "oops");
+    eq("corrupt speed in prefs falls back to 100", 100, DockMotion.speedFrom(dockSpeedMap));
+    eq("storeSpeed normalizes", "150", DockMotion.storeSpeed(150));
+    ok("slider maps both ways", DockMotion.SLIDER_MAX == 15 && DockMotion.sliderToSpeed(0) == 50
+        && DockMotion.sliderToSpeed(5) == 100 && DockMotion.sliderToSpeed(15) == 200
+        && DockMotion.speedToSlider(50) == 0 && DockMotion.speedToSlider(100) == 5 && DockMotion.speedToSlider(200) == 15
+        && DockMotion.sliderToSpeed(99) == 200 && DockMotion.sliderToSpeed(-3) == 50);
+    eq("speed labels", "0.5/1.0/1.5/2.0",
+        DockMotion.speedLabel(50) + "/" + DockMotion.speedLabel(100) + "/" + DockMotion.speedLabel(150) + "/" + DockMotion.speedLabel(200));
+    eq("baseline durations at 1.0×", "170/215/200",
+        DockMotion.hideDurationMs(100) + "/" + DockMotion.showDurationMs(100) + "/" + DockMotion.indicatorDurationMs(100));
+    eq("2.0× halves the durations", "85/108/100",
+        DockMotion.hideDurationMs(200) + "/" + DockMotion.showDurationMs(200) + "/" + DockMotion.indicatorDurationMs(200));
+    eq("0.5× doubles the durations", "340/430/400",
+        DockMotion.hideDurationMs(50) + "/" + DockMotion.showDurationMs(50) + "/" + DockMotion.indicatorDurationMs(50));
+    ok("MIN_DURATION_MS floor is 40", DockMotion.MIN_DURATION_MS == 40
+        && DockMotion.hideDurationMs(100) >= DockMotion.MIN_DURATION_MS);
+    ok("shouldHide: auto-hide OFF never hides", !DockMotion.shouldHide(false, false, 500, 2f, true, 100, false));
+    ok("shouldHide: TalkBack touch exploration never hides", !DockMotion.shouldHide(true, true, 500, 2f, true, 100, false));
+    ok("shouldHide: top of page never hides", !DockMotion.shouldHide(true, false, 48, 2f, true, 100, false));
+    ok("shouldHide: near bottom (cannot scroll down) never hides", !DockMotion.shouldHide(true, false, 500, 2f, false, 100, false));
+    ok("shouldHide: travel must pass 14dp when shown", !DockMotion.shouldHide(true, false, 500, 2f, true, 27, false)
+        && DockMotion.shouldHide(true, false, 500, 2f, true, 29, false)
+        && !DockMotion.shouldHide(true, false, 500, 2f, true, 28, false));
+    ok("shouldHide: hidden dock stays hidden on a small upward travel and comes back past -6dp",
+        DockMotion.shouldHide(true, false, 500, 2f, true, -11, true)
+            && !DockMotion.shouldHide(true, false, 500, 2f, true, -12, true)
+            && !DockMotion.shouldHide(true, false, 500, 2f, true, -13, true));
+    ok("GlassDock delegates to DockMotion and reads the ui prefs snapshot",
+        dock.contains("DockMotion.shouldHide(") && dock.contains("DockMotion.hideDurationMs(speed)")
+            && dock.contains("DockMotion.showDurationMs(speed)") && dock.contains("GlassOpacity.PREFS")
+            && dock.contains("DockMotion.autoHideFrom(all)") && dock.contains("DockMotion.speedFrom(all)"));
+    ok("LiquidGlassDrawable.setIndicator gained a duration overload (3-arg delegates with INDICATOR_MS)",
+        glass.contains("public void setIndicator(int index, int count, boolean animate) {\n    setIndicator(index, count, animate, INDICATOR_MS);")
+            && glass.contains("public void setIndicator(int index, int count, boolean animate, long durationMs)")
+            && glass.contains("anim.setDuration(Math.max(1L, durationMs));")
+            && main.contains("glass.setIndicator(current, TABS.length, animateIndicator, DockMotion.indicatorDurationMs(dockSpeed));"));
+    ok("MainActivity settings has the dock card: auto-hide toggle + speed slider 0.5×~2.0×",
+        main.contains("private void buildDockCard(LinearLayout page)")
+            && main.contains("Views.toggleRow(card, \"스크롤할 때 하단 독 자동 숨김\",")
+            && main.contains("saveDockAutoHide(isChecked);")
+            && main.contains("Views.styleGlassSlider(this, bar, DockMotion.speedToSlider(speed), DockMotion.SLIDER_MAX);")
+            && main.contains("DockMotion.sliderToSpeed(progress)") && main.contains("saveDockSpeed(next);")
+            && main.contains("0.5× 느리게") && main.contains("2.0× 빠르게")
+            && !main.contains("Views.styleGlassSlider(this, bar, DockMotion.speedToSlider(speed), GlassOpacity.MAX)"));
+    ok("DockMotion is pure Java with no Android imports", !dockMotionSrc.contains("import android")
+        && dockMotionSrc.contains("public static boolean shouldHide("));
+
+    System.out.println("== v0.1.11 SecretMask: token + URL query masking");
+    String tok = "0123456789abcdef0123456789abcdef";
+    String maskedTok = SecretMask.maskSecret(tok);
+    eq("32-char token keeps only first/last 4", "0123" + repeat(String.valueOf(SecretMask.BULLET), 24) + "cdef", maskedTok);
+    eq("masked token keeps the same length", 32, maskedTok.length());
+    ok("masked token never contains the middle of the secret",
+        !maskedTok.contains("456789") && maskedTok.startsWith("0123") && maskedTok.endsWith("cdef"));
+    eq("maskSecret null/empty → empty", "", SecretMask.maskSecret(null) + SecretMask.maskSecret("  "));
+    eq("maskSecret short values show less",
+        repeat(String.valueOf(SecretMask.BULLET), 4) + "/"
+            + "ab" + repeat(String.valueOf(SecretMask.BULLET), 2) + "ef" + "/"
+            + "abcd" + repeat(String.valueOf(SecretMask.BULLET), 3) + "hijk",
+        SecretMask.maskSecret("abcd") + "/" + SecretMask.maskSecret("abcdef") + "/" + SecretMask.maskSecret("abcdefghijk"));
+    eq("maskSecret trims whitespace before masking", SecretMask.maskSecret(tok), SecretMask.maskSecret("  " + tok + " "));
+    ok("secret query keys are detected (case-insensitive)",
+        SecretMask.isSecretQueryKey("token") && SecretMask.isSecretQueryKey("TOKEN") && SecretMask.isSecretQueryKey("key")
+            && SecretMask.isSecretQueryKey("api_key") && SecretMask.isSecretQueryKey("api-key") && SecretMask.isSecretQueryKey("apikey")
+            && SecretMask.isSecretQueryKey("access_token") && SecretMask.isSecretQueryKey("password") && SecretMask.isSecretQueryKey("secret")
+            && SecretMask.isSecretQueryKey("X-NextStop-Token") && SecretMask.isSecretQueryKey("sig"));
+    ok("non-secret query keys stay as they are",
+        !SecretMask.isSecretQueryKey("label") && !SecretMask.isSecretQueryKey("pre") && !SecretMask.isSecretQueryKey("preMin")
+            && !SecretMask.isSecretQueryKey("host") && !SecretMask.isSecretQueryKey(null) && !SecretMask.isSecretQueryKey(" "));
+    String fullUrl = UrlBuilder.triggerUrlForOption("192.168.0.5", 8765, tok, "노포역", 1);
+    String maskedUrl = SecretMask.maskUrl(fullUrl);
+    ok("maskUrl masks the token value but keeps host, port, path, label and pre",
+        maskedUrl.startsWith("http://192.168.0.5:8765/alight?token=") && maskedUrl.contains("&label=%EB%85%B8%ED%8F%AC%EC%97%AD")
+            && maskedUrl.endsWith("&pre=1") && maskedUrl.contains("token=0123…cdef")
+            && !maskedUrl.contains(tok) && !maskedUrl.contains("456789"));
+    eq("maskUrl leaves a URL without secret params untouched (no query)", "http://10.0.0.1:8765/ping",
+        SecretMask.maskUrl("http://10.0.0.1:8765/ping"));
+    eq("maskUrl masks key= and fragment survives",
+        "http://h/x?key=abcd…wxyz&ok=1#frag", SecretMask.maskUrl("http://h/x?key=abcdefghijklmnopqrstuvwxyz&ok=1#frag"));
+    eq("maskUrl short secret values become bullets", "http://h/x?token=" + repeat(String.valueOf(SecretMask.BULLET), 4),
+        SecretMask.maskUrl("http://h/x?token=ab1"));
+    eq("maskUrl leaves non-secret query pairs alone", "http://h/x?label=abc&pre=2",
+        SecretMask.maskUrl("http://h/x?label=abc&pre=2"));
+    eq("maskUrl handles empty/null", "" + SecretMask.maskUrl(null), SecretMask.maskUrl(""));
+    ok("SecretMask is pure Java with no Android imports", !secretMaskSrc.contains("import android"));
+    ok("MainActivity masks token + URL by default and has Show/Hide + safe copy",
+        main.contains("tokenVisible ? token : SecretMask.maskSecret(token)")
+            && main.contains("tokenVisible ? url : SecretMask.maskUrl(url)")
+            && main.contains("private boolean tokenVisible;")
+            && main.contains("tokenVisible = state.getBoolean(\"tokenVisible\", false);")
+            && main.contains("out.putBoolean(\"tokenVisible\", tokenVisible);")
+            && main.contains("tokenVisible ? \"토큰 숨기기\" : \"토큰 보기\"")
+            && main.contains("tokenView.setTextIsSelectable(tokenVisible);")
+            && main.contains("if (copyToClipboard(token)) {")
+            && main.contains("Views.button(tokRow, \"토큰 복사\", () -> {"));
+    ok("token regenerate asks for confirmation (existing shortcut URLs break)",
+        main.contains("private void confirmRegenerateToken()")
+            && main.contains("Views.button(tokRow, \"토큰 새로 만들기\", this::confirmRegenerateToken);")
+            && main.contains("showGlassDialog(\"토큰을 새로 만들까요?\",")
+            && count(main, "NextStopService.regenerateToken(this);") == 1);
+
+    System.out.println("== v0.1.11 UpdateProgress: XX% · X.X / Y.Y MB or indeterminate");
+    ok("isDeterminate only when total > 0", UpdateProgress.isDeterminate(100) && !UpdateProgress.isDeterminate(0)
+        && !UpdateProgress.isDeterminate(-5));
+    eq("percent known", "0/50/100/100", UpdateProgress.percent(0, 100) + "/" + UpdateProgress.percent(50, 100) + "/"
+        + UpdateProgress.percent(100, 100) + "/" + UpdateProgress.percent(250, 100));
+    eq("percent clamps negative done to 0", 0, UpdateProgress.percent(-40, 100));
+    eq("percent unknown total → -1", -1, UpdateProgress.percent(50, 0));
+    eq("megabytes one decimal (1024*1024)", "0.0/0.5/1.0/2.5", UpdateProgress.megabytes(0) + "/"
+        + UpdateProgress.megabytes(512 * 1024) + "/" + UpdateProgress.megabytes(1024 * 1024) + "/"
+        + UpdateProgress.megabytes((long) (2.5 * 1024 * 1024)));
+    eq("format known", "42% · 0.9 / 2.1 MB", UpdateProgress.format((long) (0.9 * 1024 * 1024), (long) (2.1 * 1024 * 1024)));
+    eq("format unknown total → empty", "", UpdateProgress.format(1000, 0));
+    eq("unknown-length text shows received MB only", "0.9 MB 수신 · 전체 크기 확인 중",
+        UpdateProgress.unknown((long) (0.9 * 1024 * 1024)));
+    ok("UpdateProgress is pure Java with no Android imports", !read("src/dev/warage/nextstop/UpdateProgress.java").contains("import android"));
+    ok("UpdateCenter streams the download, exposes progress, and MainActivity ticks a progress row + retry",
+        updateCenter.contains("AppUpdater.downloadVerified(") && updateCenter.contains("AppUpdater.ProgressListener()")
+            && updateCenter.contains("static long downloadDone()") && updateCenter.contains("static long downloadTotal()")
+            && updateCenter.contains("static boolean downloadVerifying()") && updateCenter.contains("static String downloadProgressText()")
+            && updateCenter.contains("UpdateProgress.format(done, total)") && updateCenter.contains("UpdateProgress.unknown(done)")
+            && updateCenter.contains("dlDone = bytesRead;") && updateCenter.contains("dlVerifying = true;")
+            && main.contains("private final Runnable updateProgressTick = new Runnable()")
+            && main.contains("updateBusySpinner.setIndeterminate(!known);")
+            && main.contains("updateBusySpinner.setProgress(UpdateProgress.percent(UpdateCenter.downloadDone(), total));")
+            && main.contains("private void scheduleUpdateProgressTick()")
+            && main.contains("Views.primaryButton(rr, \"다시 시도\", this::onUpdateRetryClick);")
+            && main.contains("private void onUpdateRetryClick()")
+            && main.contains("lastUpdateAction = \"check\";") && main.contains("lastUpdateAction = \"install\";")
+            && main.contains("android.R.attr.progressBarStyleHorizontal"));
+
+    System.out.println("== v0.1.11 DiagnosticLog: redacted one-page report");
+    DiagnosticLog.Report dr = new DiagnosticLog.Report();
+    dr.appVersion = "0.1.11";
+    dr.versionCode = 21;
+    dr.time = "2026-12-27 08:00";
+    dr.sdkInt = 35;
+    dr.device = "OPPO OPD2515";
+    dr.permissionsDeclared = 8;
+    dr.permissionsGranted = 5;
+    dr.theme = "dark";
+    dr.routes = 3;
+    dr.pinned = 1;
+    dr.recent = 2;
+    dr.aliases = 1;
+    dr.backupRecorded = true;
+    dr.serverWanted = true;
+    dr.serverOn = true;
+    dr.port = 8765;
+    dr.tokenState = "ok";
+    dr.alert = "소리 + 진동";
+    dr.preLabel = "1정거장 전";
+    dr.lastAlight = "2026-12-27 07:30 · 일시정지했습니다";
+    dr.tripActive = false;
+    dr.dockAutoHide = true;
+    dr.dockSpeed = 150;
+    dr.updateState = "check ok · latest v0.1.11";
+    String report = DiagnosticLog.build(dr);
+    ok("report has header + app/versionCode/sdk/device", report.startsWith("NextStop diagnostic report\n")
+        && report.contains("app: v0.1.11 · versionCode 21") && report.contains("android sdk: 35")
+        && report.contains("device: OPPO OPD2515") && report.contains("time: 2026-12-27 08:00"));
+    ok("report has permission count + route/favorite/recent/alias counts",
+        report.contains("permissions: 8 declared · 5 granted")
+            && report.contains("routes: 3 (favorites 1 · recent 2 · aliases 1)")
+            && report.contains("backup: last backup recorded · schema 1"));
+    ok("report has trigger/alert/last trigger/dock/update lines",
+        report.contains("trigger server: on · port 8765 · token ok")
+            && report.contains("alert: 소리 + 진동 · pre 1정거장 전")
+            && report.contains("last alight: 2026-12-27 07:30 · 일시정지했습니다")
+            && report.contains("trip: idle") && report.contains("dock: auto-hide on · 1.5×")
+            && report.contains("update: check ok · latest v0.1.11"));
+    DiagnosticLog.Report empty = new DiagnosticLog.Report();
+    String emptyReport = DiagnosticLog.build(null);
+    ok("empty report prints unknown, never invents 0/versions",
+        emptyReport.contains("app: unknown") && emptyReport.contains("android sdk: unknown")
+            && emptyReport.contains("permissions: unknown declared · unknown granted")
+            && emptyReport.contains("routes: unknown (favorites unknown · recent unknown · aliases unknown)")
+            && emptyReport.contains("trigger server: off · port unknown · token unknown")
+            && DiagnosticLog.build(empty).contains("last alight: unknown") && DiagnosticLog.build(empty).contains("trip: idle"));
+    ok("redacts every URL entirely", "see [url] now".equals(DiagnosticLog.redactSensitive("see http://192.168.0.5:8765/alight?token=" + tok + "&label=x now"))
+        && "see [url] now".equals(DiagnosticLog.redactSensitive("see https://user:pass@example.com/path?key=1 now")));
+    ok("redacts token query params, header pairs and bearer values",
+        "[redacted]".equals(DiagnosticLog.redactSensitive("token=" + tok)) == false
+            && DiagnosticLog.redactSensitive("token=" + tok).contains("[redacted]")
+            && DiagnosticLog.redactSensitive("X-NextStop-Token: abcdef123456").contains("[redacted]")
+            && DiagnosticLog.redactSensitive("Authorization: Bearer abcdefgh12345").contains("[redacted]")
+            && !DiagnosticLog.redactSensitive("X-NextStop-Token: abcdef123456").contains("abcdef123456")
+            && !DiagnosticLog.redactSensitive("api_key=AIzaabcdefgh12345").contains("AIzaabcdefgh12345"));
+    ok("redacts a standalone 32-hex webhook token and common API token shapes",
+        "[redacted]".equals(DiagnosticLog.redactSensitive(tok))
+            && DiagnosticLog.redactSensitive("ghp_12345678abcdefgh").equals("[redacted]")
+            && DiagnosticLog.redactSensitive("sk-12345678abcdefgh").equals("[redacted]"));
+    ok("redacts user/app paths and shell commands",
+        "at [path] ok".equals(DiagnosticLog.redactSensitive("at /data/user/0/dev.warage.nextstop/files/x ok"))
+            && "at [path] ok".equals(DiagnosticLog.redactSensitive("at ~/secret/note.txt ok"))
+            && "at [path] ok".equals(DiagnosticLog.redactSensitive("at C:\\Users\\me\\doc.txt ok"))
+            && "[shell command]".equals(DiagnosticLog.redactSensitive("adb shell settings put global x 1"))
+            && DiagnosticLog.redactSensitive("echo x | su -c cat").contains("[shell command]"));
+    ok("ordinary words (device model, Korean alert text) are not redacted",
+        "OPPO OPD2515".equals(DiagnosticLog.redactSensitive("OPPO OPD2515"))
+            && "소리 + 진동".equals(DiagnosticLog.redactSensitive("소리 + 진동"))
+            && "1정거장 전".equals(DiagnosticLog.redactSensitive("1정거장 전")));
+    ok("text folds control characters/line separators into one space and caps at 80 chars",
+        "a b".equals(DiagnosticLog.text("a\nb")) && "a b".equals(DiagnosticLog.text("a\u2028b"))
+            && "a b".equals(DiagnosticLog.text("a\u0085b")) && "unknown".equals(DiagnosticLog.text("  \n\t "))
+            && DiagnosticLog.text(repeat("가", 100)).length() == DiagnosticLog.MAX_FIELD_CHARS
+            && DiagnosticLog.text(repeat("가", 100)).endsWith("…")
+            && DiagnosticLog.text(repeat("가", 80)).length() == 80);
+    ok("a value carrying a token is redacted inside the built report",
+        DiagnosticLog.build(withDevice("http://x:1/alight?token=" + tok)).contains("device: [url]")
+            && !DiagnosticLog.build(withDevice(tok)).contains(tok));
+    ok("DiagnosticLog is pure Java with no Android imports", !diagnosticSrc.contains("import android"));
+    ok("MainActivity app-info card exports the redacted diagnostic log through the shared glass dialog",
+        main.contains("Views.button(btns, \"진단 로그 내보내기\", this::exportDiagnosticLog);")
+            && main.contains("private void exportDiagnosticLog()") && main.contains("private String buildDiagnosticLog()")
+            && main.contains("showGlassDialog(\"진단 로그\", log, \"복사\", \"닫기\"")
+            && main.contains("DiagnosticLog.build(r)") && main.contains("private int grantedPermissionCount()")
+            && main.contains("r.tokenState = AlightSettings.isTokenFormat(NextStopService.ensureToken(this)) ? \"ok\" : \"invalid\";"));
+
+    System.out.println("== v0.1.11 BackupCodec strict validation: field name + reason, zero partial apply");
+    BackupCodec.Result badApp = BackupCodec.parse("{\"schema\":1}");
+    ok("wrong_app names field app", !badApp.ok && "wrong_app".equals(badApp.code) && "app".equals(badApp.field));
+    BackupCodec.Result badSchema = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":\"1\"}");
+    ok("bad_schema names field schema", !badSchema.ok && "bad_schema".equals(badSchema.code) && "schema".equals(badSchema.field)
+        && badSchema.message.contains("schema"));
+    ok("future_schema names field schema", "schema".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":2}").field));
+    ok("no_schema names field schema", "schema".equals(BackupCodec.parse("{\"app\":\"NextStop\"}").field));
+    ok("bad_section names the failing section", "routes".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":{}}").field)
+        && "rides".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"rides\":5}").field)
+        && "aliases".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"aliases\":true}").field));
+    ok("root/json/length/input failures carry descriptive fields",
+        "root".equals(BackupCodec.parse("[]").field) && "json".equals(BackupCodec.parse("{\"app\":\"NextStop\",").field)
+            && "length".equals(BackupCodec.parse(repeat("a", BackupCodec.MAX_CHARS + 1)).field)
+            && "input".equals(BackupCodec.parse(null).field) && "input".equals(BackupCodec.parse("   ").field));
+    BackupCodec.Result expObj = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":{\"x\":1}}");
+    ok("object exportedAt → bad_type field exportedAt with reason",
+        !expObj.ok && "bad_type".equals(expObj.code) && "exportedAt".equals(expObj.field)
+            && expObj.message.contains("exportedAt") && expObj.message.contains("숫자"));
+    BackupCodec.Result routeTypeBad = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":123,\"targetStop\":\"B\"}]}");
+    ok("number boardingStop → bad_type routes[0].boardingStop",
+        !routeTypeBad.ok && "bad_type".equals(routeTypeBad.code) && "routes[0].boardingStop".equals(routeTypeBad.field)
+            && routeTypeBad.message.contains("routes[0].boardingStop") && routeTypeBad.message.contains("문자열"));
+    BackupCodec.Result minutesObj = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":{\"n\":1}}]}");
+    ok("object estMinutes → bad_type routes[0].estMinutes", !minutesObj.ok && "routes[0].estMinutes".equals(minutesObj.field));
+    BackupCodec.Result alertBool = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"alertBefore\":true}]}");
+    ok("boolean alertBefore → bad_type routes[0].alertBefore", !alertBool.ok && "routes[0].alertBefore".equals(alertBool.field));
+    BackupCodec.Result stopsObj = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"keyStops\":{\"a\":1}}]}");
+    ok("object keyStops → bad_type routes[0].keyStops", !stopsObj.ok && "routes[0].keyStops".equals(stopsObj.field));
+    BackupCodec.Result stopNum = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"keyStops\":[\"X\",7]}]}");
+    ok("number keyStops entry → bad_type routes[0].keyStops[1]", !stopNum.ok && "routes[0].keyStops[1]".equals(stopNum.field));
+    BackupCodec.Result pinnedObj = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"rides\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"pinned\":{\"p\":1}}]}");
+    ok("object pinned → bad_type rides[0].pinned", !pinnedObj.ok && "rides[0].pinned".equals(pinnedObj.field));
+    BackupCodec.Result lastAtBool = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"rides\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"lastAt\":true}]}");
+    ok("boolean lastAt → bad_type rides[0].lastAt", !lastAtBool.ok && "rides[0].lastAt".equals(lastAtBool.field));
+    BackupCodec.Result aliasObj = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"aliases\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"alias\":[\"x\"]}]}");
+    ok("array alias → bad_type aliases[0].alias", !aliasObj.ok && "aliases[0].alias".equals(aliasObj.field));
+    ok("legacy tolerant numbers still parse (numeric strings + full-width fallback)",
+        BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":\" 1700000000000 \",\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":\"25\"}],\"rides\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"lastAt\":\"34\",\"pinned\":\"true\"}]}").ok
+            && BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":\"\uFF12\uFF15\",\"alertBefore\":\"\u0663\u0664\"}]}").parsed.routes.get(0).estMinutes == 20);
+    BackupCodec.Result okParse = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\"}]}");
+    ok("a valid parse has field \"\" and passes validateForApply", okParse.ok && "".equals(okParse.field)
+        && BackupCodec.validateForApply(okParse.parsed) == null);
+    ok("validateForApply rejects a null parsed with field name",
+        "parsed".equals(BackupCodec.validateForApply(null).field)
+            && !BackupCodec.validateForApply(null).ok);
+    RouteStore keepStore = new RouteStore(new MapStorage());
+    RideBook keepBook = new RideBook(new MapStorage());
+    BusRoute keepRoute = new BusRoute("u-keep", "부산", "1003", "간선", "노포", "서면", null, 20, 0, "", "", false);
+    keepStore.add(keepRoute);
+    BusRoute dupStops = new BusRoute("u-bad", "부산", "88", "간선", "같은역", "같은역", new ArrayList<String>(), 10, 0, "", "", false);
+    BackupCodec.Parsed badParsed = new BackupCodec.Parsed(1, 0L, Arrays.asList(dupStops), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), 0, 0, 0, "");
+    BackupCodec.Result badApply = BackupCodec.apply(badParsed, BackupCodec.Mode.OVERWRITE, keepStore, keepBook);
+    ok("apply validates the whole Parsed first: invalid route → invalid_entry naming routes[0].targetStop",
+        !badApply.ok && "invalid_entry".equals(badApply.code) && "routes[0].targetStop".equals(badApply.field)
+            && badApply.message.contains("아무것도 반영하지 않았습니다"));
+    ok("zero partial apply: nothing was deleted or added in OVERWRITE on rejection",
+        keepStore.size() == 1 && keepRoute.id.equals(keepStore.all().get(0).id));
+    BackupCodec.Parsed nullRoute = new BackupCodec.Parsed(1, 0L, Collections.<BusRoute>singletonList(null),
+        new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>(), 0, 0, 0, "");
+    ok("null route entry → invalid_entry routes[0], store untouched",
+        "routes[0]".equals(BackupCodec.apply(nullRoute, BackupCodec.Mode.MERGE, keepStore, keepBook).field) && keepStore.size() == 1);
+    BackupCodec.Parsed badRide = new BackupCodec.Parsed(1, 0L, new ArrayList<BusRoute>(),
+        Arrays.asList(new RideBook.Ride("9", "a", "b", false, 0L)), new ArrayList<RideBook.AliasEntry>(), 0, 0, 0, "");
+    BackupCodec.Result badRideApply = BackupCodec.apply(badRide, BackupCodec.Mode.OVERWRITE, keepStore, keepBook);
+    ok("invalid ride → invalid_entry rides[0]; existing data preserved",
+        !badRideApply.ok && "rides[0]".equals(badRideApply.field) && keepStore.size() == 1);
+    BackupCodec.Parsed blankAlias = new BackupCodec.Parsed(1, 0L, new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+        Arrays.asList(new RideBook.AliasEntry("1", "서면", "노포", "   ")), 0, 0, 0, "");
+    ok("blank alias → invalid_entry aliases[0].alias",
+        "aliases[0].alias".equals(BackupCodec.apply(blankAlias, BackupCodec.Mode.MERGE, keepStore, keepBook).field));
+    BusRoute overLong = new BusRoute("u-long", "부산", "1", "간선", "A", "B", new ArrayList<String>(), 10, 0, "", repeat("가", 600), false);
+    BackupCodec.Parsed longParsed = new BackupCodec.Parsed(1, 0L, Arrays.asList(overLong), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), 0, 0, 0, "");
+    ok("over-length note → invalid_entry routes[0].note",
+        "routes[0].note".equals(BackupCodec.apply(longParsed, BackupCodec.Mode.MERGE, keepStore, keepBook).field));
+    ok("apply(null) → no_data field parsed; no store → no_target field store",
+        "parsed".equals(BackupCodec.apply(null, BackupCodec.Mode.MERGE, keepStore, keepBook).field)
+            && "store".equals(BackupCodec.apply(okParse.parsed, BackupCodec.Mode.MERGE, null, keepBook).field));
+    ok("BackupCodec source carries field-aware rejections without Android imports",
+        codec.contains("public final String field;") && codec.contains("private static Result badType(String field, String reason)")
+            && codec.contains("public static Result validateForApply(Parsed parsed)") && !codec.contains("import android"));
+
+    System.out.println("== v0.1.11 AppUpdater.downloadVerified: progress + .part size/SHA-256/APK verify + preserve old APK");
+    eq("parseContentLength plain digits", 123L, AppUpdater.parseContentLength("123"));
+    eq("parseContentLength trims spaces", 45L, AppUpdater.parseContentLength(" 45 "));
+    eq("parseContentLength zero is valid empty body", 0L, AppUpdater.parseContentLength("0"));
+    eq("parseContentLength missing/negative/garbage → -1", -1L + "/-1/-1/-1/-1",
+        AppUpdater.parseContentLength(null) + "/" + AppUpdater.parseContentLength("") + "/" + AppUpdater.parseContentLength("-1")
+            + "/" + AppUpdater.parseContentLength("abc") + "/" + AppUpdater.parseContentLength("\uFF11\uFF12"));
+    eq("parseContentLength 19 digits → -1", -1L, AppUpdater.parseContentLength("1234567890123456789"));
+    File dlBase = new File(System.getProperty("java.io.tmpdir"), "nextstop_v0111_dl_" + System.nanoTime());
+    //noinspection ResultOfMethodCallIgnored
+    dlBase.mkdirs();
+    try {
+      File apkFixture = writeTestApk(dlBase, "fixture.apk", true, true, false);
+      final byte[] apkBytes = Files.readAllBytes(apkFixture.toPath());
+      final String apkSha = AppUpdater.sha256Hex(apkBytes);
+      eq("sha256Hex(File) matches sha256Hex(bytes)", apkSha, AppUpdater.sha256Hex(apkFixture));
+      final byte[] notApk = "this is not a zip".getBytes(StandardCharsets.UTF_8);
+      final String notApkSha = AppUpdater.sha256Hex(notApk);
+      HttpServer dlServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      dlServer.createContext("/apk", ex -> {
+        ex.getResponseHeaders().add("Content-Length", String.valueOf(apkBytes.length));
+        ex.sendResponseHeaders(200, apkBytes.length);
+        ex.getResponseBody().write(apkBytes);
+        ex.close();
+      });
+      dlServer.createContext("/apk-nolen", ex -> {
+        // responseLength 0 → chunked transfer, no Content-Length header.
+        ex.sendResponseHeaders(200, 0);
+        ex.getResponseBody().write(apkBytes);
+        ex.close();
+      });
+      dlServer.createContext("/apk-notapk", ex -> {
+        ex.sendResponseHeaders(200, notApk.length);
+        ex.getResponseBody().write(notApk);
+        ex.close();
+      });
+      dlServer.createContext("/apk-truncated", ex -> {
+        ex.getResponseHeaders().add("Content-Length", String.valueOf(apkBytes.length));
+        ex.sendResponseHeaders(200, apkBytes.length);
+        ex.getResponseBody().write(apkBytes, 0, apkBytes.length / 2);
+        ex.getResponseBody().flush();
+        ex.close();
+      });
+      dlServer.createContext("/apk-redirect", ex -> {
+        ex.getResponseHeaders().add("Location", "/apk");
+        ex.sendResponseHeaders(302, -1);
+        ex.close();
+      });
+      dlServer.start();
+      String dlBaseUrl = "http://127.0.0.1:" + dlServer.getAddress().getPort();
+      try {
+        File dir = new File(dlBase, "updates");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File oldApk = writeTestApk(dir, "NextStop-0.1.10.apk", true, true, false);
+        long oldSize = oldApk.length();
+        final List<long[]> progress = new ArrayList<>();
+        final boolean[] verifyingHolder = {false};
+        long written = AppUpdater.downloadVerified(dlBaseUrl + "/apk", dir, "NextStop-0.1.12.apk", apkSha, apkBytes.length,
+            new AppUpdater.ProgressListener() {
+              @Override public void onProgress(long bytesRead, long totalBytes) {
+                progress.add(new long[] {bytesRead, totalBytes});
+              }
+              @Override public void onVerifying() {
+                verifyingHolder[0] = true;
+              }
+            });
+        File dest = new File(dir, "NextStop-0.1.12.apk");
+        ok("downloadVerified streams to .part, verifies, renames atomically and returns the byte count",
+            written == apkBytes.length && dest.isFile() && Arrays.equals(apkBytes, Files.readAllBytes(dest.toPath())));
+        ok("no .part file and no stale old NextStop-*.apk remain after success",
+            !new File(dir, "NextStop-0.1.12.apk.part").exists() && !oldApk.exists() && oldSize > 0);
+        ok("progress reported Content-Length total, grew to the full size, then verifying ran",
+            !progress.isEmpty() && progress.get(0)[0] == 0L && progress.get(progress.size() - 1)[0] == apkBytes.length
+                && progress.get(progress.size() - 1)[1] == apkBytes.length && verifyingHolder[0]);
+        // second download uses the chunked endpoint (no Content-Length), expectedSize 0 → indeterminate (-1 total).
+        File dir2 = new File(dlBase, "updates2");
+        //noinspection ResultOfMethodCallIgnored
+        dir2.mkdirs();
+        final List<long[]> progress2 = new ArrayList<>();
+        AppUpdater.downloadVerified(dlBaseUrl + "/apk-nolen", dir2, "NextStop-0.1.12.apk", apkSha, 0L,
+            new AppUpdater.ProgressListener() {
+              @Override public void onProgress(long bytesRead, long totalBytes) {
+                progress2.add(new long[] {bytesRead, totalBytes});
+              }
+            });
+        ok("chunked response without Content-Length reports total -1 (indeterminate), never invents a percentage",
+            !progress2.isEmpty() && progress2.get(progress2.size() - 1)[1] == -1L
+                && progress2.get(progress2.size() - 1)[0] == apkBytes.length
+                && new File(dir2, "NextStop-0.1.12.apk").isFile());
+        // chunked + expectedSize from the release asset → total comes from expectedSize.
+        File dir2b = new File(dlBase, "updates2b");
+        //noinspection ResultOfMethodCallIgnored
+        dir2b.mkdirs();
+        final List<long[]> progress2b = new ArrayList<>();
+        AppUpdater.downloadVerified(dlBaseUrl + "/apk-nolen", dir2b, "NextStop-0.1.12.apk", apkSha, apkBytes.length,
+            new AppUpdater.ProgressListener() {
+              @Override public void onProgress(long bytesRead, long totalBytes) {
+                progress2b.add(new long[] {bytesRead, totalBytes});
+              }
+            });
+        ok("missing Content-Length falls back to the release asset size as total",
+            !progress2b.isEmpty() && progress2b.get(progress2b.size() - 1)[1] == apkBytes.length);
+        // SHA mismatch preserves the existing APK and removes only .part.
+        File dir3 = new File(dlBase, "updates3");
+        //noinspection ResultOfMethodCallIgnored
+        dir3.mkdirs();
+        File keepApk = writeTestApk(dir3, "NextStop-0.1.13.apk", true, true, false);
+        byte[] keepBytes = Files.readAllBytes(keepApk.toPath());
+        String wrongSha = AppUpdater.sha256Hex("other".getBytes(StandardCharsets.UTF_8));
+        String shaErr = "";
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk", dir3, "NextStop-0.1.14.apk", wrongSha, apkBytes.length, null);
+          shaErr = "no error";
+        } catch (IOException e) {
+          shaErr = e.getMessage() == null ? "io" : e.getMessage();
+        }
+        ok("SHA-256 mismatch throws, leaves previous APK untouched, no dest/.part",
+            shaErr.contains("SHA-256") && keepApk.isFile() && Arrays.equals(keepBytes, Files.readAllBytes(keepApk.toPath()))
+                && !new File(dir3, "NextStop-0.1.14.apk").exists() && !new File(dir3, "NextStop-0.1.14.apk.part").exists());
+        // Wrong expected size → rejected before anything replaces the existing APK.
+        String sizeErr = "";
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk", dir3, "NextStop-0.1.14.apk", apkSha, apkBytes.length + 1, null);
+          sizeErr = "no error";
+        } catch (IOException e) {
+          sizeErr = e.getMessage() == null ? "io" : e.getMessage();
+        }
+        ok("size mismatch throws, previous APK untouched, no dest/.part",
+            sizeErr.contains("size") && keepApk.isFile() && !new File(dir3, "NextStop-0.1.14.apk").exists()
+                && !new File(dir3, "NextStop-0.1.14.apk.part").exists());
+        // SHA matches but the bytes are not an APK → integrity check on .part refuses before rename.
+        String intErr = "";
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk-notapk", dir3, "NextStop-0.1.14.apk", notApkSha, notApk.length, null);
+          intErr = "no error";
+        } catch (IOException e) {
+          intErr = e.getMessage() == null ? "io" : e.getMessage();
+        }
+        ok("non-APK bytes with a matching SHA fail the .part APK integrity check and preserve the old APK",
+            intErr.contains("integrity") && keepApk.isFile() && !new File(dir3, "NextStop-0.1.14.apk").exists()
+                && !new File(dir3, "NextStop-0.1.14.apk.part").exists());
+        // Truncated body → failure, old APK preserved, no partial dest.
+        boolean truncFailed = false;
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk-truncated", dir3, "NextStop-0.1.14.apk", apkSha, apkBytes.length, null);
+        } catch (IOException e) {
+          truncFailed = true;
+        }
+        ok("truncated download throws, previous APK untouched, no .part left",
+            truncFailed && keepApk.isFile() && !new File(dir3, "NextStop-0.1.14.apk").exists()
+                && !new File(dir3, "NextStop-0.1.14.apk.part").exists());
+        // Redirect followed.
+        File dir4 = new File(dlBase, "updates4");
+        //noinspection ResultOfMethodCallIgnored
+        dir4.mkdirs();
+        AppUpdater.downloadVerified(dlBaseUrl + "/apk-redirect", dir4, "NextStop-0.1.15.apk", apkSha, apkBytes.length, null);
+        ok("302 redirect is followed to the APK", new File(dir4, "NextStop-0.1.15.apk").isFile()
+            && AppUpdater.isIntactApk(new File(dir4, "NextStop-0.1.15.apk")));
+        // Unsafe name / bad expected sha / symlinked dir are refused.
+        String safety = "";
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk", dir4, "../evil.apk", apkSha, apkBytes.length, null);
+          safety += "name-ok;";
+        } catch (IOException e) {
+          safety += "name-err;";
+        }
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk", dir4, "NextStop-0.1.15.apk", "nothex", apkBytes.length, null);
+          safety += "sha-ok;";
+        } catch (IOException e) {
+          safety += "sha-err;";
+        }
+        File linkDir = new File(dlBase, "linkdir");
+        try {
+          Files.createSymbolicLink(linkDir.toPath(), dir4.toPath());
+        } catch (Exception ignored) {
+        }
+        try {
+          AppUpdater.downloadVerified(dlBaseUrl + "/apk", linkDir, "NextStop-0.1.16.apk", apkSha, apkBytes.length, null);
+          safety += "link-ok;";
+        } catch (IOException e) {
+          safety += "link-err;";
+        }
+        ok("downloadVerified refuses unsafe names, non-hex SHA and symlinked cache dirs",
+            safety.equals("name-err;sha-err;link-err;"));
+      } finally {
+        dlServer.stop(0);
+      }
+    } catch (Exception e) {
+      ok("v0.1.11 downloadVerified stub exception: " + e, false);
+    } finally {
+      deleteTree(dlBase);
+    }
+  }
+
+  private static DiagnosticLog.Report withDevice(String device) {
+    DiagnosticLog.Report r = new DiagnosticLog.Report();
+    r.device = device;
+    return r;
+  }
+
+  private static void v0111Audit() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+
+    System.out.println("== v0.1.11 control audit fixes (truth table)");
+    ok("theme lock during update is visible: dimmed top-bar button + warning callout in the theme card",
+        main.contains("if (updateBusy || updateChecking) themeBtn.setAlpha(0.45f);")
+            && main.contains("Views.callout(card, Views.Tone.WARNING, \"업데이트 진행 중\", \"업데이트 확인·내려받기가 끝난 뒤 테마를 바꿀 수 있습니다.\");"));
+    ok("theme mode choice still guards recreate while update is busy (v0.1.2 contract kept)",
+        block(main, "private void onThemeModeChoice(String mode)").contains("if (updateBusy || updateChecking) return;")
+            && main.contains("if (updateBusy || updateChecking) return;\n          ThemePreference.setDark(this, !dark);\n          recreate();"));
+    ok("the N분 전 choice cell is selected whenever the pre-alert mode is minutes (no raw-value mismatch)",
+        main.contains("Views.langChoiceCell(minRow, \"N분 전\" + (mode == RideCountdown.MODE_MINUTES ? \" (현재 \" + value + \"분)\" : \"\"),\n        mode == RideCountdown.MODE_MINUTES,")
+            && !main.contains("mode == RideCountdown.MODE_MINUTES && value == intSetting(AlightSettings.KEY_PRE_VALUE, 3)"));
+    ok("media pause toggle now re-renders the card/group summary like every other toggle",
+        main.contains("setBoolSetting(AlightSettings.KEY_MEDIA_PAUSE, isChecked);\n          // v0.1.11: 다른 토글처럼 render()로 카드·묶음 요약을 즉시 갱신한다.\n          render();"));
+    ok("saving the same port while the server is on no longer restarts the server needlessly",
+        block(main, "private void onSavePort()").contains("if (wasOn && p.intValue() == NextStopService.portOf(this)) {")
+            && block(main, "private void onSavePort()").contains("이미 포트 \" + p + \"로 실행 중입니다")
+            && count(main, "NextStopService.restartServer(this);") == 2);
+    ok("quick-start scope falls back to 전체 when its group empties (reconcileScope)",
+        main.contains("QuickFilter.reconcileScope(quickScope, hasPinned, hasUnpinned)")
+            && QuickFilter.SCOPE_ALL.equals(QuickFilter.reconcileScope(QuickFilter.SCOPE_PINNED, false, true))
+            && QuickFilter.SCOPE_ALL.equals(QuickFilter.reconcileScope(QuickFilter.SCOPE_RECENT, true, false))
+            && QuickFilter.SCOPE_PINNED.equals(QuickFilter.reconcileScope(QuickFilter.SCOPE_PINNED, true, true))
+            && QuickFilter.SCOPE_RECENT.equals(QuickFilter.reconcileScope(QuickFilter.SCOPE_RECENT, false, true))
+            && QuickFilter.SCOPE_ALL.equals(QuickFilter.reconcileScope("bogus", true, true)));
+    ok("deleting a saved bus route asks for confirmation first (no one-tap irreversible delete)",
+        main.contains("Views.dangerButton(btns, \"삭제\", () -> confirmDeleteRoute(r));")
+            && main.contains("private void confirmDeleteRoute(final BusRoute r)")
+            && main.contains("showGlassDialog(\"노선을 삭제할까요?\",")
+            && count(main, "routeStore().delete(r.id);") == 1);
+    ok("dialog count contract unchanged (diag export reuses showGlassDialog; still 4 dialogs, 1 dialog.show)",
+        count(main, "new Dialog(this)") == 4 && count(main, "presentDialog(dialog);") == 4
+            && count(main, "dialog.show();") == 1 && count(main, "recreate();") == 2
+            && count(main, "new DialogBox(this)") == 4 && count(main, "trackDialogBackground(box);") == 4
+            && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.11 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    String changelog = read("CHANGELOG.md");
+    ok("CHANGELOG has a v0.1.11 section before v0.1.10",
+        changelog.indexOf("## v0.1.11 —") >= 0 && changelog.indexOf("## v0.1.11 —") < changelog.indexOf("## v0.1.10 —"));
+    ok("CHANGELOG v0.1.11 names versionCode 21, SettingsGroups, DockMotion, SecretMask, DiagnosticLog, UpdateProgress, downloadVerified",
+        changelog.contains("versionCode 21") && changelog.contains("SettingsGroups") && changelog.contains("DockMotion")
+            && changelog.contains("SecretMask") && changelog.contains("DiagnosticLog") && changelog.contains("UpdateProgress")
+            && changelog.contains("downloadVerified") && changelog.contains("validateForApply"));
+    String rel = read("docs/releases/v0.1.11.md");
+    ok("docs/releases/v0.1.11.md names versionCode 21, v0.1.11, the new classes, 8 permissions and the APK sha",
+        rel.contains("versionCode 21") && rel.contains("v0.1.11") && rel.contains("SettingsGroups") && rel.contains("DockMotion")
+            && rel.contains("SecretMask") && rel.contains("DiagnosticLog") && rel.contains("UpdateProgress")
+            && rel.contains("downloadVerified") && rel.contains("8개") && rel.contains("NextStop-0.1.11.apk"));
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName = true, allDescribe = true, keepOld = true;
+    for (String f : readmes) {
+      String s = read(f);
+      if (!(s.contains("v0.1.11") && s.contains("versionCode 21") && s.contains("(docs/releases/v0.1.11.md)"))) allName = false;
+      if (!(s.contains("SettingsGroups") && s.contains("DockMotion") && s.contains("SecretMask") && s.contains("DiagnosticLog")
+          && s.contains("UpdateProgress") && s.contains("NextStop-0.1.11.apk"))) allDescribe = false;
+      if (!(s.contains("v0.1.10") && s.contains("versionCode 20") && s.contains("CappedScrollView") && s.contains("NextStop-0.1.10.apk"))) keepOld = false;
+    }
+    ok("all 6 READMEs name v0.1.11 / versionCode 21 and link docs/releases/v0.1.11.md", allName);
+    ok("all 6 READMEs describe the v0.1.11 items and the 0.1.11 APK", allDescribe);
+    ok("all 6 READMEs keep the v0.1.10 tokens", keepOld);
+    ok("READMEs keep the 6-language switcher links",
+        read("README.md").contains("한국어") && read("README.md").contains("README.th.md")
+            && read("README.en.md").contains("README.md") && read("README.ja.md").contains("README.zh-TW.md"));
+    ok("docs/SOURCES.md §26 and docs/BENCHMARK.md §22 record v0.1.11",
+        read("docs/SOURCES.md").contains("## 26. v0.1.11") && read("docs/BENCHMARK.md").contains("## 22. v0.1.11"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

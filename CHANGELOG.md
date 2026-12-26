@@ -1,5 +1,44 @@
 # NextStop — Changelog
 
+## v0.1.11 — 2026-12-27
+
+`versionCode 21` · `versionName 0.1.11` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (21번째 릴리스: 설정 6묶음 접이식 개편(`SettingsGroups`) · 하단 독 자동 숨김·애니메이션 속도(`DockMotion`) · 토큰 가림(`SecretMask`) · 진단 로그(`DiagnosticLog`) · 업데이트 진행률·`.part` 검증(`UpdateProgress`·`downloadVerified`) · 엄격한 백업 검증(`validateForApply`) · 전수 감사)
+
+### 설정 개편 — 세로로 길던 '연동 · 설정' 탭을 6개 접이식 묶음으로
+- 요청: "설정 너무 밑으로 내려서 확인해야 하는데 좀 보기 편하게 전부 다 개편할 수 있나 모든 어플 다 설정이 너무 세로로 길어" · "다른 어플들도 제발 부탁이야 버그 같은 거나 추가할 점 있으면 꼼꼼하게 분석해서 알려줘".
+- `SettingsGroups`(순수 Java): `단축어 트리거 · 주소/토큰` · `하차 알림 동작` · `GPS 직접 감지` · `화면 · 테마 · 글래스 · 아이콘` · `하단 독 표시 · 애니메이션` · `업데이트 · 앱 정보 · 진단` 6개 묶음. 처음엔 모두 접힘(`""`), 한 번에 하나만 펼침(`toggle`), 회전·재생성·테마 전환에도 `expandedSettingsGroup`을 Bundle로 보존.
+- 묶음 머리줄(56dp): 왼쪽 제목 15sp, 오른쪽 실제 값 한 줄 요약(예: `실행 중 · 8765`, `소리 + 진동 · 1정거장 전`, `다크 · 카드 40%`, `자동 숨김 켬 · 1.0×`, `v0.1.11 · 최신`), 펼침 시 180° 회전 셰브론, TalkBack `a11y_expanded`/`a11y_collapsed` 설명. 배경은 기존 순수 단색(라이트 #F5F6F8 / 다크 #0E1014) 그대로, 그라데이션·오브 없음.
+- 펼친 묶음의 내용은 기존 `buildServerCard`·`buildAddressCard`·`buildShortcutGuideCard`·`buildAlertCard`·`buildTestCard`·`buildGpsCard`·`buildThemeCard`·`buildGlassCard`·`buildIconCard`·`buildUpdateCard`·`buildAppInfoCard`를 그대로 불러 **기능 손실 0**.
+
+### 맞춤 편의·보안
+- **하단 독 자동 숨김 ON/OFF + 애니메이션 속도 (`DockMotion`)**: NextStop의 플로팅 하단 독(GlassDock)에 그동안 없던 설정. 공유 `ui` 저장소(`dock_autohide`·`dock_speed`), 자동 숨김 기본 ON, 속도 0.5×~2.0×(10% 단계 슬라이더). 기준 170/215/200ms를 속도에 맞춰 늘이거나 줄이고(`hideDurationMs`·`showDurationMs`·`indicatorDurationMs`), 숨김 판정을 순수 함수 `shouldHide`로 옮겨 자동 숨김 OFF·TalkBack 터치 탐색 ON·페이지 상단·바닥 경계를 단위 테스트로 고정. 탭 선택 표시 이동(`LiquidGlassDrawable.setIndicator` 4-인자 오버로드)도 같은 속도를 따른다.
+- **토큰/비밀 가림 (`SecretMask`)**: 단축어 웹훅 토큰(32자리)은 화면에 앞뒤 4자만 남기고 가운데를 ●로 채워 기본 표시하고, `[토큰 보기]`/`[토큰 숨기기]`로만 펼칩니다(펼침 상태는 Bundle 보존, 새 실행 시 다시 가림). 트리거 URL 목록도 `token=` 값만 가운데를 가리며(`maskUrl`) `label`·`pre`·호스트는 그대로 보여 어느 주소인지 알아볼 수 있습니다. `[토큰 복사]`·`[URL 복사]`는 가려져 있어도 전체 값을 클립보드에 넣습니다(안전 복사). 공공데이터포털 API 키는 이미 `AlightSettings.maskKey`(끝 4자리)와 비밀번호 입력으로 가려 두었습니다.
+- **진단 로그 내보내기 (`DiagnosticLog`)**: 앱 정보 카드의 `[진단 로그 내보내기]` — 앱 버전·versionCode·Android SDK·기기 모델·테마·선언/허용 권한 수·노선/즐겨찾기/최근/별칭 수·백업 여부·트리거 서버 상태와 포트·토큰 형식·알림 방식·미리 알림·마지막 하차 상태·탑승 상태·하단 독 설정·업데이트 상태를 한 장으로 보여 주고 `[복사]`로 클립보드에 넣습니다. `redactSensitive`가 모든 URL, URL user-info, Bearer/Basic 값, 흔한 API 토큰 접두어, 32자리 16진 웹훅 토큰, `token=…`·`X-NextStop-Token: …`·`Authorization: …` 같은 비밀 키=값, 셸 명령(`adb shell`·`su -c`·`| su`), 사용자 홈·앱 데이터 경로(`/data`·`/storage`·`~/`·Windows `Users` 경로)를 가립니다. 값은 한 줄로 접고(제어 문자·U+0085/2028/2029 → 공백) 80자로 자릅니다.
+- **업데이트 진행률 + 안전한 `.part` 검증 + `다시 시도` (`UpdateProgress`, `AppUpdater.downloadVerified`)**: 그동안 APK를 메모리로 통째로 받아 검증 뒤 `.part`에 썼는데, 이제 HTTP 스트림을 곧바로 `<name>.apk.part`에 받으며 `내려받는 중 42% · 0.9 / 2.1 MB`를 200ms마다 표시합니다. Content-Length가 없고 릴리스 자산 크기도 모르면 퍼센트를 지어내지 않고 미정(흐르는) 막대와 `0.9 MB 수신 · 전체 크기 확인 중`을 보여 줍니다. `.part`에서 Content-Length·자산 크기 일치 → SHA-256 일치 → `isIntactApk`(ZIP + AndroidManifest.xml + classes.dex) 세 검사를 **모두** 통과한 뒤에만 한 번의 rename으로 기존 APK를 바꾸며, 실패하면 `.part`만 지우고 기존 대기 APK는 그대로 둡니다. 실패 안내 아래 `[다시 시도]` 버튼이 마지막 동작(확인/설치·내려받기)을 다시 실행합니다. 302 리다이렉트·심볼릭 링크 디렉터리·안전하지 않은 파일명·잘린 응답도 거절합니다.
+- **엄격한 백업 검증 (`BackupCodec`)**: `Result.field`에 실패한 정확한 항목 경로(`app`, `schema`, `routes`, `exportedAt`, `routes[2].estMinutes`, `rides[1].lineId`, `aliases[0].alias` …)를 남기고 거절 메시지에 함께 적습니다. 명시적 타입 검사(`bad_type`) — 텍스트 항목은 문자열만, 숫자 항목은 숫자/숫자 문자열만, `keyStops`는 배열과 문자열 원소만, `pinned`는 true/false 문자열·숫자·불리언만 — 을 추가하되 기존의 관대한 규칙(숫자 문자열·전각/Arabic 숫자 문자열 폴백·`estMinutes` 600 클램프·`alertBefore` 9 클램프·잘못된 항목 건너뜀)은 호환을 위해 유지합니다. `validateForApply(Parsed)`가 `apply()`가 저장소를 건드리기 전에 노선(빈/같은 정류장·1~600분·0~9·문자열 상한) · 구간(`Ride.valid`) · 별칭을 다시 검증해 하나라도 어긋나면 첫 실패 항목과 사유를 돌려주고 **아무것도 반영하지 않습니다**(제로 부분 반영). `BackupFiles`의 4MB/엄격 UTF-8/NOFOLLOW 규칙은 그대로입니다.
+
+### 전수 감사(버튼·토글·설정 truth-table)에서 고친 것 — 전부 회귀 테스트
+1. **업데이트 중 테마 버튼이 아무 표시 없이 무시되던 것** — `onThemeModeChoice`·상단 막대 가드는 그대로 두되, 테마 카드에 "업데이트 진행 중 · 업데이트 확인·내려받기가 끝난 뒤 테마를 바꿀 수 있습니다" 경고 콜아웃을 띄우고 상단 막대 해/달 버튼을 흐리게(alpha 0.45) 표시합니다.
+2. **토큰 새로 만들기가 한 번 누르면 바로 토큰을 바꿔 모든 iPhone 단축어 URL을 401로 만들던 것** — 확인 창(`토큰을 새로 만들까요?`)을 거칩니다.
+3. **N분 전 선택 칸이 저장된 원시 값을 정규화 값(1~30)과 비교해, 저장값이 범위 밖이면 마커가 안 켜지던 것** — 모드가 분이면 항상 선택으로 칠합니다.
+4. **영상·미디어 일시정지 토글만 `render()`를 부르지 않아 묶음 요약·카드가 갱신되지 않던 것** — 다른 토글과 같게 `render()` 호출.
+5. **서버가 켜진 채 같은 포트를 다시 저장하면 괜히 서버를 재시작하던 것** — 같은 포트면 "이미 포트 N로 실행 중입니다"만 안내하고 재시작하지 않습니다.
+6. **빠른 시작 범위(★ 즐겨찾기/최근)에 구간이 없어지면(마지막 고정 해제·최근 지우기) 범위 칩이 숨은 채 빈 목록만 남던 것** — `QuickFilter.reconcileScope`가 전체로 되돌립니다.
+7. **내 노선 [삭제]가 확인 없이 한 번에 지워지던 것** — "노선을 삭제할까요?" 확인 창을 거칩니다.
+8. (이전 유지 확인) 다이얼로그 4개·`presentDialog`·`dialog.show()`·`recreate()` 2곳·권한 8개·`restartServer` 2곳·`styleGlassSlider` 1곳 등 v0.1.x 계약이 그대로인지 테스트로 고정.
+
+### 예정/아이디어 (다음 버전 후보)
+- 실제 OPD2515·iPhone 실기기에서 접이식 설정 렌더링, 토큰 가림/보기, 하단 독 자동 숨김·속도 체감 검증.
+- 공공데이터포털 실시간 버스 도착 조회(키 보관 훅만 있는 상태), GPS 목적지 좌표 기반 자동 하차 알림, 진단 로그 파일(SAF) 내보내기.
+
+### 테스트
+- `sh tests/run-tests.sh`: **3403 체크** 통과 (v0.1.10 3228 + v0.1.11 175: SettingsGroups 6묶음·토글·요약, DockMotion 파싱/클램프/지속시간/shouldHide, SecretMask 토큰·URL, UpdateProgress, DiagnosticLog 적색 처리·한 줄 접기·80자 상한, BackupCodec bad_type/field/validateForApply 제로 부분 반영, AppUpdater `downloadVerified` 로컬 HTTP 스텁(정상·chunked·자산 크기 폴백·SHA 불일치·크기 불일치·비APK·잘림·302·안전장치), MainActivity 소스 계약, 6개 언어 README·CHANGELOG·릴리스 노트 계약).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 21, versionName 0.1.11, 권한 8개).
+- APK: `NextStop-0.1.11.apk` (580,763 bytes) · SHA-256 `560e76cc164c1723db139f1f12fff8f94644b196366ffcd83c3e37e81bfcdeea`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.11.md`, `docs/SOURCES.md` §26, `docs/BENCHMARK.md` §22.
+
 ## v0.1.10 — 2026-12-27
 
 `versionCode 20` · `versionName 0.1.10` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (20번째 릴리스: 가로 태블릿 업데이트 팝업 글자 안 보임 수정 — 다이얼로그 스크롤 높이 직접 계산(`CappedScrollView`·`DialogFit.scrollMaxHeightPx`) · 불투명 다이얼로그 글자색(`dialogTextColor`) · 회전 재측정)

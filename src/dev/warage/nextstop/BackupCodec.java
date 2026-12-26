@@ -59,6 +59,7 @@ public final class BackupCodec {
   }
 
   public static final int MAX_ID = 64;
+  public static final int MAX_REGION = 16;
   public static final int MAX_ROUTE_NO = 40;
   public static final int MAX_ROUTE_TYPE = 30;
   public static final int MAX_STOP = 80;
@@ -132,6 +133,11 @@ public final class BackupCodec {
     public final boolean ok;
     public final String code;
     public final String message;
+    /**
+     * v0.1.11: 거절된 정확한 항목 경로("app", "schema", "routes", "exportedAt", "routes[2].estMinutes",
+     * "rides[1].lineId" …). 항목과 무관한 실패(빈 입력·크기 초과·JSON 구문 오류)는 "".
+     */
+    public final String field;
     public final Parsed parsed;
     public final int routesAdded;
     public final int routesSkipped;
@@ -143,6 +149,7 @@ public final class BackupCodec {
         boolean ok,
         String code,
         String message,
+        String field,
         Parsed parsed,
         int routesAdded,
         int routesSkipped,
@@ -152,6 +159,7 @@ public final class BackupCodec {
       this.ok = ok;
       this.code = code;
       this.message = message == null ? "" : message;
+      this.field = field == null ? "" : field;
       this.parsed = parsed;
       this.routesAdded = routesAdded;
       this.routesSkipped = routesSkipped;
@@ -161,16 +169,20 @@ public final class BackupCodec {
     }
 
     static Result error(String code, String message) {
-      return new Result(false, code, message, null, 0, 0, 0, 0, 0);
+      return error(code, message, "");
+    }
+
+    static Result error(String code, String message, String field) {
+      return new Result(false, code, message, field, null, 0, 0, 0, 0, 0);
     }
 
     static Result parsed(Parsed p, String message) {
-      return new Result(true, null, message, p, 0, 0, 0, 0, 0);
+      return new Result(true, null, message, "", p, 0, 0, 0, 0, 0);
     }
 
     static Result applied(
         Parsed p, String message, int routesAdded, int routesSkipped, int ridesImported, int aliasesImported, int aliasesSkipped) {
-      return new Result(true, null, message, p, routesAdded, routesSkipped, ridesImported, aliasesImported, aliasesSkipped);
+      return new Result(true, null, message, "", p, routesAdded, routesSkipped, ridesImported, aliasesImported, aliasesSkipped);
     }
   }
 
@@ -364,12 +376,12 @@ public final class BackupCodec {
    * 개별 항목 오류(노선의 승차·하차 누락 등)는 건너뛰고 남은 것으로 진행한 뒤 message에 개수를 적는다.
    */
   public static Result parse(String raw) {
-    if (raw == null) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.");
+    if (raw == null) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.", "input");
     if (raw.length() > MAX_CHARS) return tooLarge(raw.length());
     String s = raw;
     if (!s.isEmpty() && s.charAt(0) == '\uFEFF') s = s.substring(1); // UTF-8 BOM
     s = trimJsonSpace(s);
-    if (s.isEmpty()) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.");
+    if (s.isEmpty()) return Result.error("empty", "붙여넣은 내용이 비어 있습니다. [백업 복사]로 복사한 JSON을 붙여넣어 주세요.", "input");
 
     Object root;
     try {
@@ -377,52 +389,64 @@ public final class BackupCodec {
     } catch (JsonError e) {
       return Result.error(
           "bad_json",
-          "JSON 형식이 아닙니다 (" + e.getMessage() + "). 복사한 내용이 중간에 잘리지 않았는지 확인하세요.");
+          "JSON 형식이 아닙니다 (" + e.getMessage() + "). 복사한 내용이 중간에 잘리지 않았는지 확인하세요.",
+          "json");
     }
     if (!(root instanceof Map)) {
-      return Result.error("bad_root", "백업 JSON의 최상위가 객체({ … })가 아닙니다. NextStop에서 [백업 복사]로 만든 JSON을 붙여넣어 주세요.");
+      return Result.error("bad_root", "백업 JSON의 최상위가 객체({ … })가 아닙니다. NextStop에서 [백업 복사]로 만든 JSON을 붙여넣어 주세요.", "root");
     }
     Map<?, ?> map = (Map<?, ?>) root;
 
     String app = text(map.get("app"));
     if (!APP_NAME.equals(app)) {
       if (app.isEmpty()) {
-        return Result.error("wrong_app", "백업에 app 항목이 없습니다 — NextStop에서 [백업 복사]로 만든 JSON인지 확인하세요.");
+        return Result.error("wrong_app", "백업에 app 항목이 없습니다 — NextStop에서 [백업 복사]로 만든 JSON인지 확인하세요.", "app");
       }
       return Result.error(
           "wrong_app",
-          "NextStop 백업이 아닙니다 (app=" + cap(app, 32) + "). 다른 앱의 JSON을 붙여넣지 않았는지 확인하세요.");
+          "NextStop 백업이 아닙니다 (field app · app=" + cap(app, 32) + "). 다른 앱의 JSON을 붙여넣지 않았는지 확인하세요.",
+          "app");
     }
 
     Object schemaRaw = map.get("schema");
     if (schemaRaw == null) {
-      return Result.error("no_schema", "백업에 schema 버전이 없습니다. NextStop에서 [백업 복사]로 만든 JSON을 붙여넣어 주세요.");
+      return Result.error("no_schema", "백업에 schema 버전이 없습니다 (field schema). NextStop에서 [백업 복사]로 만든 JSON을 붙여넣어 주세요.", "schema");
     }
     if (!(schemaRaw instanceof Number)) {
-      return Result.error("bad_schema", "schema 값이 숫자가 아닙니다 (" + cap(text(schemaRaw), 24) + "). 백업 파일이 손상되었을 수 있습니다.");
+      return Result.error("bad_schema", "schema 값이 숫자가 아닙니다 (field schema · " + cap(text(schemaRaw), 24) + "). 백업 파일이 손상되었을 수 있습니다.", "schema");
     }
     long schemaLong = ((Number) schemaRaw).longValue();
     if (schemaLong > SCHEMA_VERSION) {
       return Result.error(
           "future_schema",
-          "이 백업은 더 새 버전(schema " + schemaLong + ")에서 만들어졌습니다. NextStop을 최신 버전으로 업데이트한 뒤 복원하세요.");
+          "이 백업은 더 새 버전(schema " + schemaLong + " · field schema)에서 만들어졌습니다. NextStop을 최신 버전으로 업데이트한 뒤 복원하세요.",
+          "schema");
     }
     if (schemaLong < 1 || schemaLong != ((Number) schemaRaw).doubleValue()) {
-      return Result.error("bad_schema", "지원하지 않는 schema 값입니다 (schema=" + schemaLong + "). 현재 앱은 schema 1까지 복원할 수 있습니다.");
+      return Result.error("bad_schema", "지원하지 않는 schema 값입니다 (field schema · schema=" + schemaLong + "). 현재 앱은 schema 1까지 복원할 수 있습니다.", "schema");
     }
     int schema = (int) schemaLong;
 
+    // v0.1.11: 최상위 exportedAt은 숫자 또는 숫자 문자열만 받는다(객체·배열·불리언은 정확한 항목 이름으로 거절).
+    Object exportedRaw = map.get("exportedAt");
+    if (exportedRaw != null && !(exportedRaw instanceof Number || exportedRaw instanceof String)) {
+      return badType("exportedAt", "숫자(또는 숫자 문자열)여야 합니다");
+    }
+
     List<?> rawRoutes = listSection(map, "routes");
-    if (rawRoutes == null) return Result.error("bad_section", "백업의 routes 항목이 배열이 아닙니다. 백업 파일이 손상되었을 수 있습니다.");
+    if (rawRoutes == null) return Result.error("bad_section", "백업의 routes 항목이 배열이 아닙니다 (field routes). 백업 파일이 손상되었을 수 있습니다.", "routes");
     List<?> rawRides = listSection(map, "rides");
-    if (rawRides == null) return Result.error("bad_section", "백업의 rides 항목이 배열이 아닙니다. 백업 파일이 손상되었을 수 있습니다.");
+    if (rawRides == null) return Result.error("bad_section", "백업의 rides 항목이 배열이 아닙니다 (field rides). 백업 파일이 손상되었을 수 있습니다.", "rides");
     List<?> rawAliases = listSection(map, "aliases");
-    if (rawAliases == null) return Result.error("bad_section", "백업의 aliases 항목이 배열이 아닙니다. 백업 파일이 손상되었을 수 있습니다.");
+    if (rawAliases == null) return Result.error("bad_section", "백업의 aliases 항목이 배열이 아닙니다 (field aliases). 백업 파일이 손상되었을 수 있습니다.", "aliases");
 
     List<BusRoute> routes = new ArrayList<>();
     int skipRoutes = 0;
     String firstReason = "";
+    int routeIndex = 0;
     for (Object o : rawRoutes) {
+      final String rp = "routes[" + routeIndex + "]";
+      routeIndex++;
       if (routes.size() >= MAX_PARSED_ROUTES) {
         skipRoutes++;
         if (firstReason.isEmpty()) firstReason = "노선 항목이 너무 많아 " + MAX_PARSED_ROUTES + "개까지만 읽습니다";
@@ -434,6 +458,18 @@ public final class BackupCodec {
         reason = "노선 항목이 객체가 아닙니다";
       } else {
         Map<?, ?> m = (Map<?, ?>) o;
+        // v0.1.11: 명시적 타입 검사 — 텍스트 항목은 문자열만, 숫자 항목은 숫자/숫자 문자열만 받는다.
+        Result typeError = checkFieldTypes(m, rp, new String[] {"id", "region", "routeNo", "routeType", "boardingStop", "targetStop", "fare", "note"},
+            new String[] {"estMinutes", "alertBefore"});
+        if (typeError != null) return typeError;
+        Object ks = m.get("keyStops");
+        if (ks != null && !(ks instanceof List)) return badType(rp + ".keyStops", "배열이어야 합니다");
+        if (ks instanceof List) {
+          List<?> ksl = (List<?>) ks;
+          for (int j = 0; j < ksl.size(); j++) {
+            if (!(ksl.get(j) instanceof String)) return badType(rp + ".keyStops[" + j + "]", "문자열이어야 합니다");
+          }
+        }
         String boarding = cap(clean(m.get("boardingStop")).trim(), MAX_STOP);
         String target = cap(clean(m.get("targetStop")).trim(), MAX_STOP);
         if (boarding.isEmpty() || target.isEmpty()) {
@@ -443,11 +479,10 @@ public final class BackupCodec {
         } else {
           String id = clean(m.get("id")).trim();
           if (!isSafeId(id)) id = "";
-          String region = cap(clean(m.get("region")).trim(), 16);
+          String region = cap(clean(m.get("region")).trim(), MAX_REGION);
           String routeNo = cap(clean(m.get("routeNo")).trim(), MAX_ROUTE_NO);
           String routeType = cap(clean(m.get("routeType")).trim(), MAX_ROUTE_TYPE);
           List<String> stops = new ArrayList<>();
-          Object ks = m.get("keyStops");
           if (ks instanceof List) {
             for (Object so : (List<?>) ks) {
               String st = cap(clean(so).trim(), MAX_STOP);
@@ -471,13 +506,22 @@ public final class BackupCodec {
 
     List<RideBook.Ride> rides = new ArrayList<>();
     int skipRides = 0;
+    int rideIndex = 0;
     for (Object o : rawRides) {
+      final String rp = "rides[" + rideIndex + "]";
+      rideIndex++;
       if (!(o instanceof Map)) {
         skipRides++;
         if (firstReason.isEmpty()) firstReason = "구간 항목이 객체가 아닙니다";
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
+      Result typeError = checkFieldTypes(m, rp, new String[] {"lineId", "from", "to"}, new String[] {"lastAt"});
+      if (typeError != null) return typeError;
+      Object pinnedRaw = m.get("pinned");
+      if (pinnedRaw != null && !(pinnedRaw instanceof String || pinnedRaw instanceof Number || pinnedRaw instanceof Boolean)) {
+        return badType(rp + ".pinned", "true/false 여야 합니다");
+      }
       String lineId = clean(m.get("lineId")).trim();
       String from = clean(m.get("from")).trim();
       String to = clean(m.get("to")).trim();
@@ -494,13 +538,18 @@ public final class BackupCodec {
 
     List<RideBook.AliasEntry> aliases = new ArrayList<>();
     int skipAliases = 0;
+    int aliasIndex = 0;
     for (Object o : rawAliases) {
+      final String ap = "aliases[" + aliasIndex + "]";
+      aliasIndex++;
       if (!(o instanceof Map)) {
         skipAliases++;
         if (firstReason.isEmpty()) firstReason = "별칭 항목이 객체가 아닙니다";
         continue;
       }
       Map<?, ?> m = (Map<?, ?>) o;
+      Result typeError = checkFieldTypes(m, ap, new String[] {"lineId", "from", "to", "alias"}, new String[0]);
+      if (typeError != null) return typeError;
       String lineId = clean(m.get("lineId")).trim();
       String from = clean(m.get("from")).trim();
       String to = clean(m.get("to")).trim();
@@ -536,6 +585,46 @@ public final class BackupCodec {
     return Result.parsed(parsed, msg.toString());
   }
 
+  /**
+   * v0.1.11: 항목 하나의 필드 타입 검사 — {@code textFields}는 문자열(또는 없음/null)만, {@code numericFields}는
+   * 숫자·숫자 문자열(또는 없음/null)만 받는다. 어긋나면 그 항목의 정확한 경로({@code routes[2].estMinutes})를
+   * 담은 {@code bad_type} 오류를, 모두 맞으면 null을 돌려준다.
+   */
+  private static Result checkFieldTypes(Map<?, ?> m, String prefix, String[] textFields, String[] numericFields) {
+    if (textFields != null) {
+      for (String k : textFields) {
+        Object v = m.get(k);
+        if (v != null && !(v instanceof String)) return badType(prefix + "." + k, "문자열이어야 합니다");
+      }
+    }
+    if (numericFields != null) {
+      for (String k : numericFields) {
+        Object v = m.get(k);
+        if (v != null && !(v instanceof Number || v instanceof String)) return badType(prefix + "." + k, "숫자여야 합니다");
+      }
+    }
+    return null;
+  }
+
+  /** v0.1.11: 필드 타입 위반 거절 — 실패 항목 경로와 사유를 함께 남긴다. */
+  private static Result badType(String field, String reason) {
+    return Result.error(
+        "bad_type",
+        "백업 항목 " + field + "의 값이 올바르지 않습니다 (" + reason + "). 백업 파일이 손상되었거나 손으로 고친 JSON입니다.",
+        field);
+  }
+
+  private static Result invalidField(String field, String reason) {
+    return Result.error(
+        "invalid_entry",
+        "백업 항목 " + field + "을(를) 복원할 수 없습니다 (" + reason + "). 아무것도 반영하지 않았습니다.",
+        field);
+  }
+
+  private static int codePointLength(String s) {
+    return s == null ? 0 : s.codePointCount(0, s.length());
+  }
+
   private static Result tooLarge(int length) {
     return Result.error(
         "too_large",
@@ -543,7 +632,8 @@ public final class BackupCodec {
             + String.format(Locale.US, "%,d", length)
             + "자 · 최대 "
             + String.format(Locale.US, "%,d", MAX_CHARS)
-            + "자). 노선을 정리한 뒤 다시 백업하거나 JSON을 나눠 주세요.");
+            + "자). 노선을 정리한 뒤 다시 백업하거나 JSON을 나눠 주세요.",
+        "length");
   }
 
   /** 섹션이 없으면 빈 목록, 있으면 List만, 그 밖의 타입이면 null(오류). */
@@ -706,8 +796,11 @@ public final class BackupCodec {
    * 최근 4 · 즐겨찾기 4, 별칭 16개)은 저장소 규칙을 그대로 따른다.
    */
   public static Result apply(Parsed parsed, Mode mode, RouteStore routeStore, RideBook rideBook) {
-    if (parsed == null) return Result.error("no_data", "복원할 백업 데이터가 없습니다.");
-    if (routeStore == null || rideBook == null) return Result.error("no_target", "저장소를 열 수 없어 복원하지 못했습니다.");
+    if (parsed == null) return Result.error("no_data", "복원할 백업 데이터가 없습니다.", "parsed");
+    if (routeStore == null || rideBook == null) return Result.error("no_target", "저장소를 열 수 없어 복원하지 못했습니다.", "store");
+    // v0.1.11: 저장소를 건드리기 전에 Parsed 전체를 다시 검증한다(제로 부분 반영).
+    Result invalid = validateForApply(parsed);
+    if (invalid != null) return invalid;
     Mode m = mode == null ? Mode.MERGE : mode;
 
     int routesAdded = 0;
@@ -784,6 +877,62 @@ public final class BackupCodec {
         ridesImported,
         aliasesImported,
         aliasesSkipped + ridesSkipped + parseSkipped);
+  }
+
+  /**
+   * v0.1.11: apply()가 저장소를 건드리기 전에 Parsed 전체를 다시 검증한다(제로 부분 반영).
+   *
+   * <p>노선은 승차·하차 정류장(비어 있지 않고 서로 다름) · 소요 시간 1~600 · 미리 알림 0~9 · 문자열
+   * 길이 상한(번호 40 · 유형 30 · 정류장 80 · 경유 60개 · 요금 120 · 메모 500)을, 구간은
+   * {@link RideBook.Ride#valid()}를, 별칭은 노선·역 유효성과 비지 않은 별칭을 확인한다. 하나라도
+   * 어긋나면 첫 실패 항목의 정확한 경로({@code routes[3].boardingStop} …)와 사유를 담은
+   * {@code invalid_entry} 결과를 돌려주고 저장소는 그대로 둔다.
+   */
+  public static Result validateForApply(Parsed parsed) {
+    if (parsed == null) return Result.error("no_data", "복원할 백업 데이터가 없습니다.", "parsed");
+    if (parsed.routes == null) return invalidField("routes", "노선 목록이 없습니다");
+    if (parsed.rides == null) return invalidField("rides", "구간 목록이 없습니다");
+    if (parsed.aliases == null) return invalidField("aliases", "별칭 목록이 없습니다");
+    if (parsed.routes.size() > MAX_PARSED_ROUTES) {
+      return invalidField("routes", "노선 항목이 너무 많습니다 (최대 " + MAX_PARSED_ROUTES + "개)");
+    }
+    for (int i = 0; i < parsed.routes.size(); i++) {
+      BusRoute r = parsed.routes.get(i);
+      String p = "routes[" + i + "]";
+      if (r == null) return invalidField(p, "노선 항목이 비어 있습니다");
+      if (r.boardingStop == null || r.boardingStop.trim().isEmpty()) return invalidField(p + ".boardingStop", "승차 정류장이 비어 있습니다");
+      if (r.targetStop == null || r.targetStop.trim().isEmpty()) return invalidField(p + ".targetStop", "하차 정류장이 비어 있습니다");
+      if (r.boardingStop.trim().equals(r.targetStop.trim())) return invalidField(p + ".targetStop", "승차 정류장과 하차 정류장이 같습니다");
+      if (r.estMinutes < 1 || r.estMinutes > 600) return invalidField(p + ".estMinutes", "1~600분 범위를 벗어났습니다");
+      if (r.alertBefore < 0 || r.alertBefore > 9) return invalidField(p + ".alertBefore", "0~9 범위를 벗어났습니다");
+      if (!r.id.isEmpty() && !isSafeId(r.id)) return invalidField(p + ".id", "노선 id 형식이 올바르지 않습니다");
+      if (codePointLength(r.id) > MAX_ID) return invalidField(p + ".id", "길이 상한을 넘었습니다");
+      if (r.region == null || codePointLength(r.region) > MAX_REGION) return invalidField(p + ".region", "길이 상한을 넘었습니다");
+      if (codePointLength(r.routeNo) > MAX_ROUTE_NO) return invalidField(p + ".routeNo", "길이 상한을 넘었습니다");
+      if (codePointLength(r.routeType) > MAX_ROUTE_TYPE) return invalidField(p + ".routeType", "길이 상한을 넘었습니다");
+      if (codePointLength(r.boardingStop) > MAX_STOP) return invalidField(p + ".boardingStop", "길이 상한을 넘었습니다");
+      if (codePointLength(r.targetStop) > MAX_STOP) return invalidField(p + ".targetStop", "길이 상한을 넘었습니다");
+      if (r.keyStops == null) return invalidField(p + ".keyStops", "경유 정류장 목록이 없습니다");
+      if (r.keyStops.size() > MAX_STOPS) return invalidField(p + ".keyStops", "경유 정류장이 너무 많습니다");
+      for (int j = 0; j < r.keyStops.size(); j++) {
+        if (codePointLength(r.keyStops.get(j)) > MAX_STOP) return invalidField(p + ".keyStops[" + j + "]", "길이 상한을 넘었습니다");
+      }
+      if (codePointLength(r.fare) > MAX_FARE) return invalidField(p + ".fare", "길이 상한을 넘었습니다");
+      if (codePointLength(r.note) > MAX_NOTE) return invalidField(p + ".note", "길이 상한을 넘었습니다");
+    }
+    for (int i = 0; i < parsed.rides.size(); i++) {
+      RideBook.Ride r = parsed.rides.get(i);
+      if (r == null || !r.valid()) return invalidField("rides[" + i + "]", "구간의 노선·역을 찾을 수 없습니다");
+    }
+    for (int i = 0; i < parsed.aliases.size(); i++) {
+      RideBook.AliasEntry a = parsed.aliases.get(i);
+      String p = "aliases[" + i + "]";
+      if (a == null) return invalidField(p, "별칭 항목이 비어 있습니다");
+      RideBook.Ride ride = new RideBook.Ride(a.lineId, a.from, a.to, false, 0L);
+      if (!ride.valid()) return invalidField(p, "별칭의 노선·역을 찾을 수 없습니다");
+      if (RideBook.sanitizeAlias(a.alias).isEmpty()) return invalidField(p + ".alias", "별칭이 비어 있습니다");
+    }
+    return null;
   }
 
   /** ASCII 16진수 한 글자(0-9a-fA-F)의 값, 아니면 -1. v0.1.0: \\u 이스케이프 검사용. */

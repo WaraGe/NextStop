@@ -3,13 +3,19 @@
 [한국어](README.md) | [English](README.en.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下车提醒与视频暂停** — 纯 Java 安卓应用（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.10 发布说明](docs/releases/v0.1.10.md) · [v0.1.9 发布说明](docs/releases/v0.1.9.md) · [v0.1.8 发布说明](docs/releases/v0.1.8.md) · [v0.1.7 发布说明](docs/releases/v0.1.7.md) · [v0.1.6 发布说明](docs/releases/v0.1.6.md) · [v0.1.5 发布说明](docs/releases/v0.1.5.md) · [v0.1.4 发布说明](docs/releases/v0.1.4.md) · [v0.1.3 发布说明](docs/releases/v0.1.3.md) · [v0.1.2 发布说明](docs/releases/v0.1.2.md) · [v0.1.1 发布说明](docs/releases/v0.1.1.md) · [v0.1.0 发布说明](docs/releases/v0.1.0.md) · [v0.0.9 发布说明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.11 发布说明](docs/releases/v0.1.11.md) · [v0.1.10 发布说明](docs/releases/v0.1.10.md) · [v0.1.9 发布说明](docs/releases/v0.1.9.md) · [v0.1.8 发布说明](docs/releases/v0.1.8.md) · [v0.1.7 发布说明](docs/releases/v0.1.7.md) · [v0.1.6 发布说明](docs/releases/v0.1.6.md) · [v0.1.5 发布说明](docs/releases/v0.1.5.md) · [v0.1.4 发布说明](docs/releases/v0.1.4.md) · [v0.1.3 发布说明](docs/releases/v0.1.3.md) · [v0.1.2 发布说明](docs/releases/v0.1.2.md) · [v0.1.1 发布说明](docs/releases/v0.1.1.md) · [v0.1.0 发布说明](docs/releases/v0.1.0.md) · [v0.0.9 发布说明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md)
 
 NextStop 帮你在正确的站下车：选择釜山/梁山的城市轨道交通车站或公交站并开始倒计时，到达时 NextStop 会
 **暂停正在播放的视频，并振动、弹出提醒**。在没有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 快捷指令的位置自动化**调用 NextStop 的本地 Webhook。
 
-当前版本：**v0.1.10**（`versionCode 20`）。
+当前版本：**v0.1.11**（`versionCode 21`）。
+
+> **v0.1.11 — 设置六组折叠改版（`SettingsGroups`）· 底部栏自动隐藏与动画速度（`DockMotion`）· 令牌遮挡（`SecretMask`）· 诊断日志（`DiagnosticLog`）· 更新进度与 `.part` 校验（`UpdateProgress`·`downloadVerified`）· 严格备份校验（`validateForApply`）**
+> - **设置改版**: 设置页分为六个折叠组（快捷指令触发、下车提醒、GPS、显示、底部栏、更新与应用信息），默认全部折叠，一次只展开一组，右侧实时显示一行摘要并保留旋转/主题切换后的展开状态，原有设置卡片全部保留。
+> - **便利与安全**: 底部栏自动隐藏开关与动画速度 0.5×~2.0×（`DockMotion`），Webhook 令牌与触发 URL 默认遮挡 + 显示/隐藏 + 完整值安全复制（`SecretMask`），重置令牌前确认，导出遮蔽令牌·URL·路径的诊断日志（`DiagnosticLog`），更新下载进度（`XX% · X.X / Y.Y MB`，未知大小时为不确定进度条）+ `.part` 大小·SHA-256·APK 完整性校验后再原子替换 + [重试]（`UpdateProgress`·`AppUpdater.downloadVerified`），备份 schema·类型·范围校验并指出失败字段（`routes[0].boardingStop`）、零部分应用（`BackupCodec.validateForApply`）。
+> - **审计修复**: 更新中主题锁定的可见提示、N 分钟前选中状态、媒体暂停开关重绘、同端口保存不再重启服务器、快速开始范围回退（`QuickFilter.reconcileScope`）、删除已存公交路线前确认。
+> - **验证**: `sh tests/run-tests.sh`（**3403 项**），`zipalign -c 4`，`apksigner verify`（v3-only 原密钥），`aapt dump badging`（versionCode 21，8 项权限）。APK `NextStop-0.1.11.apk`（580,763 bytes · SHA-256 `560e76cc…fcdeea`）。
 
 > **v0.1.10 — 修复平板横屏更新弹窗文字不显示：直接计算对话框滚动区高度（`CappedScrollView`·`DialogFit.scrollMaxHeightPx`）· 对话框文字恒为不透明（`dialogTextColor`）**
 > - **已修复 — 平板横屏时更新弹窗正文文字消失**：v0.1.9 的 `DialogBox.onMeasure` 给滚动正文 `height=0, weight=1` 并在测量中反复改写 `lp.weight`/`lp.height`，在高度较小的横屏窗口里滚动区塌缩为 0 px。现在滚动正文是 `CappedScrollView`（weight 0 · `WRAP_CONTENT`，测量中不改 LayoutParams）；`DialogBox` 先按自然高度测量固定区域（内边距+标题+错误行+按钮行），再把预算（可用高度的 85% 或窗口高度，`DialogFit.measureCapPx`）减去固定区域后的余量用 `DialogFit.scrollMaxHeightPx` 交给滚动区（无余量时保留 72dp 下限，绝不 0 px）。

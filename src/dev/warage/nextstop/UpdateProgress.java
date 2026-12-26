@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop v0.1.11 — 앱 내 업데이트 내려받기 진행률 표기(순수 Java, Android 의존 없음).
+package dev.warage.nextstop;
+
+import java.util.Locale;
+
+/**
+ * 업데이트 APK를 내려받는 동안 설정 탭이 보여 주는 진행률 문구.
+ *
+ * <ul>
+ *   <li>{@link #format(long, long)} — 전체 크기를 알면(HTTP {@code Content-Length} 또는 릴리스
+ *       자산 크기) {@code "XX% · X.X / Y.Y MB"};</li>
+ *   <li>{@link #isDeterminate(long)} — 전체 크기를 모르면 false: 퍼센트를 지어내지 않고
+ *       미정 progress bar와 받은 용량({@link #unknown(long)})만 보여 준다.</li>
+ * </ul>
+ */
+public final class UpdateProgress {
+  private UpdateProgress() {}
+
+  private static final long BYTES_PER_MB = 1024L * 1024L;
+
+  /** 전체 크기를 알 때만 실제 퍼센트를 보여 줄 수 있다. */
+  public static boolean isDeterminate(long total) {
+    return total > 0;
+  }
+
+  /**
+   * 받은 양 {@code done} / 전체 {@code total}의 퍼센트(0..100). 전체를 모르면 -1.
+   * 전체를 넘긴 값은 100으로, 음수는 0으로 자른다.
+   */
+  public static int percent(long done, long total) {
+    if (total <= 0) return -1;
+    long d = Math.max(0L, done);
+    long p = d >= total ? 100L : (d * 100L) / total;
+    return (int) Math.max(0L, Math.min(100L, p));
+  }
+
+  /** 메가바이트 표기(1024*1024 바이트 = 1MB, 소수 첫째 자리), 예: {@code "1.2"}. */
+  public static String megabytes(long bytes) {
+    double mb = Math.max(0L, bytes) / (double) BYTES_PER_MB;
+    return String.format(Locale.ROOT, "%.1f", mb);
+  }
+
+  /**
+   * 전체 크기를 아는 진행률 문구: {@code "42% · 0.9 / 2.1 MB"}.
+   * 전체 크기를 모르면 빈 문자열(대신 {@link #unknown(long)}을 쓴다).
+   */
+  public static String format(long done, long total) {
+    if (!isDeterminate(total)) return "";
+    return percent(done, total)
+        + "% · "
+        + megabytes(done)
+        + " / "
+        + megabytes(total)
+        + " MB";
+  }
+
+  /** 전체 크기를 모를 때의 문구: {@code "0.9 MB 수신 · 전체 크기 확인 중"}. */
+  public static String unknown(long done) {
+    return megabytes(done) + " MB 수신 · 전체 크기 확인 중";
+  }
+}

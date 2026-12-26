@@ -367,6 +367,14 @@ public final class LiquidGlassDrawable extends Drawable {
    * the pill glides from its current position over {@link #INDICATOR_MS} ms (200ms).
    */
   public void setIndicator(int index, int count, boolean animate) {
+    setIndicator(index, count, animate, INDICATOR_MS);
+  }
+
+  /**
+   * v0.1.11: 같은 이동을 {@code durationMs} ms 동안 한다 — 설정 탭의 '애니메이션 속도'
+   * ({@link DockMotion#indicatorDurationMs(int)})에 맞춰 200ms 기준을 늘이거나 줄인다.
+   */
+  public void setIndicator(int index, int count, boolean animate, long durationMs) {
     if (count <= 0) {
       indicatorCount = 0;
       indicatorPos = -1f;
@@ -387,7 +395,7 @@ public final class LiquidGlassDrawable extends Drawable {
     final float from = indicatorPos;
     final float to = target;
     ValueAnimator anim = ValueAnimator.ofFloat(from, to);
-    anim.setDuration(INDICATOR_MS);
+    anim.setDuration(Math.max(1L, durationMs));
     anim.setInterpolator(EASE);
     anim.addUpdateListener(
         new ValueAnimator.AnimatorUpdateListener() {

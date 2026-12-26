@@ -46,6 +46,18 @@ public final class QuickFilter {
     return "전체";
   }
 
+  /**
+   * v0.1.11: 지금 범위가 더 이상 존재하지 않을 때(마지막 ★고정을 해제해 고정 구간이 없거나, 최근만
+   * 남아 고정 안 한 구간이 없을 때) 전체로 되돌린다. 그대로 두면 범위 칩이 보이지 않는 채 목록이
+   * 비어 "이 범위에 보여 줄 구간이 없습니다"만 남았다.
+   */
+  public static String reconcileScope(String scope, boolean hasPinned, boolean hasUnpinned) {
+    String s = normalizeScope(scope);
+    if (SCOPE_PINNED.equals(s) && !hasPinned) return SCOPE_ALL;
+    if (SCOPE_RECENT.equals(s) && !hasUnpinned) return SCOPE_ALL;
+    return s;
+  }
+
   /** 검색어 정규화: NFC + 앞뒤 공백 제거 + 소문자. null은 "". */
   public static String normalizeQuery(String query) {
     if (query == null) return "";

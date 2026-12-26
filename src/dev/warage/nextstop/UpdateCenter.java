@@ -99,6 +99,37 @@ final class UpdateCenter {
     return DOWNLOAD.isBusy();
   }
 
+  /** v0.1.11: 지금 진행 중인 내려받기의 마지막 진행 상황(화면이 200ms마다 읽어 표시). */
+  private static volatile long dlDone;
+  private static volatile long dlTotal = -1L;
+  private static volatile boolean dlVerifying;
+
+  static long downloadDone() {
+    return dlDone;
+  }
+
+  /** 전체 크기(바이트). 모르면 -1 — 화면은 퍼센트를 지어내지 않고 미정 막대로 보여 준다. */
+  static long downloadTotal() {
+    return dlTotal;
+  }
+
+  /** 본문을 다 받고 .part의 크기·SHA-256·APK 검증 단계인지. */
+  static boolean downloadVerifying() {
+    return dlVerifying;
+  }
+
+  /** 내려받기 진행 문구: "내려받는 중 42% · 0.9 / 2.1 MB" 또는 미정이면 "내려받는 중 0.9 MB 수신 · 전체 크기 확인 중". */
+  static String downloadProgressText() {
+    if (dlVerifying) return "SHA-256 · APK 검증 중…";
+    long done = dlDone;
+    long total = dlTotal;
+    if (UpdateProgress.isDeterminate(total)) {
+      return "내려받는 중 " + UpdateProgress.format(done, total);
+    }
+    if (done <= 0L) return "내려받는 중…";
+    return "내려받는 중 " + UpdateProgress.unknown(done);
+  }
+
   /**
    * A recreated screen takes over the completion callback of the in-flight download (v1.1.5).
    * Returns false when no download is running, so the caller leaves its busy state alone.
@@ -418,63 +449,79 @@ final class UpdateCenter {
             String sha = null;
             String reasonKey = null;
             String detail = null;
+            // v0.1.11: 새 내려받기마다 진행 상황을 0으로 되돌린다.
+            dlDone = 0L;
+            dlTotal = -1L;
+            dlVerifying = false;
             try {
               final AppUpdater.Asset apk = AppUpdater.pickApkAsset(release, version);
               if (apk == null || apk.url.isEmpty()) {
                 reasonKey = "update_download_failed";
                 detail = "APK asset not found";
               } else {
-                final byte[] bytes = AppUpdater.downloadBytes(apk.url);
-                if (bytes == null || bytes.length == 0) {
-                  reasonKey = "update_download_failed";
-                  detail = "download failed";
+                // v1.1.2: use both SHA-256 sources. The API digest and the release's .sha256
+                // asset are independent; when both exist they must agree before anything is
+                // installed (parity with PadFont v1.1.1). The fallback path has no API digest,
+                // so the .sha256 asset is its only source.
+                String apiDigest = AppUpdater.expectedSha(apk, null);
+                String shaFileText = null;
+                AppUpdater.Asset shaAsset = AppUpdater.pickShaAsset(release, apk);
+                if (shaAsset != null && !shaAsset.url.isEmpty()) {
+                  byte[] shaBytes = AppUpdater.downloadBytes(shaAsset.url);
+                  if (shaBytes != null) {
+                    shaFileText =
+                        new String(shaBytes, java.nio.charset.Charset.forName("UTF-8"));
+                  }
+                }
+                String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
+                if (expected == null) {
+                  reasonKey = "update_sha_failed";
+                  detail = "no usable SHA-256 (missing or sources disagree)";
                 } else {
-                  // v1.1.2: use both SHA-256 sources. The API digest and the release's .sha256
-                  // asset are independent; when both exist they must agree before anything is
-                  // installed (parity with PadFont v1.1.1). The fallback path has no API digest,
-                  // so the .sha256 asset is its only source.
-                  String apiDigest = AppUpdater.expectedSha(apk, null);
-                  String shaFileText = null;
-                  AppUpdater.Asset shaAsset = AppUpdater.pickShaAsset(release, apk);
-                  if (shaAsset != null && !shaAsset.url.isEmpty()) {
-                    byte[] shaBytes = AppUpdater.downloadBytes(shaAsset.url);
-                    if (shaBytes != null) {
-                      shaFileText =
-                          new String(shaBytes, java.nio.charset.Charset.forName("UTF-8"));
-                    }
-                  }
-                  String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
-                  if (expected == null) {
-                    reasonKey = "update_sha_failed";
-                    detail = "no usable SHA-256 (missing or sources disagree)";
-                  } else if (!AppUpdater.verifySha256(bytes, expected)) {
-                    reasonKey = "update_sha_failed";
-                    detail = "SHA-256 mismatch";
-                  } else {
-                    final String fileName =
-                        AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
-                    // v1.1.4: atomic commit (tmp .part -> rename -> then drop older downloads).
-                    // A failed write keeps the previously verified pending APK that the install
-                    // screen may still be using, and leaves no partial file behind.
-                    AppUpdater.storeVerifiedApk(UpdateProvider.updatesDir(app), fileName, bytes);
-                    prefs(app)
-                        .edit()
-                        .putString(KEY_PENDING_APK, fileName)
-                        .putString(KEY_PENDING_SHA, expected)
-                        .apply();
-                    ok = true;
-                    outFile = fileName;
-                    sha = expected;
-                  }
+                  final String fileName =
+                      AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
+                  // v0.1.11: 스트리밍으로 .part에 받아 진행률을 알리고, .part에서 크기(Content-Length ·
+                  // 릴리스 자산 크기) · SHA-256 · APK 온전함 검사를 모두 통과한 뒤에만 원자적 rename으로
+                  // 기존 APK를 바꾼다. 실패하면 .part만 지우고 기존 APK는 그대로 남는다(다시 시도 가능).
+                  AppUpdater.downloadVerified(
+                      apk.url,
+                      UpdateProvider.updatesDir(app),
+                      fileName,
+                      expected,
+                      apk.size,
+                      new AppUpdater.ProgressListener() {
+                        @Override
+                        public void onProgress(long bytesRead, long total) {
+                          dlDone = bytesRead;
+                          dlTotal = total;
+                        }
+
+                        @Override
+                        public void onVerifying() {
+                          dlVerifying = true;
+                        }
+                      });
+                  prefs(app)
+                      .edit()
+                      .putString(KEY_PENDING_APK, fileName)
+                      .putString(KEY_PENDING_SHA, expected)
+                      .apply();
+                  ok = true;
+                  outFile = fileName;
+                  sha = expected;
                 }
               }
             } catch (Throwable t) {
               ok = false;
               outFile = null;
               sha = null;
-              reasonKey = "update_download_failed";
+              reasonKey =
+                  t.getMessage() != null && t.getMessage().contains("SHA-256")
+                      ? "update_sha_failed"
+                      : "update_download_failed";
               detail = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
             }
+            dlVerifying = false;
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
         });

@@ -44,6 +44,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -113,6 +114,15 @@ public final class MainActivity extends Activity {
   private EditText triggerLabelEdit;
   private EditText preMinutesEdit;
   private String triggerLabel = "하차 지점";
+  /**
+   * v0.1.11: 설정 탭에서 지금 펼쳐 둔 묶음 id(빈 값 = 모두 접힘). render·테마 전환·회전에도 유지된다.
+   */
+  private String expandedSettingsGroup = SettingsGroups.NONE;
+  /**
+   * v0.1.11: 단축어 웹훅 토큰·트리거 URL을 화면에 펼쳐 보일지 여부. 기본은 가림(false) —
+   * 복사 버튼은 보이지 않아도 전체 값을 클립보드에 넣는다(안전 복사).
+   */
+  private boolean tokenVisible;
 
   // 활성 카운트다운 뷰(1초 갱신용)
   private TextView tripClockView;
@@ -144,6 +154,11 @@ public final class MainActivity extends Activity {
   private String updateBusyText = "";
   private String updateNotice;
   private boolean updateNoticeError;
+  /** v0.1.11: 마지막 업데이트 동작("check" / "install") — 실패 뒤 [다시 시도]가 이 동작을 다시 실행한다. */
+  private String lastUpdateAction = "check";
+  /** v0.1.11: 내려받기 진행률을 200ms마다 갱신할 진행 줄·막대(업데이트 카드가 열려 있을 때만). */
+  private TextView updateBusyView;
+  private ProgressBar updateBusySpinner;
 
   // v0.0.7: iPhone 단축어 URL 도우미 — 미리 알림 선택지 인덱스(UrlBuilder.PRE_OPTION_*).
   private int shortcutPreOption;
@@ -243,6 +258,9 @@ public final class MainActivity extends Activity {
       quickScope = QuickFilter.normalizeScope(state.getString("quickScope", QuickFilter.SCOPE_ALL));
       savedQuery = state.getString("savedQuery", "");
       pendingScrollY = state.getInt("scrollY", 0);
+      expandedSettingsGroup = SettingsGroups.normalize(state.getString("expandedSettingsGroup", ""));
+      tokenVisible = state.getBoolean("tokenVisible", false);
+      lastUpdateAction = state.getString("lastUpdateAction", "check");
     }
     lastDark = ThemePreference.dark(this);
     iconChoice = LauncherIcons.selected(this);
@@ -297,6 +315,9 @@ public final class MainActivity extends Activity {
     out.putString("quickScope", quickScope);
     out.putString("savedQuery", savedQuery);
     out.putInt("scrollY", currentScrollY());
+    out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
+    out.putBoolean("tokenVisible", tokenVisible);
+    out.putString("lastUpdateAction", lastUpdateAction == null ? "check" : lastUpdateAction);
   }
 
   /**
@@ -427,6 +448,27 @@ public final class MainActivity extends Activity {
 
   private void setBoolSetting(String key, boolean value) {
     settings().edit().putString(key, AlightSettings.storeBool(value)).apply();
+  }
+
+  /** v0.1.11: 'ui' 저장소 스냅샷(테마·글래스 투명도·하단 독 설정) — 타입 안전 읽기용. */
+  private Map<String, ?> uiPrefs() {
+    try {
+      return getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).getAll();
+    } catch (RuntimeException e) {
+      return Collections.emptyMap();
+    }
+  }
+
+  /** v0.1.11: 하단 독 자동 숨김 저장(공유 ui 저장소). */
+  private void saveDockAutoHide(boolean on) {
+    getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+        .edit().putString(DockMotion.P_AUTOHIDE, DockMotion.storeAutoHide(on)).apply();
+  }
+
+  /** v0.1.11: 하단 독 애니메이션 속도 저장(공유 ui 저장소). */
+  private void saveDockSpeed(int speed) {
+    getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+        .edit().putString(DockMotion.P_SPEED, DockMotion.storeSpeed(speed)).apply();
   }
 
   /**
@@ -1093,6 +1135,8 @@ public final class MainActivity extends Activity {
     shortcutCheckSummary = null;
     quickRidesBox = null;
     savedRoutesBox = null;
+    updateBusyView = null;
+    updateBusySpinner = null;
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -1127,6 +1171,7 @@ public final class MainActivity extends Activity {
       });
     }
     scheduleTripTick();
+    scheduleUpdateProgressTick();
   }
 
   private View topBar() {
@@ -1156,7 +1201,7 @@ public final class MainActivity extends Activity {
     words.addView(sub);
     bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
     final boolean dark = ThemePreference.dark(this);
-    bar.addView(Views.iconButton(
+    ImageButton themeBtn = Views.iconButton(
         this,
         dark ? R.drawable.op_ic_light_mode : R.drawable.op_ic_dark_mode,
         dark ? "라이트 모드로 전환" : "다크 모드로 전환",
@@ -1164,7 +1209,10 @@ public final class MainActivity extends Activity {
           if (updateBusy || updateChecking) return;
           ThemePreference.setDark(this, !dark);
           recreate();
-        }));
+        });
+    // v0.1.11: 업데이트 확인·내려받기 중에는 테마 전환이 잠긴다(예전에는 왜 안 되는지 표시가 없었다).
+    if (updateBusy || updateChecking) themeBtn.setAlpha(0.45f);
+    bar.addView(themeBtn);
     return bar;
   }
 
@@ -1219,7 +1267,9 @@ public final class MainActivity extends Activity {
   private View bottomNav() {
     final int current = tabIndex(tab);
     final LiquidGlassDrawable glass = LiquidGlassDrawable.capsule(this, lastRenderedTabIndex, TABS.length);
-    glass.setIndicator(current, TABS.length, animateIndicator);
+    // v0.1.11: 탭 선택 표시 이동 시간도 설정 탭의 '애니메이션 속도'에 따른다(기준 200ms).
+    int dockSpeed = DockMotion.speedFrom(uiPrefs());
+    glass.setIndicator(current, TABS.length, animateIndicator, DockMotion.indicatorDurationMs(dockSpeed));
     FrameLayout bar = new FrameLayout(this);
     bar.setBackground(glass);
     bar.setClipToPadding(false);
@@ -1491,6 +1541,9 @@ public final class MainActivity extends Activity {
       if (r.pinned) hasPinned = true;
       else hasUnpinned = true;
     }
+    // v0.1.11: 범위 안에 구간이 사라졌으면(마지막 고정 해제 등) 전체로 되돌려 빈 목록·사라진 칩을 막는다.
+    String reconciledScope = QuickFilter.reconcileScope(quickScope, hasPinned, hasUnpinned);
+    if (!reconciledScope.equals(QuickFilter.normalizeScope(quickScope))) quickScope = reconciledScope;
     String[] scopes = {QuickFilter.SCOPE_ALL, QuickFilter.SCOPE_PINNED, QuickFilter.SCOPE_RECENT};
     LinearLayout scopeRow = chipRow();
     for (String sc : scopes) {
@@ -2536,14 +2589,22 @@ public final class MainActivity extends Activity {
     Views.primaryButton(btns, "출발", () -> startBusTrip(r));
     if (editable) {
       Views.button(btns, "수정", () -> showRouteDialog(r));
-      Views.dangerButton(btns, "삭제", () -> {
-        routeStore().delete(r.id);
-        toast("노선을 삭제했습니다");
-        render();
-      });
+      Views.dangerButton(btns, "삭제", () -> confirmDeleteRoute(r));
     } else {
       Views.button(btns, "내 노선에 추가", () -> addCuratedRoute(r));
     }
+  }
+
+  /** v0.1.11: 저장 노선 삭제는 되돌릴 수 없어 확인 창을 거친다(예전에는 한 번 누르면 바로 지워졌다). */
+  private void confirmDeleteRoute(final BusRoute r) {
+    if (r == null) return;
+    showGlassDialog("노선을 삭제할까요?",
+        r.badge() + " · " + r.title() + "\n내 노선에서 지웁니다. 되돌릴 수 없습니다.",
+        "삭제", "취소", () -> {
+          routeStore().delete(r.id);
+          toast("노선을 삭제했습니다");
+          render();
+        }, null, false);
   }
 
   /** v0.0.5: 대표 노선을 내 노선에 추가한다. 최대 개수에 닿았으면 이유를 분명히 알린다. */
@@ -2874,21 +2935,147 @@ public final class MainActivity extends Activity {
 
   // ================================================================ TAB 3 — 연동 · 설정
 
+  /**
+   * v0.1.11: 설정 탭 — 6개의 접이식 묶음. 처음에는 모두 접혀 한 화면에 다 보이고, 묶음을 누르면
+   * 그 묶음만 펼쳐진다(하나만 펼침). 펼친 내용은 기존 설정 카드 빌더를 그대로 불러 기능 손실이 없다.
+   */
   private void buildSettingsPage(LinearLayout page) {
-    Views.header(page, "연동 · 설정", "iPhone 단축어 트리거, 하차 알림 동작, GPS, 화면 테마, 글래스 투명도, 아이콘, 업데이트를 섹션별로 나눴습니다.", null);
+    Views.header(page, "연동 · 설정", "6묶음 설정 · 묶음을 누르면 펼쳐집니다. 처음에는 모두 접혀 한 화면에 들어옵니다.", null);
 
+    LinearLayout groupCard = null;
+    for (int i = 0; i < SettingsGroups.count(); i++) {
+      final String id = SettingsGroups.idAt(i);
+      if (groupCard == null) {
+        groupCard = Views.card(page);
+      } else {
+        addSettingsHairline(groupCard);
+      }
+      boolean expanded = SettingsGroups.isExpanded(expandedSettingsGroup, id);
+      groupCard.addView(settingsGroupRow(i, expanded));
+      if (expanded) {
+        groupCard = null;
+        buildSettingsGroupContent(page, id);
+      }
+    }
+  }
+
+  /** v0.1.11: 묶음 사이 1dp 머리카락 구분선. */
+  private void addSettingsHairline(LinearLayout card) {
+    View line = new View(this);
+    line.setBackgroundColor(ink(R.color.op_outline));
+    card.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+  }
+
+  /** v0.1.11: 묶음 머리줄 — 왼쪽 제목·오른쪽 현재 상태 요약·펼침/접힘 셰브론. 높이 56dp. */
+  private LinearLayout settingsGroupRow(final int index, final boolean expanded) {
+    final String id = SettingsGroups.idAt(index);
+    final String title = SettingsGroups.titleAt(index);
+    final String subtitle = settingsGroupSubtitle(id);
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(56));
+    row.setPadding(0, dp(10), 0, dp(10));
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 12)));
+    TextView tv = new TextView(this);
+    tv.setText(title);
+    tv.setTextSize(15);
+    tv.setTypeface(Views.medium());
+    tv.setTextColor(ink(R.color.op_text));
+    tv.setSingleLine(true);
+    tv.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
+    tlp.setMargins(0, 0, dp(8), 0);
+    row.addView(tv, tlp);
+    TextView sub = new TextView(this);
+    sub.setText(subtitle);
+    sub.setTextSize(12);
+    sub.setTextColor(ink(R.color.op_text_secondary));
+    sub.setSingleLine(true);
+    sub.setEllipsize(TextUtils.TruncateAt.END);
+    sub.setGravity(Gravity.END);
+    row.addView(sub, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -2));
+    ImageView chev = new ImageView(this);
+    chev.setImageResource(R.drawable.op_ic_expand_more);
+    chev.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
+    chev.setRotation(expanded ? 180 : 0);
+    chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(20), dp(20));
+    clp.setMargins(dp(4), 0, 0, 0);
+    row.addView(chev, clp);
+    row.setContentDescription(title + " · " + subtitle + " · " + Lang.f(expanded ? "a11y_expanded" : "a11y_collapsed", title));
+    row.setOnClickListener(v -> {
+      expandedSettingsGroup = SettingsGroups.toggle(expandedSettingsGroup, id);
+      render();
+    });
+    return row;
+  }
+
+  /** v0.1.11: 묶음 오른쪽 한 줄 요약 — 실제 현재 값에서 바로 만든다(토글·저장 직후 render로 갱신). */
+  private String settingsGroupSubtitle(String id) {
+    if (SettingsGroups.TRIGGER.equals(id)) {
+      boolean on = NextStopService.isServerOn();
+      int port = on && NextStopService.serverPort() > 0 ? NextStopService.serverPort() : NextStopService.portOf(this);
+      return SettingsGroups.triggerSubtitle(
+          NextStopService.serverWanted(this), on, !NextStopService.serverError().isEmpty(), port);
+    }
+    if (SettingsGroups.ALERT.equals(id)) {
+      return SettingsGroups.alertSubtitle(
+          boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
+          boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
+          AlightRunner.notificationsAllowed(this),
+          AlightSettings.preLabel(preMode(), preValue()));
+    }
+    if (SettingsGroups.GPS.equals(id)) {
+      return SettingsGroups.gpsSubtitle(NextStopService.computeGpsStatus(this));
+    }
+    if (SettingsGroups.DISPLAY.equals(id)) {
+      return SettingsGroups.displaySubtitle(ThemePreference.mode(this), LiquidGlassDrawable.currentCardPercent(this));
+    }
+    if (SettingsGroups.DOCK.equals(id)) {
+      return SettingsGroups.dockSubtitle(DockMotion.autoHideFrom(uiPrefs()), DockMotion.speedFrom(uiPrefs()));
+    }
+    if (SettingsGroups.UPDATE.equals(id)) {
+      String cur = UpdateCenter.currentVersion(this);
+      if (UpdateCenter.lastCheckedMs(this) <= 0L) return SettingsGroups.updateSubtitle(cur, "");
+      String latest = UpdateCenter.latestVersion(this);
+      if (!UpdateCenter.available(this)) latest = cur;
+      return SettingsGroups.updateSubtitle(cur, latest);
+    }
+    return "";
+  }
+
+  /** v0.1.11: 펼친 묶음의 내용 — 기존 설정 섹션·카드 빌더를 그대로 불러 기능 손실이 없다. */
+  private void buildSettingsGroupContent(LinearLayout page, String id) {
+    if (SettingsGroups.TRIGGER.equals(id)) buildSettingsTriggerGroup(page);
+    else if (SettingsGroups.ALERT.equals(id)) buildSettingsAlertGroup(page);
+    else if (SettingsGroups.GPS.equals(id)) buildSettingsGpsGroup(page);
+    else if (SettingsGroups.DISPLAY.equals(id)) buildSettingsDisplayGroup(page);
+    else if (SettingsGroups.DOCK.equals(id)) buildSettingsDockGroup(page);
+    else if (SettingsGroups.UPDATE.equals(id)) buildSettingsUpdateGroup(page);
+  }
+
+  private void buildSettingsTriggerGroup(LinearLayout page) {
     section(page, "TRIGGER · iPhone 단축어 위치 트리거", "단축어 웹훅 서버", "iPhone 단축어 '자동화'의 '도착'에서 이 서버 주소를 부르면 하차 알림이 울립니다. NextStop을 닫아도 포그라운드 서비스로 계속 듣습니다.");
     buildServerCard(page);
     buildAddressCard(page);
     buildShortcutGuideCard(page);
+  }
 
+  private void buildSettingsAlertGroup(LinearLayout page) {
     section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 패턴 · 알림 소리 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
     buildAlertCard(page);
     buildTestCard(page);
+  }
 
+  private void buildSettingsGpsGroup(LinearLayout page) {
     section(page, "GPS · 직접 감지 (실험적)", "GPS 상태", "GPS가 없는 기기(OPPO Pad Mini OPD2515)에서는 자동으로 잠기고 절대 오류를 내지 않습니다.");
     buildGpsCard(page);
+  }
 
+  private void buildSettingsDisplayGroup(LinearLayout page) {
     section(page, "THEME · 테마", "화면 테마", "배경은 라이트 #F5F6F8 / 다크 #0E1014 단색 무채색만 사용합니다.");
     buildThemeCard(page);
 
@@ -2897,7 +3084,14 @@ public final class MainActivity extends Activity {
 
     section(page, "ICON · 앱 아이콘", "런처 아이콘 (5종)", "선택하면 홈 화면 아이콘과 앱 안 상단 로고가 함께 바뀝니다.");
     buildIconCard(page);
+  }
 
+  private void buildSettingsDockGroup(LinearLayout page) {
+    section(page, "DOCK · 하단 독", "하단 독 자동 숨김 · 애니메이션 속도", "스크롤할 때 하단 독을 숨길지, 하단 독 숨김·표시와 탭 선택 표시 이동 애니메이션을 얼마나 빠르게 할지 정합니다.");
+    buildDockCard(page);
+  }
+
+  private void buildSettingsUpdateGroup(LinearLayout page) {
     section(page, "UPDATE · 업데이트", "앱 업데이트", "GitHub WaraGe/NextStop Releases에서 새 버전을 확인하고 SHA-256 검증 후 설치 화면을 엽니다.");
     buildUpdateCard(page);
 
@@ -2939,7 +3133,95 @@ public final class MainActivity extends Activity {
     Views.body(card, "내 저장: " + AppSummary.savedLine(myRoutes, pinned, recent, aliases));
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "앱 정보 열기", this::openAppDetails);
-    Views.caption(card, "이 카드의 숫자는 설치된 패키지 정보·매니페스트 권한·내장 데이터·저장소에서 매번 계산합니다.");
+    Views.button(btns, "진단 로그 내보내기", this::exportDiagnosticLog);
+    Views.caption(card, "이 카드의 숫자는 설치된 패키지 정보·매니페스트 권한·내장 데이터·저장소에서 매번 계산합니다. [진단 로그 내보내기]는 토큰·URL·경로를 가린 요약을 보여 주고 복사할 수 있게 합니다.");
+  }
+
+  /** v0.1.11: 토큰·URL·경로를 가린 진단 로그를 보여 주고 [복사]로 클립보드에 넣는다(다이얼로그는 기존 공용 빌더). */
+  private void exportDiagnosticLog() {
+    final String log = buildDiagnosticLog();
+    showGlassDialog("진단 로그", log, "복사", "닫기", () -> {
+      if (copyToClipboard(log)) toast("진단 로그를 복사했습니다 — 토큰·URL·경로는 가렸습니다");
+      else toast("진단 로그를 복사하지 못했습니다");
+    }, null, false);
+  }
+
+  /** v0.1.11: 진단 보고서 한 장 — 실제 상태에서 계산하고 토큰·URL·경로는 넣지 않는다. */
+  private String buildDiagnosticLog() {
+    DiagnosticLog.Report r = new DiagnosticLog.Report();
+    r.appVersion = UpdateCenter.currentVersion(this);
+    r.versionCode = packageVersionCode();
+    r.time = formatCheckTime(System.currentTimeMillis());
+    r.sdkInt = Build.VERSION.SDK_INT;
+    String man = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+    String model = Build.MODEL == null ? "" : Build.MODEL.trim();
+    r.device = man.isEmpty() ? model : man + " " + model;
+    r.permissionsDeclared = declaredPermissionCount();
+    r.permissionsGranted = grantedPermissionCount();
+    r.theme = ThemePreference.mode(this);
+    r.routes = routeStore().size();
+    r.pinned = rideBook().pinned().size();
+    r.recent = rideBook().recent().size();
+    r.aliases = rideBook().aliasCount();
+    r.backupRecorded = settings().getAll().get(BackupStamp.KEY) != null;
+    r.backupSchema = BackupCodec.SCHEMA_VERSION;
+    r.serverWanted = NextStopService.serverWanted(this);
+    r.serverOn = NextStopService.isServerOn();
+    r.serverFailed = !NextStopService.serverError().isEmpty();
+    r.port = r.serverOn && NextStopService.serverPort() > 0 ? NextStopService.serverPort() : NextStopService.portOf(this);
+    r.tokenState = AlightSettings.isTokenFormat(NextStopService.ensureToken(this)) ? "ok" : "invalid";
+    r.alert = AlertMode.badge(
+        boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
+        boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
+        AlightRunner.notificationsAllowed(this));
+    r.preLabel = AlightSettings.preLabel(preMode(), preValue());
+    if (lastAlightAt > 0L) {
+      String pause = lastAlightPauseText == null || lastAlightPauseText.isEmpty() ? "알림" : lastAlightPauseText;
+      r.lastAlight = formatCheckTime(lastAlightAt) + " · " + pause;
+    } else {
+      r.lastAlight = "none";
+    }
+    r.tripActive = NextStopService.tripActive();
+    r.tripPaused = NextStopService.tripPaused();
+    Map<String, ?> ui = uiPrefs();
+    r.dockAutoHide = DockMotion.autoHideFrom(ui);
+    r.dockSpeed = DockMotion.speedFrom(ui);
+    long checked = UpdateCenter.lastCheckedMs(this);
+    String latest = UpdateCenter.latestVersion(this);
+    if (checked <= 0L) r.updateState = "not checked";
+    else r.updateState = (UpdateCenter.lastCheckOk(this) ? "check ok" : "check failed")
+        + (latest.isEmpty() ? "" : " · latest v" + latest);
+    return DiagnosticLog.build(r);
+  }
+
+  /** v0.1.11: 선언 권한 중 지금 허용된 개수(진단용). */
+  private int grantedPermissionCount() {
+    try {
+      PackageManager pm = getPackageManager();
+      String[] requested = Build.VERSION.SDK_INT >= 33
+          ? pm.getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0)).requestedPermissions
+          : pm.getPackageInfo(getPackageName(), 0).requestedPermissions;
+      if (requested == null) return 0;
+      int granted = 0;
+      for (String p : requested) {
+        if (p != null && checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) granted++;
+      }
+      return granted;
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return 0;
+    }
+  }
+
+  /** v0.1.11: 설치된 앱의 versionCode(읽지 못하면 -1). */
+  private long packageVersionCode() {
+    try {
+      android.content.pm.PackageInfo info = Build.VERSION.SDK_INT >= 33
+          ? getPackageManager().getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0))
+          : getPackageManager().getPackageInfo(getPackageName(), 0);
+      return info.getLongVersionCode();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return -1L;
+    }
   }
 
   /** 매니페스트에 선언된 권한 수(보통 8개). 읽을 수 없으면 0. */
@@ -3021,8 +3303,15 @@ public final class MainActivity extends Activity {
       toast("포트는 1024~65535 사이 숫자로 입력하세요");
       return;
     }
-    settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
     boolean wasOn = NextStopService.isServerOn() || NextStopService.serverWanted(this);
+    // v0.1.11: 같은 포트를 다시 저장했을 때 서버를 괜한 재시작 없이 그대로 둔다.
+    if (wasOn && p.intValue() == NextStopService.portOf(this)) {
+      settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
+      toast("이미 포트 " + p + "로 실행 중입니다");
+      render();
+      return;
+    }
+    settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
     if (wasOn) {
       // v0.0.2: 중지 후 300ms 뒤 다시 시작하는 대신, 서비스가 한 번에 옛 소켓을 닫고 새 포트로 다시 바인딩한다.
       NextStopService.restartServer(this);
@@ -3108,16 +3397,22 @@ public final class MainActivity extends Activity {
     Views.divider(card);
     TextView tl = Views.heading(card, "비밀 토큰");
     tl.setPadding(0, 0, 0, dp(4));
+    // v0.1.11: 토큰은 기본으로 가려서 표시하고, [토큰 보기]를 눌렀을 때만 펼친다(안전 복사는 언제나 전체 값).
     TextView tokenView = new TextView(this);
-    tokenView.setText(token);
+    tokenView.setText(tokenVisible ? token : SecretMask.maskSecret(token));
     tokenView.setTextSize(12);
     tokenView.setTypeface(Typeface.MONOSPACE);
-    tokenView.setTextIsSelectable(true);
+    tokenView.setTextIsSelectable(tokenVisible);
     tokenView.setTextColor(ink(R.color.op_text_secondary));
     tokenView.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 10));
     tokenView.setPadding(dp(12), dp(10), dp(12), dp(10));
+    tokenView.setContentDescription(tokenVisible ? "비밀 토큰 표시 중" : "비밀 토큰 가림 — 보려면 토큰 보기");
     card.addView(tokenView, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout tokRow = Views.actions(card);
+    Views.button(tokRow, tokenVisible ? "토큰 숨기기" : "토큰 보기", () -> {
+      tokenVisible = !tokenVisible;
+      render();
+    });
     Views.button(tokRow, "토큰 복사", () -> {
       // v0.1.5: 클립보드 쓰기 결과를 확인해 실패하면 성공이라고 안내하지 않는다.
       if (copyToClipboard(token)) {
@@ -3126,18 +3421,28 @@ public final class MainActivity extends Activity {
         toast("토큰을 복사하지 못했습니다 — 토큰을 길게 눌러 직접 복사하세요");
       }
     });
-    Views.button(tokRow, "토큰 새로 만들기", () -> {
-      NextStopService.regenerateToken(this);
-      boolean wasOn = NextStopService.serverWanted(this);
-      if (wasOn) {
-        // v0.0.2: 같은 방식으로 서비스가 한 번에 새 토큰 서버로 다시 바인딩한다.
-        NextStopService.restartServer(this);
-      }
-      toast("토큰을 새로 만들었습니다 — 단축어 URL도 다시 복사하세요");
-      render();
-      if (wasOn) postRender(350);
-    });
-    Views.caption(card, "토큰은 이 기기에만 저장되는 무작위 32자리 값입니다. 주소를 아는 다른 기기라도 토큰이 없으면 401로 거절합니다.");
+    Views.button(tokRow, "토큰 새로 만들기", this::confirmRegenerateToken);
+    Views.caption(card, "토큰은 이 기기에만 저장되는 무작위 32자리 값입니다. 주소를 아는 다른 기기라도 토큰이 없으면 401로 거절합니다. 화면에는 앞뒤 4자만 보이고, [토큰 복사]는 가려져 있어도 전체 값을 클립보드에 복사합니다.");
+  }
+
+  /**
+   * v0.1.11: 토큰 새로 만들기는 지금 토큰으로 만든 iPhone 단축어 URL을 모두 401로 만들기 때문에
+   * 확인 창을 거친다(예전에는 한 번 누르면 바로 바뀌었다).
+   */
+  private void confirmRegenerateToken() {
+    showGlassDialog("토큰을 새로 만들까요?",
+        "지금 토큰으로 만든 iPhone 단축어 URL은 모두 401로 거절됩니다. 새로 만든 뒤 단축어 URL을 다시 복사해야 합니다.",
+        "새로 만들기", "취소", () -> {
+          NextStopService.regenerateToken(this);
+          boolean wasOn = NextStopService.serverWanted(this);
+          if (wasOn) {
+            // v0.0.2: 같은 방식으로 서비스가 한 번에 새 토큰 서버로 다시 바인딩한다.
+            NextStopService.restartServer(this);
+          }
+          toast("토큰을 새로 만들었습니다 — 단축어 URL도 다시 복사하세요");
+          render();
+          if (wasOn) postRender(350);
+        }, null, false);
   }
 
   /** v0.0.7: 단축어 URL 도우미의 빠른 하차 지점(최근·즐겨찾기 구간의 하차역 → 저장 노선의 하차 정류장). */
@@ -3177,12 +3482,14 @@ public final class MainActivity extends Activity {
       row.setGravity(Gravity.CENTER_VERTICAL);
       row.setPadding(0, dp(4), 0, dp(4));
       TextView tv = new TextView(this);
-      tv.setText(url);
+      // v0.1.11: 표시용 URL은 토큰 질의 값만 가운데를 가린다(복사 버튼은 전체 URL을 담는다).
+      tv.setText(tokenVisible ? url : SecretMask.maskUrl(url));
       tv.setTextSize(12);
       tv.setTypeface(Typeface.MONOSPACE);
       tv.setTextColor(ink(R.color.op_text_secondary));
       tv.setSingleLine(true);
       tv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+      tv.setContentDescription((tokenVisible ? "트리거 URL" : "트리거 URL (토큰 가림)") + " · " + host + " · " + UrlBuilder.preOptionLabel(shortcutPreOption));
       row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
       // v0.0.5: 이 주소로 /ping을 실제로 보내 확인한다(백그라운드 스레드 — 메인 스레드 네트워크 금지 회피).
       Button ping = smallButton("테스트", false, () -> probeHostsAsync(Collections.singletonList(host), port));
@@ -3356,7 +3663,11 @@ public final class MainActivity extends Activity {
     Views.toggleRow(card, "영상·미디어 일시정지",
         "KEYCODE_MEDIA_PAUSE 정지 키를 먼저 보내고, 안 되면 오디오 포커스를 잠깐 가져와 재생을 멈춥니다.",
         boolSetting(AlightSettings.KEY_MEDIA_PAUSE, AlightSettings.DEFAULT_MEDIA_PAUSE),
-        (buttonView, isChecked) -> setBoolSetting(AlightSettings.KEY_MEDIA_PAUSE, isChecked));
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_MEDIA_PAUSE, isChecked);
+          // v0.1.11: 다른 토글처럼 render()로 카드·묶음 요약을 즉시 갱신한다.
+          render();
+        });
     Views.toggleRow(card, "진동 + 알림 팝업",
         "하차 시 진동과 상단 알림을 띄우고, 앱이 열려 있으면 화면 팝업으로도 알립니다.",
         boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
@@ -3413,7 +3724,7 @@ public final class MainActivity extends Activity {
     minRow.setPadding(dp(3), 0, dp(3), 0);
     card.addView(minRow, new LinearLayout.LayoutParams(-1, -2));
     Views.langChoiceCell(minRow, "N분 전" + (mode == RideCountdown.MODE_MINUTES ? " (현재 " + value + "분)" : ""),
-        mode == RideCountdown.MODE_MINUTES && value == intSetting(AlightSettings.KEY_PRE_VALUE, 3),
+        mode == RideCountdown.MODE_MINUTES,
         () -> setPreAlert(RideCountdown.MODE_MINUTES, Math.max(1, intSetting(AlightSettings.KEY_PRE_VALUE, 3))));
     if (mode == RideCountdown.MODE_MINUTES) {
       LinearLayout minEditRow = new LinearLayout(this);
@@ -3556,6 +3867,10 @@ public final class MainActivity extends Activity {
   private void buildThemeCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
     Views.cardHeader(card, "THEME", "화면 테마", "라이트는 #F5F6F8, 다크는 #0E1014 단색 배경입니다. 자동은 기기 설정을 따릅니다.");
+    // v0.1.11: 업데이트 중에는 테마 전환이 잠긴다 — 눈에 보이게 이유를 적는다(예전에는 토글을 눌러도 조용히 무시됐다).
+    if (updateBusy || updateChecking) {
+      Views.callout(card, Views.Tone.WARNING, "업데이트 진행 중", "업데이트 확인·내려받기가 끝난 뒤 테마를 바꿀 수 있습니다.");
+    }
     final String mode = ThemePreference.mode(this);
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
@@ -3667,6 +3982,92 @@ public final class MainActivity extends Activity {
     });
   }
 
+  // ---- DOCK (v0.1.11)
+
+  /**
+   * v0.1.11: 하단 독 자동 숨김 ON/OFF + 애니메이션 속도(0.5×~2.0×). 공유 'ui' 저장소에 즉시 저장되고
+   * 하단 독(GlassDock)·탭 선택 표시(LiquidGlassDrawable)가 다음 render부터 새 값을 읽는다.
+   */
+  private void buildDockCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(card, "DOCK · 하단 독", "하단 독 자동 숨김 · 애니메이션 속도",
+        "스크롤할 때 하단 독을 숨길지 고르고, 하단 독 숨김·표시와 탭 선택 표시 이동 애니메이션의 속도를 조절합니다.");
+    final Map<String, ?> all = uiPrefs();
+    final boolean autoHide = DockMotion.autoHideFrom(all);
+    final int speed = DockMotion.speedFrom(all);
+    Views.toggleRow(card, "스크롤할 때 하단 독 자동 숨김",
+        "켜면 아래로 스크롤할 때 하단 독이 아래로 숨고, 위로 스크롤하면 다시 나타납니다. 끄면 항상 표시합니다. TalkBack(터치 탐색)이 켜져 있으면 자동 숨김은 동작하지 않습니다.",
+        autoHide, (buttonView, isChecked) -> {
+          saveDockAutoHide(isChecked);
+          toast(isChecked ? "하단 독 자동 숨김 켬" : "하단 독 항상 표시");
+          render();
+        });
+    Views.divider(card);
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView name = new TextView(this);
+    name.setText("애니메이션 속도");
+    name.setTextSize(Views.BODY);
+    name.setTypeface(Views.medium());
+    name.setTextColor(ink(R.color.op_text));
+    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+    np.setMargins(0, 0, dp(10), 0);
+    head.addView(name, np);
+    final TextView value = new TextView(this);
+    value.setText(DockMotion.speedLabel(speed) + "×");
+    value.setTextSize(Views.BODY + 1);
+    value.setTypeface(Views.medium());
+    value.setTextColor(ink(R.color.op_primary));
+    value.setBackground(Views.rounded(this, ink(R.color.op_primary_container), 999));
+    value.setPadding(dp(10), dp(3), dp(10), dp(3));
+    value.setSingleLine(true);
+    value.setGravity(Gravity.CENTER);
+    head.addView(value, new LinearLayout.LayoutParams(-2, -2));
+    card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+    final SeekBar bar = new SeekBar(this);
+    Views.styleGlassSlider(this, bar, DockMotion.speedToSlider(speed), DockMotion.SLIDER_MAX);
+    card.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout ends = new LinearLayout(this);
+    ends.setOrientation(LinearLayout.HORIZONTAL);
+    TextView slow = new TextView(this);
+    slow.setText("0.5× 느리게");
+    slow.setTextSize(Views.CAPTION);
+    slow.setTextColor(ink(R.color.op_text_muted));
+    ends.addView(slow, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView fast = new TextView(this);
+    fast.setText("2.0× 빠르게");
+    fast.setTextSize(Views.CAPTION);
+    fast.setTextColor(ink(R.color.op_text_muted));
+    fast.setGravity(Gravity.END);
+    ends.addView(fast, new LinearLayout.LayoutParams(0, -2, 1f));
+    card.addView(ends, new LinearLayout.LayoutParams(-1, -2));
+
+    bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+      private void apply(int progress) {
+        int next = DockMotion.sliderToSpeed(progress);
+        value.setText(DockMotion.speedLabel(next) + "×");
+        saveDockSpeed(next);
+      }
+
+      @Override
+      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+        apply(progress);
+      }
+
+      @Override
+      public void onStartTrackingTouch(SeekBar seekBar) {}
+
+      @Override
+      public void onStopTrackingTouch(SeekBar seekBar) {
+        apply(seekBar.getProgress());
+      }
+    });
+    Views.caption(card, "지금 설정: " + SettingsGroups.dockSubtitle(autoHide, speed)
+        + " · 속도는 하단 독 숨김·표시(기준 170/215ms)와 탭 선택 표시 이동(기준 200ms)에 적용됩니다. 묶음을 접었다 펼치면 요약이 새 값으로 바뀝니다.");
+  }
+
   // ---- ICON
 
   private void buildIconCard(LinearLayout page) {
@@ -3724,9 +4125,21 @@ public final class MainActivity extends Activity {
         UpdateCenter.popupEnabled(this),
         (buttonView, isChecked) -> UpdateCenter.setPopupEnabled(this, isChecked));
 
-    if (updateChecking || updateBusy) addBusyRow(card, updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+    if (updateChecking || updateBusy) {
+      // v0.1.11: 내려받는 중에는 진행률 문구(XX% · X.X / Y.Y MB 또는 크기 미정)로 시작한다.
+      String busyStart = UpdateCenter.isDownloadInFlight()
+          ? UpdateCenter.downloadProgressText()
+          : (updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+      addBusyRow(card, busyStart);
+    }
     if (updateNotice != null && !updateNotice.isEmpty()) {
       Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
+    }
+    // v0.1.11: 확인·내려받기가 실패하면 기존 APK는 그대로 남고, [다시 시도]로 같은 동작을 바로 다시 돌린다.
+    if (updateNoticeError && !updateBusy && !updateChecking) {
+      LinearLayout rr = Views.actions(card);
+      Button retry = Views.primaryButton(rr, "다시 시도", this::onUpdateRetryClick);
+      retry.setContentDescription("업데이트 작업 다시 시도");
     }
 
     String cur = "v" + UpdateCenter.currentVersion(this);
@@ -3808,6 +4221,7 @@ public final class MainActivity extends Activity {
 
   private void onUpdateCheckClick() {
     if (updateBusy || updateChecking) return;
+    lastUpdateAction = "check";
     updateChecking = true;
     updateBusy = true;
     updateBusyText = "업데이트 확인 중…";
@@ -3835,6 +4249,7 @@ public final class MainActivity extends Activity {
 
   private void onUpdateInstallClick() {
     if (updateBusy || updateChecking) return;
+    lastUpdateAction = "install";
     String pending = UpdateCenter.pendingApk(this);
     if (!pending.isEmpty()) {
       launchPendingInstall();
@@ -3862,6 +4277,13 @@ public final class MainActivity extends Activity {
         render();
       }
     });
+  }
+
+  /** v0.1.11: [다시 시도] — 마지막으로 실패한 업데이트 동작(확인 또는 설치·내려받기)을 다시 실행한다. */
+  private void onUpdateRetryClick() {
+    if (updateBusy || updateChecking) return;
+    if ("install".equals(lastUpdateAction)) onUpdateInstallClick();
+    else onUpdateCheckClick();
   }
 
   private void showUpdateDialog(final AppUpdater.ReleaseInfo release) {
@@ -4007,21 +4429,58 @@ public final class MainActivity extends Activity {
 
   private void addBusyRow(LinearLayout parent, String text) {
     LinearLayout busyRow = new LinearLayout(this);
-    busyRow.setGravity(Gravity.CENTER_VERTICAL);
+    busyRow.setOrientation(LinearLayout.VERTICAL);
     busyRow.setPadding(0, dp(6), 0, dp(6));
-    ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
-    pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-    busyRow.addView(pb, new LinearLayout.LayoutParams(dp(24), dp(24)));
     TextView bt = new TextView(this);
     bt.setText(text);
     bt.setTextSize(Views.BODY);
     bt.setTypeface(Views.medium());
     bt.setTextColor(ink(R.color.op_primary));
-    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-    bp.setMargins(dp(10), 0, 0, 0);
-    busyRow.addView(bt, bp);
-    parent.addView(busyRow);
+    bt.setContentDescription("업데이트 진행 상태");
+    busyRow.addView(bt, new LinearLayout.LayoutParams(-1, -2));
+    // v0.1.11: 전체 크기를 알면 채워지는 막대, 모르면 미정(흐르는) 막대로 보여 준다.
+    ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    pb.setMax(100);
+    pb.setIndeterminate(true);
+    pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    pb.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    pb.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(6));
+    plp.setMargins(0, dp(6), 0, 0);
+    busyRow.addView(pb, plp);
+    parent.addView(busyRow, new LinearLayout.LayoutParams(-1, -2));
+    updateBusyView = bt;
+    updateBusySpinner = pb;
   }
+
+  /** v0.1.11: 업데이트 확인·내려받기 중에는 200ms마다 진행 줄·막대만 가볍게 바꾼다(전체 render 없음). */
+  private void scheduleUpdateProgressTick() {
+    main.removeCallbacks(updateProgressTick);
+    if (resumed && updateBusy) main.postDelayed(updateProgressTick, 200L);
+  }
+
+  private final Runnable updateProgressTick = new Runnable() {
+    @Override
+    public void run() {
+      if (!resumed || !alive() || !updateBusy) return;
+      if (updateBusyView != null) {
+        if (UpdateCenter.isDownloadInFlight()) {
+          long total = UpdateCenter.downloadTotal();
+          boolean known = UpdateProgress.isDeterminate(total);
+          updateBusyView.setText(UpdateCenter.downloadProgressText());
+          if (updateBusySpinner != null) {
+            updateBusySpinner.setIndeterminate(!known);
+            if (known) updateBusySpinner.setProgress(UpdateProgress.percent(UpdateCenter.downloadDone(), total));
+            else updateBusySpinner.setIndeterminate(true);
+          }
+        } else {
+          updateBusyView.setText(updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+          if (updateBusySpinner != null) updateBusySpinner.setIndeterminate(true);
+        }
+      }
+      main.postDelayed(this, 200L);
+    }
+  };
 
   // ---------------------------------------------------------------- dialogs (always opaque)
 
