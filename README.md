@@ -1,3 +1,5 @@
+<div align="center">
+
 # NextStop
 
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
@@ -110,3 +112,5 @@ docs/releases/             버전별 릴리스 노트
 ## 라이선스
 
 GPL-3.0-only. `LICENSE`와 `THIRD_PARTY_NOTICES.md`를 보세요.
+
+</div>
