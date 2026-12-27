@@ -52,6 +52,139 @@ public final class RideBook {
   /** 보관하는 별칭 최대 개수(초과하면 가장 오래전에 넣은 별칭부터 정리). */
   public static final int MAX_ALIASES = 16;
 
+  // ---------------------------------------------------------------- v0.1.14 최근 하차 알림 기록
+
+  /** v0.1.14: 완료된 하차 알림 기록 저장 키(줄당 7필드, 최신이 앞). */
+  public static final String HISTORY_KEY = "ride_history_v1";
+  /** v0.1.14: 해석할 수 없는 기록 원문을 덮어쓰기 전에 보관하는 백업 키. */
+  public static final String HISTORY_BACKUP_KEY = "ride_history_v1_backup";
+  /** v0.1.14: 진행 중인 탑승의 시작 정보 저장 키(하나만, 완료·취소 때 지운다). */
+  public static final String PENDING_KEY = "ride_history_pending";
+  /** v0.1.14: 보관하는 최근 하차 기록 최대 개수. */
+  public static final int MAX_HISTORY = 10;
+  /** v0.1.14: 기록 제목(라벨) 최대 글자 수(코드 포인트). */
+  public static final int MAX_HISTORY_LABEL = 60;
+  /** v0.1.14: 기록 노선명 최대 글자 수(코드 포인트). */
+  public static final int MAX_HISTORY_LINE = 24;
+  /** v0.1.14: 기록 시각 상한 — UTC+14에서도 9999-12-31 23:59(BackupStamp.MAX_AT_MS와 같은 값). */
+  public static final long MAX_HISTORY_AT_MS = 253402300799999L;
+  /** v0.1.14: 소요 시간 상한(24시간) — 이보다 긴 시작~완료 간격은 기록하지 않는다. */
+  public static final long MAX_HISTORY_DURATION_MS = 24L * 60L * 60L * 1000L;
+  /** v0.1.14: 시작 정보(PENDING_KEY)를 유효한 탑승으로 보는 최대 나이(12시간). */
+  public static final long PENDING_MAX_AGE_MS = 12L * 60L * 60L * 1000L;
+
+  /**
+   * v0.1.14: 완료된 하차 알림 기록 한 건.
+   *
+   * <p>지하철 구간이면 {@code lineId}·{@code from}·{@code to}가 유효한 역이고, 단축어 웹훅처럼
+   * 노선 정보가 없는 알림은 셋이 모두 비어 있으며 {@code label}(하차 지점 이름)만 있다.
+   * {@code lineName}은 노선 짧은 이름(예: {@code 1호선}) 또는 출처(예: {@code iPhone 단축어})의 스냅샷,
+   * {@code label}은 별칭이 있으면 별칭, 없으면 {@code 승차역 → 하차역} 제목의 스냅샷이다.
+   * {@code startedAt}은 탑승 시작 시각, {@code completedAt}은 하차 알림이 울린 시각이며, 소요 시간은
+   * 두 시각의 차이로만 계산한다({@link #durationMs()}). 노선 정보가 없는 기록은 시작 시각을 알 수 없어
+   * {@code startedAt == completedAt}(소요 시간 0 = 미상)이다.
+   */
+  public static final class HistoryEntry {
+    public final String lineId;
+    public final String from;
+    public final String to;
+    public final String lineName;
+    public final String label;
+    public final long startedAt;
+    public final long completedAt;
+
+    public HistoryEntry(
+        String lineId, String from, String to, String lineName, String label, long startedAt, long completedAt) {
+      MetroData.Line line = MetroData.line(lineId == null ? null : lineId.trim());
+      String lid = line == null ? sanitizeHistoryText(lineId, MAX_HISTORY_LINE) : line.id;
+      String f = sanitizeHistoryText(from, MAX_HISTORY_LABEL);
+      String t = sanitizeHistoryText(to, MAX_HISTORY_LABEL);
+      this.lineId = lid;
+      this.from = lid.isEmpty() ? "" : f;
+      this.to = lid.isEmpty() ? "" : t;
+      this.lineName = sanitizeHistoryText(lineName, MAX_HISTORY_LINE);
+      String lbl = sanitizeHistoryText(label, MAX_HISTORY_LABEL);
+      if (lbl.isEmpty() && !this.from.isEmpty() && !this.to.isEmpty()) lbl = this.from + " → " + this.to;
+      this.label = lbl;
+      this.startedAt = Math.max(0L, Math.min(MAX_HISTORY_AT_MS, startedAt));
+      this.completedAt = Math.max(0L, Math.min(MAX_HISTORY_AT_MS, completedAt));
+    }
+
+    /** 노선·역이 유효한 지하철 구간인지. */
+    public boolean subway() {
+      MetroData.Line line = MetroData.line(lineId);
+      if (line == null || from.isEmpty() || to.isEmpty() || from.equals(to)) return false;
+      return line.indexOf(from) >= 0 && line.indexOf(to) >= 0;
+    }
+
+    /** 노선 정보가 없는 일반(단축어·출처) 기록인지. */
+    public boolean generic() {
+      return lineId.isEmpty() && from.isEmpty() && to.isEmpty() && !label.isEmpty();
+    }
+
+    /** 기록으로 유효한지: 완료 시각 1 이상, 시작 ≤ 완료, 라벨 비지 않음, 지하철 구간이면 역이 유효. */
+    public boolean valid() {
+      if (completedAt < 1L || startedAt < 0L || startedAt > completedAt) return false;
+      if (label.isEmpty() || lineName.isEmpty()) return false;
+      if (lineId.isEmpty() && from.isEmpty() && to.isEmpty()) return true;
+      return subway();
+    }
+
+    /** 소요 시간(ms) — 시작 시각을 알 때만. 노선 정보가 없는 기록·시계 역행은 0(미상). */
+    public long durationMs() {
+      if (startedAt <= 0L || completedAt <= startedAt) return 0L;
+      return Math.min(MAX_HISTORY_DURATION_MS, completedAt - startedAt);
+    }
+
+    /** 같은 기록인지 판단하는 키(노선·역·라벨·완료 시각·노선명). */
+    public String key() {
+      return lineId + "\u0000" + from + "\u0000" + to + "\u0000" + lineName + "\u0000" + label + "\u0000" + completedAt;
+    }
+
+    /** 기록 제목 — 라벨(별칭 또는 승차 → 하차) 또는 하차 지점 이름. */
+    public String title() {
+      return label;
+    }
+  }
+
+  /** 기록 문구용 한 줄 텍스트: 제어 문자·줄 구분자는 공백, 짝 없는 서로게이트는 버리고, 코드 포인트 상한. */
+  public static String sanitizeHistoryText(String raw, int maxCodePoints) {
+    if (raw == null || raw.isEmpty()) return "";
+    StringBuilder clean = new StringBuilder(raw.length());
+    for (int i = 0; i < raw.length(); ) {
+      char ch = raw.charAt(i);
+      if (Character.isHighSurrogate(ch)) {
+        if (i + 1 < raw.length() && Character.isLowSurrogate(raw.charAt(i + 1))) {
+          clean.append(ch).append(raw.charAt(i + 1));
+          i += 2;
+        } else {
+          i++;
+        }
+        continue;
+      }
+      if (Character.isLowSurrogate(ch)) {
+        i++;
+        continue;
+      }
+      int cp = ch;
+      i++;
+      if (cp == '\n' || cp == '\r' || cp == '\t' || cp == 0x2028 || cp == 0x2029) cp = ' ';
+      if (Character.isISOControl(cp)) continue;
+      clean.append((char) cp);
+    }
+    String trimmed = clean.toString().trim();
+    StringBuilder sb = new StringBuilder();
+    int count = 0;
+    int max = Math.max(1, maxCodePoints);
+    for (int i = 0; i < trimmed.length() && count < max; ) {
+      int cp = trimmed.codePointAt(i);
+      i += Character.charCount(cp);
+      sb.appendCodePoint(cp);
+      count++;
+    }
+    return sb.toString().trim();
+  }
+
   /** v0.0.6: 구간 별칭 한 개(백업 JSON 내보내기용). */
   public static final class AliasEntry {
     public final String lineId;
@@ -123,6 +256,10 @@ public final class RideBook {
   private final List<Ride> rides = new ArrayList<>();
   /** 구간 키(Ride.key()) → 별칭. 삽입 순서를 유지해 상한을 넘으면 오래된 것부터 정리한다. */
   private final Map<String, String> aliases = new LinkedHashMap<>();
+  /** v0.1.14: 최근 하차 알림 기록(최신이 앞, 최대 MAX_HISTORY개). */
+  private final List<HistoryEntry> history = new ArrayList<>();
+  /** v0.1.14: 진행 중인 탑승의 시작 정보(완료·취소하면 비운다). */
+  private HistoryEntry pendingInfo;
 
   public RideBook(Storage storage) {
     this.storage = storage;
@@ -174,6 +311,285 @@ public final class RideBook {
       }
     }
     loadAliases();
+    loadHistory();
+    loadPending();
+  }
+
+  // ---------------------------------------------------------------- v0.1.14 alight history
+
+  private void loadHistory() {
+    history.clear();
+    String raw = null;
+    try {
+      raw = storage == null ? null : storage.get(HISTORY_KEY);
+    } catch (RuntimeException ignored) {
+    }
+    if (raw == null || raw.isEmpty()) return;
+    int parsed = 0;
+    for (String line : decodeLines(raw)) {
+      HistoryEntry e = parseHistoryLine(line);
+      if (e == null) continue;
+      if (findHistory(e.key()) != null) continue;
+      history.add(e);
+      parsed++;
+    }
+    sortHistory();
+    trimHistory();
+    if (parsed == 0 && !BackupFiles.isBlankIgnoringBom(raw)) {
+      try {
+        if (storage != null) storage.put(HISTORY_BACKUP_KEY, raw);
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  private void loadPending() {
+    pendingInfo = null;
+    String raw = null;
+    try {
+      raw = storage == null ? null : storage.get(PENDING_KEY);
+    } catch (RuntimeException ignored) {
+    }
+    if (raw == null || raw.isEmpty()) return;
+    pendingInfo = parsePendingLine(raw);
+  }
+
+  private void sortHistory() {
+    Collections.sort(
+        history,
+        (a, b) -> {
+          if (a.completedAt != b.completedAt) return Long.compare(b.completedAt, a.completedAt);
+          int c = a.label.compareTo(b.label);
+          return c != 0 ? c : a.key().compareTo(b.key());
+        });
+  }
+
+  private void trimHistory() {
+    while (history.size() > MAX_HISTORY) {
+      history.remove(history.size() - 1);
+    }
+  }
+
+  private HistoryEntry findHistory(String key) {
+    for (HistoryEntry e : history) if (e.key().equals(key)) return e;
+    return null;
+  }
+
+  private static HistoryEntry parseHistoryLine(String line) {
+    if (line == null) return null;
+    String s = line.trim();
+    if (s.isEmpty()) return null;
+    String[] p = s.split("\\|", -1);
+    // 줄당 정확히 7필드: lineId|from|to|lineName|label|startedAt|completedAt
+    if (p.length != 7) return null;
+    try {
+      Long started = RouteCodec.parseAsciiLong(p[5]);
+      Long completed = RouteCodec.parseAsciiLong(p[6]);
+      if (started == null || completed == null) return null;
+      HistoryEntry e = new HistoryEntry(
+          RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2]), RouteCodec.dec(p[3]),
+          RouteCodec.dec(p[4]), started.longValue(), completed.longValue());
+      return e.valid() ? e : null;
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  private static HistoryEntry parsePendingLine(String raw) {
+    if (raw == null) return null;
+    String s = raw.trim();
+    if (s.isEmpty() || s.indexOf('\n') >= 0) return null;
+    String[] p = s.split("\\|", -1);
+    // 진행 중 정보: lineId|from|to|lineName|label|startedAt (6필드)
+    if (p.length != 6) return null;
+    try {
+      Long started = RouteCodec.parseAsciiLong(p[5]);
+      if (started == null) return null;
+      long t = started.longValue();
+      if (t < 1L || t > MAX_HISTORY_AT_MS) return null;
+      HistoryEntry e = new HistoryEntry(
+          RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2]), RouteCodec.dec(p[3]),
+          RouteCodec.dec(p[4]), t, t);
+      return e.valid() ? e : null;
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  private void persistHistory() {
+    StringBuilder sb = new StringBuilder();
+    for (HistoryEntry e : history) {
+      if (sb.length() > 0) sb.append('\n');
+      sb.append(RouteCodec.enc(e.lineId)).append('|')
+          .append(RouteCodec.enc(e.from)).append('|')
+          .append(RouteCodec.enc(e.to)).append('|')
+          .append(RouteCodec.enc(e.lineName)).append('|')
+          .append(RouteCodec.enc(e.label)).append('|')
+          .append(e.startedAt).append('|')
+          .append(e.completedAt);
+    }
+    try {
+      if (storage != null) storage.put(HISTORY_KEY, sb.toString());
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  private void persistPending() {
+    String value = "";
+    HistoryEntry p = pendingInfo;
+    if (p != null) {
+      value = RouteCodec.enc(p.lineId) + "|" + RouteCodec.enc(p.from) + "|" + RouteCodec.enc(p.to) + "|"
+          + RouteCodec.enc(p.lineName) + "|" + RouteCodec.enc(p.label) + "|" + p.startedAt;
+    }
+    try {
+      if (storage != null) storage.put(PENDING_KEY, value);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.14: 최근 하차 기록만 저장소에서 다시 읽는다 — 서비스(NextStopService)가 알림 때 기록을 남긴 뒤 화면이 갱신할 때 쓴다. */
+  public void reloadHistory() {
+    loadHistory();
+    loadPending();
+  }
+
+  /** v0.1.14: 최근 하차 알림 기록(최신이 앞, 최대 {@value #MAX_HISTORY}건). 읽기 전용 사본. */
+  public List<HistoryEntry> history() {
+    return Collections.unmodifiableList(new ArrayList<>(history));
+  }
+
+  /** v0.1.14: 보관 중인 최근 하차 기록 수. */
+  public int historyCount() {
+    return history.size();
+  }
+
+  /** v0.1.14: 마지막으로 백업된 해석 불가 기록 원문(진단·테스트용). */
+  public String historyBackupRaw() {
+    try {
+      return storage == null ? null : storage.get(HISTORY_BACKUP_KEY);
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
+  /** v0.1.14: 진행 중인 탑승의 시작 정보(없으면 null). */
+  public HistoryEntry pendingRide() {
+    return pendingInfo;
+  }
+
+  /**
+   * v0.1.14: 하차 카운트다운을 시작할 때 구간·시작 시각을 기억한다. 하차 알림이 울리면
+   * {@link #completeRide(long, String, String)}가 이 정보로 기록을 완성한다. 유효하지 않은 값이면
+   * 기억하지 않고 비운다.
+   *
+   * <p>지하철: {@code lineId}·{@code from}·{@code to}가 유효한 구간, {@code lineName}=노선 짧은 이름,
+   * {@code label}=별칭 또는 {@code 승차 → 하차}. 버스: 노선 정보 없이 {@code lineName}=노선 배지,
+   * {@code label}={@code 승차 → 하차}.
+   */
+  public boolean beginRide(
+      String lineId, String from, String to, String lineName, String label, long startedAt) {
+    long t = Math.max(1L, Math.min(MAX_HISTORY_AT_MS, startedAt));
+    HistoryEntry candidate = new HistoryEntry(lineId, from, to, lineName, label, t, t);
+    if (!candidate.valid()) {
+      pendingInfo = null;
+      persistPending();
+      return false;
+    }
+    pendingInfo = candidate;
+    persistPending();
+    return true;
+  }
+
+  /** v0.1.14: 진행 중인 탑승 정보를 버린다(알림 취소·도착 뒤 기록하지 않을 때). */
+  public void cancelPendingRide() {
+    if (pendingInfo == null) return;
+    pendingInfo = null;
+    persistPending();
+  }
+
+  /**
+   * v0.1.14: 하차 알림이 울렸을 때 기록을 완성한다.
+   *
+   * <p>진행 중인 탑승 정보가 있고 시작 시각이 12시간 이내(시계 역행 아님)면 그 구간·제목·노선명으로,
+   * 없으면 방송으로 받은 {@code fallbackLabel}(하차 지점 이름)·{@code fallbackLineName}(출처)으로
+   * 노선 정보 없는 기록을 남긴다. 어느 쪽이든 시작 정보는 지우고, 최신 순 최대 {@value #MAX_HISTORY}건만
+   * 남기며 저장한다. 기록을 만들 수 없으면 null.
+   */
+  public HistoryEntry completeRide(long completedAt, String fallbackLabel, String fallbackLineName) {
+    long now = Math.max(1L, Math.min(MAX_HISTORY_AT_MS, completedAt));
+    HistoryEntry entry = null;
+    HistoryEntry p = pendingInfo;
+    if (p != null && p.startedAt >= 1L && now >= p.startedAt && now - p.startedAt <= PENDING_MAX_AGE_MS) {
+      HistoryEntry done = new HistoryEntry(p.lineId, p.from, p.to, p.lineName, p.label, p.startedAt, now);
+      if (done.valid()) entry = done;
+    }
+    if (entry == null) {
+      String lbl = sanitizeHistoryText(fallbackLabel, MAX_HISTORY_LABEL);
+      if (lbl.isEmpty()) lbl = "하차 알림";
+      String nm = sanitizeHistoryText(fallbackLineName, MAX_HISTORY_LINE);
+      if (nm.isEmpty()) nm = "알림";
+      HistoryEntry generic = new HistoryEntry("", "", "", nm, lbl, now, now);
+      if (generic.valid()) entry = generic;
+    }
+    pendingInfo = null;
+    persistPending();
+    if (entry == null) return null;
+    addHistoryEntry(entry);
+    return findHistory(entry.key());
+  }
+
+  /**
+   * v0.1.14: 진행 중인 탑승 정보를 건드리지 않고 노선 정보가 없는 하차 알림 기록을 남긴다
+   * (iPhone 단축어 웹훅처럼 카운트다운 밖에서 울린 하차 알림).
+   */
+  public HistoryEntry recordExternalAlert(String label, String lineName, long completedAt) {
+    long now = Math.max(1L, Math.min(MAX_HISTORY_AT_MS, completedAt));
+    String lbl = sanitizeHistoryText(label, MAX_HISTORY_LABEL);
+    if (lbl.isEmpty()) lbl = "하차 알림";
+    String nm = sanitizeHistoryText(lineName, MAX_HISTORY_LINE);
+    if (nm.isEmpty()) nm = "알림";
+    HistoryEntry e = new HistoryEntry("", "", "", nm, lbl, now, now);
+    if (!e.valid()) return null;
+    addHistoryEntry(e);
+    return findHistory(e.key());
+  }
+
+  private void addHistoryEntry(HistoryEntry entry) {
+    if (findHistory(entry.key()) == null) history.add(entry);
+    sortHistory();
+    trimHistory();
+    persistHistory();
+  }
+
+  /** v0.1.14: 최근 하차 기록 한 건을 지운다(최신이 0번). 범위 밖이면 false. */
+  public boolean removeHistoryAt(int index) {
+    if (index < 0 || index >= history.size()) return false;
+    history.remove(index);
+    persistHistory();
+    return true;
+  }
+
+  /** v0.1.14: 최근 하차 기록을 모두 지운다(로컬 기록만, 백업·노선과 무관). */
+  public void clearHistory() {
+    if (history.isEmpty()) return;
+    history.clear();
+    persistHistory();
+  }
+
+  /**
+   * v0.1.14: 백업에서 읽은 하차 기록을 반영한다. 유효하지 않으면 false. 같은 기록이 이미 있으면
+   * 중복 추가하지 않고 true. 최신 순 상한 밖으로 밀리면 false(반영되지 않음).
+   */
+  public boolean importHistory(
+      String lineId, String from, String to, String lineName, String label, long startedAt, long completedAt) {
+    HistoryEntry candidate = new HistoryEntry(lineId, from, to, lineName, label, startedAt, completedAt);
+    if (!candidate.valid()) return false;
+    if (findHistory(candidate.key()) != null) return true;
+    history.add(candidate);
+    sortHistory();
+    trimHistory();
+    persistHistory();
+    return findHistory(candidate.key()) != null;
   }
 
   // ---------------------------------------------------------------- v0.0.4 aliases
@@ -512,12 +928,16 @@ public final class RideBook {
     persist();
   }
 
-  /** v0.0.6: 저장된 구간(최근·즐겨찾기)과 별칭을 모두 비운다(백업 덮어쓰기 복원의 첫 단계). */
+  /** v0.0.6: 저장된 구간(최근·즐겨찾기)과 별칭을 모두 비운다(백업 덮어쓰기 복원의 첫 단계). v0.1.14: 최근 하차 기록·진행 정보도 비운다. */
   public void clearAll() {
     rides.clear();
     aliases.clear();
+    history.clear();
+    pendingInfo = null;
     persist();
     persistAliases();
+    persistHistory();
+    persistPending();
   }
 
   /**

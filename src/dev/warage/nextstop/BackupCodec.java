@@ -68,6 +68,8 @@ public final class BackupCodec {
   public static final int MAX_NOTE = 500;
   /** 한 백업에서 읽어 들이는 최대 노선 항목 수(초과분은 건너뜀 안내). */
   public static final int MAX_PARSED_ROUTES = 300;
+  /** v0.1.14: 한 백업에서 읽어 들이는 최대 하차 기록 항목 수(초과분은 건너뜀 안내). */
+  public static final int MAX_PARSED_HISTORY = 100;
 
   /**
    * JSON 중첩 깊이 상한(최상위 객체가 깊이 1).
@@ -92,11 +94,15 @@ public final class BackupCodec {
     public final List<BusRoute> routes;
     public final List<RideBook.Ride> rides;
     public final List<RideBook.AliasEntry> aliases;
+    /** v0.1.14: 최근 하차 알림 기록(없는 v0.1.13 이전 백업은 빈 목록). */
+    public final List<RideBook.HistoryEntry> history;
     public final int skippedRoutes;
     public final int skippedRides;
     public final int skippedAliases;
+    public final int skippedHistory;
     public final String firstSkipReason;
 
+    /** v0.1.13 이전 형식(하차 기록 없음) — 테스트·기존 호출자 호환. */
     Parsed(
         int schema,
         long exportedAt,
@@ -107,24 +113,43 @@ public final class BackupCodec {
         int skippedRides,
         int skippedAliases,
         String firstSkipReason) {
+      this(schema, exportedAt, routes, rides, aliases, Collections.<RideBook.HistoryEntry>emptyList(),
+          skippedRoutes, skippedRides, skippedAliases, 0, firstSkipReason);
+    }
+
+    Parsed(
+        int schema,
+        long exportedAt,
+        List<BusRoute> routes,
+        List<RideBook.Ride> rides,
+        List<RideBook.AliasEntry> aliases,
+        List<RideBook.HistoryEntry> history,
+        int skippedRoutes,
+        int skippedRides,
+        int skippedAliases,
+        int skippedHistory,
+        String firstSkipReason) {
       this.schema = schema;
       this.exportedAt = exportedAt;
       this.routes = Collections.unmodifiableList(routes);
       this.rides = Collections.unmodifiableList(rides);
       this.aliases = Collections.unmodifiableList(aliases);
+      this.history = Collections.unmodifiableList(history == null ? new ArrayList<RideBook.HistoryEntry>() : history);
       this.skippedRoutes = skippedRoutes;
       this.skippedRides = skippedRides;
       this.skippedAliases = skippedAliases;
+      this.skippedHistory = skippedHistory;
       this.firstSkipReason = firstSkipReason == null ? "" : firstSkipReason;
     }
 
     public int skippedTotal() {
-      return skippedRoutes + skippedRides + skippedAliases;
+      return skippedRoutes + skippedRides + skippedAliases + skippedHistory;
     }
 
-    /** "노선 3개 · 구간 2개 · 별칭 1개" 같은 한 줄 요약. */
+    /** "노선 3개 · 구간 2개 · 별칭 1개" 같은 한 줄 요약. v0.1.14: 하차 기록이 있을 때만 " · 기록 N개"를 붙인다. */
     public String summary() {
-      return "노선 " + routes.size() + "개 · 구간 " + rides.size() + "개 · 별칭 " + aliases.size() + "개";
+      String base = "노선 " + routes.size() + "개 · 구간 " + rides.size() + "개 · 별칭 " + aliases.size() + "개";
+      return history.isEmpty() ? base : base + " · 기록 " + history.size() + "개";
     }
   }
 
@@ -144,6 +169,8 @@ public final class BackupCodec {
     public final int ridesImported;
     public final int aliasesImported;
     public final int aliasesSkipped;
+    /** v0.1.14: 반영(또는 중복 제외)한 하차 기록 수. */
+    public final int historyImported;
 
     private Result(
         boolean ok,
@@ -155,7 +182,8 @@ public final class BackupCodec {
         int routesSkipped,
         int ridesImported,
         int aliasesImported,
-        int aliasesSkipped) {
+        int aliasesSkipped,
+        int historyImported) {
       this.ok = ok;
       this.code = code;
       this.message = message == null ? "" : message;
@@ -166,6 +194,7 @@ public final class BackupCodec {
       this.ridesImported = ridesImported;
       this.aliasesImported = aliasesImported;
       this.aliasesSkipped = aliasesSkipped;
+      this.historyImported = historyImported;
     }
 
     static Result error(String code, String message) {
@@ -173,16 +202,21 @@ public final class BackupCodec {
     }
 
     static Result error(String code, String message, String field) {
-      return new Result(false, code, message, field, null, 0, 0, 0, 0, 0);
+      return new Result(false, code, message, field, null, 0, 0, 0, 0, 0, 0);
     }
 
     static Result parsed(Parsed p, String message) {
-      return new Result(true, null, message, "", p, 0, 0, 0, 0, 0);
+      return new Result(true, null, message, "", p, 0, 0, 0, 0, 0, 0);
     }
 
     static Result applied(
         Parsed p, String message, int routesAdded, int routesSkipped, int ridesImported, int aliasesImported, int aliasesSkipped) {
-      return new Result(true, null, message, "", p, routesAdded, routesSkipped, ridesImported, aliasesImported, aliasesSkipped);
+      return new Result(true, null, message, "", p, routesAdded, routesSkipped, ridesImported, aliasesImported, aliasesSkipped, 0);
+    }
+
+    static Result applied(
+        Parsed p, String message, int routesAdded, int routesSkipped, int ridesImported, int aliasesImported, int aliasesSkipped, int historyImported) {
+      return new Result(true, null, message, "", p, routesAdded, routesSkipped, ridesImported, aliasesImported, aliasesSkipped, historyImported);
     }
   }
 
@@ -208,16 +242,28 @@ public final class BackupCodec {
    */
   public static String backupSignature(
       List<BusRoute> routes, List<RideBook.Ride> rides, List<RideBook.AliasEntry> aliases) {
-    String canonical = SIGNATURE_DOMAIN + exportJson(routes, rides, aliases, 0L);
+    return backupSignature(routes, rides, aliases, Collections.<RideBook.HistoryEntry>emptyList());
+  }
+
+  /**
+   * v0.1.14: 최근 하차 알림 기록까지 섞은 백업 내용 지문. 정규 형식은
+   * {@link #SIGNATURE_DOMAIN} + {@link #exportJson(List, List, List, List, long)}(시각 0 고정)이다.
+   * 기록이 추가·삭제되거나 소요 시간·제목이 바뀌면 지문이 달라진다.
+   */
+  public static String backupSignature(
+      List<BusRoute> routes, List<RideBook.Ride> rides, List<RideBook.AliasEntry> aliases,
+      List<RideBook.HistoryEntry> history) {
+    String canonical = SIGNATURE_DOMAIN + exportJson(routes, rides, aliases, history, 0L);
     return AppUpdater.sha256Hex(canonical.getBytes(StandardCharsets.UTF_8));
   }
 
-  /** v0.1.8: 지금 저장소(내 노선 · 즐겨찾기/최근 · 별칭) 전체의 백업 내용 지문. */
+  /** v0.1.8: 지금 저장소(내 노선 · 즐겨찾기/최근 · 별칭 · v0.1.14 하차 기록) 전체의 백업 내용 지문. */
   public static String backupSignature(RouteStore routes, RideBook rides) {
     List<BusRoute> r = routes == null ? Collections.<BusRoute>emptyList() : routes.all();
     List<RideBook.Ride> b = rides == null ? Collections.<RideBook.Ride>emptyList() : rides.quickList();
     List<RideBook.AliasEntry> a = rides == null ? Collections.<RideBook.AliasEntry>emptyList() : rides.aliases();
-    return backupSignature(r, b, a);
+    List<RideBook.HistoryEntry> h = rides == null ? Collections.<RideBook.HistoryEntry>emptyList() : rides.history();
+    return backupSignature(r, b, a, h);
   }
 
   /** 저장소 전체를 JSON으로 내보낸다. 내보낼 것이 없어도 유효한 빈 백업을 만든다. */
@@ -225,12 +271,20 @@ public final class BackupCodec {
     List<BusRoute> r = routes == null ? Collections.<BusRoute>emptyList() : routes.all();
     List<RideBook.Ride> b = rides == null ? Collections.<RideBook.Ride>emptyList() : rides.quickList();
     List<RideBook.AliasEntry> a = rides == null ? Collections.<RideBook.AliasEntry>emptyList() : rides.aliases();
-    return exportJson(r, b, a, nowMs);
+    List<RideBook.HistoryEntry> h = rides == null ? Collections.<RideBook.HistoryEntry>emptyList() : rides.history();
+    return exportJson(r, b, a, h, nowMs);
   }
 
-  /** 목록으로 직접 내보낸다(테스트·도구용). */
+  /** 목록으로 직접 내보낸다(테스트·도구용). v0.1.14: 하차 기록은 빈 목록으로 내보낸다. */
   public static String exportJson(
       List<BusRoute> routes, List<RideBook.Ride> rides, List<RideBook.AliasEntry> aliases, long nowMs) {
+    return exportJson(routes, rides, aliases, Collections.<RideBook.HistoryEntry>emptyList(), nowMs);
+  }
+
+  /** 목록으로 직접 내보낸다(하차 기록 포함, 테스트·도구용). */
+  public static String exportJson(
+      List<BusRoute> routes, List<RideBook.Ride> rides, List<RideBook.AliasEntry> aliases,
+      List<RideBook.HistoryEntry> history, long nowMs) {
     StringBuilder sb = new StringBuilder(512);
     sb.append("{\"app\":");
     quote(sb, APP_NAME);
@@ -303,6 +357,28 @@ public final class BackupCodec {
         quote(sb, a.to);
         sb.append(",\"alias\":");
         quote(sb, a.alias);
+        sb.append('}');
+      }
+    }
+    sb.append("],\"history\":[");
+    first = true;
+    if (history != null) {
+      for (RideBook.HistoryEntry h : history) {
+        if (h == null) continue;
+        if (!first) sb.append(',');
+        first = false;
+        sb.append("{\"lineId\":");
+        quote(sb, h.lineId);
+        sb.append(",\"from\":");
+        quote(sb, h.from);
+        sb.append(",\"to\":");
+        quote(sb, h.to);
+        sb.append(",\"lineName\":");
+        quote(sb, h.lineName);
+        sb.append(",\"label\":");
+        quote(sb, h.label);
+        sb.append(",\"startedAt\":").append(Math.max(0L, h.startedAt));
+        sb.append(",\"completedAt\":").append(Math.max(0L, h.completedAt));
         sb.append('}');
       }
     }
@@ -439,6 +515,9 @@ public final class BackupCodec {
     if (rawRides == null) return Result.error("bad_section", "백업의 rides 항목이 배열이 아닙니다 (field rides). 백업 파일이 손상되었을 수 있습니다.", "rides");
     List<?> rawAliases = listSection(map, "aliases");
     if (rawAliases == null) return Result.error("bad_section", "백업의 aliases 항목이 배열이 아닙니다 (field aliases). 백업 파일이 손상되었을 수 있습니다.", "aliases");
+    // v0.1.14: 하차 기록 섹션은 선택 — v0.1.13 이전 백업에는 없으므로 빈 목록으로 시작한다.
+    List<?> rawHistory = listSection(map, "history");
+    if (rawHistory == null) return Result.error("bad_section", "백업의 history 항목이 배열이 아닙니다 (field history). 백업 파일이 손상되었을 수 있습니다.", "history");
 
     List<BusRoute> routes = new ArrayList<>();
     int skipRoutes = 0;
@@ -563,6 +642,44 @@ public final class BackupCodec {
       aliases.add(new RideBook.AliasEntry(ride.lineId, ride.from, ride.to, alias));
     }
 
+    // v0.1.14: 하차 기록 — 노선·역이 유효한 지하철 구간이거나, 노선 정보 없는 일반(단축어) 기록.
+    List<RideBook.HistoryEntry> history = new ArrayList<>();
+    int skipHistory = 0;
+    int historyIndex = 0;
+    for (Object o : rawHistory) {
+      final String hp = "history[" + historyIndex + "]";
+      historyIndex++;
+      if (history.size() >= MAX_PARSED_HISTORY) {
+        skipHistory++;
+        if (firstReason.isEmpty()) firstReason = "하차 기록이 너무 많아 " + MAX_PARSED_HISTORY + "개까지만 읽습니다";
+        continue;
+      }
+      if (!(o instanceof Map)) {
+        skipHistory++;
+        if (firstReason.isEmpty()) firstReason = "하차 기록 항목이 객체가 아닙니다";
+        continue;
+      }
+      Map<?, ?> m = (Map<?, ?>) o;
+      Result typeError = checkFieldTypes(m, hp, new String[] {"lineId", "from", "to", "lineName", "label"},
+          new String[] {"startedAt", "completedAt"});
+      if (typeError != null) return typeError;
+      String lineId = clean(m.get("lineId")).trim();
+      String from = clean(m.get("from")).trim();
+      String to = clean(m.get("to")).trim();
+      String lineName = clean(m.get("lineName"));
+      String label = clean(m.get("label"));
+      long startedAt = longValue(m.get("startedAt"), 0L);
+      long completedAt = longValue(m.get("completedAt"), 0L);
+      RideBook.HistoryEntry entry =
+          new RideBook.HistoryEntry(lineId, from, to, lineName, label, startedAt, completedAt);
+      if (!entry.valid()) {
+        skipHistory++;
+        if (firstReason.isEmpty()) firstReason = "하차 기록의 노선·역·시각을 확인할 수 없습니다";
+        continue;
+      }
+      history.add(entry);
+    }
+
     Parsed parsed =
         new Parsed(
             schema,
@@ -570,9 +687,11 @@ public final class BackupCodec {
             routes,
             rides,
             aliases,
+            history,
             skipRoutes,
             skipRides,
             skipAliases,
+            skipHistory,
             firstReason);
     StringBuilder msg = new StringBuilder();
     msg.append("백업 확인 완료 — ").append(parsed.summary());
@@ -580,6 +699,7 @@ public final class BackupCodec {
       msg.append(" · 형식이 맞지 않아 건너뜀: 노선 ").append(skipRoutes)
           .append(", 구간 ").append(skipRides)
           .append(", 별칭 ").append(skipAliases);
+      if (skipHistory > 0) msg.append(", 기록 ").append(skipHistory);
       if (!firstReason.isEmpty()) msg.append(" (예: ").append(firstReason).append(")");
     }
     return Result.parsed(parsed, msg.toString());
@@ -822,6 +942,8 @@ public final class BackupCodec {
     int ridesSkipped = 0;
     int aliasesImported = 0;
     int aliasesSkipped = 0;
+    int historyImported = 0;
+    int historySkipped = 0;
     if (m == Mode.OVERWRITE) rideBook.clearAll();
     // v0.0.7: 같은 구간·별칭이 백업 안에 여러 번 나오면 "반영 개수"를 중복으로 세지 않고,
     // 상한 밖으로 밀려 사라진 항목은 건너뜀으로 센다.
@@ -842,24 +964,46 @@ public final class BackupCodec {
         aliasesSkipped++;
       }
     }
+    // v0.1.14: 하차 기록 — 같은 기록은 한 번만 세고, 최신 순 상한 밖으로 밀려 최종 목록에 남지 않은
+    // 항목(뒤에 들어온 최신 기록 때문에 지워진 것 포함)은 건너뜀으로 센다.
+    Set<String> appliedHistory = new HashSet<>();
+    for (RideBook.HistoryEntry h : parsed.history) {
+      if (h != null && rideBook.importHistory(
+          h.lineId, h.from, h.to, h.lineName, h.label, h.startedAt, h.completedAt)) {
+        appliedHistory.add(h.key());
+      } else {
+        historySkipped++;
+      }
+    }
+    Set<String> historyLeft = new HashSet<>();
+    for (RideBook.HistoryEntry h : rideBook.history()) historyLeft.add(h.key());
+    for (String key : appliedHistory) {
+      if (historyLeft.contains(key)) historyImported++;
+      else historySkipped++;
+    }
 
     StringBuilder msg = new StringBuilder();
     if (m == Mode.OVERWRITE) {
       msg.append("덮어쓰기 복원 완료 — 노선 ").append(routesAdded)
           .append("개 · 구간 ").append(ridesImported)
           .append("개 · 별칭 ").append(aliasesImported).append("개");
+      if (historyImported > 0) msg.append(" · 기록 ").append(historyImported).append("개");
       // v0.0.7: 덮어쓰기에서도 백업 안의 중복·상한 초과로 버린 항목 수를 안내한다(조용히 사라지지 않게).
-      if (routesSkipped + ridesSkipped + aliasesSkipped > 0) {
+      if (routesSkipped + ridesSkipped + aliasesSkipped + historySkipped > 0) {
         msg.append(" · 건너뜀(중복·한도 초과): 노선 ").append(routesSkipped)
             .append(", 구간 ").append(ridesSkipped)
             .append(", 별칭 ").append(aliasesSkipped);
+        if (historySkipped > 0) msg.append(", 기록 ").append(historySkipped);
       }
     } else {
       msg.append("합치기 복원 완료 — 노선 ").append(routesAdded).append("개 추가");
       if (routesSkipped > 0) msg.append("(중복·한도 초과 ").append(routesSkipped).append("개 건너뜀)");
       msg.append(" · 구간 ").append(ridesImported).append("개 반영 · 별칭 ").append(aliasesImported).append("개 반영");
-      if (ridesSkipped + aliasesSkipped > 0) {
-        msg.append(" (건너뜀: 구간 ").append(ridesSkipped).append(", 별칭 ").append(aliasesSkipped).append(")");
+      if (historyImported > 0) msg.append(" · 기록 ").append(historyImported).append("개 반영");
+      if (ridesSkipped + aliasesSkipped + historySkipped > 0) {
+        msg.append(" (건너뜀: 구간 ").append(ridesSkipped).append(", 별칭 ").append(aliasesSkipped);
+        if (historySkipped > 0) msg.append(", 기록 ").append(historySkipped);
+        msg.append(")");
       }
     }
     int parseSkipped = parsed.skippedTotal();
@@ -867,6 +1011,7 @@ public final class BackupCodec {
       msg.append(" · 형식 오류로 건너뜀: 노선 ").append(parsed.skippedRoutes)
           .append(", 구간 ").append(parsed.skippedRides)
           .append(", 별칭 ").append(parsed.skippedAliases);
+      if (parsed.skippedHistory > 0) msg.append(", 기록 ").append(parsed.skippedHistory);
       if (!parsed.firstSkipReason.isEmpty()) msg.append(" (예: ").append(parsed.firstSkipReason).append(")");
     }
     return Result.applied(
@@ -876,7 +1021,8 @@ public final class BackupCodec {
         routesSkipped,
         ridesImported,
         aliasesImported,
-        aliasesSkipped + ridesSkipped + parseSkipped);
+        aliasesSkipped + ridesSkipped + parseSkipped,
+        historyImported);
   }
 
   /**
@@ -931,6 +1077,29 @@ public final class BackupCodec {
       RideBook.Ride ride = new RideBook.Ride(a.lineId, a.from, a.to, false, 0L);
       if (!ride.valid()) return invalidField(p, "별칭의 노선·역을 찾을 수 없습니다");
       if (RideBook.sanitizeAlias(a.alias).isEmpty()) return invalidField(p + ".alias", "별칭이 비어 있습니다");
+    }
+    // v0.1.14: 하차 기록 — 개수 상한·시각 범위·라벨/노선명 길이·지하철 구간(또는 노선 없는 일반 기록)을 검사.
+    if (parsed.history == null) return invalidField("history", "하차 기록 목록이 없습니다");
+    if (parsed.history.size() > MAX_PARSED_HISTORY) {
+      return invalidField("history", "하차 기록이 너무 많습니다 (최대 " + MAX_PARSED_HISTORY + "개)");
+    }
+    for (int i = 0; i < parsed.history.size(); i++) {
+      RideBook.HistoryEntry h = parsed.history.get(i);
+      String p = "history[" + i + "]";
+      if (h == null) return invalidField(p, "하차 기록 항목이 비어 있습니다");
+      if (h.completedAt < 1L || h.completedAt > RideBook.MAX_HISTORY_AT_MS) {
+        return invalidField(p + ".completedAt", "완료 시각 범위를 벗어났습니다");
+      }
+      if (h.startedAt < 0L || h.startedAt > h.completedAt) {
+        return invalidField(p + ".startedAt", "시작 시각이 완료 시각보다 늦습니다");
+      }
+      if (codePointLength(h.lineName) > RideBook.MAX_HISTORY_LINE) return invalidField(p + ".lineName", "길이 상한을 넘었습니다");
+      if (codePointLength(h.label) > RideBook.MAX_HISTORY_LABEL) return invalidField(p + ".label", "길이 상한을 넘었습니다");
+      if (h.lineId.isEmpty() && h.from.isEmpty() && h.to.isEmpty()) {
+        if (h.label.isEmpty()) return invalidField(p + ".label", "하차 지점 이름이 비어 있습니다");
+      } else if (!h.subway()) {
+        return invalidField(p, "하차 기록의 노선·역을 찾을 수 없습니다");
+      }
     }
     return null;
   }
@@ -1123,19 +1292,42 @@ public final class BackupCodec {
       throw fail("문자열이 닫히지 않았습니다");
     }
 
+    /**
+     * v0.1.14: RFC 8259 §6 숫자 문법 그대로 읽는다 — {@code -? (0 | [1-9][0-9]*) (\.[0-9]+)? ([eE][+-]?[0-9]+)?}.
+     * 예전에는 숫자 비슷한 글자를 모아 Long/Double 파서에 넘겨 {@code 01}·{@code -01}·{@code 1.}·{@code .5}
+     * 같은 잘못된 JSON도 통과했다.
+     */
     private Object number() {
       int start = i;
-      while (i < s.length()) {
-        char c = s.charAt(i);
-        if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E') i++;
-        else break;
+      if (i < s.length() && s.charAt(i) == '-') i++;
+      if (i >= s.length()) throw fail("숫자 형식이 잘못되었습니다");
+      char first = s.charAt(i);
+      if (first == '0') {
+        i++;
+        if (i < s.length() && isAsciiDigit(s.charAt(i))) throw fail("숫자 형식이 잘못되었습니다");
+      } else if (first >= '1' && first <= '9') {
+        i++;
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      } else {
+        throw fail("숫자 형식이 잘못되었습니다");
       }
-      if (start == i) throw fail("값이 숫자가 아닙니다");
+      boolean isInt = true;
+      if (i < s.length() && s.charAt(i) == '.') {
+        isInt = false;
+        i++;
+        if (i >= s.length() || !isAsciiDigit(s.charAt(i))) throw fail("숫자 형식이 잘못되었습니다");
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      }
+      if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+        isInt = false;
+        i++;
+        if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) i++;
+        if (i >= s.length() || !isAsciiDigit(s.charAt(i))) throw fail("숫자 형식이 잘못되었습니다");
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      }
       String n = s.substring(start, i);
-      // v0.1.0: JSON 숫자는 '-' 또는 숫자로 시작한다(앞의 '+'는 Long/Double 파서가 받아 줬다).
-      if (n.charAt(0) == '+') throw fail("숫자 형식이 잘못되었습니다");
       try {
-        if (n.indexOf('.') < 0 && n.indexOf('e') < 0 && n.indexOf('E') < 0) {
+        if (isInt) {
           return Long.valueOf(Long.parseLong(n));
         }
         double d = Double.parseDouble(n);
@@ -1144,6 +1336,10 @@ public final class BackupCodec {
       } catch (NumberFormatException e) {
         throw fail("숫자 형식이 잘못되었습니다");
       }
+    }
+
+    private static boolean isAsciiDigit(char c) {
+      return c >= '0' && c <= '9';
     }
   }
 }

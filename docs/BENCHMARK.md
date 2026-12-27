@@ -243,3 +243,10 @@
 
 - PadGuard v0.1.12·PayCal v0.2.8의 교차 감사 catch를 NextStop에 같은 기준으로 적용했다. NextStop에 아직 남아 있던 실제 결함은 9가지: `AppUpdater` JSON 파서의 날것 제어 문자(U+0000..U+001F) 수용, `DiagnosticLog`의 PEM 개인키 블록 미가림과 40개 이모지 절단 시 짝 없는 서로게이트, `UpdateProgress.percent`의 `done * 100` 오버플로(0%), `sanitizeProjection`의 보이지 않는 열 이름(NBSP·전각 공백·BOM·너비 0 문자) 통과, `summarizeBody`의 짝 없는 서로게이트, 태블릿 세로 카드·팝업 버튼의 카드 폭 전체(MATCH_PARENT) 늘어남, 팝업이 열린 채 글꼴 크기·밀도를 바꾸면 팝업 글자 px만 옛 크기로 남는 문제(`configChanges=fontScale|density`), 카운트다운 시계의 2.0배 글꼴 64sp, `GlassDock`의 null 참조 가능한 `AccessibilityManager` 호출.
 - v0.1.13은 이 9가지를 모두 고치고, TriggerServer·BackupCodec·BackupFiles·UpdateProvider의 경계(비배열 섹션·중복 id·1e308 exportedAt·BOM+NUL·CESU-8 바이트·61개 이모지 라벨)를 새 테스트로 다시 고정했다. `attachBaseContext` 전역 글꼴 클램프는 override가 초기 배율을 고정해 살아 있는 글꼴 변경을 막으므로 넣지 않고, 위젯별 1.25×/1.2× 상한 + `refitActiveDialogText()`로 대신했다.
+
+## 25. v0.1.14 원탭 출퇴근·최근 하차 기록·배터리 점검 (2026-12-27)
+
+- 카카오지하철·지하철종결자 같은 앱은 즐겨찾는 경로를 한 번에 출발하고 최근 이용 기록을 돌아볼 수 있게 하지만, NextStop의 빠른 시작 목록은 매번 카드를 찾아 내려야 했고 완료된 하차 알림 기록은 남지 않았다. 또 하차 알림 앱들이 흔히 안내하는 배터리 최적화 예외(백그라운드 타이머 지연 방지)를 NextStop은 v0.1.1에서 "포그라운드 서비스라 해당 없음"으로 미뤄 두었는데, ColorOS처럼 강하게 제한하는 기기에서는 여전히 확인할 곳이 없었다.
+- v0.1.14는 (1) 지하철 탭 맨 위 한 줄 `원탭 출퇴근` 바로가기(출근/귀가 별칭 우선 → ★즐겨찾기 → 최근, 최대 2개, 1탭 출발, `CommuteShortcuts`), (2) 최근 하차 알림 기록 접이식 카드(노선명·완료 시각·소요 시간, 최대 10건 로컬 전용, 건별 삭제·전체 지우기 확인, 서비스가 화면 꺼짐과 무관하게 기록, 백업 JSON `"history"` 하위 호환 통합, `RideBook.HistoryEntry`·`HistoryText`), (3) 설정 › 하차 알림 동작 묶음의 배터리 최적화·백그라운드 제한 점검 카드(새 권한 0개, `isIgnoringBatteryOptimizations`·`isPowerSaveMode`·`isBackgroundRestricted`, 권한 없는 목록/앱 정보 intent 폴백, `BatteryGuide`)를 추가했다.
+- 감사에서 함께 고친 것: `QuickFilter` 유니코드 공백(U+3000 등) 검색 실패, `AppUpdater` 버전 비교의 비ASCII 숫자 수용·int 오버플로(0으로 꺾임), JSON 파서의 RFC 8259 숫자 문법(`01`·`1.`·`.5` 통과), `SettingsGroups.updateSubtitle`의 거꾸로된 "새 버전".
+- 의도적으로 넣지 않은 것: 알림 이력을 서버·클라우드에 동기화(로컬 전용·요청 없음), 배터리 최적화 직접 요청 대화상자(별도 권한 필요 — 목록 화면만), 하차 기록 통계·차트(10건 요약으로 충분), 홈 화면 위젯(새 권한·복잡도).

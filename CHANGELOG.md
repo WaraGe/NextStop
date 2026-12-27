@@ -1,5 +1,29 @@
 # NextStop — Changelog
 
+## v0.1.14 — 2026-12-27
+
+`versionCode 24` · `versionName 0.1.14` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (24번째 릴리스: 출퇴근/귀가 원탭 바로가기 · 최근 하차 알림 기록 · 배터리 최적화/백그라운드 제한 점검 카드 · 잔여 버그 감사)
+
+### 새 기능
+1. **출퇴근/귀가 원탭 바로가기 (`CommuteShortcuts`)**: 지하철 탭 RIDE 맨 위 한 줄 컴팩트 영역(`원탭 출퇴근`)에 자주 쓰는 구간 최대 2개를 버튼으로 두고 한 번 누르면 바로 카운트다운을 시작합니다. 우선순위는 ① `출근`·`퇴근`·`귀가`·`등교`·`하교`·`복귀`를 담은 별칭 → ② ★ 즐겨찾기(최신 순) → ③ 최근 탑승(최신 순). 기록이 없으면 영역을 그리지 않고, 360dp에서는 가로 스크롤(`scrollRow`) 안에 둡니다.
+2. **최근 하차 알림 기록 (`RideBook.HistoryEntry` · `HistoryText`)**: 하차 알림이 울린 탑승을 노선명·완료 시각·소요 시간 요약으로 최근 10건까지 로컬 전용으로 저장합니다(접힌 카드에 최신 1건 요약, 펼치면 건별 [삭제]·[기록 전체 지우기] 확인 창). 기록은 `NextStopService`가 알림 순간에 남겨 화면이 꺼져 있어도 빠지지 않습니다(카운트다운 하차는 시작 시각으로 소요 시간 계산, 단축어 웹훅 알림은 노선 없는 일반 기록, 버스 탑승도 기록). 12시간 넘긴 시작 정보·시계 역행은 일반 기록으로 대체/폐기하고, 알림 취소 시 시작 정보를 지웁니다. 자정·월말·연말 경계는 `HistoryText.when`이 날짜 기준으로 `오늘`/`어제`/`M월 D일`/`yyyy년 M월 D일`로 표기합니다. 백업 JSON에 선택 `"history"` 배열로 통합해 `exportJson`·`parse`·`apply`·`validateForApply`·`backupSignature`가 함께 다루며, v0.1.13 이전 백업은 빈 기록으로 하위 호환됩니다.
+3. **배터리 최적화·백그라운드 제한 점검 카드 (`BatteryGuide`)**: 설정 › 하차 알림 동작 묶음 안에 새 권한 없이 `PowerManager.isIgnoringBatteryOptimizations`·`isPowerSaveMode`·`ActivityManager.isBackgroundRestricted`만 읽어 배지·콜아웃·세 상태 줄로 안내합니다. [배터리 최적화 설정 열기]는 권한이 필요 없는 목록 화면(`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`)만 열고, 실패하면 앱 정보 화면(`ACTION_APPLICATION_DETAILS_SETTINGS`)으로 대체한 뒤 그래도 실패하면 경로를 토스트로 안내합니다.
+
+### 감사 수정
+1. `QuickFilter`가 전각 공백(U+3000)·U+2028·em space를 공백으로 보지 않아 `서면　노포` 검색이 실패하던 것 → `isQuerySpace`/`stripQuerySpace`로 모든 유니코드 공백 처리(NBSP만 보던 불일치 해소).
+2. `AppUpdater` 버전 비교 `leadingInt`가 아랍어·전각 숫자를 숫자로 받아들이고 int 초과 숫자 부분을 0으로 꺾던 것 → ASCII 0~9만 `leadingDigits`로 읽고 `compareNumeric`으로 자릿수 제한 없이 비교.
+3. `BackupCodec.JsonReader.number()`·`AppUpdater.JsonParser.number()`가 `01`·`-01`·`1.`·`.5`·`1e`·`--1` 같은 잘못된 JSON 숫자를 통과시키던 것 → RFC 8259 §6 숫자 문법만 허용, 위 입력은 `bad_json`으로 거절.
+4. `SettingsGroups.updateSubtitle`이 현재보다 오래된 저장 최신 버전에도 "새 버전 v0.1.10"처럼 거꾸로 안내하던 것 → `AppUpdater.isNewer`일 때만 "새 버전".
+
+### 재확인·회귀
+- v0.1.13 수정분(RFC 8259 제어 문자 거절 · `isBlankColumn` · PEM 개인키 가림 · 서로게이트 안전 절단 · `UpdateProgress` 100% 콜백/클램프) 누락 없음.
+- `TriggerServer` HTTP 엣지(소문자 메서드 · HEAD · Host/Origin/Sec-Fetch-Site 403 · POST 폼 토큰)와 짧은 지하철 구간(서면→부전 1정거장·2분: 1분 전 미리 알림·`약 2분` 기록) 회귀 고정.
+
+### 검증
+- `sh tests/run-tests.sh`: **3807 체크** 통과 · `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 24, 권한 8개).
+- APK `NextStop-0.1.14.apk` (593,051 bytes · SHA-256 `556b45d4ef41325962a7ce2000659bc43a7580f84a01f1596d757b34ed442ea0`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 새 카드 렌더링, ColorOS 배터리 설정 화면 이동·상태 반환값, 화면 꺼진 상태의 서비스 기록.
+
 ## v0.1.13 — 2026-12-27
 
 `versionCode 23` · `versionName 0.1.13` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (23번째 릴리스: 파서 보안·개인키 마스킹·UI 마감 — `AppUpdater` JSON 날것 제어 문자 거부, `DiagnosticLog` PEM 개인키 블록 가림(`PRIVATE_KEY_BLOCK`)·서로게이트 안전 절단, `UpdateProgress.percent` 오버플로 수정, `UpdateProvider` 보이지 않는 열 이름(`isBlankColumn`), `summarizeBody` 짝 없는 서로게이트 제거, 태블릿 세로 버튼 알약(`UiScale.verticalButtonWidthSpec`), 열려 있는 팝업 글꼴 배율 실시간 재계산(`refitActiveDialogText`), 카운트다운 시계 1.2배 상한, `GlassDock` null-safe 접근성)

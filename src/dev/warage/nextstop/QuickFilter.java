@@ -58,10 +58,27 @@ public final class QuickFilter {
     return s;
   }
 
-  /** 검색어 정규화: NFC + 앞뒤 공백 제거 + 소문자. null은 "". */
+  /** 검색어 정규화: NFC + 앞뒤 공백 제거 + 소문자. null은 "". v0.1.14: 전각 공백(U+3000)·NBSP 등 유니코드 공백도 앞뒤에서 자른다. */
   public static String normalizeQuery(String query) {
     if (query == null) return "";
-    return Normalizer.normalize(query, Normalizer.Form.NFC).trim().toLowerCase(Locale.ROOT);
+    return stripQuerySpace(Normalizer.normalize(query, Normalizer.Form.NFC)).toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * v0.1.14: 검색어 공백 — ASCII 공백·줄바꿈뿐 아니라 유니코드 공백(전각 공백 U+3000 · NBSP U+00A0 ·
+   * U+2028/U+2029 등)도 구분자로 본다. 예전에는 NBSP만 특별 취급해 "서면\u3000노포"처럼 전각 공백으로
+   * 구분한 검색이 한 토큰이 되어 아무것도 찾지 못했고, 앞뒤 전각 공백도 `String.trim()`이 자르지 못했다.
+   */
+  private static boolean isQuerySpace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || Character.isWhitespace(c) || Character.isSpaceChar(c);
+  }
+
+  private static String stripQuerySpace(String s) {
+    int a = 0;
+    int b = s.length();
+    while (a < b && isQuerySpace(s.charAt(a))) a++;
+    while (b > a && isQuerySpace(s.charAt(b - 1))) b--;
+    return s.substring(a, b);
   }
 
   /** 검색어를 공백 단위 토큰으로 나눈다. 빈 검색어면 길이 0. */
@@ -72,7 +89,7 @@ public final class QuickFilter {
     int start = -1;
     for (int i = 0; i <= q.length(); i++) {
       char c = i < q.length() ? q.charAt(i) : ' ';
-      boolean ws = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u00a0';
+      boolean ws = isQuerySpace(c);
       if (ws) {
         if (start >= 0) {
           out.add(q.substring(start, i));

@@ -119,6 +119,11 @@ public final class MainActivity extends Activity {
    */
   private String expandedSettingsGroup = SettingsGroups.NONE;
   /**
+   * v0.1.14: 최근 하차 알림 기록 카드를 펼쳐 두었는지(접힌 상태에서는 최신 1건 요약만 보여 준다).
+   * 회전·재생성에도 유지한다.
+   */
+  private boolean historyExpanded;
+  /**
    * v0.1.11: 단축어 웹훅 토큰·트리거 URL을 화면에 펼쳐 보일지 여부. 기본은 가림(false) —
    * 복사 버튼은 보이지 않아도 전체 값을 클립보드에 넣는다(안전 복사).
    */
@@ -280,6 +285,7 @@ public final class MainActivity extends Activity {
       pendingScrollY = state.getInt("scrollY", 0);
       expandedSettingsGroup = SettingsGroups.normalize(state.getString("expandedSettingsGroup", ""));
       tokenVisible = state.getBoolean("tokenVisible", false);
+      historyExpanded = state.getBoolean("historyExpanded", false);
       lastUpdateAction = state.getString("lastUpdateAction", "check");
     }
     lastDark = ThemePreference.dark(this);
@@ -339,6 +345,7 @@ public final class MainActivity extends Activity {
     out.putInt("scrollY", currentScrollY());
     out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
     out.putBoolean("tokenVisible", tokenVisible);
+    out.putBoolean("historyExpanded", historyExpanded);
     out.putString("lastUpdateAction", lastUpdateAction == null ? "check" : lastUpdateAction);
   }
 
@@ -1186,6 +1193,8 @@ public final class MainActivity extends Activity {
 
   private void render() {
     if (!alive()) return;
+    // v0.1.14: 하차 기록은 서비스가 알림 순간에 저장한다(화면이 꺼져 있어도) — 그리기 전에 다시 읽는다.
+    if (rides != null) rides.reloadHistory();
     int oldY = scrollToTopNext ? 0 : currentScrollY();
     scrollToTopNext = false;
     pendingScrollY = oldY;
@@ -1431,8 +1440,11 @@ public final class MainActivity extends Activity {
       buildActiveTripCard(page);
     } else {
       // v0.0.2: 최근 탑승 · 즐겨찾기(고정) · 추천 프리셋을 RIDE 맨 위에 둔다(1탭 시작).
+      // v0.1.14: 출퇴근/귀가 원탭 바로가기 한 줄을 맨 위에 두고, 최근 하차 알림 기록 카드를 아래에 둔다.
+      buildCommuteBar(page);
       buildQuickStartCard(page);
       buildIdleTripCard(page);
+      buildTripHistoryCard(page);
     }
 
     section(page, "LINE", "노선 선택", "노선을 탭하면 역 목록이 바뀝니다. 양산선과 2호선 양산중앙은 2026-12-31 개통 예정입니다.");
@@ -1672,6 +1684,135 @@ public final class MainActivity extends Activity {
     Views.caption(card, "최근 탑승은 " + RideBook.MAX_RECENT + "개, 고정한 즐겨찾기는 " + RideBook.MAX_PINNED + "개까지 보관합니다. 검색은 별칭·역 이름 부분 일치입니다.");
   }
 
+  /**
+   * v0.1.14: 출퇴근/귀가 원탭 바로가기 — 메인을 어지럽히지 않는 한 줄 컴팩트 영역(최대 2개).
+   * 출근·퇴근·귀가 같은 별칭을 먼저 고르고, 없으면 ★ 즐겨찾기 상위, 그다음 최근 탑승 순이다.
+   * 기록이 없으면 영역 자체를 그리지 않는다. 버튼을 한 번 누르면 바로 카운트다운을 시작한다.
+   */
+  private void buildCommuteBar(LinearLayout page) {
+    final List<RideBook.Ride> picks = CommuteShortcuts.picks(rideBook());
+    if (picks.isEmpty()) return;
+    LinearLayout card = Views.card(page);
+    // 한 줄 컴팩트: 기본 카드(위 18dp·아래 20dp)보다 좁은 위아래 여백.
+    card.setPadding(dp(20), dp(10), dp(20), dp(10));
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    TextView title = new TextView(this);
+    title.setText("원탭 출퇴근");
+    title.setTextSize(Views.CAPTION + 1);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_primary));
+    title.setSingleLine(true);
+    row.addView(title, new LinearLayout.LayoutParams(-2, -2));
+    LinearLayout btns = new LinearLayout(this);
+    btns.setOrientation(LinearLayout.HORIZONTAL);
+    btns.setGravity(Gravity.CENTER_VERTICAL);
+    btns.setPadding(dp(10), 0, dp(4), 0);
+    for (int i = 0; i < picks.size(); i++) {
+      final RideBook.Ride ride = picks.get(i);
+      final MetroData.Line line = ride.line();
+      if (line == null) continue;
+      final String rideAlias = rideBook().alias(line.id, ride.from, ride.to);
+      Button b = smallButton(CommuteShortcuts.label(ride, rideAlias), i == 0,
+          () -> startSubwayTrip(line, ride.fromIndex(), ride.toIndex()));
+      b.setContentDescription(CommuteShortcuts.description(ride, rideAlias, line.shortName));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+      if (i > 0) lp.setMargins(dp(8), 0, 0, 0);
+      btns.addView(b, lp);
+    }
+    // 360dp에서도 버튼이 잘리지 않게 가로 스크롤 안에 둔다.
+    row.addView(scrollRow(btns), new LinearLayout.LayoutParams(0, -2, 1f));
+  }
+
+  /**
+   * v0.1.14: 최근 하차 알림 기록 카드 — 로컬 전용(최대 10건). 접힌 상태에서는 최신 1건 요약 한 줄,
+   * 펼치면 건별 노선명·완료 시각·소요 시간과 [삭제], 아래에 [기록 전체 지우기].
+   */
+  private void buildTripHistoryCard(LinearLayout page) {
+    final List<RideBook.HistoryEntry> entries = rideBook().history();
+    LinearLayout card = Views.card(page);
+    Views.cardHeaderBadge(card, "RECENT ALIGHTS",
+        tag(entries.isEmpty() ? "기록 없음" : entries.size() + "건", R.color.op_primary, R.color.op_primary_container),
+        "최근 하차 알림 기록",
+        "하차 알림이 울린 탑승을 최근 " + RideBook.MAX_HISTORY + "건까지 이 기기에만 저장합니다(노선명 · 완료 시각 · 소요 시간).");
+    final long now = System.currentTimeMillis();
+    final TimeZone tz = TimeZone.getDefault();
+    if (entries.isEmpty()) {
+      Views.caption(card, HistoryText.EMPTY_SUMMARY);
+      return;
+    }
+    Views.caption(card, HistoryText.summary(entries, now, tz));
+    if (!historyExpanded) {
+      LinearLayout row = Views.actions(card);
+      Button open = Views.button(row, "기록 펼치기 · " + entries.size() + "건", () -> {
+        historyExpanded = true;
+        render();
+      });
+      open.setContentDescription("최근 하차 기록 " + entries.size() + "건 펼치기");
+      return;
+    }
+    for (int i = 0; i < entries.size(); i++) {
+      if (i > 0) Views.divider(card);
+      addHistoryRow(card, i, entries.get(i), now, tz);
+    }
+    LinearLayout row = Views.actions(card);
+    Views.button(row, "접기", () -> {
+      historyExpanded = false;
+      render();
+    });
+    Views.dangerButton(row, "기록 전체 지우기", this::confirmClearHistory);
+  }
+
+  /** v0.1.14: 하차 기록 한 줄 — 제목(별칭/구간), 노선명 · 완료 시각 · 소요 시간, [삭제]. */
+  private void addHistoryRow(LinearLayout card, final int index, final RideBook.HistoryEntry e, long now, TimeZone tz) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(0, dp(6), 0, dp(2));
+    final String desc = HistoryText.describe(index, e, now, tz);
+    box.setContentDescription(desc);
+    TextView title = new TextView(this);
+    title.setText(e.label);
+    title.setTextSize(Views.BODY + 1);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    // 긴 노선명·별칭(합법 상한 60자)은 두 줄까지 보여 주고 그 뒤는 말줄임 — 360dp에서도 버튼을 밀지 않는다.
+    title.setMaxLines(2);
+    title.setEllipsize(TextUtils.TruncateAt.END);
+    box.addView(title, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout metaRow = new LinearLayout(this);
+    metaRow.setOrientation(LinearLayout.HORIZONTAL);
+    metaRow.setGravity(Gravity.CENTER_VERTICAL);
+    TextView meta = Views.caption(metaRow, HistoryText.line(e, now, tz));
+    meta.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+    Button del = smallButton("삭제", false, () -> {
+      if (rideBook().removeHistoryAt(index)) {
+        toast("기록을 지웠습니다");
+      }
+      render();
+    });
+    del.setContentDescription(desc);
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+    dlp.setMargins(dp(8), 0, 0, 0);
+    metaRow.addView(del, dlp);
+    box.addView(metaRow, new LinearLayout.LayoutParams(-1, -2));
+    card.addView(box, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  /** v0.1.14: 최근 하차 기록 전체 지우기 확인(기존 유리 다이얼로그, 새 다이얼로그 없음). */
+  private void confirmClearHistory() {
+    showGlassDialog("최근 하차 기록을 지울까요?",
+        "이 기기에 저장된 최근 하차 알림 기록 " + rideBook().historyCount()
+            + "건을 모두 지웁니다. 즐겨찾기·최근 탑승과는 별개이며 되돌릴 수 없습니다.",
+        "전체 지우기", "취소", () -> {
+          rideBook().clearHistory();
+          historyExpanded = false;
+          toast("최근 하차 기록을 지웠습니다");
+          render();
+        }, null, false);
+  }
+
   /** v0.0.8: 빠른 시작 목록만 다시 그린다(검색 입력의 포커스를 유지하기 위해 카드 전체를 다시 그리지 않는다). */
   private void renderQuickRides() {
     if (quickRidesBox == null) return;
@@ -1838,6 +1979,12 @@ public final class MainActivity extends Activity {
     int[] plan = AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode(), preValue());
     NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, plan[0], plan[1]);
     rideBook().record(line.id, line.stations[from].name, line.stations[to].name, System.currentTimeMillis());
+    // v0.1.14: 하차 알림이 울리면 서비스가 최근 하차 기록을 남길 수 있게 구간·제목·시작 시각을 기억한다.
+    final String rideAlias = rideBook().alias(line.id, line.stations[from].name, line.stations[to].name);
+    final String rideLabel = rideAlias.isEmpty()
+        ? line.stations[from].name + " → " + line.stations[to].name : rideAlias;
+    rideBook().beginRide(
+        line.id, line.stations[from].name, line.stations[to].name, line.shortName, rideLabel, System.currentTimeMillis());
     requestNotifPermissionIfNeeded();
     toast("하차 카운트다운을 시작했습니다");
     postRender(250);
@@ -2787,6 +2934,8 @@ public final class MainActivity extends Activity {
     value = plan[1];
     String label = r.badge() + " · " + r.title();
     NextStopService.startTrip(this, label, r.estMinutes, stops, mode, value);
+    // v0.1.14: 버스 탑승도 하차 알림 기록(노선명=배지, 제목=승차 → 하차)으로 남긴다.
+    rideBook().beginRide("", "", "", r.badge(), r.title(), System.currentTimeMillis());
     requestNotifPermissionIfNeeded();
     toast("출발 · " + r.durationText() + " 카운트다운을 시작했습니다");
     postRender(250);
@@ -3154,6 +3303,10 @@ public final class MainActivity extends Activity {
     section(page, "ALERT · 하차 알림 동작", "영상 정지 · 진동 패턴 · 알림 소리 · 미리 알림", "하차 알림이 울릴 때 하는 일을 정합니다.");
     buildAlertCard(page);
     buildTestCard(page);
+    // v0.1.14: 배터리 최적화·백그라운드 제한 점검 카드(새 권한 없이 상태 확인 + 안전한 설정 화면 열기).
+    section(page, "BATTERY · 백그라운드 제한 점검", "배터리 최적화 · 백그라운드 제한",
+        "ColorOS·Android가 백그라운드 앱의 타이머를 늦추면 하차 알림이 늦거나 울리지 않을 수 있습니다. 지금 상태를 확인하고 허용 화면으로 바로 이동합니다.");
+    buildBatteryCard(page);
   }
 
   private void buildSettingsGpsGroup(LinearLayout page) {
@@ -3881,6 +4034,89 @@ public final class MainActivity extends Activity {
     if (lastAlightPauseText != null && !lastAlightPauseText.isEmpty()) {
       Views.caption(card, "최근 결과: " + lastAlightPauseText);
     }
+  }
+
+  // ---- BATTERY · 백그라운드 제한 점검 (v0.1.14)
+
+  /**
+   * v0.1.14: 배터리 최적화/백그라운드 제한 점검 카드.
+   * 새 권한 없이 PowerManager.isIgnoringBatteryOptimizations(내 패키지) · isPowerSaveMode ·
+   * ActivityManager.isBackgroundRestricted(API 28+)만 읽고, [배터리 최적화 설정 열기]는 권한이
+   * 필요 없는 설정 목록(ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)만 연다. 실패하면 앱 정보
+   * 화면으로 대신하고, 그것도 안 되면 토스트로 경로를 안내한다.
+   */
+  private void buildBatteryCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    Boolean ignoring = null;
+    boolean powerSave = false;
+    boolean backgroundRestricted = false;
+    try {
+      android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+      if (pm != null) {
+        try {
+          ignoring = pm.isIgnoringBatteryOptimizations(getPackageName()) ? Boolean.TRUE : Boolean.FALSE;
+        } catch (RuntimeException ignored) {
+        }
+        try {
+          powerSave = pm.isPowerSaveMode();
+        } catch (RuntimeException ignored) {
+        }
+      }
+    } catch (RuntimeException ignored) {
+    }
+    if (Build.VERSION.SDK_INT >= 28) {
+      try {
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) backgroundRestricted = am.isBackgroundRestricted();
+      } catch (RuntimeException ignored) {
+      }
+    }
+    final boolean attention = BatteryGuide.needsAttention(ignoring, powerSave, backgroundRestricted);
+    Views.cardHeaderBadge(card, "BATTERY",
+        tag(BatteryGuide.badge(ignoring, powerSave, backgroundRestricted),
+            attention ? R.color.op_warning : R.color.op_primary,
+            attention ? R.color.op_warning_container : R.color.op_primary_container),
+        "배터리 최적화 · 백그라운드 제한",
+        "기존 권한만으로 지금 상태를 확인합니다(새 권한 없음). 하차 알림 타이머가 백그라운드에서 밀리지 않게 점검하세요.");
+    Views.callout(card, attention ? Views.Tone.WARNING : Views.Tone.SUCCESS,
+        BatteryGuide.calloutTitle(ignoring, powerSave, backgroundRestricted),
+        BatteryGuide.advice(ignoring, powerSave, backgroundRestricted));
+    card.addView(Views.statusRow(card, "배터리 최적화 예외", ignoring, BatteryGuide.statusLabel(ignoring)),
+        new LinearLayout.LayoutParams(-1, -2));
+    card.addView(Views.statusRow(card, "절전 모드", !powerSave, powerSave ? "켜짐" : "꺼짐"),
+        new LinearLayout.LayoutParams(-1, -2));
+    card.addView(Views.statusRow(card, "백그라운드 제한", !backgroundRestricted, backgroundRestricted ? "제한됨" : "제한 없음"),
+        new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout btns = Views.actions(card);
+    Views.primaryButton(btns, "배터리 최적화 설정 열기", this::openBatteryOptimizationSettings);
+    Views.button(btns, "새로 확인", this::render);
+    Views.caption(card, BatteryGuide.pathHint());
+    Views.caption(card, "이 카드는 휴대폰 설정 앱에서 돌아올 때마다 새로 계산합니다.");
+  }
+
+  /**
+   * v0.1.14: 배터리 최적화 설정 목록 열기 — 별도 권한이 필요한 직접 요청 대화상자 대신 권한 없는
+   * 목록 화면(ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)을 연다.
+   * 그 화면을 처리하지 못하는 ROM에서는 앱 정보(ACTION_APPLICATION_DETAILS_SETTINGS)로 대신하고,
+   * 둘 다 실패하면 토스트로 경로를 안내한다.
+   */
+  private void openBatteryOptimizationSettings() {
+    try {
+      startActivity(new Intent(BatteryGuide.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+      return;
+    } catch (RuntimeException e) {
+      // 다음 대체 화면으로(ActivityNotFoundException 포함)
+    }
+    try {
+      Intent details = new Intent(BatteryGuide.ACTION_APPLICATION_DETAILS_SETTINGS,
+          Uri.parse("package:" + getPackageName()));
+      startActivity(details);
+      toast("배터리 최적화 화면을 열지 못해 앱 정보 화면을 열었습니다 — 배터리에서 '제한 없음'을 고르세요");
+      return;
+    } catch (RuntimeException e) {
+      // 다음 토스트(ActivityNotFoundException 포함)
+    }
+    toast("설정 화면을 열 수 없습니다 — 설정 › 앱 › NextStop › 배터리에서 '제한 없음'을 골라 주세요");
   }
 
   // ---- GPS

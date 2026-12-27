@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.13";
+  public static final String VERSION = "0.1.14";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -184,9 +184,12 @@ public final class AppUpdater {
     String[] pb = coreB.isEmpty() ? new String[0] : coreB.split("\\.");
     int n = Math.max(pa.length, pb.length);
     for (int i = 0; i < n; i++) {
-      int na = i < pa.length ? leadingInt(pa[i]) : 0;
-      int nb = i < pb.length ? leadingInt(pb[i]) : 0;
-      if (na != nb) return na < nb ? -1 : 1;
+      // v0.1.14: 숫자 부분은 ASCII 0~9만 읽고 자릿수 제한 없이 비교한다 — 예전 `Integer.parseInt`는
+      // 전각·아랍어 숫자("١٢")까지 받아들이고, int를 넘는 숫자(0.1.10000000000)를 0으로 꺾어 버렸다.
+      String na = i < pa.length ? leadingDigits(pa[i]) : "";
+      String nb = i < pb.length ? leadingDigits(pb[i]) : "";
+      int c = compareNumeric(na.isEmpty() ? "0" : na, nb.isEmpty() ? "0" : nb);
+      if (c != 0) return c < 0 ? -1 : 1;
     }
     boolean preA = hasPrerelease(va);
     boolean preB = hasPrerelease(vb);
@@ -275,15 +278,15 @@ public final class AppUpdater {
     return dash >= 0 ? noBuild.substring(dash + 1) : "";
   }
 
-  private static int leadingInt(String part) {
+  /**
+   * v0.1.14: 버전 부분의 앞쪽 ASCII 0~9 숫자만. 전각·아랍어 숫자(Character.isDigit)는 숫자로 보지 않는다.
+   * 길이 제한 없이 문자열로 돌려줘 {@link #compareNumeric}으로 자릿수·값을 비교한다(overflow 없음).
+   */
+  private static String leadingDigits(String part) {
+    if (part == null || part.isEmpty()) return "";
     int i = 0;
-    while (i < part.length() && Character.isDigit(part.charAt(i))) i++;
-    if (i == 0) return 0;
-    try {
-      return Integer.parseInt(part.substring(0, i));
-    } catch (NumberFormatException e) {
-      return 0;
-    }
+    while (i < part.length() && part.charAt(i) >= '0' && part.charAt(i) <= '9') i++;
+    return i == 0 ? "" : part.substring(0, i);
   }
 
   /** True when the automatic daily check should run now. */
@@ -770,24 +773,48 @@ public final class AppUpdater {
     }
 
     private Object number() {
+      // v0.1.14: RFC 8259 §6 숫자 문법 그대로 — `-? (0|[1-9][0-9]*) (\.[0-9]+)? ([eE][+-]?[0-9]+)?`.
+      // 예전에는 숫자 비슷한 글자를 모아 Long/Double 파서에 넘겨 `01`·`1.`·`.5`도 통과했다.
       int start = i;
-      while (i < s.length()) {
-        char c = s.charAt(i);
-        if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E') i++;
-        else break;
+      if (i < s.length() && s.charAt(i) == '-') i++;
+      if (i >= s.length()) throw new IllegalArgumentException("bad number at " + start);
+      char first = s.charAt(i);
+      if (first == '0') {
+        i++;
+        if (i < s.length() && isAsciiDigit(s.charAt(i))) throw new IllegalArgumentException("bad number at " + start);
+      } else if (first >= '1' && first <= '9') {
+        i++;
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      } else {
+        throw new IllegalArgumentException("unexpected char at " + start);
       }
-      if (start == i) throw new IllegalArgumentException("unexpected char at " + i);
+      boolean isInt = true;
+      if (i < s.length() && s.charAt(i) == '.') {
+        isInt = false;
+        i++;
+        if (i >= s.length() || !isAsciiDigit(s.charAt(i))) throw new IllegalArgumentException("bad number at " + start);
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      }
+      if (i < s.length() && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+        isInt = false;
+        i++;
+        if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) i++;
+        if (i >= s.length() || !isAsciiDigit(s.charAt(i))) throw new IllegalArgumentException("bad number at " + start);
+        while (i < s.length() && isAsciiDigit(s.charAt(i))) i++;
+      }
       String n = s.substring(start, i);
-      // v0.1.0: JSON 숫자는 '-' 또는 숫자로 시작한다. 앞의 '+'는 Long.parseLong이 받아 주므로 거절한다.
-      if (n.charAt(0) == '+') throw new IllegalArgumentException("bad number " + n);
       try {
-        if (n.indexOf('.') < 0 && n.indexOf('e') < 0 && n.indexOf('E') < 0) {
+        if (isInt) {
           return Long.valueOf(Long.parseLong(n));
         }
         return Double.valueOf(Double.parseDouble(n));
       } catch (NumberFormatException e) {
         throw new IllegalArgumentException("bad number " + n);
       }
+    }
+
+    private static boolean isAsciiDigit(char c) {
+      return c >= '0' && c <= '9';
     }
   }
 

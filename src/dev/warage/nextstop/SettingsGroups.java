@@ -125,13 +125,16 @@ public final class SettingsGroups {
   /**
    * 업데이트 묶음 요약: 현재가 최신이면 "v0.1.11 · 최신", 확인 전이면 "v0.1.11 · 확인 전",
    * 새 버전이 있으면 "v0.1.11 · 새 버전 v0.1.12".
+   * v0.1.14: 저장된 최신 버전이 현재보다 오래됐으면(예: 옆에서 더 새 APK를 설치한 직후) "새 버전"이라고
+   * 적지 않고 "최신"으로 본다 — 예전에는 문자열이 다르기만 하면 새 버전으로 보여 "새 버전 v0.1.10"처럼
+   * 거꾸로 안내했다.
    */
   public static String updateSubtitle(String currentVersion, String latestVersion) {
     String cur = cleanVersion(currentVersion);
     if (cur.isEmpty()) return "버전 정보 없음";
     String latest = cleanVersion(latestVersion);
     if (latest.isEmpty()) return "v" + cur + " · 확인 전";
-    if (!latest.equals(cur)) return "v" + cur + " · 새 버전 v" + latest;
+    if (AppUpdater.isNewer(cur, latest)) return "v" + cur + " · 새 버전 v" + latest;
     return "v" + cur + " · 최신";
   }
 

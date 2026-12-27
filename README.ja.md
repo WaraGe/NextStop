@@ -3,14 +3,21 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.13 リリースノート](docs/releases/v0.1.13.md) · [v0.1.12 リリースノート](docs/releases/v0.1.12.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.14 リリースノート](docs/releases/v0.1.14.md) · [v0.1.13 リリースノート](docs/releases/v0.1.13.md) · [v0.1.12 リリースノート](docs/releases/v0.1.12.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.13**（`versionCode 23`）。
+現在のバージョン：**v0.1.14**（`versionCode 24`）。
+
+> **v0.1.14 — ワンタップ通勤 · 最近の降車履歴 · バッテリー点検：通勤・帰宅ワンタップ（`CommuteShortcuts`）・最近の降車アラート履歴（`HistoryText`: 路線名・完了時刻・所要時間、最大10件、折りたたみカード・削除/全消去、JSONバックアップ対応）・バッテリー最適化/バックグラウンド制限の点検カード（`BatteryGuide`、新規権限なしで状態確認・許可画面を開く）・監査修正（`QuickFilter` 全角空白の検索、`AppUpdater` バージョン比較 `leadingDigits`、JSON数値 RFC 8259 `bad_json`、`SettingsGroups.updateSubtitle`）**
+> - **ワンタップ通勤（`CommuteShortcuts`）**: 地下鉄タブ最上部の1行に、よく使う最大2区間 — 出勤・退勤・帰宅ニックネーム優先 → ★お気に入り → 最近の順。1タップでカウントダウン開始。記録がなければ表示せず、360dpでは横スクロール。
+> - **最近の降車履歴（`HistoryText`）**: 降車アラートが鳴ると `NextStopService` が画面オフでも記録（路線名・完了時刻・所要時間、ローカル最大10件、日付またぎは `어제 23:58`/`오늘 00:03`）。折りたたみ時は最新1件の要約、展開すると個別 [삭제] と [기록 전체 지우기]（確認あり）。バックアップJSONの `"history"` 配列で書き出し/復元（旧バックアップと互換）。
+> - **バッテリー点検（`BatteryGuide`）**: 設定 › 降車アラート動作の中で `isIgnoringBatteryOptimizations`・`isPowerSaveMode`・`isBackgroundRestricted` を新規権限なしで読み、バッジ・コールアウト・状態行で案内。[배터리 최적화 설정 열기] は権限不要の一覧画面を開き、失敗時はアプリ情報、さらに失敗時はトースト。
+> - **監査修正**: `QuickFilter` が全角空白(U+3000)を区切りと見ず検索失敗、`AppUpdater` バージョン比較がアラビア数字・全角数字を受け入れ int 超過を0に切り捨て（`leadingDigits`）、JSONパーサーが `01`/`1.`/`.5` を通過（RFC 8259 → `bad_json`）、古い保存版にも「새 버전」を付けた `SettingsGroups.updateSubtitle`。
+> - **検証**: `sh tests/run-tests.sh`（**3807 checks**）、`zipalign -c 4`、`apksigner verify`（v3-only・既存キー）、`aapt dump badging`（versionCode 24、権限8個）。APK `NextStop-0.1.14.apk`（593,051 bytes · SHA-256 `556b45d4…d442ea0`）。
 
 > **v0.1.13 — パーサー防御・秘密鍵マスク・UI 仕上げ：`AppUpdater` が JSON の生の制御文字を拒否 · `DiagnosticLog` が PEM 秘密鍵ブロックをマスク（`PRIVATE_KEY_BLOCK`）· `UpdateProgress.percent` のオーバーフロー修正 · `UpdateProvider` が不可視の列名を破棄（`isBlankColumn`）· タブレットの縦ボタンをコンパクトなピルに（`UiScale.verticalButtonWidthSpec`）· ポップアップ表示中のフォント倍率変更を即時再計算（`refitActiveDialogText`）· カウントダウン時計の上限 1.2 倍 · `GlassDock` の null 安全なアクセシビリティ取得**
 > - **パーサーと安全**：`AppUpdater` の `JsonParser.string()` は RFC 8259 どおり、文字列内のエスケープされていない生の制御文字（U+0000..U+001F、`control char in string`）を拒否します。`DiagnosticLog.redactSensitive` は PEM 秘密鍵ブロック（RSA · EC · OPENSSH · ENCRYPTED · PGP、途中で切れたブロックは末尾まで）を最初に `[redacted]` に置き換え、`text()` の 80 単位の切り詰めは絵文字のサロゲートペアを分断しません。`UpdateProgress.percent` は非常に大きいバイト数で `done * 100` がオーバーフローして 0% を返していたのを修正し、`sanitizeProjection` は NBSP・全角スペース・BOM・幅ゼロ文字だけの列名も破棄します（`isBlankColumn`）。`summarizeBody` は孤立サロゲートを除き、`**` とバッククォートだけを剥がして駅名・路線名の `_` と `-` は残します。
@@ -56,9 +63,9 @@ Webhook を呼び出せます。
 
 | タブ | セクション | 機能 |
 | --- | --- | --- |
-| **地下鉄** | `RIDE` · `LINE` · `STATION` | **クイックスタート**（最近の乗車・★お気に入り・プリセット、ワンタップ開始・↔逆方向・**✎ ニックネーム**、**クイック検索・フィルター**（ニックネーム・駅名の部分一致、全体/★お気に入り/最近））、進行中のカウントダウン（残り時間・駅数・**到着予定 HH:MM**・**±1分/±2分 微調整**・一時停止/再開/取消）、7路線 166駅：釜山都市鉄道 1〜4号線、東海線（釜田–太和江）、釜山–金海軽電鉄、梁山線（老圃–北亭、**2026-12-31 開通予定**、2号線梁山中央延伸も開通予定表示）。乗車駅→降車駅の順にタップ、[↔ 出発・到着を入れ替え]、**路線別平均速度・乗換駅案内**、全路線の駅検索。 |
+| **地下鉄** | `RIDE` · `LINE` · `STATION` | **クイックスタート**（最近の乗車・★お気に入り・プリセット、ワンタップ開始・↔逆方向・**✎ ニックネーム**、**クイック検索・フィルター**（ニックネーム・駅名の部分一致、全体/★お気に入り/最近））、**ワンタップ通勤**（`CommuteShortcuts`: 出勤・退勤・帰宅ニックネーム優先 → ★お気に入り → 最近、最大2件をワンタップ開始）、**最近の降車アラート履歴**（`HistoryText`: 路線名・完了時刻・所要時間の要約、最大10件ローカル専用、個別削除/全消去、JSONバックアップに含む）、進行中のカウントダウン（残り時間・駅数・**到着予定 HH:MM**・**±1分/±2分 微調整**・一時停止/再開/取消）、7路線 166駅：釜山都市鉄道 1〜4号線、東海線（釜田–太和江）、釜山–金海軽電鉄、梁山線（老圃–北亭、**2026-12-31 開通予定**、2号線梁山中央延伸も開通予定表示）。乗車駅→降車駅の順にタップ、[↔ 出発・到着を入れ替え]、**路線別平均速度・乗換駅案内**、全路線の駅検索。 |
 | **バス** | `MY ROUTES` · `CURATED` · `REALTIME API` | マイ路線（追加/編集/削除、保存、重複防止、**マイ路線検索**（路線番号・停留所・種別・メモの部分一致））、厳選 15 路線 + フィルター **全体 / 釜山 / 梁山 / 市外** + **路線番号・停留所検索**（2026-12-26 確認、老圃 → 通度寺新坪/石渓の市外バス、老圃↔梁山市内の直通市外バスなしの案内を含む）、往復の市内バス10路線だけ **[↔ 逆方向]**、公共データポータル API キー保存フック（リアルタイム照会は未実装）、**JSON バックアップ・復元**（バックアップをコピー・貼り付けて復元、**ファイルへ書き出し・ファイルから読み込み**（SAF、追加権限なし、最大 4MB）、統合/上書き、schema 1、最大 2MB、詳細エラー案内）。 |
-| **連携・設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` · `APP` | iPhone ショートカット Webhook サーバー（ポート + インストールごとの秘密トークン + コピー用 URL + **ショートカット URL ヘルパー**（クイック降車地点・事前アラート選択 → 完成 URL のプレビューとコピー） + 5手順の韓国語ガイド、起動失敗理由の表示）、動画一時停止 / 振動・ポップアップ / **到着振動パターン**（標準・強め・長め・短め） / **通知音** / 事前アラート（1〜2駅前または N 分前）、`[降車アラート + 動画一時停止テスト]`、GPS 状態（GPS のない端末ではロック）、自動/ライト/ダークテーマ、Liquid Glass 透明度スライダー2本（ドック・カード 0〜100%）、起動アイコン5種、アプリ内アップデート（GitHub `WaraGe/NextStop`、SHA-256 検証）、**アプリ情報 · 診断**（バージョン·権限8個·166駅·15路線·マイ路線数 **要約バッジ**）。 |
+| **連携・設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` · `APP` | iPhone ショートカット Webhook サーバー（ポート + インストールごとの秘密トークン + コピー用 URL + **ショートカット URL ヘルパー**（クイック降車地点・事前アラート選択 → 完成 URL のプレビューとコピー） + 5手順の韓国語ガイド、起動失敗理由の表示）、動画一時停止 / 振動・ポップアップ / **到着振動パターン**（標準・強め・長め・短め） / **通知音** / 事前アラート（1〜2駅前または N 分前）、`[降車アラート + 動画一時停止テスト]`、GPS 状態（GPS のない端末ではロック）、自動/ライト/ダークテーマ、Liquid Glass 透明度スライダー2本（ドック・カード 0〜100%）、起動アイコン5種、**バッテリー最適化・バックグラウンド制限の点検カード**（`BatteryGuide`: 許可/省電力/制限の状態、許可画面を開く）、アプリ内アップデート（GitHub `WaraGe/NextStop`、SHA-256 検証）、**アプリ情報 · 診断**（バージョン·権限8個·166駅·15路線·マイ路線数 **要約バッジ**）。 |
 
 ## デザイン規則
 

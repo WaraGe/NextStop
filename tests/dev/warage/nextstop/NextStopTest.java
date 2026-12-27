@@ -114,6 +114,9 @@ public final class NextStopTest {
     v0113Security();
     v0113Ui();
     v0113Release();
+    v0114Features();
+    v0114Audit();
+    v0114Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -574,7 +577,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.13", ping.response.body.contains("\"version\":\"0.1.13\""));
+    ok("ping body reports version 0.1.14", ping.response.body.contains("\"version\":\"0.1.14\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -855,8 +858,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.13 / versionCode 23",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.13\"") && manifest.contains("android:versionCode=\"23\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.14 / versionCode 24",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.14\"") && manifest.contains("android:versionCode=\"24\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -891,8 +894,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.13", "0.1.13", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.13", "NextStop/0.1.13", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.14", "0.1.14", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.14", "NextStop/0.1.14", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1825,8 +1828,11 @@ public final class NextStopTest {
     ok("service remaining time/notification uses elapsedRealtime",
         service.contains("t.remainingMs(SystemClock.elapsedRealtime())"));
     ok("service elapsedRealtime call count >= 7", count(service, "SystemClock.elapsedRealtime()") >= 7);
-    eq("service wall clock only for gpsFixAt (2 occurrences)", 2, count(service, "System.currentTimeMillis()"));
-    eq("both wall clock uses are gpsFixAt", 2, count(service, "gpsFixAt = System.currentTimeMillis()"));
+    eq("service wall clock is only gpsFixAt plus the v0.1.14 alight-history timestamps (4 occurrences)", 4, count(service, "System.currentTimeMillis()"));
+    eq("gpsFixAt wall clock uses stay at 2", 2, count(service, "gpsFixAt = System.currentTimeMillis()"));
+    ok("the other two wall clock uses are the alight history record (countdown arrival + webhook alert)",
+        count(service, "completeRide(System.currentTimeMillis(), label, \"카운트다운 도착\")") == 1
+            && count(service, "recordExternalAlert(fLabel, fSource, System.currentTimeMillis())") == 1);
     ok("countdown arrival clock still uses remainingMs from service, not wall clock",
         main.contains("NextStopService.tripRemainingMs()") && !main.contains("RideCountdown(\""));
     String runner = read("src/dev/warage/nextstop/AlightRunner.java");
@@ -5003,7 +5009,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names the current version v0.1.13", read("tests/run-tests.sh").contains("NextStop v0.1.13"));
+    ok("tests/run-tests.sh header names the current version v0.1.14", read("tests/run-tests.sh").contains("NextStop v0.1.14"));
   }
 
   private static void v010Audit() {
@@ -6844,7 +6850,7 @@ public final class NextStopTest {
         backupFiles14.contains("public static boolean isBlankIgnoringBom(String text)"));
     ok("RouteStore and RideBook use the BOM-ignoring blank check for the corrupt-backup rule",
         read("src/dev/warage/nextstop/RouteStore.java").contains("!BackupFiles.isBlankIgnoringBom(raw) && routes.isEmpty()")
-            && count(read("src/dev/warage/nextstop/RideBook.java"), "!BackupFiles.isBlankIgnoringBom(raw)") == 2);
+            && count(read("src/dev/warage/nextstop/RideBook.java"), "!BackupFiles.isBlankIgnoringBom(raw)") == 3);
     MapStorage mem14 = new MapStorage();
     mem14.put(RouteStore.KEY, "\uFEFF");
     RouteStore rs14 = new RouteStore(mem14);
@@ -9648,10 +9654,10 @@ public final class NextStopTest {
     String rel = read("docs/releases/v0.1.12.md");
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
-    ok("manifest tracks the current versionCode 23 · versionName 0.1.13 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"23\"") && manifest.contains("android:versionName=\"0.1.13\"")
+    ok("manifest tracks the current versionCode 24 · versionName 0.1.14 (v0.1.12 moved on)",
+        manifest.contains("android:versionCode=\"24\"") && manifest.contains("android:versionName=\"0.1.14\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.13 (User-Agent NextStop/0.1.13)", "0.1.13", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.14 (User-Agent NextStop/0.1.14)", "0.1.14", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9931,10 +9937,10 @@ public final class NextStopTest {
     final String checkCount = "3616 체크";
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 23 · versionName 0.1.13 (and no stale 22)",
-        manifest.contains("android:versionCode=\"23\"") && manifest.contains("android:versionName=\"0.1.13\"")
-            && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.13 (User-Agent NextStop/0.1.13)", "0.1.13", AppUpdater.VERSION);
+    ok("manifest is versionCode 24 · versionName 0.1.14 (and no stale 23)",
+        manifest.contains("android:versionCode=\"24\"") && manifest.contains("android:versionName=\"0.1.14\"")
+            && !manifest.contains("android:versionCode=\"23\""));
+    eq("AppUpdater.VERSION is 0.1.14 (User-Agent NextStop/0.1.14)", "0.1.14", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9973,6 +9979,655 @@ public final class NextStopTest {
     ok("all 6 READMEs keep the v0.1.12 tokens (versionCode 22, docs/releases/v0.1.12.md, UiScale, NextStop-0.1.12.apk)", keepOld);
     ok("docs/SOURCES.md §28 and docs/BENCHMARK.md §24 record v0.1.13",
         read("docs/SOURCES.md").contains("## 28. v0.1.13") && read("docs/BENCHMARK.md").contains("## 24. v0.1.13"));
+  }
+
+  private static void v0114Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.14.md");
+    final String apkSha = "556b45d4ef41325962a7ce2000659bc43a7580f84a01f1596d757b34ed442ea0";
+    final String checkCount = "3807 체크";
+
+    System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
+    ok("manifest is versionCode 24 · versionName 0.1.14 (and no stale 23)",
+        manifest.contains("android:versionCode=\"24\"") && manifest.contains("android:versionName=\"0.1.14\"")
+            && !manifest.contains("android:versionCode=\"23\""));
+    eq("AppUpdater.VERSION is 0.1.14 (User-Agent NextStop/0.1.14)", "0.1.14", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.14", "NextStop/0.1.14", AppUpdater.USER_AGENT);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
+        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.14 as newer than 0.1.13 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.13", "0.1.14") && AppUpdater.isNewer("0.1.13", "v0.1.14")
+            && !AppUpdater.isNewer("0.1.14", "0.1.14") && AppUpdater.compareVersions("0.1.14", "0.1.13") > 0);
+    ok("apkFileName(0.1.14) is NextStop-0.1.14.apk", "NextStop-0.1.14.apk".equals(AppUpdater.apkFileName("0.1.14")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.14 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    ok("CHANGELOG has a v0.1.14 section before v0.1.13",
+        changelog.indexOf("## v0.1.14 —") >= 0 && changelog.indexOf("## v0.1.14 —") < changelog.indexOf("## v0.1.13 —"));
+    ok("CHANGELOG v0.1.14 names versionCode 24, CommuteShortcuts, HistoryText, BatteryGuide, QuickFilter, leadingDigits, bad_json and the check count",
+        changelog.contains("versionCode 24") && changelog.contains("CommuteShortcuts") && changelog.contains("HistoryText")
+            && changelog.contains("BatteryGuide") && changelog.contains("QuickFilter") && changelog.contains("leadingDigits")
+            && changelog.contains("bad_json") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.14.md names versionCode 24, v0.1.14, CommuteShortcuts, HistoryText, BatteryGuide, 8 permissions, the APK name and sha",
+        rel.contains("versionCode 24") && rel.contains("v0.1.14") && rel.contains("CommuteShortcuts") && rel.contains("HistoryText")
+            && rel.contains("BatteryGuide") && rel.contains("8개") && rel.contains("NextStop-0.1.14.apk") && rel.contains(apkSha));
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName = true, allDescribe = true, keepOld = true;
+    for (String f : readmes) {
+      String s = read(f);
+      if (!(s.contains("v0.1.14") && s.contains("versionCode 24") && s.contains("(docs/releases/v0.1.14.md)"))) allName = false;
+      if (!(s.contains("CommuteShortcuts") && s.contains("BatteryGuide") && s.contains("HistoryText") && s.contains("NextStop-0.1.14.apk"))) allDescribe = false;
+      if (!(s.contains("v0.1.13") && s.contains("versionCode 23") && s.contains("(docs/releases/v0.1.13.md)")
+          && s.contains("PRIVATE_KEY_BLOCK") && s.contains("NextStop-0.1.13.apk"))) keepOld = false;
+    }
+    ok("all 6 READMEs name v0.1.14 / versionCode 24 and link docs/releases/v0.1.14.md", allName);
+    ok("all 6 READMEs describe the v0.1.14 items (CommuteShortcuts, HistoryText, BatteryGuide) and the 0.1.14 APK", allDescribe);
+    ok("all 6 READMEs keep the v0.1.13 tokens (versionCode 23, docs/releases/v0.1.13.md, PRIVATE_KEY_BLOCK, NextStop-0.1.13.apk)", keepOld);
+    ok("docs/SOURCES.md §29 and docs/BENCHMARK.md §25 record v0.1.14",
+        read("docs/SOURCES.md").contains("## 29. v0.1.14") && read("docs/BENCHMARK.md").contains("## 25. v0.1.14"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.14 — commute shortcuts · trip history · battery guide
+
+  private static void v0114Features() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    String codec = read("src/dev/warage/nextstop/BackupCodec.java");
+    String manifest = read("AndroidManifest.xml");
+    TimeZone kst = TimeZone.getTimeZone("Asia/Seoul");
+    long t0 = 1_800_000_000_000L;
+
+    System.out.println("== v0.1.14 RideBook.HistoryEntry: validation, sanitize, duration");
+    ok("HistoryEntry constructor derives the label from/to when blank",
+        "서면 → 노포".equals(new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "", t0, t0 + 60000L).label));
+    ok("HistoryEntry caps long labels at 60 and line names at 24 code points",
+        new RideBook.HistoryEntry("1", "서면", "노포", "1호선", repeat("가", 80), t0, t0 + 1).label.length() == 60
+            && new RideBook.HistoryEntry("1", "서면", "노포", repeat("가", 40), "출근", t0, t0 + 1).lineName.length() == 24);
+    RideBook.HistoryEntry emb = new RideBook.HistoryEntry("1", "서면", "노포", "1호선", repeat("🚇", 70), t0, t0 + 1);
+    ok("HistoryEntry caps emoji labels by code points (well-formed UTF-16)",
+        emb.label.codePointCount(0, emb.label.length()) == 60 && wellFormedUtf16(emb.label));
+    RideBook.HistoryEntry h1 = new RideBook.HistoryEntry("1호선", " 서면 ", " 노포 ", "1호선", "출근", t0, t0 + 18 * 60000L);
+    ok("HistoryEntry canonicalizes lineId (1호선 → 1) and trims stations",
+        "1".equals(h1.lineId) && "서면".equals(h1.from) && "노포".equals(h1.to) && h1.subway() && !h1.generic());
+    ok("HistoryEntry duration is completedAt − startedAt", h1.durationMs() == 18 * 60000L);
+    ok("HistoryEntry generic entry has duration 0",
+        new RideBook.HistoryEntry("", "", "", "iPhone 단축어", "노포역", t0, t0).durationMs() == 0L);
+    ok("HistoryEntry invalid: same station, unknown line, started after completed, completed 0",
+        !new RideBook.HistoryEntry("1", "서면", "서면", "1호선", "x", t0, t0 + 1).valid()
+            && !new RideBook.HistoryEntry("9", "a", "b", "x", "y", t0, t0 + 1).valid()
+            && !new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "x", t0 + 10, t0).valid()
+            && !new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "x", t0, 0L).valid());
+    ok("HistoryEntry invalid when both label and lineName are blank",
+        !new RideBook.HistoryEntry("", "", "", "", "", t0, t0).valid()
+            && !new RideBook.HistoryEntry("", "", "", "알림", "", t0, t0).valid());
+    ok("HistoryEntry clamps negative timestamps to 0 and over-max to MAX_HISTORY_AT_MS",
+        new RideBook.HistoryEntry("", "", "", "알림", "역", -5, -1).completedAt == 0L
+            && new RideBook.HistoryEntry("", "", "", "알림", "역", Long.MAX_VALUE, Long.MAX_VALUE).completedAt == RideBook.MAX_HISTORY_AT_MS);
+    eq("sanitizeHistoryText collapses newlines/U+2028 to spaces and trims", "a b c", RideBook.sanitizeHistoryText("  a\nb\u2028c\t ", 60));
+    eq("sanitizeHistoryText removes C0 controls and lone surrogates", "ab", RideBook.sanitizeHistoryText("a\u0000\u0007\uD83Db", 60));
+    eq("sanitizeHistoryText keeps emoji pairs", "🚇 출근", RideBook.sanitizeHistoryText("🚇 출근", 60));
+    eq("sanitizeHistoryText caps at code points", 3, RideBook.sanitizeHistoryText(repeat("🚇", 5), 3).codePointCount(0, RideBook.sanitizeHistoryText(repeat("🚇", 5), 3).length()));
+    eq("sanitizeHistoryText null/blank → empty", "", RideBook.sanitizeHistoryText(null, 60) + RideBook.sanitizeHistoryText("  \n\t ", 60));
+
+    System.out.println("== v0.1.14 RideBook history: begin/complete (subway·bus·webhook), cap, delete/clear, persistence, corrupt backup");
+    MapStorage hMem = new MapStorage();
+    RideBook hBook = new RideBook(hMem);
+    ok("beginRide subway stores pending info", hBook.beginRide("1", "서면", "노포", "1호선", "출근", t0)
+        && hBook.pendingRide() != null && hBook.pendingRide().startedAt == t0 && "출근".equals(hBook.pendingRide().label));
+    RideBook.HistoryEntry done = hBook.completeRide(t0 + 18 * 60000L, "서면 · 서면 → 노포", "카운트다운 도착");
+    ok("completeRide uses pending subway info and computes duration", done != null && "1".equals(done.lineId)
+        && "서면".equals(done.from) && "노포".equals(done.to) && "1호선".equals(done.lineName) && "출근".equals(done.label)
+        && done.startedAt == t0 && done.completedAt == t0 + 18 * 60000L && done.durationMs() == 18 * 60000L && done.subway());
+    ok("completeRide clears pending (memory + storage)", hBook.pendingRide() == null && "".equals(hMem.map.get(RideBook.PENDING_KEY)));
+    ok("history persists and reloads from storage",
+        hBook.historyCount() == 1 && new RideBook(hMem).historyCount() == 1 && "출근".equals(new RideBook(hMem).history().get(0).label));
+    RideBook.HistoryEntry done2 = hBook.completeRide(t0 + 40 * 60000L, "노포역", "iPhone 단축어 · 1정거장 전");
+    ok("completeRide without pending records a generic alert (duration 0)",
+        done2 != null && done2.generic() && "노포역".equals(done2.label) && "iPhone 단축어 · 1정거장 전".equals(done2.lineName)
+            && done2.durationMs() == 0L && done2.startedAt == done2.completedAt);
+    ok("history list is newest first", hBook.history().get(0).completedAt == t0 + 40 * 60000L && "출근".equals(hBook.history().get(1).label));
+    ok("beginRide without alias derives from → to label", hBook.beginRide("2", "서면", "해운대", "2호선", "", t0 + 100 * 60000L)
+        && hBook.pendingRide() != null && "서면 → 해운대".equals(hBook.pendingRide().label));
+    RideBook.HistoryEntry ext = hBook.recordExternalAlert("해운대역", "iPhone 단축어", t0 + 103 * 60000L);
+    ok("recordExternalAlert keeps the running trip pending", ext != null && ext.generic() && hBook.pendingRide() != null
+        && "서면 → 해운대".equals(hBook.pendingRide().label) && hBook.historyCount() == 3);
+    RideBook.HistoryEntry sub2 = hBook.completeRide(t0 + 128 * 60000L, "x", "y");
+    ok("pending still completes after a webhook alert", sub2 != null && "2호선".equals(sub2.lineName) && "서면 → 해운대".equals(sub2.label)
+        && sub2.durationMs() == 28 * 60000L && hBook.pendingRide() == null);
+    ok("beginRide bus (no lineId) stores a generic pending", hBook.beginRide("", "", "", "부산 · 간선 1003", "노포 → 서면", t0 + 200 * 60000L)
+        && hBook.pendingRide() != null && hBook.pendingRide().generic());
+    RideBook.HistoryEntry busDone = hBook.completeRide(t0 + 225 * 60000L, "x", "y");
+    ok("bus pending completes with duration and badge as lineName", busDone != null && busDone.generic()
+        && "부산 · 간선 1003".equals(busDone.lineName) && "노포 → 서면".equals(busDone.label) && busDone.durationMs() == 25 * 60000L);
+    hBook.beginRide("1", "서면", "부전", "1호선", "출근", t0);
+    RideBook.HistoryEntry stale = hBook.completeRide(t0 + RideBook.PENDING_MAX_AGE_MS + 1L, "지각 알림", "카운트다운 도착");
+    ok("stale pending (>12h) falls back to generic and clears pending", stale != null && stale.generic()
+        && "지각 알림".equals(stale.label) && hBook.pendingRide() == null);
+    hBook.beginRide("1", "서면", "부전", "1호선", "출근", t0 + 1000L);
+    RideBook.HistoryEntry back = hBook.completeRide(t0 + 500L, "역행", "카운트다운 도착");
+    ok("clock moved backwards falls back to generic", back != null && back.generic() && "역행".equals(back.label));
+    ok("beginRide rejects invalid rides/hints", !hBook.beginRide("1", "서면", "서면", "1호선", "x", t0) && hBook.pendingRide() == null);
+
+    MapStorage capMem = new MapStorage();
+    RideBook capBook = new RideBook(capMem);
+    for (int i = 0; i < 13; i++) capBook.recordExternalAlert("정류장" + i, "iPhone 단축어", t0 + i * 60000L);
+    eq("history is capped at MAX_HISTORY (10)", RideBook.MAX_HISTORY, capBook.historyCount());
+    eq("newest entry kept first", "정류장12", capBook.history().get(0).label);
+    eq("oldest entries dropped", "정류장3", capBook.history().get(RideBook.MAX_HISTORY - 1).label);
+    ok("removeHistoryAt removes one entry and persists", capBook.removeHistoryAt(0) && capBook.historyCount() == 9
+        && "정류장11".equals(capBook.history().get(0).label) && new RideBook(capMem).historyCount() == 9);
+    ok("removeHistoryAt out of range returns false", !capBook.removeHistoryAt(-1) && !capBook.removeHistoryAt(99) && capBook.historyCount() == 9);
+    capBook.clearHistory();
+    ok("clearHistory empties and persists", capBook.historyCount() == 0 && new RideBook(capMem).historyCount() == 0);
+    capBook.recordExternalAlert("A", "B", t0 + 60000L);
+    capBook.togglePin("1", "서면", "노포", t0);
+    capBook.setAlias("1", "서면", "노포", "출근");
+    capBook.beginRide("1", "서면", "노포", "1호선", "출근", t0);
+    capBook.clearAll();
+    ok("clearAll clears rides, aliases, history and pending", capBook.size() == 0 && capBook.aliasCount() == 0
+        && capBook.historyCount() == 0 && capBook.pendingRide() == null);
+
+    MapStorage dupMem = new MapStorage();
+    RideBook dupBook = new RideBook(dupMem);
+    ok("importHistory accepts a valid subway entry", dupBook.importHistory("1", "서면", "노포", "1호선", "출근", t0, t0 + 600000L));
+    ok("importHistory duplicate returns true without adding twice",
+        dupBook.importHistory("1", "서면", "노포", "1호선", "출근", t0, t0 + 600000L) && dupBook.historyCount() == 1);
+    ok("importHistory rejects invalid entries", !dupBook.importHistory("1", "서면", "서면", "1호선", "x", t0, t0 + 1)
+        && !dupBook.importHistory("9", "a", "b", "x", "y", t0, t0 + 1) && !dupBook.importHistory("", "", "", "", "", t0, t0 + 1)
+        && !dupBook.importHistory("1", "서면", "노포", "1호선", "x", t0 + 10, t0) && dupBook.historyCount() == 1);
+    ok("importHistory accepts a generic alert", dupBook.importHistory("", "", "", "iPhone 단축어", "노포역", t0 + 700000L, t0 + 700000L)
+        && dupBook.historyCount() == 2);
+
+    String line = RouteCodec.enc("1") + "|" + RouteCodec.enc("서면") + "|" + RouteCodec.enc("노포") + "|" + RouteCodec.enc("1호선") + "|"
+        + RouteCodec.enc("출근") + "|" + (t0 + 1) + "|" + (t0 + 600001);
+    MapStorage ddMem = new MapStorage();
+    ddMem.map.put(RideBook.HISTORY_KEY, line + "\n" + line + "\nbad|line");
+    RideBook ddBook = new RideBook(ddMem);
+    ok("duplicate history lines collapse on load and bad lines are skipped without backup",
+        ddBook.historyCount() == 1 && "출근".equals(ddBook.history().get(0).label) && ddBook.historyBackupRaw() == null);
+    MapStorage corruptMem = new MapStorage();
+    corruptMem.map.put(RideBook.HISTORY_KEY, "garbage line\nbroken|x");
+    RideBook corruptBook = new RideBook(corruptMem);
+    ok("unparseable history raw is backed up and cleared",
+        corruptBook.historyCount() == 0 && "garbage line\nbroken|x".equals(corruptBook.historyBackupRaw()));
+    MapStorage bomMem = new MapStorage();
+    bomMem.map.put(RideBook.HISTORY_KEY, "\uFEFF");
+    ok("BOM-only history raw is not backed up", new RideBook(bomMem).historyCount() == 0 && new RideBook(bomMem).historyBackupRaw() == null);
+    MapStorage pendingBadMem = new MapStorage();
+    pendingBadMem.map.put(RideBook.PENDING_KEY, "not|a|pending");
+    ok("broken pending line is ignored", new RideBook(pendingBadMem).pendingRide() == null);
+
+    System.out.println("== v0.1.14 HistoryText: midnight-crossing dates, durations, summary");
+    Calendar c = Calendar.getInstance(kst);
+    c.clear(); c.set(2026, Calendar.DECEMBER, 27, 23, 58, 0);
+    long at2358 = c.getTimeInMillis();
+    c.clear(); c.set(2026, Calendar.DECEMBER, 28, 0, 5, 0);
+    long at0005 = c.getTimeInMillis();
+    eq("midnight crossing: 23:58 yesterday seen at 00:05 → 어제 23:58", "어제 23:58", HistoryText.when(at2358, at0005, kst));
+    eq("same day → 오늘 HH:MM", "오늘 00:35", HistoryText.when(at0005 + 30 * 60000L, at0005, kst));
+    c.clear(); c.set(2026, Calendar.FEBRUARY, 28, 23, 59, 0);
+    long feb28 = c.getTimeInMillis();
+    c.clear(); c.set(2026, Calendar.MARCH, 1, 0, 1, 0);
+    long mar1 = c.getTimeInMillis();
+    eq("month boundary: Feb 28 23:59 seen Mar 1 00:01 → 어제 23:59", "어제 23:59", HistoryText.when(feb28, mar1, kst));
+    c.clear(); c.set(2025, Calendar.DECEMBER, 31, 23, 59, 0);
+    long dec31 = c.getTimeInMillis();
+    c.clear(); c.set(2026, Calendar.JANUARY, 1, 0, 1, 0);
+    long jan1 = c.getTimeInMillis();
+    eq("yesterday across the year boundary is still 어제", "어제 23:59", HistoryText.when(dec31, jan1, kst));
+    c.clear(); c.set(2025, Calendar.DECEMBER, 30, 22, 15, 0);
+    eq("a different year → yyyy년 M월 D일 HH:MM", "2025년 12월 30일 22:15", HistoryText.when(c.getTimeInMillis(), jan1, kst));
+    c.clear(); c.set(2026, Calendar.DECEMBER, 25, 18, 40, 0);
+    eq("same year earlier → M월 D일 HH:MM", "12월 25일 18:40", HistoryText.when(c.getTimeInMillis(), at0005, kst));
+    c.clear(); c.set(2026, Calendar.DECEMBER, 28, 0, 5, 0);
+    eq("future completion falls back to the date (no 오늘/어제)", "12월 28일 00:05", HistoryText.when(c.getTimeInMillis(), at2358, kst));
+    ok("zero/negative time → 시각 미상", HistoryText.UNKNOWN_WHEN.equals(HistoryText.when(0L, at0005, kst))
+        && HistoryText.UNKNOWN_WHEN.equals(HistoryText.when(-5L, at0005, kst)));
+    TimeZone utc = TimeZone.getTimeZone("UTC");
+    c = Calendar.getInstance(utc);
+    c.clear(); c.set(2026, Calendar.DECEMBER, 27, 15, 30, 0);
+    long utc1530 = c.getTimeInMillis();
+    ok("the same instant is 오늘 00:30 in KST but 오늘 15:30 in UTC (tz-aware day)",
+        "오늘 00:30".equals(HistoryText.when(utc1530, utc1530 + 5 * 60000L, kst))
+            && "오늘 15:30".equals(HistoryText.when(utc1530, utc1530 + 5 * 60000L, utc)));
+    eq("null timezone uses the device default", HistoryText.when(utc1530, utc1530, TimeZone.getDefault()), HistoryText.when(utc1530, utc1530, null));
+    eq("duration 0/negative → empty (unknown)", "", HistoryText.duration(0L) + HistoryText.duration(-5L));
+    ok("duration under a minute → 1분 미만", "1분 미만".equals(HistoryText.duration(30000L)) && "1분 미만".equals(HistoryText.duration(59999L)));
+    eq("duration 60s → 약 1분", "약 1분", HistoryText.duration(60000L));
+    eq("duration 18m → 약 18분", "약 18분", HistoryText.duration(18 * 60000L));
+    eq("duration 1m30s rounds to 약 2분", "약 2분", HistoryText.duration(90000L));
+    eq("duration 59m30s rounds up to 약 1시간", "약 1시간", HistoryText.duration(59 * 60000L + 30000L));
+    eq("duration 65m → 약 1시간 5분", "약 1시간 5분", HistoryText.duration(65 * 60000L));
+    eq("duration 100h caps at 약 24시간", "약 24시간", HistoryText.duration(100L * 3600L * 1000L));
+    c = Calendar.getInstance(kst);
+    c.clear(); c.set(2026, Calendar.DECEMBER, 28, 8, 0, 0);
+    long start8 = c.getTimeInMillis();
+    long end818 = start8 + 18 * 60000L;
+    long now900 = start8 + 60 * 60000L;
+    RideBook.HistoryEntry hSub = new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "출근", start8, end818);
+    eq("HistoryText.line: 노선명 · 완료 시각 · 소요 시간", "1호선 · 오늘 08:18 · 약 18분", HistoryText.line(hSub, now900, kst));
+    RideBook.HistoryEntry hGen = new RideBook.HistoryEntry("", "", "", "iPhone 단축어", "노포역", end818, end818);
+    eq("HistoryText.line generic has no duration", "iPhone 단축어 · 오늘 08:18", HistoryText.line(hGen, now900, kst));
+    eq("HistoryText.line null → empty", "", HistoryText.line(null, now900, kst));
+    List<RideBook.HistoryEntry> two = new ArrayList<>();
+    two.add(hSub);
+    two.add(hGen);
+    eq("HistoryText.summary: count + latest + line", "총 2건 · 최근 출근 · 1호선 · 오늘 08:18 · 약 18분", HistoryText.summary(two, now900, kst));
+    eq("HistoryText.summary empty list → guidance", HistoryText.EMPTY_SUMMARY, HistoryText.summary(new ArrayList<RideBook.HistoryEntry>(), now900, kst));
+    eq("HistoryText.summary null → guidance", HistoryText.EMPTY_SUMMARY, HistoryText.summary(null, now900, kst));
+    eq("HistoryText.describe: index + label + line + delete hint",
+        "기록 1 · 출근 · 1호선 · 오늘 08:18 · 약 18분 · 삭제 버튼으로 이 기록을 지웁니다", HistoryText.describe(0, hSub, now900, kst));
+    ok("history subtitle fits one 360dp card line at 14sp × 1.2x",
+        UiScale.textWidthDp("1호선 · 오늘 08:18 · 약 1시간 5분", UiScale.BODY_SP, UiScale.BUTTON_MAX_FONT_SCALE) <= NarrowLayout.cardContentWidthDp(360));
+
+    System.out.println("== v0.1.14 CommuteShortcuts: alias first, then pinned top, then recent top (max 2)");
+    MapStorage csMem = new MapStorage();
+    RideBook cs = new RideBook(csMem);
+    ok("empty / null ride book → no shortcuts", CommuteShortcuts.picks(cs).isEmpty() && CommuteShortcuts.picks(null).isEmpty());
+    cs.record("1", "서면", "노포", t0 + 1000L);
+    cs.record("2", "서면", "해운대", t0 + 2000L);
+    cs.record("yangsan", "노포", "양산중앙", t0 + 3000L);
+    List<RideBook.Ride> p1 = CommuteShortcuts.picks(cs);
+    ok("three recents → newest two, newest first", p1.size() == 2 && "노포".equals(p1.get(0).from) && "양산중앙".equals(p1.get(0).to)
+        && "서면".equals(p1.get(1).from) && "해운대".equals(p1.get(1).to));
+    eq("label without alias is from → to", "서면 → 해운대", CommuteShortcuts.label(p1.get(1), ""));
+    cs.setAlias("1", "서면", "노포", "출근길");
+    List<RideBook.Ride> p2 = CommuteShortcuts.picks(cs);
+    ok("commute alias jumps ahead of newer recents", p2.size() == 2 && "서면".equals(p2.get(0).from) && "노포".equals(p2.get(0).to)
+        && CommuteShortcuts.label(p2.get(0), cs.alias("1", "서면", "노포")).equals("출근길"));
+    cs.togglePin("2", "서면", "해운대", t0 + 5000L);
+    List<RideBook.Ride> p3 = CommuteShortcuts.picks(cs);
+    ok("★ pinned fills the second slot after the commute alias", p3.size() == 2 && "1".equals(p3.get(0).lineId) && "2".equals(p3.get(1).lineId));
+    cs.setAlias("yangsan", "노포", "양산중앙", "야간 귀가");
+    List<RideBook.Ride> p4 = CommuteShortcuts.picks(cs);
+    ok("two commute aliases → both picked in quick-list order (yangsan recent newest first, then 1)", p4.size() == 2
+        && "yangsan".equals(p4.get(0).lineId) && "1".equals(p4.get(1).lineId));
+    cs.setAlias("1", "서면", "노포", "주말 나들이");
+    cs.setAlias("yangsan", "노포", "양산중앙", "");
+    List<RideBook.Ride> p5 = CommuteShortcuts.picks(cs);
+    ok("non-commute aliases (주말 나들이) do not count — pinned top first, then newest recent", p5.size() == 2
+        && "2".equals(p5.get(0).lineId) && p5.get(0).pinned && "yangsan".equals(p5.get(1).lineId));
+    cs.clearAll();
+    cs.togglePin("1", "서면", "노포", t0 + 100L);
+    cs.togglePin("2", "서면", "해운대", t0 + 200L);
+    cs.record("yangsan", "노포", "양산중앙", t0 + 300L);
+    List<RideBook.Ride> p6 = CommuteShortcuts.picks(cs);
+    ok("pinned (newest first) are picked before recents", p6.size() == 2 && "2".equals(p6.get(0).lineId) && "1".equals(p6.get(1).lineId));
+    ok("isCommuteAlias words", CommuteShortcuts.isCommuteAlias("출근") && CommuteShortcuts.isCommuteAlias(" 출근길 ")
+        && CommuteShortcuts.isCommuteAlias("퇴근") && CommuteShortcuts.isCommuteAlias("야간 귀가") && CommuteShortcuts.isCommuteAlias("등교")
+        && CommuteShortcuts.isCommuteAlias("하교") && CommuteShortcuts.isCommuteAlias("복귀") && !CommuteShortcuts.isCommuteAlias("회사")
+        && !CommuteShortcuts.isCommuteAlias("") && !CommuteShortcuts.isCommuteAlias(null));
+    RideBook.Ride ride1 = new RideBook.Ride("1", "서면", "노포", true, 0L);
+    eq("description with alias", "출근 · 1호선 서면 → 노포 하차 알림 바로 시작", CommuteShortcuts.description(ride1, "출근", "1호선"));
+    eq("description without alias avoids repeating the route", "서면 → 노포 · 1호선 하차 알림 바로 시작", CommuteShortcuts.description(ride1, "", "1호선"));
+    eq("description null ride → empty", "", CommuteShortcuts.description(null, "출근", "1호선"));
+    ok("commute bar source: compact one-row card, one-tap start via startSubwayTrip, horizontal scroll",
+        main.contains("private void buildCommuteBar(LinearLayout page)") && main.contains("CommuteShortcuts.picks(rideBook())")
+            && main.contains("card.setPadding(dp(20), dp(10), dp(20), dp(10));")
+            && main.contains("() -> startSubwayTrip(line, ride.fromIndex(), ride.toIndex())")
+            && main.contains("CommuteShortcuts.label(ride, rideAlias)") && main.contains("CommuteShortcuts.description(ride, rideAlias, line.shortName)"));
+    ok("subway page puts the commute bar before quick start, history card after idle card (quick start pair kept)",
+        main.contains("buildQuickStartCard(page);\n      buildIdleTripCard(page);")
+            && main.contains("buildCommuteBar(page);\n      buildQuickStartCard(page);")
+            && main.contains("buildIdleTripCard(page);\n      buildTripHistoryCard(page);"));
+
+    System.out.println("== v0.1.14 Trip history card + service recording source contracts");
+    ok("history card: collapsible, per-entry 삭제, 전체 지우기 confirmation via the shared glass dialog (no new Dialog)",
+        main.contains("private void buildTripHistoryCard(LinearLayout page)") && main.contains("HistoryText.summary(entries, now, tz)")
+            && main.contains("addHistoryRow(card, i, entries.get(i), now, tz)") && main.contains("HistoryText.line(e, now, tz)")
+            && main.contains("private void confirmClearHistory()") && main.contains("rideBook().clearHistory();")
+            && main.contains("rideBook().removeHistoryAt(index)") && main.contains("HistoryText.describe(index, e, now, tz)")
+            && count(main, "new Dialog(this)") == 4 && count(main, "presentDialog(dialog);") == 4);
+    ok("history card: long labels capped to two lines with ellipsis (360dp safety)",
+        main.contains("title.setMaxLines(2);\n    title.setEllipsize(TextUtils.TruncateAt.END);"));
+    ok("history expanded state survives rotation via the instance-state bundle",
+        main.contains("private boolean historyExpanded;") && main.contains("historyExpanded = state.getBoolean(\"historyExpanded\", false);")
+            && main.contains("out.putBoolean(\"historyExpanded\", historyExpanded);"));
+    ok("render reloads history saved by the service", main.contains("if (rides != null) rides.reloadHistory();"));
+    ok("trip starts remember the route for history (subway + bus)",
+        count(main, "rideBook().beginRide(") == 2 && main.contains("line.id, line.stations[from].name, line.stations[to].name, line.shortName, rideLabel, System.currentTimeMillis()")
+            && main.contains("rideBook().beginRide(\"\", \"\", \"\", r.badge(), r.title(), System.currentTimeMillis())"));
+    ok("service records history at alight even when the screen is off (countdown + webhook) and clears pending on cancel",
+        service.contains("private static final String PREFS_RIDES = \"rides\";") && service.contains("private RideBook rideBookForHistory()")
+            && service.contains("completeRide(System.currentTimeMillis(), label, \"카운트다운 도착\")")
+            && service.contains("recordExternalAlert(fLabel, fSource, System.currentTimeMillis())")
+            && service.contains("rideBookForHistory().cancelPendingRide();"));
+    ok("MainActivity and service share the same rides preferences name", main.contains("private static final String PREFS_RIDES = \"rides\";"));
+
+    System.out.println("== v0.1.14 BackupCodec: history export/parse/apply/validation/signature (v0.1.13 backups still parse)");
+    MapStorage bhMem = new MapStorage();
+    RideBook bhBook = new RideBook(bhMem);
+    bhBook.beginRide("1", "서면", "노포", "1호선", "출근", t0);
+    bhBook.completeRide(t0 + 18 * 60000L, "x", "y");
+    bhBook.recordExternalAlert("노포역", "iPhone 단축어 · 1정거장 전", t0 + 50 * 60000L);
+    String hJson = BackupCodec.exportJson(new RouteStore(new MapStorage()), bhBook, 1766700000000L);
+    ok("exportJson includes the history section with subway + generic entries",
+        hJson.contains("\"history\":[{") && hJson.contains("\"label\":\"출근\"") && hJson.contains("\"lineName\":\"1호선\"")
+            && hJson.contains("\"startedAt\":" + t0) && hJson.contains("\"completedAt\":" + (t0 + 18 * 60000L))
+            && hJson.contains("\"label\":\"노포역\""));
+    ok("legacy list export writes an empty history array", BackupCodec.exportJson(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), 5L).endsWith("],\"history\":[]}"));
+    BackupCodec.Result hp = BackupCodec.parse(hJson);
+    ok("parse reads history and appends it to the summary", hp.ok && hp.parsed.history.size() == 2 && hp.parsed.skippedHistory == 0
+        && hp.parsed.summary().equals("노선 0개 · 구간 0개 · 별칭 0개 · 기록 2개") && hp.message.contains("기록 2개"));
+    ok("parsed history is newest first and keeps subway fields/duration",
+        hp.parsed.history.get(0).generic() && "노포역".equals(hp.parsed.history.get(0).label)
+            && hp.parsed.history.get(1).subway() && "출근".equals(hp.parsed.history.get(1).label)
+            && hp.parsed.history.get(1).durationMs() == 18 * 60000L && "1호선".equals(hp.parsed.history.get(1).lineName));
+    BackupCodec.Result oldP = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[]}");
+    ok("v0.1.13 backup without history still parses to empty history with the old summary",
+        oldP.ok && oldP.parsed.history.isEmpty() && "노선 0개 · 구간 0개 · 별칭 0개".equals(oldP.parsed.summary()));
+    BackupCodec.Result urlP = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[]}");
+    ok("old backup exported by the app (no history key) round-trips unchanged",
+        urlP.ok && BackupCodec.exportJson(new RouteStore(new MapStorage()), new RideBook(new MapStorage()), 0L).contains("\"history\":[]"));
+    RouteStore ahR = new RouteStore(new MapStorage());
+    MapStorage ahMem = new MapStorage();
+    RideBook ahB = new RideBook(ahMem);
+    ahB.recordExternalAlert("이전 기록", "알림", t0 + 1L);
+    BackupCodec.Result appliedH = BackupCodec.apply(hp.parsed, BackupCodec.Mode.OVERWRITE, ahR, ahB);
+    ok("OVERWRITE restores history and clears the old entries",
+        appliedH.ok && appliedH.historyImported == 2 && ahB.historyCount() == 2 && "노포역".equals(ahB.history().get(0).label)
+            && ahB.history().get(1).subway() && "출근".equals(ahB.history().get(1).label) && ahB.history().get(1).durationMs() == 18 * 60000L
+            && !"이전 기록".equals(ahB.history().get(0).label + ahB.history().get(1).label));
+    BackupCodec.Result mergeH = BackupCodec.apply(hp.parsed, BackupCodec.Mode.MERGE, ahR, ahB);
+    ok("MERGE dedupes identical history entries (counts once, no duplicates)", mergeH.ok && mergeH.historyImported == 2 && ahB.historyCount() == 2);
+    eq("export → overwrite → export is byte-identical with history", hJson, BackupCodec.exportJson(ahR, ahB, 1766700000000L));
+    String sigH = BackupCodec.backupSignature(new RouteStore(new MapStorage()), bhBook);
+    ok("store signature matches SHA-256(SIGNATURE_DOMAIN + exportJson with history)",
+        sigH.equals(sha256(BackupCodec.SIGNATURE_DOMAIN + BackupCodec.exportJson(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+            new ArrayList<RideBook.AliasEntry>(), bhBook.history(), 0L)))
+            && sigH.equals(BackupCodec.backupSignature(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+                new ArrayList<RideBook.AliasEntry>(), bhBook.history())));
+    MapStorage bhMem2 = new MapStorage();
+    RideBook bhBook2 = new RideBook(bhMem2);
+    bhBook2.beginRide("1", "서면", "노포", "1호선", "출근", t0);
+    bhBook2.completeRide(t0 + 19 * 60000L, "x", "y");
+    bhBook2.recordExternalAlert("노포역", "iPhone 단축어 · 1정거장 전", t0 + 50 * 60000L);
+    ok("a different history duration changes the backup signature",
+        !sigH.equals(BackupCodec.backupSignature(new RouteStore(new MapStorage()), bhBook2)));
+    ok("empty-history 3-arg signature equals the 4-arg history signature (old signature values unchanged)",
+        BackupCodec.backupSignature(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(), new ArrayList<RideBook.AliasEntry>())
+            .equals(BackupCodec.backupSignature(new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+                new ArrayList<RideBook.AliasEntry>(), new ArrayList<RideBook.HistoryEntry>())));
+    eq("history must be an array → bad_section", "bad_section", BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"history\":\"x\"}").code);
+    eq("history object → bad_section field history", "history", BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"history\":{}}").field);
+    BackupCodec.Result btH = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"history\":[{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\","
+        + "\"lineName\":\"1호선\",\"label\":\"출근\",\"startedAt\":{},\"completedAt\":1}]}");
+    ok("history field object → bad_type history[0].startedAt", !btH.ok && "bad_type".equals(btH.code) && "history[0].startedAt".equals(btH.field));
+    BackupCodec.Result btLabel = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"history\":[{\"label\":123,\"completedAt\":1}]}");
+    ok("history label number → bad_type history[0].label", !btLabel.ok && "bad_type".equals(btLabel.code) && "history[0].label".equals(btLabel.field));
+    String mixedHistory = "{\"app\":\"NextStop\",\"schema\":1,\"history\":["
+        + "{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"lineName\":\"1호선\",\"label\":\"출근\",\"startedAt\":" + t0 + ",\"completedAt\":" + (t0 + 60000L) + "},"
+        + "{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"서면\",\"lineName\":\"1호선\",\"label\":\"x\",\"completedAt\":5},"
+        + "{\"lineId\":\"9\",\"from\":\"a\",\"to\":\"b\",\"lineName\":\"x\",\"label\":\"y\",\"completedAt\":5},"
+        + "{\"lineId\":\"1\",\"from\":\"서면\",\"to\":\"노포\",\"lineName\":\"1호선\",\"label\":\"x\",\"startedAt\":20,\"completedAt\":10},"
+        + "{\"lineId\":\"\",\"from\":\"\",\"to\":\"\",\"lineName\":\"iPhone 단축어\",\"label\":\"노포역\",\"completedAt\":7},"
+        + "{\"lineId\":\"\",\"from\":\"\",\"to\":\"\",\"lineName\":\"iPhone 단축어\",\"label\":\"\",\"completedAt\":7},"
+        + "{\"completedAt\":0},"
+        + "\"not an object\""
+        + "]}";
+    BackupCodec.Result mh = BackupCodec.parse(mixedHistory);
+    ok("mixed history keeps 2 valid entries, skips 6 and says so", mh.ok && mh.parsed.history.size() == 2 && mh.parsed.skippedHistory == 6
+        && mh.parsed.skippedTotal() == 6 && mh.message.contains("기록 6") && mh.parsed.summary().contains("기록 2개")
+        && mh.parsed.history.get(0).subway() && mh.parsed.history.get(1).generic() && "노포역".equals(mh.parsed.history.get(1).label));
+    String histCap = "{\"app\":\"NextStop\",\"schema\":1,\"history\":[";
+    StringBuilder hc = new StringBuilder(histCap);
+    for (int i = 0; i < BackupCodec.MAX_PARSED_HISTORY + 2; i++) {
+      if (i > 0) hc.append(',');
+      hc.append("{\"lineId\":\"\",\"from\":\"\",\"to\":\"\",\"lineName\":\"알림\",\"label\":\"역").append(i).append("\",\"completedAt\":").append(t0 + i).append('}');
+    }
+    hc.append("]}");
+    BackupCodec.Result capH = BackupCodec.parse(hc.toString());
+    ok("history parse caps at MAX_PARSED_HISTORY and reports skipped",
+        capH.ok && capH.parsed.history.size() == BackupCodec.MAX_PARSED_HISTORY && capH.parsed.skippedHistory == 2
+            && capH.message.contains("하차 기록이 너무 많아"));
+    RideBook.HistoryEntry badStart = new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "출근", 20L, 10L);
+    BackupCodec.Parsed badHParsed = new BackupCodec.Parsed(1, 0L, new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), Collections.singletonList(badStart), 0, 0, 0, 0, "");
+    BackupCodec.Result badHApply = BackupCodec.apply(badHParsed, BackupCodec.Mode.MERGE, new RouteStore(new MapStorage()), new RideBook(new MapStorage()));
+    ok("validateForApply rejects startedAt > completedAt → history[0].startedAt",
+        !badHApply.ok && "invalid_entry".equals(badHApply.code) && "history[0].startedAt".equals(badHApply.field));
+    BackupCodec.Parsed nullH = new BackupCodec.Parsed(1, 0L, new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), Collections.<RideBook.HistoryEntry>singletonList(null), 0, 0, 0, 0, "");
+    ok("null history entry → invalid_entry history[0] (store untouched)",
+        "history[0]".equals(BackupCodec.apply(nullH, BackupCodec.Mode.MERGE, new RouteStore(new MapStorage()), new RideBook(new MapStorage())).field));
+    List<RideBook.HistoryEntry> tooManyH = new ArrayList<>();
+    for (int i = 0; i < BackupCodec.MAX_PARSED_HISTORY + 1; i++) tooManyH.add(new RideBook.HistoryEntry("", "", "", "알림", "역" + i, t0 + i, t0 + i));
+    BackupCodec.Parsed manyH = new BackupCodec.Parsed(1, 0L, new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), tooManyH, 0, 0, 0, 0, "");
+    ok("too many history entries → invalid_entry history",
+        "history".equals(BackupCodec.apply(manyH, BackupCodec.Mode.MERGE, new RouteStore(new MapStorage()), new RideBook(new MapStorage())).field));
+    MapStorage capApplyMem = new MapStorage();
+    RideBook capApplyBook = new RideBook(capApplyMem);
+    List<RideBook.HistoryEntry> eleven = new ArrayList<>();
+    for (int i = 0; i < 11; i++) eleven.add(new RideBook.HistoryEntry("", "", "", "알림", "역" + i, t0 + i * 1000L, t0 + i * 1000L));
+    BackupCodec.Parsed elevenParsed = new BackupCodec.Parsed(1, 0L, new ArrayList<BusRoute>(), new ArrayList<RideBook.Ride>(),
+        new ArrayList<RideBook.AliasEntry>(), eleven, 0, 0, 0, 0, "");
+    BackupCodec.Result elevenApplied = BackupCodec.apply(elevenParsed, BackupCodec.Mode.OVERWRITE, new RouteStore(new MapStorage()), capApplyBook);
+    ok("applying 11 history entries keeps the newest 10 (oldest trimmed)",
+        elevenApplied.ok && capApplyBook.historyCount() == 10 && elevenApplied.historyImported == 10 && "역10".equals(capApplyBook.history().get(0).label)
+            && "역1".equals(capApplyBook.history().get(9).label) && elevenApplied.message.contains("기록 1"));
+    ok("BackupCodec history code defines the new constants without Android imports",
+        codec.contains("public static final int MAX_PARSED_HISTORY") && codec.contains("public final List<RideBook.HistoryEntry> history;")
+            && codec.contains("public final int historyImported;") && !codec.contains("import android"));
+
+    System.out.println("== v0.1.14 BatteryGuide: battery optimisation / background restriction card (no new permissions)");
+    eq("statusLabel", "허용됨/제한 대상/확인 불가", BatteryGuide.statusLabel(Boolean.TRUE) + "/" + BatteryGuide.statusLabel(Boolean.FALSE) + "/" + BatteryGuide.statusLabel(null));
+    ok("needsAttention: allowed+no power save → false; otherwise true",
+        !BatteryGuide.needsAttention(Boolean.TRUE, false, false) && BatteryGuide.needsAttention(Boolean.TRUE, true, false)
+            && BatteryGuide.needsAttention(Boolean.TRUE, false, true) && BatteryGuide.needsAttention(Boolean.FALSE, false, false)
+            && BatteryGuide.needsAttention(null, false, false));
+    eq("badge: allowed", "허용됨", BatteryGuide.badge(Boolean.TRUE, false, false));
+    eq("badge: restricted", "제한될 수 있음", BatteryGuide.badge(Boolean.FALSE, false, false));
+    eq("badge: allowed + power save", "허용 · 절전 켜짐", BatteryGuide.badge(Boolean.TRUE, true, false));
+    eq("badge: allowed + background restricted", "허용 · 제한 켜짐", BatteryGuide.badge(Boolean.TRUE, false, true));
+    eq("badge: unknown", "확인 불가", BatteryGuide.badge(null, false, false));
+    ok("calloutTitle warns when attention is needed and reassures when allowed",
+        BatteryGuide.calloutTitle(Boolean.FALSE, false, false).contains("늦춰질 수 있습니다")
+            && BatteryGuide.calloutTitle(Boolean.TRUE, false, false).contains("유지됩니다")
+            && BatteryGuide.calloutTitle(Boolean.TRUE, false, false).equals(BatteryGuide.calloutTitle(null, false, false)) == false);
+    ok("advice: not allowed explains both settings paths and the button",
+        BatteryGuide.advice(Boolean.FALSE, false, false).contains("배터리 최적화 대상") && BatteryGuide.advice(Boolean.FALSE, false, false).contains("제한 없음")
+            && BatteryGuide.advice(Boolean.FALSE, false, false).contains("[배터리 최적화 설정 열기]"));
+    ok("advice: allowed + power save mentions 절전 모드", BatteryGuide.advice(Boolean.TRUE, true, false).contains("절전 모드"));
+    ok("advice: allowed + background restriction mentions 백그라운드 제한", BatteryGuide.advice(Boolean.TRUE, false, true).contains("백그라운드 제한"));
+    ok("advice: both extras mentioned together", BatteryGuide.advice(Boolean.TRUE, true, true).contains("절전 모드와 백그라운드 제한"));
+    ok("advice: allowed and clear says it stays allowed", BatteryGuide.advice(Boolean.TRUE, false, false).contains("허용되어 있습니다"));
+    ok("advice: unknown tells how to check by hand", BatteryGuide.advice(null, false, false).contains("읽을 수 없습니다"));
+    ok("pathHint names ColorOS and 제한 없음", BatteryGuide.pathHint().contains("ColorOS") && BatteryGuide.pathHint().contains("제한 없음"));
+    ok("BatteryGuide intent constants equal the Android Settings actions (list + app details only)",
+        "android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS".equals(BatteryGuide.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            && "android.settings.APPLICATION_DETAILS_SETTINGS".equals(BatteryGuide.ACTION_APPLICATION_DETAILS_SETTINGS));
+    String bgSrc = read("src/dev/warage/nextstop/BatteryGuide.java");
+    ok("BatteryGuide is pure Java and never references the permission-gated direct request dialog",
+        !bgSrc.contains("import android") && !bgSrc.contains("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"));
+    ok("manifest still declares exactly 8 permissions and no battery-optimisation permission",
+        count(manifest, "<uses-permission") == 8 && !manifest.contains("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")
+            && !manifest.contains("BATTERY_STATS"));
+    ok("battery card is in the ALERT settings group and reads state with existing APIs",
+        main.contains("buildBatteryCard(page);") && count(main, "buildBatteryCard(page);") == 1
+            && main.contains("private void buildBatteryCard(LinearLayout page)")
+            && main.contains("pm.isIgnoringBatteryOptimizations(getPackageName())") && main.contains("pm.isPowerSaveMode()")
+            && main.contains("am.isBackgroundRestricted()") && main.contains("BatteryGuide.advice(ignoring, powerSave, backgroundRestricted)")
+            && main.contains("BatteryGuide.statusLabel(ignoring)") && main.contains("BatteryGuide.pathHint()"));
+    ok("battery settings button opens only the safe list intent, falls back to app details, then toasts",
+        main.contains("new Intent(BatteryGuide.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)")
+            && main.contains("new Intent(BatteryGuide.ACTION_APPLICATION_DETAILS_SETTINGS,\n          Uri.parse(\"package:\" + getPackageName()))")
+            && main.contains("배터리 최적화 화면을 열지 못해 앱 정보 화면을 열었습니다")
+            && main.contains("설정 › 앱 › NextStop › 배터리에서 '제한 없음'을 골라 주세요")
+            && !main.contains("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")
+            && block(main, "private void openBatteryOptimizationSettings()").contains("return;"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.14 audit fixes
+
+  private static void v0114Audit() {
+    String updaterSrc = read("src/dev/warage/nextstop/AppUpdater.java");
+    String codecSrc = read("src/dev/warage/nextstop/BackupCodec.java");
+    String quickSrc = read("src/dev/warage/nextstop/QuickFilter.java");
+    String groupsSrc = read("src/dev/warage/nextstop/SettingsGroups.java");
+
+    System.out.println("== v0.1.14 audit 1: QuickFilter — Unicode whitespace (U+3000 · NBSP · U+2028 · em space) splits tokens and trims");
+    String[] fwTokens = QuickFilter.tokens("서면\u3000노포");
+    ok("full-width space U+3000 splits tokens", fwTokens.length == 2 && "서면".equals(fwTokens[0]) && "노포".equals(fwTokens[1]));
+    String[] mixedTokens = QuickFilter.tokens("\u3000서면\u00a0노포\u3000");
+    ok("leading/trailing U+3000 + NBSP trimmed, inner NBSP splits", mixedTokens.length == 2 && "서면".equals(mixedTokens[0]) && "노포".equals(mixedTokens[1]));
+    ok("U+2028 / em space / ideographic spaces are separators",
+        QuickFilter.tokens("서면\u2028노포").length == 2 && QuickFilter.tokens("a\u2003b").length == 2 && QuickFilter.tokens("a\u3000b").length == 2);
+    ok("blank query made only of Unicode spaces → no tokens", QuickFilter.tokens("\u3000\u00a0\u3000").length == 0 && QuickFilter.tokens(" \t\u3000 ").length == 0);
+    eq("normalizeQuery trims Unicode spaces", "서면 노포".length(), QuickFilter.normalizeQuery("\u3000서면\u00a0노포\u3000").length());
+    ok("matchesRide finds 서면→노포 with a full-width space query", QuickFilter.matchesRide(ride1(), "", "서면\u3000노포")
+        && QuickFilter.matchesRide(ride1(), "출근", "출근\u3000서면"));
+    MapStorage qMem = new MapStorage();
+    RideBook qBook = new RideBook(qMem);
+    qBook.record("1", "서면", "노포", 1000L);
+    qBook.setAlias("1", "서면", "노포", "출근길");
+    List<RideBook.Ride> qFiltered = QuickFilter.filterRides(qBook.quickList(), qBook, "출근길\u3000노포", QuickFilter.SCOPE_ALL);
+    ok("filterRides works with a full-width space query", qFiltered.size() == 1 && "서면".equals(qFiltered.get(0).from));
+    List<BusRoute> qRoutes = new ArrayList<>();
+    qRoutes.add(new BusRoute("u-q", "부산", "1003", "간선", "노포", "서면", null, 25, 0, "", "", false));
+    ok("filterRoutes works with a full-width space query", QuickFilter.filterRoutes(qRoutes, "1003\u3000노포").size() == 1
+        && QuickFilter.filterRoutes(qRoutes, "1003\u3000해운대").isEmpty());
+    ok("QuickFilter source defines isQuerySpace/stripQuerySpace (no Android imports)",
+        quickSrc.contains("private static boolean isQuerySpace(char c)") && quickSrc.contains("private static String stripQuerySpace(String s)")
+            && !quickSrc.contains("import android"));
+
+    System.out.println("== v0.1.14 audit 2: AppUpdater version comparison — ASCII digits only, no int overflow");
+    ok("Arabic-Indic digits are not numeric version parts (no equal/false newer)",
+        AppUpdater.compareVersions("1.0.0", "\u0661.0.0") > 0 && !AppUpdater.isNewer("0.1.13", "0.1.\u0661\u0664"));
+    ok("full-width digits are not numeric version parts", AppUpdater.compareVersions("1.0.0", "\uff11.\uff10.\uff10") > 0
+        && !AppUpdater.isNewer("0.1.13", "0.1.\uff11\uff14"));
+    ok("a huge numeric part compares by value instead of overflowing to 0",
+        AppUpdater.compareVersions("0.1.2", "0.1.10000000000") < 0 && AppUpdater.isNewer("0.1.2", "0.1.10000000000")
+            && AppUpdater.compareVersions("0.1.9999999999", "0.1.10000000000") < 0
+            && AppUpdater.compareVersions("0.1.2147483648", "0.1.2") > 0);
+    ok("leading zeros in core parts still compare numerically", AppUpdater.compareVersions("0.1.0002", "0.1.2") == 0
+        && AppUpdater.compareVersions("1.02.3", "1.2.4") < 0);
+    ok("normal version order and prerelease rules are unchanged",
+        AppUpdater.isNewer("0.1.9", "0.1.10") && AppUpdater.compareVersions("1.0.0-beta.2", "1.0.0-beta.10") < 0
+            && AppUpdater.compareVersions("1.0.0-rc.1", "1.0.0") < 0 && AppUpdater.compareVersions("0.0.4+build.7", "0.0.4") == 0);
+    ok("AppUpdater source uses leadingDigits + compareNumeric and has no parse-int version helper",
+        updaterSrc.contains("private static String leadingDigits(String part)") && !updaterSrc.contains("leadingInt(")
+            && updaterSrc.contains("compareNumeric(na.isEmpty() ? \"0\" : na, nb.isEmpty() ? \"0\" : nb)"));
+
+    System.out.println("== v0.1.14 audit 3: strict RFC 8259 number grammar in BackupCodec + AppUpdater JSON parsers");
+    String[] badNumbers = {"01", "-01", "1.", ".5", "1e", "1e+", "--1", "1..2", "-", "+1", "00", "1.e2", "0x10"};
+    boolean allBadRejected = true;
+    for (String n : badNumbers) {
+      BackupCodec.Result r = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":" + n + ",\"routes\":[]}");
+      if (r.ok || !"bad_json".equals(r.code)) allBadRejected = false;
+    }
+    ok("BackupCodec rejects malformed JSON numbers (01 · -01 · 1. · .5 · 1e · --1 · +1 · 1.e2 · 0x10)", allBadRejected);
+    String[] goodNumbers = {"0", "-0", "10", "-5", "1.5", "0.25", "1e3", "1E+3", "1e-2", "0.0", "12.34e5"};
+    boolean allGoodAccepted = true;
+    for (String n : goodNumbers) {
+      BackupCodec.Result r = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":" + n + ",\"routes\":[]}");
+      if (!r.ok) allGoodAccepted = false;
+    }
+    ok("BackupCodec still accepts valid JSON numbers (0 · -0 · 10 · -5 · 1.5 · 1e3 · 1E+3 · 1e-2)", allGoodAccepted);
+    BackupCodec.Result badRouteNum = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"A\",\"targetStop\":\"B\",\"estMinutes\":01}]}");
+    ok("malformed number inside a route → bad_json", !badRouteNum.ok && "bad_json".equals(badRouteNum.code));
+    BackupCodec.Result badSchemaNum = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":01}");
+    ok("malformed number as schema → bad_json", !badSchemaNum.ok && "bad_json".equals(badSchemaNum.code));
+    ok("extreme exponent 1e308 still parses as a double (exportedAt → Long.MAX_VALUE)",
+        BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":1e308,\"routes\":[]}").ok);
+    ok("AppUpdater rejects malformed numbers in release JSON",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"assets\":[{\"name\":\"a\",\"size\":01}]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"assets\":[{\"name\":\"a\",\"size\":1.}]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"assets\":[{\"name\":\"a\",\"size\":.5}]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"id\":1e}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"id\":+1}") == null);
+    AppUpdater.ReleaseInfo numOk = AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"id\":10,\"assets\":[{\"name\":\"NextStop-1.0.0.apk\",\"size\":1.5e3,\"browser_download_url\":\"u\"}]}");
+    ok("AppUpdater still parses valid numbers (id 10 · size 1.5e3 → 1500)", numOk != null
+        && numOk.assets.size() == 1 && numOk.assets.get(0).size == 1500L);
+    ok("both parsers define the shared strict-number rule",
+        codecSrc.contains("private static boolean isAsciiDigit(char c)") && updaterSrc.contains("private static boolean isAsciiDigit(char c)"));
+    ok("SettingsGroups.updateSubtitle never calls an older saved latest a \"새 버전\"",
+        "v0.1.14 · 최신".equals(SettingsGroups.updateSubtitle("0.1.14", "0.1.10"))
+            && "v0.1.14 · 최신".equals(SettingsGroups.updateSubtitle("0.1.14", "v0.1.14"))
+            && "v0.1.14 · 새 버전 v0.1.15".equals(SettingsGroups.updateSubtitle("0.1.14", "0.1.15")));
+    ok("SettingsGroups.updateSubtitle uses AppUpdater.isNewer", groupsSrc.contains("if (AppUpdater.isNewer(cur, latest)) return \"v\" + cur + \" · 새 버전 v\" + latest;"));
+
+    System.out.println("== v0.1.14 recheck: v0.1.13 fixes still hold (RFC 8259 controls · blank columns · PEM masking · surrogate-safe cut · 100% callback)");
+    ok("AppUpdater still rejects raw LF/CR/TAB/NUL in JSON strings",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.14\",\"body\":\"a\nb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.14\",\"body\":\"a\tb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.14\",\"body\":\"a" + (char) 0 + "b\"}") == null);
+    ok("isBlankColumn still rejects NBSP/full-width/BOM/zero-width names and keeps real ones",
+        AppUpdater.isBlankColumn("\u00a0") && AppUpdater.isBlankColumn("\u3000") && AppUpdater.isBlankColumn("\ufeff")
+            && AppUpdater.isBlankColumn("\u200b\u200c\u200d\u2060") && !AppUpdater.isBlankColumn("_display_name"));
+    ok("sanitizeProjection drops invisible columns and falls back to defaults",
+        Arrays.equals(new String[] {"_display_name", "_size"}, AppUpdater.sanitizeProjection(new String[] {null, " ", "\u3000"}))
+            && Arrays.equals(new String[] {"_data"}, AppUpdater.sanitizeProjection(new String[] {"\u00a0", "_data"})));
+    String pem = "key -----BEGIN PRIVATE KEY-----\nMIIEow\n-----END PRIVATE KEY----- tail";
+    ok("DiagnosticLog still masks full PEM private key blocks (RSA/EC/OPENSSH/truncated)",
+        !DiagnosticLog.redactSensitive(pem).contains("MIIEow") && DiagnosticLog.redactSensitive(pem).contains("[redacted]")
+            && !DiagnosticLog.redactSensitive("-----BEGIN EC PRIVATE KEY-----\nabc").contains("abc")
+            && !DiagnosticLog.redactSensitive("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----").contains("abc")
+            && !DiagnosticLog.redactSensitive("-----BEGIN ENCRYPTED PRIVATE KEY-----\nabc").contains("abc"));
+    String emojiCut = DiagnosticLog.text(repeat("🚇", 50));
+    ok("DiagnosticLog.text still cuts surrogate-safely (no lone high surrogate)",
+        wellFormedUtf16(emojiCut) && emojiCut.length() <= 80);
+    String sumCut = AppUpdater.summarizeBody(repeat("🚇", 30), 20);
+    ok("summarizeBody still cuts emoji pairs whole and adds …", wellFormedUtf16(sumCut) && sumCut.endsWith("…") && sumCut.length() <= 20);
+    ok("UpdateProgress reports 100% (never 0%) for huge done values and clamps format",
+        UpdateProgress.percent(100, 100) == 100 && UpdateProgress.percent(Long.MAX_VALUE - 1, Long.MAX_VALUE) == 99
+            && UpdateProgress.format(3 * 1024 * 1024, 2 * 1024 * 1024).equals("100% · 2.0 / 2.0 MB")
+            && UpdateProgress.percent(-5, 10) == 0 && UpdateProgress.percent(5, 0) == -1);
+    ok("downloadVerified source still notifies progress from 0 to the final byte total and verifying before SHA",
+        updaterSrc.contains("notifyProgress(listener, total, progressTotal);") && updaterSrc.indexOf("notifyVerifying(listener);") < updaterSrc.indexOf("String got = sha256Hex(part);"));
+
+    System.out.println("== v0.1.14 audit 4: HTTP edge regressions (TriggerServer pure respond) + short subway segment");
+    String tok14 = "0123456789abcdef0123456789abcdef";
+    ok("lower-case method is normalized (get → GET 200)",
+        TriggerServer.respond("get", "/alight?token=" + tok14 + "&label=%EB%85%B8%ED%8F%AC", "", "", tok14).response.status == 200);
+    ok("HEAD /ping is allowed, HEAD /alight is 405",
+        TriggerServer.respond("HEAD", "/ping", "", "", tok14).response.status == 200
+            && TriggerServer.respond("HEAD", "/alight?token=" + tok14, "", "", tok14).response.status == 405);
+    Map<String, String> hEvilHost = new HashMap<>();
+    hEvilHost.put("host", "evil.example:8765");
+    eq("host DNS-rebinding name → 403 forbidden_host", 403, TriggerServer.respond("GET", "/ping", "", "", tok14, hEvilHost).response.status);
+    Map<String, String> hEvilOrigin = new HashMap<>();
+    hEvilOrigin.put("host", "127.0.0.1:8765");
+    hEvilOrigin.put("origin", "http://evil.example");
+    eq("cross-origin Origin → 403 forbidden_origin", 403, TriggerServer.respond("GET", "/ping", "", "", tok14, hEvilOrigin).response.status);
+    Map<String, String> hSameOrigin = new HashMap<>();
+    hSameOrigin.put("host", "127.0.0.1:8765");
+    hSameOrigin.put("origin", "HTTP://127.0.0.1:8765");
+    eq("same-origin Origin (upper-case scheme) → 200", 200, TriggerServer.respond("GET", "/ping", "", "", tok14, hSameOrigin).response.status);
+    Map<String, String> hCrossSite = new HashMap<>();
+    hCrossSite.put("sec-fetch-site", "cross-site");
+    eq("Sec-Fetch-Site: cross-site → 403", 403, TriggerServer.respond("GET", "/ping", "", "", tok14, hCrossSite).response.status);
+    ok("host with trailing colon rejected; empty/space/path hosts still rejected",
+        !TriggerServer.isAllowedHost("localhost:") && !TriggerServer.isAllowedHost("127.0.0.1:") && !TriggerServer.isAllowedHost("  ")
+            && TriggerServer.isAllowedHost("PHONE.LOCAL:8765") && TriggerServer.isAllowedHost("[::1]:8765"));
+    ok("POST form body token/label still works; missing token → 401 with no trigger",
+        TriggerServer.respond("POST", "/alight", "token=" + tok14 + "&label=%EC%B6%9C%EA%B7%BC", "application/x-www-form-urlencoded", tok14).triggerLabel.equals("출근")
+            && TriggerServer.respond("POST", "/alight", "label=x", "application/x-www-form-urlencoded", tok14).response.status == 401
+            && TriggerServer.respond("POST", "/alight", "label=x", "application/x-www-form-urlencoded", tok14).triggerLabel == null);
+    MetroData.Line l1 = MetroData.line("1");
+    MetroData.Trip shortTrip = MetroData.trip(l1, l1.indexOf("서면"), l1.indexOf("부전"));
+    int[] shortPlan = AlightSettings.preAlertPlan(shortTrip.stops, shortTrip.estMinutes, RideCountdown.MODE_STOPS, 1);
+    RideCountdown shortRide = new RideCountdown(shortTrip.estMinutes * 60000L, shortPlan[0], shortPlan[1], shortTrip.stops);
+    shortRide.start(0L);
+    RideCountdown.Event shortPre = shortRide.tick(1000L);
+    ok("short 1-stop subway trip (서면→부전, 2분): no instant pre-alert, pre-alert at 1분 전, alight at 2분",
+        shortTrip.stops == 1 && shortTrip.estMinutes == 2 && shortPlan[0] == RideCountdown.MODE_MINUTES && shortPlan[1] == 1
+            && shortPre == RideCountdown.Event.NONE && shortRide.tick(1000L + 60000L) == RideCountdown.Event.PRE_ALERT
+            && shortRide.tick(120000L) == RideCountdown.Event.ALIGHT
+            && "1분 전".equals(AlightSettings.preLabel(shortPlan[0], shortPlan[1]))
+            && "약 2분".equals(HistoryText.duration(shortTrip.estMinutes * 60000L)));
+  }
+
+  private static RideBook.Ride ride1() {
+    return new RideBook.Ride("1", "서면", "노포", false, 0L);
   }
 
   private static long utcMidnight(int year, int month, int day) {

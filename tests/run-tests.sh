@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# NextStop v0.1.13 — desktop JVM unit tests (pure-Java core, no Android imports).
+# NextStop v0.1.14 — desktop JVM unit tests (pure-Java core, no Android imports).
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -57,6 +57,9 @@ mkdir -p build/test-classes
   src/dev/warage/nextstop/SecretMask.java \
   src/dev/warage/nextstop/DiagnosticLog.java \
   src/dev/warage/nextstop/UpdateProgress.java \
+  src/dev/warage/nextstop/CommuteShortcuts.java \
+  src/dev/warage/nextstop/HistoryText.java \
+  src/dev/warage/nextstop/BatteryGuide.java \
   tests/dev/warage/nextstop/NextStopTest.java
 
 echo "== Running JVM unit tests =="

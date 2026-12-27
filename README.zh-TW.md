@@ -3,13 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.14 發行說明](docs/releases/v0.1.14.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.13**（`versionCode 23`）。
+目前版本：**v0.1.14**（`versionCode 24`）。
+
+> **v0.1.14 — 一鍵通勤 · 最近下車紀錄 · 電池檢查：一鍵通勤/回家快捷按鈕（`CommuteShortcuts`）· 最近下車提醒紀錄（`HistoryText`：路線名·完成時間·耗時，最多 10 筆，可折疊卡片·刪除/清空，含 JSON 備份）· 電池最佳化/背景限制檢查卡片（`BatteryGuide`，不新增權限，開啟允許清單畫面）· 審查修正（`QuickFilter` Unicode 空白搜尋、`AppUpdater` 版本比較 `leadingDigits`、JSON 數字 RFC 8259 `bad_json`、`SettingsGroups.updateSubtitle`）**
+> - **一鍵通勤（`CommuteShortcuts`）**：捷運分頁最上方一列顯示最常用的最多 2 條路線——上班/下班/回家暱稱優先 → ★收藏 → 最近，點一下立即開始倒數。沒有紀錄時不顯示，360dp 下可橫向捲動。
+> - **最近下車紀錄（`HistoryText`）**：下車提醒響起時由 `NextStopService` 記錄，即使螢幕關閉也不遺漏（路線名·完成時間·耗時，僅本機最多 10 筆，跨午夜顯示 `어제 23:58`/`오늘 00:03`）。折疊卡片顯示最新摘要，展開後可逐筆 [삭제] 與 [기록 전체 지우기]（含確認）。透過備份 JSON 的 `"history"` 陣列匯出/還原（與舊備份向下相容）。
+> - **電池檢查（`BatteryGuide`）**：設定 › 下車提醒動作中，不新增權限地讀取 `isIgnoringBatteryOptimizations`·`isPowerSaveMode`·`isBackgroundRestricted`，以徽章、提示與狀態列說明，[배터리 최적화 설정 열기] 開啟無需權限的最佳化清單（失敗時改開應用程式資訊，再失敗則提示）。
+> - **審查修正**：`QuickFilter` 不把全形空格(U+3000)當作分隔符導致搜尋失敗；`AppUpdater` 版本比較接受阿拉伯/全形數字並把超過 int 的數字折為 0（`leadingDigits`）；JSON 解析器放行 `01`/`1.`/`.5`（RFC 8259 → `bad_json`）；`SettingsGroups.updateSubtitle` 對更舊的已儲存版本也顯示「新版本」。
+> - **驗證**：`sh tests/run-tests.sh`（**3807 checks**）、`zipalign -c 4`、`apksigner verify`（僅 v3，沿用原金鑰）、`aapt dump badging`（versionCode 24，8 個權限）。APK `NextStop-0.1.14.apk`（593,051 bytes · SHA-256 `556b45d4…d442ea0`）。
 
 > **v0.1.13 — 解析器安全 · 私鑰遮蔽 · 介面收尾：`AppUpdater` 拒絕 JSON 中的原始控制字元 · `DiagnosticLog` 遮蔽 PEM 私鑰區塊（`PRIVATE_KEY_BLOCK`）· 修正 `UpdateProgress.percent` 溢位 · `UpdateProvider` 丟棄不可見欄位名（`isBlankColumn`）· 平板直排按鈕改為緊湊藥丸（`UiScale.verticalButtonWidthSpec`）· 彈窗開啟時字型縮放即時重算（`refitActiveDialogText`）· 倒數時鐘上限 1.2× · `GlassDock` 空值安全無障礙查詢**
 > - **解析與安全**：`AppUpdater` 的 `JsonParser.string()` 依 RFC 8259 拒絕字串內未轉義的原始控制字元（U+0000..U+001F，`control char in string`）。`DiagnosticLog.redactSensitive` 最先遮蔽 PEM 私鑰區塊（RSA · EC · OPENSSH · ENCRYPTED · PGP，截斷的區塊遮到結尾）為 `[redacted]`，`text()` 的 80 單位截斷不再切開表情符號代理對。`UpdateProgress.percent` 在超大位元組數下不再因 `done * 100` 溢位回傳 0%，`sanitizeProjection` 也會丟棄僅含 NBSP、全角空格、BOM 或零寬字元的欄位名（`isBlankColumn`）。`summarizeBody` 移除孤立代理項，只去 `**` 與反引號，保留站名／路線名中的 `_` 與 `-`。
@@ -55,9 +62,9 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 | 分頁 | 區段 | 功能 |
 | --- | --- | --- |
-| **捷運** | `RIDE` · `LINE` · `STATION` | **快速開始**（最近搭乘 · ★收藏 · 預設，一鍵開始 · ↔反向 · **✎ 暱稱**，**快速搜尋·篩選**（暱稱·車站部分符合，全部/★收藏/最近）），進行中的倒數（剩餘時間、站數、**預計抵達 HH:MM**、**±1 分鐘/±2 分鐘微調**、暫停/繼續/取消），7 條路線 / 166 個車站：釜山地鐵 1~4 號線、東海線（釜田–太和江）、釜山–金海輕軌、梁山線（老圃–北亭，**2026-12-31 開通預定**，2 號線梁山中央延伸段也標示開通預定）。先點上車站再點目的站，[↔ 交換出發/抵達]，**路線平均速度·轉乘站提示**，支援全路線車站搜尋。 |
+| **捷運** | `RIDE` · `LINE` · `STATION` | **快速開始**（最近搭乘 · ★收藏 · 預設，一鍵開始 · ↔反向 · **✎ 暱稱**，**快速搜尋·篩選**（暱稱·車站部分符合，全部/★收藏/最近）），**一鍵通勤**（`CommuteShortcuts`：上班·下班·回家暱稱優先 → ★收藏 → 最近，最多 2 個一鍵開始），**最近下車提醒紀錄**（`HistoryText`：路線名·完成時間·耗時摘要，最多 10 筆僅本機，單筆刪除/全部清除，含 JSON 備份），進行中的倒數（剩餘時間、站數、**預計抵達 HH:MM**、**±1 分鐘/±2 分鐘微調**、暫停/繼續/取消），7 條路線 / 166 個車站：釜山地鐵 1~4 號線、東海線（釜田–太和江）、釜山–金海輕軌、梁山線（老圃–北亭，**2026-12-31 開通預定**，2 號線梁山中央延伸段也標示開通預定）。先點上車站再點目的站，[↔ 交換出發/抵達]，**路線平均速度·轉乘站提示**，支援全路線車站搜尋。 |
 | **公車** | `MY ROUTES` · `CURATED` · `REALTIME API` | 我的路線（新增/編輯/刪除、持久保存、防止重複、**我的路線搜尋**（路線號碼·車站·類型·備註部分符合）），15 條精選路線 + 篩選 **全部 / 釜山 / 梁山 / 城際** + **路線號碼·站名搜尋**（2026-12-26 查證，包括老圃 → 通度寺新坪/石溪城際客運，以及老圃↔梁山市区無直達城際客運的說明），僅 10 條往返市區公車有 **[↔ 反向]**，公共資料入口 API 金鑰保存入口（即時查詢尚未接入），**JSON 備份·還原**（備份複製·貼上還原·**匯出到檔案·從檔案匯入**（SAF，無額外權限，上限 4MB）·合併/覆蓋·schema 1·上限 2MB·詳細錯誤提示）。 |
-| **連結與設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` · `APP` | iPhone 捷徑 Webhook 伺服器（連接埠 + 每次安裝的隨機權杖 + 可複製 URL + **捷徑 URL 助手**（快速下車站·提前提醒選擇 → 完整 URL 預覽與複製） + 5 步韓文指南，顯示啟動失敗原因）、影片暫停 / 震動與彈窗 / **抵達震動模式**（標準·強·長·短） / **提醒聲音** / 提前提醒（1~2 站或 N 分鐘前）、`[下車提醒 + 暫停影片測試]`、GPS 狀態（無 GPS 裝置自動鎖定）、自動/淺色/深色主題、兩個 Liquid Glass 透明度滑桿（底欄與卡片 0~100%）、5 種啟動圖示、應用內更新（GitHub `WaraGe/NextStop`，SHA-256 校驗）、**應用資訊 · 診斷**（版本·8 項權限·166 站·15 條路線·我的路線數 **摘要徽章**）。 |
+| **連結與設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` · `APP` | iPhone 捷徑 Webhook 伺服器（連接埠 + 每次安裝的隨機權杖 + 可複製 URL + **捷徑 URL 助手**（快速下車站·提前提醒選擇 → 完整 URL 預覽與複製） + 5 步韓文指南，顯示啟動失敗原因）、影片暫停 / 震動與彈窗 / **抵達震動模式**（標準·強·長·短） / **提醒聲音** / 提前提醒（1~2 站或 N 分鐘前）、`[下車提醒 + 暫停影片測試]`、GPS 狀態（無 GPS 裝置自動鎖定）、自動/淺色/深色主題、兩個 Liquid Glass 透明度滑桿（底欄與卡片 0~100%）、5 種啟動圖示、**電池最佳化·背景限制檢查卡片**（`BatteryGuide`：允許/省電/受限狀態，開啟允許畫面），應用內更新（GitHub `WaraGe/NextStop`，SHA-256 校驗）、**應用資訊 · 診斷**（版本·8 項權限·166 站·15 條路線·我的路線數 **摘要徽章**）。 |
 
 ## 設計規則
 

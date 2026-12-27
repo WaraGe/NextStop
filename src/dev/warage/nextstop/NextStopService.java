@@ -23,6 +23,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import java.security.SecureRandom;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * NextStop 포그라운드 서비스.
@@ -175,6 +176,30 @@ public final class NextStopService extends Service {
 
   private static SharedPreferences prefs(Context c) {
     return c.getApplicationContext().getSharedPreferences(AlightSettings.PREFS, Context.MODE_PRIVATE);
+  }
+
+  /**
+   * v0.1.14: 최근 하차 기록 저장소 — MainActivity의 rideBook()과 같은 SharedPreferences("rides")를 읽고 쓴다.
+   * 하차 알림은 화면이 꺼져 있거나 앱이 백그라운드일 때도 울리므로, 기록도 서비스에서 남겨
+   * 화면 브로드캐스트를 놓쳐도 빠지지 않는다.
+   */
+  private static final String PREFS_RIDES = "rides";
+
+  private RideBook rideBookForHistory() {
+    return new RideBook(new RideBook.Storage() {
+      @Override
+      public String get(String key) {
+        SharedPreferences p = getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE);
+        Map<String, ?> all = p.getAll();
+        Object v = all == null ? null : all.get(key);
+        return v == null ? null : String.valueOf(v);
+      }
+
+      @Override
+      public void put(String key, String value) {
+        getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+      }
+    });
   }
 
   /** v0.1.1: 설정값을 getAll()로 읽어 저장 타입이 어긋나도 ClassCastException이 나지 않게 한다. */
@@ -349,6 +374,11 @@ public final class NextStopService extends Service {
       tripLabel = "";
       tripWhenText = "";
       tripTotalMs = 0L;
+      // v0.1.14: 알림을 취소하면 진행 중인 탑승의 시작 정보를 버린다(나중에 울린 다른 알림이 이 탑승으로 기록되지 않게).
+      try {
+        rideBookForHistory().cancelPendingRide();
+      } catch (RuntimeException ignored) {
+      }
       // v0.1.9: 카운트다운을 취소하면 이미 떠 있던 미리 알림·하차 알림도 알림창에서 지운다.
       AlightRunner.clearNotifications(this);
       broadcastState();
@@ -452,6 +482,11 @@ public final class NextStopService extends Service {
               AlightRunner.fire(NextStopService.this, label, "카운트다운 도착");
             } catch (RuntimeException ignored) {
             }
+            // v0.1.14: 화면이 꺼져 있어도 최근 하차 알림 기록을 남긴다(시작 정보의 구간·시각으로 소요 시간 계산).
+            try {
+              rideBookForHistory().completeRide(System.currentTimeMillis(), label, "카운트다운 도착");
+            } catch (RuntimeException ignored) {
+            }
             trip = null;
             tripLabel = "";
             tripWhenText = "";
@@ -498,6 +533,11 @@ public final class NextStopService extends Service {
         if (destroyed || handler == null || server != self[0]) return;
         try {
           AlightRunner.fire(NextStopService.this, fLabel, fSource);
+        } catch (RuntimeException ignored) {
+        }
+        // v0.1.14: 단축어 웹훅 알림도 최근 하차 기록에 남긴다(진행 중인 카운트다운의 시작 정보는 건드리지 않는다).
+        try {
+          rideBookForHistory().recordExternalAlert(fLabel, fSource, System.currentTimeMillis());
         } catch (RuntimeException ignored) {
         }
       });
