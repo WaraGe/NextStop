@@ -3,14 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.15 發行說明](docs/releases/v0.1.15.md) · [v0.1.14 發行說明](docs/releases/v0.1.14.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.16 發行說明](docs/releases/v0.1.16.md) · [v0.1.15 發行說明](docs/releases/v0.1.15.md) · [v0.1.14 發行說明](docs/releases/v0.1.14.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.15**（`versionCode 25`）。
+目前版本：**v0.1.16**（`versionCode 26`）。
 
+> **v0.1.16 — 實測可信度徽章與偏差摘要 · 到達時間詳細分享 · 轉乘站提醒 · 交叉審查：實測平均附帶偏差（最小~最大範圍）、樣本數與可信度徽章（`RideAverage`：참고용 · 보통 · 높음） · [到達時間複製] 一行加入路線名、預計到達與預提醒時間（`ArrivalShare`） · 途經轉乘站前 1 站提醒（`TransferAlert`） · `DiagnosticLog` 分隔符不再跨行並以 `CAMEL_SECRET_PAIR` 遮罩駝峰密鑰 · `AppUpdater` 拒絕空正規化版本（`isVersionToken`）**
+> - **實測可信度徽章（`RideAverage`）**：乘車中卡片說明改為 `최근 3회 실측 평균 약 20분(18~23분) · 신뢰도 보통 — 누르면 지금 예상 시간을 평균에 맞춥니다.`，最近下車紀錄卡片顯示 `표본 3회 · 평균 약 20분 · 범위 18~23분 · 신뢰도 보통` 與每筆紀錄的 `평소보다 3분 김` 比較徽章。樣本 1 筆以下不顯示。
+> - **到達時間詳細分享（`ArrivalShare`）**：`NextStop · 1호선 · 서면 → 노포 · 도착 예정 19:42 · 미리 알림 19:39 (3정거장 전) · 약 19분 남음` — 可選擇性包含路線名、預計到達與預提醒時間，空片段與換行被整理，分隔符不重複。
+> - **轉乘站提醒（`TransferAlert`，自主競品調查）**：在區間內轉乘站（1 號線 西面→老圃 的 釜田 · 蓮山 · 教大 · 東萊）中選擇標籤，於到站前 1 站短振一次 + 通知一次。無新權限、無新對話框。
+> - **交叉審查**：`DiagnosticLog` 的 `Bearer`/`Basic` 與 shell 指令 `\s+` 不再吞掉下一行（僅空白/定位字元），`CAMEL_SECRET_PAIR` 遮罩駝峰密鑰（`accessToken=`、`clientSecret=`、`sessionId=`）；`AppUpdater` `isVersionToken` 拒絕 `v`、`vv`、`v-`、`v.` 且 `apkFileName("v")` 為空；固定 400 位整數、`1e999`、嚴格逗號及非字串/非布林欄位回歸；修復 v0.1.15 兩處缺陷（`remainingText` 600 分鐘上限、平均 0 以下標籤不再憑空產生 1 分鐘）。
+> - **驗證**：`sh tests/run-tests.sh`（**4008 項檢查**），`zipalign -c 4`，`apksigner verify`（v3-only 同一金鑰），`aapt dump badging`（versionCode 26，權限 8 個）。APK `NextStop-0.1.16.apk`（601,243 bytes · SHA-256 `f03ee001…b76c829`）。
 > **v0.1.15 — 實測平均建議 · 微調按鈕 · 到達時間複製 · 交叉審查：同一區間最近下車紀錄達到 2 筆時顯示實測平均耗時建議按鈕（`RideAverage`：`평균 약 19분 적용`）· 微調按鈕改為 `−1 分鐘 · +1 分鐘 · +5 分鐘` · 到達時間分享一行複製（`ArrivalShare`）· 交叉安全/解析器審查（`DiagnosticLog` 遮蓋帶引號的 JSON 金鑰對、前綴金鑰與 `Cookie:` 標頭到行尾，`AppUpdater` `parseDocument` 拒絕尾端垃圾、非字串欄位與 Infinity 數字，`BackupCodec` `strictObjectStructure` 回歸鎖定）**
 > - **實測平均建議（`RideAverage`）**：進行中的 COUNTDOWN 卡片比較目前區間與最近下車紀錄，同一路線·乘車·下車區間（同方向）耗時紀錄達到 2 筆以上時顯示 `평균 약 19분 적용` 按鈕。點一下將目前預估時間調整到實測平均（每次最多 ±30 分鐘）；已經相等時顯示 `평균 약 19분 반영됨`。
 > - **微調按鈕（`−1 分鐘 · +1 分鐘 · +5 分鐘`）**：原先 `±1 分鐘`/`±2 分鐘` 的 4 個按鈕改為 3 個，5 分鐘延誤一次即可調整，360dp 一行放得下。

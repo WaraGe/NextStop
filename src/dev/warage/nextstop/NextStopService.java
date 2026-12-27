@@ -74,6 +74,10 @@ public final class NextStopService extends Service {
   private static volatile String tripLabel = "";
   private static volatile String tripWhenText = "";
   private static volatile long tripTotalMs = 0L;
+  /** v0.1.16: 환승역 알림 — 고른 환승역 이름과 울릴 남은 정거장 기준(0이면 없음), 이미 울렸는지. */
+  private static volatile String transferStation = "";
+  private static volatile int transferStopsLeft = 0;
+  private static volatile boolean transferFired = false;
   private static volatile String gpsFix = "";
   private static volatile long gpsFixAt = 0L;
   private static volatile boolean gpsListening = false;
@@ -133,6 +137,58 @@ public final class NextStopService extends Service {
     RideCountdown t = trip;
     if (t == null) return "";
     return AlightSettings.preLabel(t.mode(), t.preValue());
+  }
+
+  /** v0.1.16: 진행 중인 탑승의 미리 알림 모드·값과 이미 울렸는지(공유 문구의 미리 알림 시각 계산용). */
+  public static int tripPreMode() {
+    RideCountdown t = trip;
+    return t == null ? RideCountdown.MODE_STOPS : t.mode();
+  }
+
+  public static int tripPreValue() {
+    RideCountdown t = trip;
+    return t == null ? 0 : t.preValue();
+  }
+
+  public static boolean tripPreAlertFired() {
+    RideCountdown t = trip;
+    return t != null && t.preAlertFired();
+  }
+
+  /** v0.1.16: 지금 설정된 환승역 알림 — 역 이름(없으면 ""), 남은 정거장 기준, 이미 울렸는지. */
+  public static String transferStation() {
+    return transferStation == null ? "" : transferStation;
+  }
+
+  public static int transferStopsLeft() {
+    return transferStopsLeft;
+  }
+
+  public static boolean transferAlertFired() {
+    return transferFired;
+  }
+
+  /**
+   * v0.1.16: 탑승 중인 카운트다운에 환승역 알림을 설정한다({@code stopsLeft <= 0}이면 해제).
+   * 진행 중인 탑승이 없으면 아무것도 하지 않는다. 다음 틱부터 남은 정거장을 판정해 한 번 울린다.
+   */
+  public static void setTransferAlert(String station, int stopsLeft) {
+    if (trip == null) return;
+    if (stopsLeft <= 0 || station == null || station.trim().isEmpty()) {
+      transferStation = "";
+      transferStopsLeft = 0;
+      transferFired = false;
+      return;
+    }
+    transferStation = station.trim();
+    transferStopsLeft = Math.min(600, stopsLeft);
+    transferFired = false;
+  }
+
+  private static void resetTransferAlert() {
+    transferStation = "";
+    transferStopsLeft = 0;
+    transferFired = false;
   }
 
   /** mm:ss 형태의 남은 시간. */
@@ -374,6 +430,7 @@ public final class NextStopService extends Service {
       tripLabel = "";
       tripWhenText = "";
       tripTotalMs = 0L;
+      resetTransferAlert();
       // v0.1.14: 알림을 취소하면 진행 중인 탑승의 시작 정보를 버린다(나중에 울린 다른 알림이 이 탑승으로 기록되지 않게).
       try {
         rideBookForHistory().cancelPendingRide();
@@ -411,6 +468,7 @@ public final class NextStopService extends Service {
     tripLabel = "";
     tripWhenText = "";
     tripTotalMs = 0L;
+    resetTransferAlert();
     stopServerInternal();
     stopGps();
     Handler h = handler;
@@ -431,6 +489,7 @@ public final class NextStopService extends Service {
 
   private void startTripInternal(String label, int minutes, int stops, int preMode, int preValue) {
     if (trip != null) trip.cancel();
+    resetTransferAlert();
     // v0.1.9: 새 출발을 시작하면 지난 탑승의 미리 알림·하차 알림이 알림창에 남아 있지 않게 지운다.
     AlightRunner.clearNotifications(this);
     // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
@@ -491,12 +550,25 @@ public final class NextStopService extends Service {
             tripLabel = "";
             tripWhenText = "";
             tripTotalMs = 0L;
+            resetTransferAlert();
             broadcastState();
             updateNotification();
             maybeStopSelf();
             return;
           } else if (t.isRunning()) {
             updateNotification();
+          }
+          // v0.1.16: 환승역 알림 — 고른 환승역 1정거장 전(또는 바로 다음 역이면 그 도착 시점)에 한 번만 울린다.
+          if (trip != null && transferStopsLeft > 0 && !transferFired && t.isRunning()) {
+            int remStops = t.remainingStops(SystemClock.elapsedRealtime());
+            if (TransferAlert.shouldFire(transferStopsLeft, remStops, transferFired)) {
+              transferFired = true;
+              try {
+                AlightRunner.transferAlert(NextStopService.this, transferStation);
+              } catch (RuntimeException ignored) {
+              }
+              broadcastState();
+            }
           }
           if (trip != null) {
             tickerScheduled = true;

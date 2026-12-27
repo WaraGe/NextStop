@@ -1,5 +1,26 @@
 # NextStop — Changelog
 
+## v0.1.16 — 2026-12-27
+
+`versionCode 26` · `versionName 0.1.16` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (26번째 릴리스: 실측 신뢰도 배지·편차 요약 · 도착 시각 상세 공유 한 줄 · 환승역 알림 · 교차 보안/파서 감사)
+
+### 새 기능
+1. **실측 신뢰도 배지·편차 요약 (`RideAverage`)**: 탑승 중 COUNTDOWN 카드의 평균 제안 설명이 `최근 3회 실측 평균 약 20분(18~23분) · 신뢰도 보통 — 누르면 지금 예상 시간을 평균에 맞춥니다.`로 바뀌어 표본 수·평균·최소~최대 범위·신뢰도 배지(`참고용` 2회 · `보통` 3~4회 · `높음` 5회 이상)를 함께 보여 줍니다. 최근 하차 알림 기록 카드도 접힌 상태에서 최신 구간 요약 `표본 3회 · 평균 약 20분 · 범위 18~23분 · 신뢰도 보통`을, 펼치면 기록마다 `평소보다 3분 김 · 표본 3회 · …` 비교 배지를 한 줄로 붙입니다. **표본 1회 이하는 평균·범위·신뢰도 표시 없음**(과한 표시 금지), 같은 노선·승차역·하차역(같은 방향)의 소요 시간 있는 지하철 기록만 셉니다.
+2. **도착 예정 시각 상세 공유 한 줄 (`ArrivalShare`)**: [도착 시각 복사]가 노선명·예상 도착·미리 알림 시각을 선택적으로 담아 `NextStop · 1호선 · 서면 → 노포 · 도착 예정 19:42 · 미리 알림 19:39 (3정거장 전) · 약 19분 남음`을 복사합니다(일시정지 중에는 `… · 일시정지 중 · 미리 알림 3정거장 전`). 미리 알림 시각은 `RideCountdown`과 같은 식(분 모드 `남은 시간 − N분`, 정거장 모드 `남은 시간 − 전체 예상 × N ÷ 전체 정거장`)으로 계산하고, 이미 울렸으면 `미리 알림 보냄`, 이미 그 구간이면 `미리 알림 곧`, 미리 알림이 꺼져 있으면 그 조각을 뺍니다. 모든 조각을 한 줄로 접고 빈 조각·중복 노선명을 건너뛰어 앞뒤·연달은 ` · ` 구분자가 없습니다.
+3. **환승역 알림 (`TransferAlert`, 자체 벤치마크 발굴)**: 지하철종결자의 "하차알람으로 환승역과 도착역을 놓치지 않아요"에서 착안해, 승차역과 하차역 사이에 끼어 있는 환승역(1호선 서면→노포의 부전·연산·교대·동래)을 탑승 중 카드의 칩으로 골라 그 환승역 **1정거장 전**에 짧은 진동 + 알림(`환승역 알림 · 연산` / `곧 환승역 도착 — 연산 · 내릴 준비를 하세요`)으로 한 번 알려 줍니다. 기존 알림 채널·진동 설정을 쓰고 알림 ID `4304`만 따로 두어 도착·취소·새 출발 때 함께 지웁니다. 새 권한·새 다이얼로그·새 채널 없음.
+
+### 감사 수정 (교차 보안·파서 정밀 감사)
+1. **`DiagnosticLog` 구분자 개행 침범**: `AUTH_VALUE`(`Bearer`/`Basic`)·`SHELL_CMD`(`adb shell`·`su -c`·`sh -c`·`sudo -S`)의 `\s+`가 줄바꿈을 넘어 다음 줄 첫 단어까지 가리던 것(`bearer\nnextline12345` → `bearer [redacted]`)을 `[ \t]+`로 수정.
+2. **`DiagnosticLog` camelCase 비밀 키 보강**: `access_token=`·`refresh_token=`·`client_secret=`·`id_token=`·`my_password=`·`x-api-key`·`x-session-id` 가림을 재확인하고, `accessToken=`·`refreshToken=`·`clientSecret=`·`idToken=`·`myPassword=`·`sessionId=`·`xApiKey=`·`privateKey=` 같은 lowerCamelCase 키를 대소문자 구분 규칙 `CAMEL_SECRET_PAIR`로 먼저 가림(`mytoken=5`·`privacy key note`·`tokenize this input`은 보존).
+3. **`AppUpdater` 빈 정규화 버전 거부 (`isVersionToken`)**: `v`·`vv`→`v`·`v-`·`v.`·`v+`처럼 숫자 없는 태그가 버전으로 통과하고 `apkFileName("v")`가 `NextStop-.apk`를 만들던 것 → 비지 않음·64자 이하·릴리스 태그 문자만·ASCII 숫자 1개 이상. `parseReleaseJson`·`fallbackRelease`·`apkFileName`·`pickApkAsset`에 적용.
+4. **숫자·타입·문법 회귀 고정**: 400자리 정수(Overflow → null/`bad_json`), `1e999`/`-1e999`(Infinity 거절, `1e308` 유지), `BackupCodec` 엄격 쉼표 문법(쉼표 누락·뒤 쉼표·`{,}` → `bad_json`), `AppUpdater` 비문자열/비불리언 필드, `BackupCodec` 비문자열 텍스트 필드·비숫자 숫자 필드(`bad_type`)를 회귀 테스트로 고정.
+5. **v0.1.15 새 코드 버그 2건**: `ArrivalShare.remainingText` 상한 없음(`Long.MAX_VALUE` → "약 153722867280912930분 남음") → 1~600분 제한. `RideAverage.chipLabel`·`appliedLabel`·`note`·`appliedToast`가 평균 0 이하에서 "평균 약 1분"을 지어내던 것 → 빈 문자열.
+
+### 검증
+- `sh tests/run-tests.sh`: **4008 체크** 통과 · `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 26, 권한 8개).
+- APK `NextStop-0.1.16.apk` (601,243 bytes · SHA-256 `f03ee001ff241617d3a8c44d56696dd072be729d9d06e5c5c50c09ddab76c829`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 신뢰도 배지·기록별 비교 배지 렌더링, 환승역 칩·환승역 알림 진동/알림 체감, 상세 공유 한 줄 복사, 인앱 업데이트 설치.
+
 ## v0.1.15 — 2026-12-27
 
 `versionCode 25` · `versionName 0.1.15` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (25번째 릴리스: 탑승 중 실측 평균 소요시간 제안 · −1분/+1분/+5분 보정 칩 · 도착 시각 복사 공유 · 교차 보안/파서 감사)

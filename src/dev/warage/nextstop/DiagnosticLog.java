@@ -154,8 +154,12 @@ public final class DiagnosticLog {
       Pattern.compile("(?i)\\b[a-z][a-z0-9+.-]*://[^\\s\"'<>]+");
   private static final Pattern URL_CREDS =
       Pattern.compile("(?i)([a-z][a-z0-9+.-]*://)[^/\\s@]+@");
+  /**
+   * v0.1.16: Authorization 값 — "Bearer"/"Basic" 뒤의 구분자는 공백·탭만 받는다. 예전 \\s+는 줄바꿈을
+   * 넘어 다음 줄의 첫 단어까지 가렸다("bearer\nnextline" → "bearer [redacted]", 줄바꿈 소실).
+   */
   private static final Pattern AUTH_VALUE =
-      Pattern.compile("(?i)\\b(bearer|basic)\\s+[A-Za-z0-9._~+/=-]{4,}");
+      Pattern.compile("(?i)\\b(bearer|basic)[ \\t]+[A-Za-z0-9._~+/=-]{4,}");
   private static final Pattern TOKEN_VALUE =
       Pattern.compile(
           "\\b(?:gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{8,}"
@@ -188,10 +192,26 @@ public final class DiagnosticLog {
               + "|credential|private[_-]?key))"
               + "(\\b[\"']?[ \\t]*[:=][ \\t]*)"
               + "(\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|[^\\s,;&\"']+)");
+  /**
+   * v0.1.16: lowerCamelCase 비밀 키-값({@code accessToken=}, {@code refreshToken=}, {@code clientSecret=},
+   * {@code idToken=}, {@code myPassword=}, {@code sessionId=}, {@code xApiKey=}, {@code privateKey=} …).
+   *
+   * <p>{@code (?i)}인 {@link #SECRET_PAIR}는 대소문자를 구분하지 않아 "myToken"과 평범한 단어 "mytoken"을
+   * 가릴 수 없으므로(기존 규칙은 소문자 {@code mytoken=5}를 보존), 대소문자를 구분하는 별도 규칙으로
+   * "단어 안에 들어온 대문자 낱말(Token/Secret/Password/ApiKey/PrivateKey/SessionId…)"만 가린다.
+   * 키 전체 이름은 보존하고 값만 {@code [redacted]}로 바꾼다(따옴표 값은 따옴표 안에서).
+   */
+  private static final Pattern CAMEL_SECRET_PAIR =
+      Pattern.compile(
+          "(?<![A-Za-z0-9_])((?:(?:[a-z][a-zA-Z0-9]*)?(?:Token|Secret|Password|Passwd|ApiKey|PrivateKey"
+              + "|Credential|Signature)|sessionId|sessionID|SessionId|apiKey))"
+              + "(\\b[\"']?[ \\t]*[:=][ \\t]*)"
+              + "(\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|[^\\s,;&\"']+)");
   private static final Pattern PIPE_SU =
       Pattern.compile("(?i)[^\\n]*\\|\\s*(?:su|sudo)\\b[^\\n]*");
+  /** v0.1.16: 셸 명령의 인자 구분자도 공백·탭만(\\s+는 줄바꿈을 넘어 다음 줄을 통째로 가렸다). */
   private static final Pattern SHELL_CMD =
-      Pattern.compile("(?i)\\b(adb\\s+shell|su\\s+-c|sh\\s+-c|sudo\\s+-S)\\b[^\\n]*");
+      Pattern.compile("(?i)\\b(adb[ \\t]+shell|su[ \\t]+-c|sh[ \\t]+-c|sudo[ \\t]+-S)\\b[^\\n]*");
   private static final Pattern USER_PATH =
       Pattern.compile(
           "(?i)(?:/(?:data|storage|sdcard|home|Users|mnt|media|var|system|proc|run/user|tmp|root)/"
@@ -229,6 +249,19 @@ public final class DiagnosticLog {
     out = AUTH_VALUE.matcher(out).replaceAll("$1 [redacted]");
     out = TOKEN_VALUE.matcher(out).replaceAll("[redacted]");
     out = HEX32.matcher(out).replaceAll("[redacted]");
+    // v0.1.16: lowerCamelCase 비밀 키(accessToken=, refreshToken=, clientSecret=, myPassword= …)를 먼저 가린다.
+    // 키 전체 이름은 그대로 두고 값만 가린다. (?i) 규칙보다 먼저 돌아 "mytoken=5" 같은 평범한 단어는 건드리지 않는다.
+    Matcher cs = CAMEL_SECRET_PAIR.matcher(out);
+    StringBuffer csb = new StringBuffer(out.length() + 16);
+    while (cs.find()) {
+      String val = cs.group(3);
+      char q = val.length() >= 2 ? val.charAt(0) : 0;
+      boolean quoted = (q == '"' || q == '\'') && val.charAt(val.length() - 1) == q;
+      String replacement = cs.group(1) + cs.group(2) + (quoted ? q + "[redacted]" + q : "[redacted]");
+      cs.appendReplacement(csb, Matcher.quoteReplacement(replacement));
+    }
+    cs.appendTail(csb);
+    out = csb.toString();
     // v0.1.15: 키 전체(접두사 포함)·구분자를 보존하고 값만 가린다 — 따옴표로 감싼 값은 따옴표 안에서 가린다.
     Matcher sm = SECRET_PAIR.matcher(out);
     StringBuffer sb = new StringBuffer(out.length() + 16);

@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.15 — 같은 구간 최근 하차 기록의 실측 평균 소요 시간 제안 칩 규칙 · 순수 Java(Android 의존 없음).
+// NextStop v0.1.16 — 같은 구간 최근 하차 기록의 실측 평균·편차·신뢰도 요약과 보정 제안 규칙 · 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.List;
 
 /**
- * v0.1.15: 탑승 중 카운트다운 카드의 "실측 평균 소요시간 제안 칩" 규칙.
+ * v0.1.15~16: 탑승 중 카운트다운 카드와 최근 하차 알림 기록 카드의 "실측 소요 시간" 요약 규칙.
  *
  * <p>같은 노선·승차역·하차역(같은 방향)의 최근 하차 기록({@link RideBook.HistoryEntry})이
- * {@link #MIN_SAMPLES}회 이상 쌓였으면, 그 기록들의 실제 소요 시간 평균을 내어 지금 카운트다운의
- * 남은 시간을 그 평균에 맞추는 보정 값을 계산한다(예: {@code 평균 약 19분 적용}).
+ * {@link #MIN_SAMPLES}회 이상 쌓였으면,
  *
  * <ul>
- *   <li>지하철 구간이 유효하고 소요 시간을 알 수 있는 기록만 센다(단축어 일반 기록·다른 구간·0분 기록 제외).
- *   <li>평균은 분 단위로 반올림하며 1~{@value #MAX_MINUTES}분 범위로 제한한다.
- *   <li>보정 값은 한 번의 칩(서비스 {@code adjustTrip}의 ±{@value #MAX_STEP_MINUTES}분 상한)으로
- *       적용할 수 있는 범위로 제한한다 — 차이가 더 크면 눌렀을 때 다시 계산된 칩을 한 번 더 누른다.
+ *   <li>{@link #averageMs}·{@link #averageMinutes} — 실제 소요 시간 평균(분 단위 반올림, 1~{@value #MAX_MINUTES}분).</li>
+ *   <li>{@link #rangeLabel} — 최소~최대 편차 한 줄(예: {@code 18~21분}, 편차가 없으면 빈 문자열).</li>
+ *   <li>{@link #reliability} — 표본 수에 따른 실측 신뢰도 배지({@code 참고용} 2회 · {@code 보통} 3~4회 · {@code 높음} 5회 이상).</li>
+ *   <li>{@link #summary} — 기록 카드용 한 줄 요약 {@code 표본 3회 · 평균 약 19분 · 범위 18~21분 · 신뢰도 보통}.</li>
+ *   <li>{@link #entryBadge} — 기록 한 건이 평소와 얼마나 다른지 {@code 평소보다 2분 김 · 표본 3회 · …}.</li>
+ *   <li>{@link #deltaMinutes} — 지금 예상 시간을 평균에 맞추는 1회 보정 값(±{@value #MAX_STEP_MINUTES}분 상한).</li>
  * </ul>
  *
- * <p>Android 의존이 없어 JVM 테스트가 평균·반올림·상한·문구를 그대로 검증한다.
+ * <p>표본이 1회 이하면 평균·편차·신뢰도 표시는 모두 빈 문자열/0이라 과한 표시를 하지 않는다.
+ * Android 의존이 없어 JVM 테스트가 평균·범위·신뢰도·반올림·상한·문구를 그대로 검증한다.
  */
 public final class RideAverage {
   private RideAverage() {}
@@ -29,6 +31,8 @@ public final class RideAverage {
   public static final int MAX_STEP_MINUTES = 30;
   /** 예상 소요 시간 상한(NextStopService.startTrip 1~600분과 같은 값). */
   public static final int MAX_MINUTES = 600;
+  /** 실측 신뢰도 "높음"의 최소 표본 수. */
+  public static final int HIGH_CONFIDENCE_SAMPLES = 5;
 
   /**
    * 같은 노선·승차역·하차역(같은 방향)의 유효한 하차 기록 소요 시간(ms)만 모은다.
@@ -63,6 +67,10 @@ public final class RideAverage {
   public static long averageMs(List<RideBook.HistoryEntry> history, String lineId, String from, String to) {
     long[] s = samples(history, lineId, from, to);
     if (s.length < MIN_SAMPLES) return 0L;
+    return meanMs(s);
+  }
+
+  private static long meanMs(long[] s) {
     long sum = 0L;
     for (long v : s) sum += v;
     return sum / s.length;
@@ -72,10 +80,99 @@ public final class RideAverage {
   public static int averageMinutes(List<RideBook.HistoryEntry> history, String lineId, String from, String to) {
     long avg = averageMs(history, lineId, from, to);
     if (avg <= 0L) return 0;
-    long m = Math.round(avg / 60000.0);
-    if (m < 1L) m = 1L;
-    if (m > MAX_MINUTES) m = MAX_MINUTES;
+    return clampMinutes(Math.round(avg / 60000.0));
+  }
+
+  /** 같은 구간 실측 기록의 최소 소요 시간(ms). 기록이 {@link #MIN_SAMPLES}개 미만이면 0. */
+  public static long minMs(List<RideBook.HistoryEntry> history, String lineId, String from, String to) {
+    long[] s = samples(history, lineId, from, to);
+    if (s.length < MIN_SAMPLES) return 0L;
+    long min = s[0];
+    for (long v : s) if (v < min) min = v;
+    return min;
+  }
+
+  /** 같은 구간 실측 기록의 최대 소요 시간(ms). 기록이 {@link #MIN_SAMPLES}개 미만이면 0. */
+  public static long maxMs(List<RideBook.HistoryEntry> history, String lineId, String from, String to) {
+    long[] s = samples(history, lineId, from, to);
+    if (s.length < MIN_SAMPLES) return 0L;
+    long max = s[0];
+    for (long v : s) if (v > max) max = v;
+    return max;
+  }
+
+  private static int clampMinutes(long m) {
+    if (m < 1L) return 1;
+    if (m > MAX_MINUTES) return MAX_MINUTES;
     return (int) m;
+  }
+
+  /**
+   * v0.1.16: 최소~최대 편차 한 줄(예: {@code 18~21분}, 65~80분 → {@code 약 1시간 5분~약 1시간 20분}).
+   * 분으로 반올림한 최소·최대가 같으면 빈 문자열(편차 없음 — 과한 표시 없음).
+   */
+  public static String rangeLabel(long minMs, long maxMs) {
+    if (minMs <= 0L || maxMs <= 0L || maxMs < minMs) return "";
+    int lo = clampMinutes(Math.round(minMs / 60000.0));
+    int hi = clampMinutes(Math.round(maxMs / 60000.0));
+    if (lo == hi) return "";
+    if (hi < 60) return lo + "~" + hi + "분";
+    return HistoryText.duration(lo * 60000L) + "~" + HistoryText.duration(hi * 60000L);
+  }
+
+  /** v0.1.16: 표본 수에 따른 실측 신뢰도 배지 — 2회 참고용 · 3~4회 보통 · 5회 이상 높음(1회 이하는 ""). */
+  public static String reliability(int sampleCount) {
+    if (sampleCount < MIN_SAMPLES) return "";
+    if (sampleCount >= HIGH_CONFIDENCE_SAMPLES) return "높음";
+    if (sampleCount >= 3) return "보통";
+    return "참고용";
+  }
+
+  /**
+   * v0.1.16: 기록 카드의 한 줄 실측 요약 —
+   * {@code 표본 3회 · 평균 약 19분 · 범위 18~21분 · 신뢰도 보통}. 표본이 1회 이하면 "".
+   */
+  public static String summary(List<RideBook.HistoryEntry> history, String lineId, String from, String to) {
+    long[] s = samples(history, lineId, from, to);
+    if (s.length < MIN_SAMPLES) return "";
+    long min = s[0];
+    long max = s[0];
+    for (long v : s) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    int avg = clampMinutes(Math.round(meanMs(s) / 60000.0));
+    StringBuilder sb = new StringBuilder();
+    sb.append("표본 ").append(s.length).append("회 · 평균 ").append(HistoryText.duration(avg * 60000L));
+    String range = rangeLabel(min, max);
+    if (!range.isEmpty()) sb.append(" · 범위 ").append(range);
+    sb.append(" · 신뢰도 ").append(reliability(s.length));
+    return sb.toString();
+  }
+
+  /** v0.1.16: 한 표본과 평균(분)의 차이 문구 — {@code 평소보다 2분 김} / {@code 2분 짧음} / {@code 평소와 비슷}. */
+  public static String compare(int durationMinutes, int averageMinutes) {
+    if (durationMinutes <= 0 || averageMinutes <= 0) return "";
+    int d = clampMinutes(durationMinutes) - clampMinutes(averageMinutes);
+    if (d == 0) return "평소와 비슷";
+    return d > 0 ? "평소보다 " + d + "분 김" : "평소보다 " + (-d) + "분 짧음";
+  }
+
+  /**
+   * v0.1.16: 하차 기록 한 건의 배지 — {@code 평소보다 2분 김 · 표본 3회 · 평균 약 19분 · 범위 18~21분 · 신뢰도 보통}.
+   * 지하철 구간이 아니거나 소요 시간이 없거나 같은 구간 표본이 1회 이하면 "".
+   */
+  public static String entryBadge(RideBook.HistoryEntry e, List<RideBook.HistoryEntry> history) {
+    if (e == null || !e.subway()) return "";
+    long dur = e.durationMs();
+    if (dur <= 0L) return "";
+    int count = sampleCount(history, e.lineId, e.from, e.to);
+    if (count < MIN_SAMPLES) return "";
+    int avg = averageMinutes(history, e.lineId, e.from, e.to);
+    int mine = clampMinutes(Math.round(dur / 60000.0));
+    String cmp = compare(mine, avg);
+    String sum = summary(history, e.lineId, e.from, e.to);
+    return cmp.isEmpty() ? sum : cmp + " · " + sum;
   }
 
   /** 지금 보정까지 반영된 전체 예상 시간의 분 값(반올림, 0~{@value #MAX_MINUTES}). */
@@ -100,30 +197,53 @@ public final class RideAverage {
     return delta;
   }
 
-  /** 제안 칩 이름: {@code 평균 약 19분 적용}. */
+  /** v0.1.16: 평균이 0 이하(평균 없음)면 빈 문자열 — 예전에는 0을 1로 올려 "평균 약 1분 적용"을 지어냈다. */
+  private static String durationOrEmpty(int averageMinutes) {
+    if (averageMinutes <= 0) return "";
+    int m = Math.min(MAX_MINUTES, averageMinutes);
+    return HistoryText.duration(m * 60000L);
+  }
+
+  /** 제안 칩 이름: {@code 평균 약 19분 적용}. 평균이 없으면 "". */
   public static String chipLabel(int averageMinutes) {
-    int m = Math.max(1, Math.min(MAX_MINUTES, averageMinutes));
-    return "평균 " + HistoryText.duration(m * 60000L) + " 적용";
+    String d = durationOrEmpty(averageMinutes);
+    return d.isEmpty() ? "" : "평균 " + d + " 적용";
   }
 
-  /** 이미 평균과 같을 때의 칩 이름: {@code 평균 약 19분 반영됨}. */
+  /** 이미 평균과 같을 때의 칩 이름: {@code 평균 약 19분 반영됨}. 평균이 없으면 "". */
   public static String appliedLabel(int averageMinutes) {
-    int m = Math.max(1, Math.min(MAX_MINUTES, averageMinutes));
-    return "평균 " + HistoryText.duration(m * 60000L) + " 반영됨";
+    String d = durationOrEmpty(averageMinutes);
+    return d.isEmpty() ? "" : "평균 " + d + " 반영됨";
   }
 
-  /** 제안 아래 설명 한 줄: {@code 최근 2회 실측 평균 약 19분 — 누르면 지금 예상 시간을 평균에 맞춥니다.}. */
+  /** 제안 아래 설명 한 줄(기본): {@code 최근 2회 실측 평균 약 19분 — 누르면 지금 예상 시간을 평균에 맞춥니다.}. */
   public static String note(int sampleCount, int averageMinutes) {
-    int c = Math.max(0, sampleCount);
-    int m = Math.max(1, Math.min(MAX_MINUTES, averageMinutes));
-    return "최근 " + c + "회 실측 평균 " + HistoryText.duration(m * 60000L)
-        + " — 누르면 지금 예상 시간을 평균에 맞춥니다.";
+    return note(sampleCount, averageMinutes, 0L, 0L);
   }
 
-  /** 평균을 적용한 뒤의 토스트. */
+  /**
+   * v0.1.16: 편차(최소~최대)와 신뢰도를 함께 적은 설명 한 줄 —
+   * {@code 최근 3회 실측 평균 약 19분(18~21분) · 신뢰도 보통 — 누르면 지금 예상 시간을 평균에 맞춥니다.}.
+   * 평균이 없으면 "".
+   */
+  public static String note(int sampleCount, int averageMinutes, long minMs, long maxMs) {
+    String d = durationOrEmpty(averageMinutes);
+    if (d.isEmpty()) return "";
+    int c = Math.max(0, sampleCount);
+    StringBuilder sb = new StringBuilder();
+    sb.append("최근 ").append(c).append("회 실측 평균 ").append(d);
+    String range = rangeLabel(minMs, maxMs);
+    if (!range.isEmpty()) sb.append('(').append(range).append(')');
+    String rel = reliability(c);
+    if (!rel.isEmpty()) sb.append(" · 신뢰도 ").append(rel);
+    sb.append(" — 누르면 지금 예상 시간을 평균에 맞춥니다.");
+    return sb.toString();
+  }
+
+  /** 평균을 적용한 뒤의 토스트. 평균이 없으면 "". */
   public static String appliedToast(int averageMinutes) {
-    int m = Math.max(1, Math.min(MAX_MINUTES, averageMinutes));
-    return "실측 평균 " + HistoryText.duration(m * 60000L) + "에 맞췄습니다";
+    String d = durationOrEmpty(averageMinutes);
+    return d.isEmpty() ? "" : "실측 평균 " + d + "에 맞췄습니다";
   }
 
   /** 이미 평균과 같을 때의 토스트. */

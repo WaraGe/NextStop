@@ -1523,6 +1523,8 @@ public final class MainActivity extends Activity {
       final int avgCount = RideAverage.sampleCount(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to);
       if (avgCount >= RideAverage.MIN_SAMPLES) {
         final int avgMinutes = RideAverage.averageMinutes(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to);
+        final long avgMinMs = RideAverage.minMs(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to);
+        final long avgMaxMs = RideAverage.maxMs(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to);
         final int avgDelta = RideAverage.deltaMinutes(NextStopService.tripTotalMs(), NextStopService.tripAdjustMs(), avgMinutes);
         LinearLayout avgRow = new LinearLayout(this);
         avgRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1539,10 +1541,50 @@ public final class MainActivity extends Activity {
               toast(RideAverage.appliedToast(avgMinutes));
               postRender(200);
             });
-        applyAvg.setContentDescription("최근 " + avgCount + "회 실측 평균 " + avgMinutes + "분으로 남은 시간 맞추기");
+        // v0.1.16: TalkBack에도 표본 수·신뢰도 배지·편차를 함께 알린다.
+        applyAvg.setContentDescription("최근 " + avgCount + "회(신뢰도 " + RideAverage.reliability(avgCount)
+            + ") 실측 평균 " + avgMinutes + "분으로 남은 시간 맞추기");
         avgRow.addView(applyAvg);
         card.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));
-        Views.caption(card, RideAverage.note(avgCount, avgMinutes));
+        // v0.1.16: 평균 소요시간과 함께 편차(최소~최대 범위)·표본 수·실측 신뢰도 배지를 한 줄로 보여 준다.
+        Views.caption(card, RideAverage.note(avgCount, avgMinutes, avgMinMs, avgMaxMs));
+      }
+      // v0.1.16: 환승역 알림 — 구간 안에 거치는 환승역(예: 연산·교대·동래)을 골라 1정거장 전에 한 번 알림.
+      final List<TransferAlert.Candidate> transferPicks = TransferAlert.candidates(pendingRide);
+      if (!transferPicks.isEmpty()) {
+        final int transferTotalStops = NextStopService.tripTotalStops();
+        Views.caption(card, "환승역 알림 — 거치는 환승역을 고르면 1정거장 전에 한 번 알려 드립니다.");
+        LinearLayout transferRow = new LinearLayout(this);
+        transferRow.setOrientation(LinearLayout.HORIZONTAL);
+        transferRow.setGravity(Gravity.CENTER_VERTICAL);
+        transferRow.setPadding(0, dp(4), dp(4), 0);
+        final String currentStation = NextStopService.transferStation();
+        final int currentLeft = NextStopService.transferStopsLeft();
+        boolean noneSelected = currentLeft <= 0;
+        TextView noneChip = choiceChip(TransferAlert.NONE_LABEL, noneSelected, () -> {
+          NextStopService.setTransferAlert("", 0);
+          toast(TransferAlert.clearToast());
+          postRender(150);
+        });
+        transferRow.addView(noneChip);
+        for (int k = 0; k < transferPicks.size(); k++) {
+          final TransferAlert.Candidate c = transferPicks.get(k);
+          final int left = TransferAlert.alertStopsLeft(transferTotalStops, c.stopsBefore);
+          if (left <= 0) continue;
+          boolean sel = !noneSelected && left == currentLeft && c.station.equals(currentStation);
+          TextView chip = choiceChip(TransferAlert.chipLabel(c), sel, () -> {
+            NextStopService.setTransferAlert(c.station, left);
+            toast(TransferAlert.setToast(c.station));
+            postRender(150);
+          });
+          chip.setContentDescription(c.station + (c.transferText.isEmpty() ? "" : " (" + c.transferText + " 환승)")
+              + " — 1정거장 전 환승역 알림");
+          transferRow.addView(chip);
+        }
+        card.addView(scrollRow(transferRow), new LinearLayout.LayoutParams(-1, -2));
+        String transferStatus = TransferAlert.status(currentStation, currentLeft,
+            NextStopService.tripRemainingStops(), NextStopService.transferAlertFired());
+        if (!transferStatus.isEmpty()) Views.caption(card, transferStatus);
       }
     }
 
@@ -1590,9 +1632,19 @@ public final class MainActivity extends Activity {
     Button shareBtn = smallButton("도착 시각 복사", false, () -> {
       final boolean paused = NextStopService.tripPaused();
       final long remaining = NextStopService.tripRemainingMs();
+      final String lineName = pendingRide != null ? pendingRide.lineName : "";
+      final int preMode = NextStopService.tripPreMode();
+      final int preValue = NextStopService.tripPreValue();
+      // v0.1.16: 노선명·예정 도착·미리 알림 시각을 선택적으로 담은 상세 한 줄(빈 값은 구간째 빠진다).
       final String msg = paused
-          ? ArrivalShare.pausedMessage(NextStopService.tripLabel())
-          : ArrivalShare.message(NextStopService.tripLabel(), System.currentTimeMillis(), remaining, TimeZone.getDefault());
+          ? ArrivalShare.pausedDetailMessage(NextStopService.tripLabel(), lineName,
+              ArrivalShare.preAlertSetting(preMode, preValue))
+          : ArrivalShare.detailMessage(NextStopService.tripLabel(), lineName,
+              System.currentTimeMillis(), remaining,
+              ArrivalShare.preAlertText(System.currentTimeMillis(), remaining, NextStopService.tripTotalMs(),
+                  preMode, preValue, NextStopService.tripTotalStops(), NextStopService.tripPreAlertFired(),
+                  TimeZone.getDefault()),
+              TimeZone.getDefault());
       toast(copyToClipboard(msg) ? ArrivalShare.copiedToast() : ArrivalShare.failedToast());
     });
     shareBtn.setContentDescription("도착 예정 시각을 메신저 공유용 한 줄로 복사");
@@ -1794,6 +1846,12 @@ public final class MainActivity extends Activity {
       return;
     }
     Views.caption(card, HistoryText.summary(entries, now, tz));
+    // v0.1.16: 최신 기록의 구간에 같은 방향 실측 표본이 2회 이상이면 평균·편차(최소~최대)·신뢰도 배지를 한 줄 더 보여 준다.
+    final RideBook.HistoryEntry latestEntry = entries.get(0);
+    if (latestEntry.subway()) {
+      String segSummary = RideAverage.summary(entries, latestEntry.lineId, latestEntry.from, latestEntry.to);
+      if (!segSummary.isEmpty()) Views.caption(card, segSummary);
+    }
     if (!historyExpanded) {
       LinearLayout row = Views.actions(card);
       Button open = Views.button(row, "기록 펼치기 · " + entries.size() + "건", () -> {
@@ -1821,7 +1879,9 @@ public final class MainActivity extends Activity {
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(0, dp(6), 0, dp(2));
     final String desc = HistoryText.describe(index, e, now, tz);
-    box.setContentDescription(desc);
+    // v0.1.16: 이 기록이 평소(같은 구간 실측 평균)보다 얼마나 다른지·신뢰도 배지. 표본 1회 이하면 빈 문자열.
+    final String badge = RideAverage.entryBadge(e, rideBook().history());
+    box.setContentDescription(badge.isEmpty() ? desc : desc + " · " + badge);
     TextView title = new TextView(this);
     title.setText(e.label);
     title.setTextSize(Views.BODY + 1);
@@ -1847,6 +1907,7 @@ public final class MainActivity extends Activity {
     dlp.setMargins(dp(8), 0, 0, 0);
     metaRow.addView(del, dlp);
     box.addView(metaRow, new LinearLayout.LayoutParams(-1, -2));
+    if (!badge.isEmpty()) Views.caption(box, badge);
     card.addView(box, new LinearLayout.LayoutParams(-1, -2));
   }
 

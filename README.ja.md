@@ -3,15 +3,21 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.15 リリースノート](docs/releases/v0.1.15.md) · [v0.1.14 リリースノート](docs/releases/v0.1.14.md) · [v0.1.13 リリースノート](docs/releases/v0.1.13.md) · [v0.1.12 リリースノート](docs/releases/v0.1.12.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.16 リリースノート](docs/releases/v0.1.16.md) · [v0.1.15 リリースノート](docs/releases/v0.1.15.md) · [v0.1.14 リリースノート](docs/releases/v0.1.14.md) · [v0.1.13 リリースノート](docs/releases/v0.1.13.md) · [v0.1.12 リリースノート](docs/releases/v0.1.12.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.15**（`versionCode 25`）。
+現在のバージョン：**v0.1.16**（`versionCode 26`）。
 
+> **v0.1.16 — 実測信頼度バッジ・偏差の要約 · 到着時刻の詳細共有 · 乗換駅アラート · クロス監査：実測平均に偏差（最小~最大範囲）・標本数・信頼度バッジ（`RideAverage`：참고용 · 보통 · 높음） · [到着時刻コピー] に路線名・到着予定・事前通知時刻（`ArrivalShare`） · 途中の乗換駅の 1 駅前に通知（`TransferAlert`） · `DiagnosticLog` の区切り文字が改行を越えない修正と `CAMEL_SECRET_PAIR` · `AppUpdater` が空の正規化バージョンを拒否（`isVersionToken`）**
+> - **実測信頼度バッジ（`RideAverage`）**：乗車中のカード行が `최근 3회 실측 평균 약 20분(18~23분) · 신뢰도 보통 — 누르면 지금 예상 시간을 평균에 맞춥니다.` に変わり、最近の降車記録カードに `표본 3회 · 평균 약 20분 · 범위 18~23분 · 신뢰도 보통` の要約と記録ごとの `평소보다 3분 김` 比較バッジを 1 行で表示します。標本 1 回以下は表示しません。
+> - **到着時刻の詳細共有（`ArrivalShare`）**：`NextStop · 1호선 · 서면 → 노포 · 도착 예정 19:42 · 미리 알림 19:39 (3정거장 전) · 약 19분 남음` — 路線名・到着予定・事前通知時刻を任意で含め、空の断片と改行を整理し区切り文字を重複させません。
+> - **乗換駅アラート（`TransferAlert`、自前ベンチマーク）**：区間内の乗換駅（1 号線 西面→老圃 の 釜田・蓮山・教大・東萊）をチップで選ぶと 1 駅前に短い振動＋通知を 1 回。新しい権限・ダイアログなし。
+> - **クロス監査**：`DiagnosticLog` の `Bearer`/`Basic` とシェルコマンド `\s+` が次行を飲み込まないよう空白・タブのみにし、`CAMEL_SECRET_PAIR` で lowerCamelCase の秘密キー（`accessToken=`・`clientSecret=`・`sessionId=`）をマスク。`AppUpdater` `isVersionToken` で `v`・`vv`・`v-`・`v.` を拒否し `apkFileName("v")` を空に。400 桁整数・`1e999`・厳格なカンマ・非文字列/非ブールフィールドを回帰で固定。v0.1.15 のバグ 2 件（`remainingText` 600 分上限、平均 0 以下のラベル）を修正。
+> - **検証**：`sh tests/run-tests.sh`（**4008 チェック**）、`zipalign -c 4`、`apksigner verify`（v3-only 同一キー）、`aapt dump badging`（versionCode 26、権限 8 個）。APK `NextStop-0.1.16.apk`（601,243 bytes · SHA-256 `f03ee001…b76c829`）。
 > **v0.1.15 — 実測平均の提案 · 微調整チップ · 到着時刻コピー · 交差監査：同じ区間の最近の降車記録が2回以上で実測平均所要時間の提案チップ（`RideAverage`：`평균 약 19분 적용`）· 調整チップを `−1分 · +1分 · +5分` に整理 · 到着時刻の共有ワンラインコピー（`ArrivalShare`）· 交差セキュリティ/パーサー監査（`DiagnosticLog` の引用符付き JSON 秘密キー・接頭辞キー・`Cookie:` ヘッダー行末までのマスク、`AppUpdater` `parseDocument` で後続ゴミ・非文字列フィールド・Infinity を拒否、`BackupCodec` `strictObjectStructure` 回帰固定）**
 > - **実測平均の提案（`RideAverage`）**：走行中の COUNTDOWN カードで、同じ路線・乗車駅・降車駅（同方向）の所要時間記録が2回以上あれば `평균 약 19분 적용` チップを表示。押すと現在の予想時間を実測平均に合わせ（1回 ±30分）、一致済みなら `평균 약 19분 반영됨`。
 > - **調整チップ（`−1分 · +1分 · +5分`）**：従来の `±1分`/`±2分` 4チップを3チップに整理し、5分の遅れを1タップで反映、360dp で1行に収まるようにしました。

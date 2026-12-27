@@ -3,14 +3,20 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.15 릴리스 노트](docs/releases/v0.1.15.md) · [v0.1.14 릴리스 노트](docs/releases/v0.1.14.md) · [v0.1.13 릴리스 노트](docs/releases/v0.1.13.md) · [v0.1.12 릴리스 노트](docs/releases/v0.1.12.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.16 릴리스 노트](docs/releases/v0.1.16.md) · [v0.1.15 릴리스 노트](docs/releases/v0.1.15.md) · [v0.1.14 릴리스 노트](docs/releases/v0.1.14.md) · [v0.1.13 릴리스 노트](docs/releases/v0.1.13.md) · [v0.1.12 릴리스 노트](docs/releases/v0.1.12.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.1.15** (`versionCode 25`).
+현재 버전: **v0.1.16** (`versionCode 26`).
 
+> **v0.1.16 — 실측 신뢰도 배지·편차 요약 · 도착 시각 상세 공유 · 환승역 알림 · 교차 감사: 실측 평균에 편차(최소~최대 범위)·표본 수·신뢰도 배지(`RideAverage`: 참고용·보통·높음) · [도착 시각 복사]에 노선명·예정 도착·미리 알림 시각(`ArrivalShare`) · 거치는 환승역 1정거장 전 알림(`TransferAlert`) · `DiagnosticLog` 구분자 개행 침범 수정·`CAMEL_SECRET_PAIR`, `AppUpdater` 빈 정규화 버전 거부(`isVersionToken`)**
+> - **실측 신뢰도 배지 (`RideAverage`)**: 탑승 중 카드 한 줄이 `최근 3회 실측 평균 약 20분(18~23분) · 신뢰도 보통 — 누르면 지금 예상 시간을 평균에 맞춥니다.`로 바뀌고, 최근 하차 기록 카드에 `표본 3회 · 평균 약 20분 · 범위 18~23분 · 신뢰도 보통` 요약과 기록별 `평소보다 3분 김` 비교 배지를 한 줄로 붙입니다. 표본 1회 이하는 표시하지 않습니다.
+> - **도착 시각 상세 공유 (`ArrivalShare`)**: `NextStop · 1호선 · 서면 → 노포 · 도착 예정 19:42 · 미리 알림 19:39 (3정거장 전) · 약 19분 남음` — 노선명·예정 도착·미리 알림 시각을 선택적으로 담고 빈 조각·줄바꿈 없이 한 줄로 정리합니다.
+> - **환승역 알림 (`TransferAlert`, 자체 벤치마크)**: 구간 안 환승역(서면→노포의 부전·연산·교대·동래)을 칩으로 골라 1정거장 전에 짧은 진동 + 알림 한 번. 새 권한·다이얼로그 없음.
+> - **교차 감사**: `DiagnosticLog`의 `Bearer`/`Basic`·셸 명령 `\s+` 개행 침범 → 공백·탭만, lowerCamelCase 비밀 키(`accessToken=`·`clientSecret=`·`sessionId=`) `CAMEL_SECRET_PAIR` 가림; `AppUpdater` `isVersionToken`으로 `v`·`vv`·`v-`·`v.` 거부와 `apkFileName("v")` 빈 값; 400자리 정수·`1e999`·엄격 쉼표·비문자열/비불리언 필드 회귀 고정; v0.1.15 버그 2건(`remainingText` 600분 상한, 평균 0 이하 라벨) 수정.
+> - **검증**: `sh tests/run-tests.sh` (**4008 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 26, 권한 8개). APK `NextStop-0.1.16.apk` (601,243 bytes · SHA-256 `f03ee001…b76c829`).
 > **v0.1.15 — 실측 평균 제안 · 보정 칩 · 도착 시각 복사 · 교차 감사: 같은 구간 최근 하차 기록 2회 이상이면 실측 평균 소요시간 제안 칩(`RideAverage`: `평균 약 19분 적용`) · 보정 칩을 `−1분 · +1분 · +5분`으로 다듬음 · 도착 시각 복사 공유 한 줄(`ArrivalShare`) · 교차 보안/파서 감사(`DiagnosticLog` 따옴표·접두사 비밀 키·`Cookie:` 헤더 줄 끝 가림, `AppUpdater` `parseDocument` 뒤따르는 쓰레기 문자·비문자열 필드·Infinity 숫자 거부, `BackupCodec` `strictObjectStructure` 회귀 고정)**
 > - **실측 평균 제안 (`RideAverage`)**: 탑승 중 COUNTDOWN 카드에서 진행 중 구간과 최근 하차 기록을 비교해 같은 노선·승차역·하차역(같은 방향) 소요 시간 기록이 2회 이상이면 `평균 약 19분 적용` 칩으로 제안합니다. 누르면 지금 예상 시간을 실측 평균에 맞추고(한 번에 ±30분), 이미 같으면 `평균 약 19분 반영됨`으로 표시합니다.
 > - **보정 칩 (`−1분 · +1분 · +5분`)**: 기존 `±1분·±2분` 4개 칩을 `−1분 · +1분 · +5분` 3개로 다듬어 5분 지연을 한 번에 반영하고 360dp 한 줄에 넣었습니다.

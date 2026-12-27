@@ -28,6 +28,8 @@ final class AlightRunner {
   static final int NOTI_ALERT_ID = 4302;
   /** v0.1.9: 미리 알림 알림 ID. 도착 알림·알림 취소 때 함께 지워 알림창에 엉뚱한 "곧 하차합니다"가 남지 않게 한다. */
   static final int NOTI_PRE_ID = 4303;
+  /** v0.1.16: 환승역 알림 알림 ID — 도착 알림·알림 취소·새 출발 때 함께 지운다. */
+  static final int NOTI_TRANSFER_ID = 4304;
 
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -174,6 +176,18 @@ final class AlightRunner {
     ctx.sendBroadcast(event);
   }
 
+  /** v0.1.16: 환승역 알림 — 환승역 1정거장 전에 짧은 진동 + 알림 한 번(도착 알림과 별개, 새 권한 없음). */
+  static void transferAlert(Context context, String station) {
+    final Context ctx = context.getApplicationContext();
+    ensureChannels(ctx);
+    if (!vibratePopupEnabled(ctx)) return;
+    try {
+      vibrateShort(ctx);
+      postNotification(ctx, NOTI_TRANSFER_ID, TransferAlert.title(station), TransferAlert.alertBody(station, ""));
+    } catch (RuntimeException ignored) {
+    }
+  }
+
   private static void vibrate(Context ctx) {
     Vibrator v = vibrator(ctx);
     if (v == null) return;
@@ -242,8 +256,10 @@ final class AlightRunner {
     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) {
       try {
-        // v0.1.9: 도착 알림이 울리면 지난 미리 알림("곧 하차합니다")은 이미 지난 안내라 함께 지운다.
+        // v0.1.9: 도착 알림이 울리면 지난 미리 알림("곧 하차합니다")은 이미 지난 안내라 함께 지워한다.
         nm.cancel(NOTI_PRE_ID);
+        // v0.1.16: 지난 환승역 알림도 함께 지운다.
+        nm.cancel(NOTI_TRANSFER_ID);
         nm.notify(NOTI_ALERT_ID, b.build());
       } catch (RuntimeException ignored) {
       }
@@ -257,6 +273,7 @@ final class AlightRunner {
       if (nm == null) return;
       nm.cancel(NOTI_ALERT_ID);
       nm.cancel(NOTI_PRE_ID);
+      nm.cancel(NOTI_TRANSFER_ID);
     } catch (RuntimeException ignored) {
     }
   }

@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.15";
+  public static final String VERSION = "0.1.16";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -165,9 +165,35 @@ public final class AppUpdater {
     return v.trim();
   }
 
-  /** Builds the APK file name for a version ("1.0.0" → "NextStop-1.0.0.apk"). */
+  /** Builds the APK file name for a version ("1.0.0" → "NextStop-1.0.0.apk"). v0.1.16: 버전이 아닌 값은 "". */
   public static String apkFileName(String version) {
-    return APK_PREFIX + normalizeVersion(version) + APK_SUFFIX;
+    String v = normalizeVersion(version);
+    if (!isVersionToken(v)) return "";
+    return APK_PREFIX + v + APK_SUFFIX;
+  }
+
+  /**
+   * v0.1.16: 정규화한 버전 문자열이 실제 버전으로 쓸 수 있는지 판정한다.
+   *
+   * <p>비지 않고 64자 이하이며, 릴리스 태그 문자(a-z A-Z 0-9 . _ - +)만 쓰고, ASCII 숫자를 하나 이상
+   * 포함해야 한다. {@code normalizeVersion("v")}·{@code "vv"→"v"}·{@code "v-"}·{@code "v."}처럼
+   * 숫자가 없는 값은 버전이 아니라 빈 정규화 버전으로 보고 거절한다(예전에는 "vv"·"v-"·"v."가
+   * 버전으로 통과하고 {@code apkFileName("v")}가 "NextStop-.apk"를 만들었다).
+   */
+  public static boolean isVersionToken(String version) {
+    if (version == null) return false;
+    String v = normalizeVersion(version);
+    if (v.isEmpty() || v.length() > 64) return false;
+    boolean digit = false;
+    for (int i = 0; i < v.length(); i++) {
+      char c = v.charAt(i);
+      if (c >= '0' && c <= '9') {
+        digit = true;
+        continue;
+      }
+      if (!isReleaseTagChar(c)) return false;
+    }
+    return digit;
   }
 
   /**
@@ -554,7 +580,8 @@ public final class AppUpdater {
     String tag = ((String) tagRaw).trim();
     if (tag.isEmpty()) return null;
     String version = normalizeVersion(tag);
-    if (version.isEmpty()) return null;
+    // v0.1.16: 정규화 뒤 빈 버전("v")이나 숫자 없는 값("vv"→"v", "v-", "v.")은 버전이 아니다.
+    if (!isVersionToken(version)) return null;
     String name = str(map.get("name"));
     String body = str(map.get("body"));
     String htmlUrl = str(map.get("html_url"));
@@ -847,6 +874,7 @@ public final class AppUpdater {
   public static Asset pickApkAsset(ReleaseInfo release, String version) {
     if (release == null) return null;
     String expected = apkFileName(version == null || version.isEmpty() ? release.version : version);
+    if (expected.isEmpty()) return null;
     Asset fallback = null;
     for (Asset a : release.assets) {
       if (a.name.equals(expected)) return a;
@@ -987,7 +1015,8 @@ public final class AppUpdater {
     String t = tag.trim();
     if (!isReleaseTag(t)) return null;
     String version = normalizeVersion(t);
-    if (version.isEmpty()) return null;
+    // v0.1.16: 빈 정규화 버전("v")·숫자 없는 태그("vv"→"v", "v-", "v.")는 폴백 릴리스로도 받지 않는다.
+    if (!isVersionToken(version)) return null;
     String apkName = apkFileName(version);
     String base = RELEASES_DOWNLOAD_BASE + t + "/";
     List<Asset> assets = new ArrayList<>();
