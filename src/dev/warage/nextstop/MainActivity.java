@@ -189,6 +189,26 @@ public final class MainActivity extends Activity {
    * 야간/주간이 바뀌어도 다이얼로그를 닫지 않고 이 훅을 실행해 팔레트만 즉시 바꾼다.
    */
   private final List<Runnable> dialogPaletteHooks = new ArrayList<>();
+  /**
+   * v0.1.13: 글꼴 배율·밀도가 세션 중에 바뀌었을 때(설정의 글꼴 크기·화면 크기 변경 — manifest configChanges라
+   * Activity가 재생성되지 않음) 열려 있는 다이얼로그의 글자 크기를 다시 계산하려고 (뷰, sp)를 기억한다.
+   * resetDialogPaletteHooks·다이얼로그 종료 때 같이 비운다.
+   */
+  private final List<DialogTextSize> dialogTextSizes = new ArrayList<>();
+  /** v0.1.13: 마지막으로 반영한 시스템 글꼴 배율·밀도 — onConfigurationChanged에서 바뀜을 감지한다. */
+  private float lastFontScale = 1f;
+  private float lastDensity = 1f;
+
+  /** v0.1.13: 다이얼로그의 크기 제한 글자(TextView + sp) 한 쌍. */
+  private static final class DialogTextSize {
+    final TextView view;
+    final int sp;
+
+    DialogTextSize(TextView view, int sp) {
+      this.view = view;
+      this.sp = sp;
+    }
+  }
 
   private final Handler main = new Handler(Looper.getMainLooper());
   private FrameLayout frame;
@@ -263,6 +283,8 @@ public final class MainActivity extends Activity {
       lastUpdateAction = state.getString("lastUpdateAction", "check");
     }
     lastDark = ThemePreference.dark(this);
+    lastFontScale = getResources().getConfiguration().fontScale;
+    lastDensity = getResources().getDisplayMetrics().density;
     iconChoice = LauncherIcons.selected(this);
     LauncherIcons.sync(this);
 
@@ -380,12 +402,21 @@ public final class MainActivity extends Activity {
     // v0.1.0: 시스템 야간/주간이 바뀌면 열려 있던 다이얼로그를 닫지 않고, 페이지를 다시 그린 뒤
     // 등록된 팔레트 훅으로 다이얼로그의 배경·글자·입력칸·버튼 색을 새 테마로 즉시 다시 칠한다.
     // v0.1.9: 회전·멀티윈도우 크기 변경 때 열려 있는 다이얼로그 창 폭도 새 화면에 맞춘다(resizeActiveDialog).
+    // v0.1.13: fontScale·밀도도 configChanges라 재생성되지 않는다 — 바뀌면 페이지는 render()가 새 배율로
+    // 다시 그리고, 열려 있는 팝업 글자는 refitActiveDialogText()가 1.25배 상한으로 다시 계산한다.
+    float scaleNow = newConfig == null ? lastFontScale : newConfig.fontScale;
+    float densityNow = getResources().getDisplayMetrics().density;
+    boolean textMetricsChanged = Math.abs(scaleNow - lastFontScale) > 0.001f
+        || Math.abs(densityNow - lastDensity) > 0.001f;
+    lastFontScale = scaleNow;
+    lastDensity = densityNow;
     boolean darkNow = ThemePreference.dark(this);
     boolean paletteChanged = darkNow != lastDark;
     lastDark = darkNow;
     render();
     resizeActiveDialog();
     if (paletteChanged) restyleActiveDialog();
+    if (textMetricsChanged) refitActiveDialogText();
   }
 
   /** v0.1.9: 키보드가 올라오면 화면 맨 아래에 떠 있는 하단 독을 숨겨 입력칸을 가리지 않게 한다. */
@@ -605,6 +636,7 @@ public final class MainActivity extends Activity {
       if (activeDialog == d) {
         activeDialog = null;
         dialogPaletteHooks.clear();
+        dialogTextSizes.clear();
       }
     });
     dialog.show();
@@ -615,6 +647,7 @@ public final class MainActivity extends Activity {
     Dialog d = activeDialog;
     activeDialog = null;
     dialogPaletteHooks.clear();
+    dialogTextSizes.clear();
     if (d != null) {
       try {
         d.dismiss();
@@ -628,6 +661,7 @@ public final class MainActivity extends Activity {
   /** 새 다이얼로그를 만들기 전에 이전 다이얼로그의 팔레트 훅을 비운다. */
   private void resetDialogPaletteHooks() {
     dialogPaletteHooks.clear();
+    dialogTextSizes.clear();
   }
 
   /** 다이얼로그 글자색을 현재 테마로 칠하고, 야간/주간 전환 시 다시 칠할 훅을 등록한다. */
@@ -686,6 +720,25 @@ public final class MainActivity extends Activity {
    */
   private void sizeDialogText(TextView v, int sp) {
     Views.cappedText(v, this, sp, UiScale.DIALOG_MAX_FONT_SCALE);
+    // v0.1.13: 글꼴 배율·밀도가 바뀌면 열려 있는 팝업 글자도 다시 계산할 수 있게 기억한다.
+    if (v != null && sp > 0) dialogTextSizes.add(new DialogTextSize(v, sp));
+  }
+
+  /**
+   * v0.1.13: 시스템 글꼴 크기·화면 밀도가 바뀜 뒤 열려 있는 다이얼로그의 크기 제한 글자(제목·본문·버튼·
+   * 오류·캡처·입력칸)를 새 배율(다시 1.25배 상한)로 다시 칠하고 창을 다시 잰다. v0.1.12까지는 팝업이
+   * 열린 채 글꼴을 바꾸면 페이지는 다시 그려지는데 팝업 글자만 옛 px 크기로 남았다.
+   */
+  private void refitActiveDialogText() {
+    Dialog d = activeDialog;
+    if (d == null) return;
+    for (DialogTextSize s : new ArrayList<>(dialogTextSizes)) {
+      try {
+        if (s.view != null) Views.cappedText(s.view, this, s.sp, UiScale.DIALOG_MAX_FONT_SCALE);
+      } catch (RuntimeException ignored) {
+      }
+    }
+    resizeActiveDialog();
   }
 
   /** 다이얼로그 보통 버튼(Views.button과 같은 모양) + 팔레트 훅. */
@@ -1411,7 +1464,9 @@ public final class MainActivity extends Activity {
 
     tripClockView = new TextView(this);
     tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
-    tripClockView.setTextSize(UiScale.CLOCK_SP);
+    // v0.1.13: 카운트다운 시계도 글꼴 배율 1.2배 상한(32sp → 최대 38.4sp) — 시스템 글꼴을 키운 기기에서
+    // 시계만 64sp로 커져 오른쪽 남은 정거장·도착 시각 줄을 밀어내지 않게 한다.
+    Views.cappedText(tripClockView, this, UiScale.CLOCK_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     tripClockView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     tripClockView.setTextColor(ink(R.color.op_text));
     row.addView(tripClockView, new LinearLayout.LayoutParams(0, -2, 1f));

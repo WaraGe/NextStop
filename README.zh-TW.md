@@ -3,13 +3,18 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.12**（`versionCode 22`）。
+目前版本：**v0.1.13**（`versionCode 23`）。
+
+> **v0.1.13 — 解析器安全 · 私鑰遮蔽 · 介面收尾：`AppUpdater` 拒絕 JSON 中的原始控制字元 · `DiagnosticLog` 遮蔽 PEM 私鑰區塊（`PRIVATE_KEY_BLOCK`）· 修正 `UpdateProgress.percent` 溢位 · `UpdateProvider` 丟棄不可見欄位名（`isBlankColumn`）· 平板直排按鈕改為緊湊藥丸（`UiScale.verticalButtonWidthSpec`）· 彈窗開啟時字型縮放即時重算（`refitActiveDialogText`）· 倒數時鐘上限 1.2× · `GlassDock` 空值安全無障礙查詢**
+> - **解析與安全**：`AppUpdater` 的 `JsonParser.string()` 依 RFC 8259 拒絕字串內未轉義的原始控制字元（U+0000..U+001F，`control char in string`）。`DiagnosticLog.redactSensitive` 最先遮蔽 PEM 私鑰區塊（RSA · EC · OPENSSH · ENCRYPTED · PGP，截斷的區塊遮到結尾）為 `[redacted]`，`text()` 的 80 單位截斷不再切開表情符號代理對。`UpdateProgress.percent` 在超大位元組數下不再因 `done * 100` 溢位回傳 0%，`sanitizeProjection` 也會丟棄僅含 NBSP、全角空格、BOM 或零寬字元的欄位名（`isBlankColumn`）。`summarizeBody` 移除孤立代理項，只去 `**` 與反引號，保留站名／路線名中的 `_` 與 `-`。
+> - **介面收尾**：平板的直排卡片／彈窗按鈕透過 `UiScale.verticalButtonWidthSpec` 變成緊湊藥丸（`WRAP_CONTENT`），手機維持全寬。彈窗開啟期間改變系統字型大小或密度時，`onConfigurationChanged` 呼叫 `refitActiveDialogText()` 依 1.25× 上限重算彈窗文字並重新量測視窗；倒數時鐘也限制為 1.2×（32→38.4sp）。`GlassDock` 的 `AccessibilityManager` 查詢已做空值安全處理。
+> - **驗證**：`sh tests/run-tests.sh`（**3616 項檢查**）、`zipalign -c 4`、`apksigner verify`（僅 v3，沿用原金鑰）、`aapt dump badging`（versionCode 23，權限 8 個）。APK `NextStop-0.1.13.apk`（584,859 bytes · SHA-256 `b1be568e…32e94f0`）。
 
 > **v0.1.12 — 按鈕與彈窗字級全面稽核（`UiScale`）· 彈窗標題 17sp · 內文 14sp · 按鈕 14sp/40dp · 內距 20dp · 按鈕 50→40dp、小按鈕 44→36dp、標籤 44→36dp · 字型縮放上限 1.25×/1.2× · 橫向按鈕列上限 420dp（`CappedRow`）**
 > - **回報**：「按鈕太大，更新彈窗裡的字太大看不清楚」→ 以 360×640dp 手機、960×540dp 與 800×480dp 橫向平板 × 字型縮放 1.0~2.0× × 密度 1.0~3.0 的預算矩陣逐一核算並修正。

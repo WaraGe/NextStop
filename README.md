@@ -3,13 +3,18 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.12 릴리스 노트](docs/releases/v0.1.12.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.13 릴리스 노트](docs/releases/v0.1.13.md) · [v0.1.12 릴리스 노트](docs/releases/v0.1.12.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.1.12** (`versionCode 22`).
+현재 버전: **v0.1.13** (`versionCode 23`).
+
+> **v0.1.13 — 파서 보안·개인키 마스킹·UI 마감: `AppUpdater` JSON 날것 제어 문자 거부 · `DiagnosticLog` PEM 개인키 블록 가림(`PRIVATE_KEY_BLOCK`) · `UpdateProgress.percent` 오버플로 수정 · `UpdateProvider` 보이지 않는 열 이름(`isBlankColumn`) · 태블릿 세로 버튼 알약(`UiScale.verticalButtonWidthSpec`) · 열려 있는 팝업 글꼴 실시간 재계산(`refitActiveDialogText`) · 시계 1.2배 상한 · `GlassDock` null-safe 접근성**
+> - **파서·보안**: `AppUpdater` `JsonParser.string()`이 RFC 8259대로 문자열 안의 날것 제어 문자(U+0000..U+001F)를 거절(`control char in string`)합니다. `DiagnosticLog.redactSensitive`가 PEM 개인키 블록(RSA·EC·OPENSSH·ENCRYPTED·PGP, 잘린 블록은 끝까지)을 가장 먼저 `[redacted]`로 가리고, `text()`의 80단위 절단이 이모지 쌍을 반으로 자르지 않습니다. `UpdateProgress.percent`는 아주 큰 바이트 수에서 `done * 100` 오버플로로 0%를 돌려주던 것을 고쳤고, `sanitizeProjection`은 NBSP·전각 공백·BOM·너비 0 문자만 있는 열 이름도 버립니다(`isBlankColumn`). `summarizeBody`는 짝 없는 서로게이트를 버리고 `**`·백틱만 벗기며 역/노선 이름의 `_`·`-`는 그대로 둡니다.
+> - **UI 마감**: 태블릿의 세로 카드·팝업 버튼은 `UiScale.verticalButtonWidthSpec`으로 컴팩트 알약(`WRAP_CONTENT`), 폰은 전체 폭을 유지합니다. 팝업이 열린 채 시스템 글꼴 크기·밀도를 바꾸면 `onConfigurationChanged`가 `refitActiveDialogText()`로 팝업 글자를 1.25배 상한으로 다시 계산하고, 카운트다운 시계도 1.2배 상한(32→38.4sp)입니다. `GlassDock`의 `AccessibilityManager` 조회는 null-safe입니다.
+> - **검증**: `sh tests/run-tests.sh` (**3616 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 23, 권한 8개). APK `NextStop-0.1.13.apk` (584,859 bytes · SHA-256 `b1be568e…32e94f0`).
 
 > **v0.1.12 — 버튼·팝업 글자 크기 전수 감사(`UiScale`) · 팝업 제목 17sp·본문 14sp·버튼 14sp/40dp·여백 20dp · 버튼 50→40dp·필 44→36dp·칩 44→36dp · 글꼴 배율 1.25/1.2배 상한 · 가로 액션 줄 420dp 상한(`CappedRow`)**
 > - **신고**: "버튼이 너무 크거나 업데이트 팝업 내 글자가 너무 커서 글씨가 안 보인다" → 360×640dp 폰 · 960×540dp · 800×480dp 가로 태블릿 × 글꼴 배율 1.0~2.0배 × 밀도 1.0~3.0 전수 계산으로 확인·수정했습니다.

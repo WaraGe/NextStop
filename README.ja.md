@@ -3,14 +3,19 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | **日本語** | [ไทย](README.th.md)
 
 **釜山・梁山の降車アラート＆動画一時停止** — pure-Java Android アプリ（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.12 リリースノート](docs/releases/v0.1.12.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.13 リリースノート](docs/releases/v0.1.13.md) · [v0.1.12 リリースノート](docs/releases/v0.1.12.md) · [v0.1.11 リリースノート](docs/releases/v0.1.11.md) · [v0.1.10 リリースノート](docs/releases/v0.1.10.md) · [v0.1.9 リリースノート](docs/releases/v0.1.9.md) · [v0.1.8 リリースノート](docs/releases/v0.1.8.md) · [v0.1.7 リリースノート](docs/releases/v0.1.7.md) · [v0.1.6 リリースノート](docs/releases/v0.1.6.md) · [v0.1.5 リリースノート](docs/releases/v0.1.5.md) · [v0.1.4 リリースノート](docs/releases/v0.1.4.md) · [v0.1.3 リリースノート](docs/releases/v0.1.3.md) · [v0.1.2 リリースノート](docs/releases/v0.1.2.md) · [v0.1.1 リリースノート](docs/releases/v0.1.1.md) · [v0.1.0 リリースノート](docs/releases/v0.1.0.md) · [v0.0.9 リリースノート](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md)
 
 NextStop は降りる場所を逃さないためのアプリです。釜山・梁山の都市鉄道駅やバス停を選んでカウントダウンを
 開始すると、到着時に**再生中の動画を一時停止し、振動と通知ポップアップ**で知らせます。GPS のないタブレット
 （OPPO Pad Mini OPD2515）では、**iPhone ショートカットの位置オートメーション**から NextStop のローカル
 Webhook を呼び出せます。
 
-現在のバージョン：**v0.1.12**（`versionCode 22`）。
+現在のバージョン：**v0.1.13**（`versionCode 23`）。
+
+> **v0.1.13 — パーサー防御・秘密鍵マスク・UI 仕上げ：`AppUpdater` が JSON の生の制御文字を拒否 · `DiagnosticLog` が PEM 秘密鍵ブロックをマスク（`PRIVATE_KEY_BLOCK`）· `UpdateProgress.percent` のオーバーフロー修正 · `UpdateProvider` が不可視の列名を破棄（`isBlankColumn`）· タブレットの縦ボタンをコンパクトなピルに（`UiScale.verticalButtonWidthSpec`）· ポップアップ表示中のフォント倍率変更を即時再計算（`refitActiveDialogText`）· カウントダウン時計の上限 1.2 倍 · `GlassDock` の null 安全なアクセシビリティ取得**
+> - **パーサーと安全**：`AppUpdater` の `JsonParser.string()` は RFC 8259 どおり、文字列内のエスケープされていない生の制御文字（U+0000..U+001F、`control char in string`）を拒否します。`DiagnosticLog.redactSensitive` は PEM 秘密鍵ブロック（RSA · EC · OPENSSH · ENCRYPTED · PGP、途中で切れたブロックは末尾まで）を最初に `[redacted]` に置き換え、`text()` の 80 単位の切り詰めは絵文字のサロゲートペアを分断しません。`UpdateProgress.percent` は非常に大きいバイト数で `done * 100` がオーバーフローして 0% を返していたのを修正し、`sanitizeProjection` は NBSP・全角スペース・BOM・幅ゼロ文字だけの列名も破棄します（`isBlankColumn`）。`summarizeBody` は孤立サロゲートを除き、`**` とバッククォートだけを剥がして駅名・路線名の `_` と `-` は残します。
+> - **UI 仕上げ**：タブレットの縦カード・ポップアップのボタンは `UiScale.verticalButtonWidthSpec` でコンパクトなピル（`WRAP_CONTENT`）に、スマホは全幅のままです。ポップアップが開いた状態でフォントサイズや密度を変えると、`onConfigurationChanged` が `refitActiveDialogText()` で 1.25 倍上限のまま文字を再計算してウィンドウを再計測します。カウントダウン時計も 1.2 倍上限（32→38.4sp）です。`GlassDock` の `AccessibilityManager` 取得は null 安全になりました。
+> - **検証**：`sh tests/run-tests.sh`（**3616 チェック**）、`zipalign -c 4`、`apksigner verify`（v3 のみ、既存キー）、`aapt dump badging`（versionCode 23、権限 8 個）。APK `NextStop-0.1.13.apk`（584,859 bytes · SHA-256 `b1be568e…32e94f0`）。
 
 > **v0.1.12 — ボタン・ポップアップ文字サイズ全面監査（`UiScale`）· ポップアップ見出し 17sp · 本文 14sp · ボタン 14sp/40dp · 余白 20dp · ボタン 50→40dp・小型ボタン 44→36dp・チップ 44→36dp · フォント拡大上限 1.25×/1.2× · 横並びアクション行の上限 420dp（`CappedRow`）**
 > - **報告**: 「ボタンが大きすぎ、更新ポップアップの文字が大きすぎて読めない」→ 360×640dp スマホ、960×540dp・800×480dp 横画面タブレット × フォント倍率 1.0〜2.0× × 密度 1.0〜3.0 の予算マトリクスで確認し修正しました。

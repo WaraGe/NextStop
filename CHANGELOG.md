@@ -1,5 +1,36 @@
 # NextStop — Changelog
 
+## v0.1.13 — 2026-12-27
+
+`versionCode 23` · `versionName 0.1.13` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (23번째 릴리스: 파서 보안·개인키 마스킹·UI 마감 — `AppUpdater` JSON 날것 제어 문자 거부, `DiagnosticLog` PEM 개인키 블록 가림(`PRIVATE_KEY_BLOCK`)·서로게이트 안전 절단, `UpdateProgress.percent` 오버플로 수정, `UpdateProvider` 보이지 않는 열 이름(`isBlankColumn`), `summarizeBody` 짝 없는 서로게이트 제거, 태블릿 세로 버튼 알약(`UiScale.verticalButtonWidthSpec`), 열려 있는 팝업 글꼴 배율 실시간 재계산(`refitActiveDialogText`), 카운트다운 시계 1.2배 상한, `GlassDock` null-safe 접근성)
+
+### 계기
+- PadGuard v0.1.12 · PayCal v0.2.8 감사에서 나온 실제 catch(JSON 파서 제어 문자 · PEM 개인키 · 태블릿에서 늘어나는 버튼 · null-safe 접근성)를 NextStop에 같은 기준으로 교차 적용하고, TriggerServer · BackupCodec · BackupFiles · UpdateProvider 경계를 다시 확인했습니다.
+
+### 이번 버전에서 고친 결함
+1. `AppUpdater` `JsonParser.string()`: 문자열 안의 escapes 없는 제어 문자(U+0000..U+001F)를 그대로 받아들이던 것 → `c < 0x20`이면 `IllegalArgumentException("control char in string")`으로 거절(RFC 8259 §7, `BackupCodec.JsonReader`와 같은 규칙). `\uXXXX` 4자리 ASCII 16진수·정상 escapes·DEL(U+007F) 허용은 회귀 확인.
+2. `DiagnosticLog.redactSensitive`: PEM 개인키 블록을 가리지 않던 것 → `PRIVATE_KEY_BLOCK`(RSA·EC·OPENSSH·ENCRYPTED·PGP PRIVATE KEY BLOCK·소문자, 잘린 블록은 문자열 끝까지)을 가장 먼저 적용해 `[redacted]`. 같은 함수에서 짝 없는 서로게이트를 먼저 버리고 `text()`의 80단위 절단이 이모지 쌍 한가운데면 쌍 전체를 버림(이전에는 40개 이모지 초과 값에서 짝 없는 높은 서로게이트가 남았음).
+3. `UpdateProgress.percent`: `done > Long.MAX_VALUE / 100`일 때 `done * 100`이 넘쳐 0%를 돌려주던 오버플로 → 실수 비율로 계산(0..99)하고 `done >= total`은 100. `percent(Long.MAX_VALUE - 1, Long.MAX_VALUE) == 99`.
+4. `AppUpdater.sanitizeProjection`: NBSP·전각 공백·BOM·너비 0 문자만으로 된 열 이름이 `trim()`을 통과하던 것 → `isBlankColumn`으로 버림(전부 비면 `[_display_name, _size]` 기본값).
+5. `AppUpdater.summarizeBody`: 짝 없는 서로게이트를 먼저 제거. 인라인 `**`·백틱은 벗기되 역/노선 이름의 `_`·`-`는 보존하는 것을 테스트로 고정.
+6. `Views.styledButton`: 태블릿 세로 카드·팝업 버튼이 카드 폭 전체(MATCH_PARENT)로 늘던 것 → `UiScale.verticalButtonWidthSpec(wide)`로 넓은 화면(≥600dp)은 `WRAP_CONTENT` 알약, 폰은 전체 폭 유지. 가로 줄의 `weight 1` 분배는 그대로.
+7. 팝업이 열린 채 시스템 글꼴 크기·밀도를 바꾸면 팝업 글자(px)만 옛 크기로 남던 것 → `lastFontScale`·`lastDensity`·`dialogTextSizes`와 `refitActiveDialogText()`로 열려 있는 다이얼로그 글자를 1.25배 상한으로 다시 계산하고 창을 다시 잼(`configChanges=fontScale|density`라 재생성 없음). `attachBaseContext` 전역 클램프는 override가 초기 fontScale을 고정해 살아 있는 변경을 막으므로 의도적으로 넣지 않음.
+8. 카운트다운 시계 32sp가 시스템 글꼴 2.0배에서 64sp가 되던 것 → `Views.cappedText(…, CLOCK_SP, BUTTON_MAX_FONT_SCALE)`로 1.2배(38.4sp) 상한.
+9. `GlassDock.onScrollChange`: `getSystemService(AccessibilityManager.class)` 반환값 확인 없이 호출하던 것 → `touchExplorationEnabled(Context)`로 null-safe(예외도 false).
+
+### 다시 확인한 경계 (결함 없음 — 새 테스트)
+- `BackupCodec`: 비배열 `routes`/`rides`/`aliases` → `bad_section` · 같은 노선 id 두 개는 OVERWRITE에서 새 id 부여 · `exportedAt` 1e308 → `Long.MAX_VALUE` · `"-5"` → -5 · 잘린 이모지 이스케이프 정리.
+- `BackupFiles`: BOM+NUL/공백만 → `empty`, BOM+내용 보존 · CESU-8 서로게이트 바이트 → `bad_encoding`.
+- `TriggerServer`: 61개 이모지 라벨 → 60 코드 포인트 절단(쌍 유지).
+
+### 테스트
+- `sh tests/run-tests.sh`: **3616 체크** 통과 (v0.1.12 3550 + v0.1.13 `v0113Security`·`v0113Ui`·`v0113Release`: 제어 문자 6종·summarizeBody 4종·PEM 마스킹 8종·서로게이트 절단·percent 오버플로·projection 4종·BackupCodec/BackupFiles 8종·GlassDock/TriggerServer 소스 계약·verticalButtonWidthSpec·refitActiveDialogText·시계 상한·릴리스 위생·6개 언어 README 계약).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 23, versionName 0.1.13, 권한 8개).
+- APK: `NextStop-0.1.13.apk` (584,859 bytes) · SHA-256 `b1be568e259817e55228ba0fb1781370c7b08be379b57d7640422c12532e94f0`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.13.md`, `docs/SOURCES.md` §28, `docs/BENCHMARK.md` §24.
+
 ## v0.1.12 — 2026-12-27
 
 `versionCode 22` · `versionName 0.1.12` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (22번째 릴리스: 버튼·팝업 글자 크기 전수 감사(`UiScale`) — 팝업 제목 17sp·본문 14sp·버튼 14sp/40dp·여백 20dp, 버튼 50→40dp·필 44→36dp·칩 44→36dp, 시스템 글꼴 배율 1.25/1.2배 상한, 가로 액션 줄 420dp 상한(`CappedRow`), 업데이트 팝업 요약 화면별 한도(`popupSummaryLimit`), 접이식 머리줄 두 줄 줄바꿈, `summarizeBody` 표·구분선 정리, `UpdateProgress.format` 전체 초과 클램프)

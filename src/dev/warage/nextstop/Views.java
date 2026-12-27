@@ -399,7 +399,9 @@ final class Views {
       p = new LinearLayout.LayoutParams(0, -2, 1);
       p.setMargins(0, dp(c, 4), dp(c, 8), dp(c, 4));
     } else {
-      p = new LinearLayout.LayoutParams(-1, -2);
+      // v0.1.13: 태블릿의 세로 카드·팝업에서는 컴팩트 알약(WRAP_CONTENT)으로 — 버튼 하나가 카드 폭 전체로
+      // 늘어나지 않게 한다. 폰(360dp)에서는 엄지로 누르기 좋은 전체 폭 버튼을 유지한다.
+      p = new LinearLayout.LayoutParams(UiScale.verticalButtonWidthSpec(wide(c)), -2);
       p.setMargins(0, dp(c, 4), 0, dp(c, 4));
     }
     l.addView(b, p);

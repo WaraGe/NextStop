@@ -62,6 +62,22 @@ final class GlassDock {
   }
 
   /**
+   * v0.1.13: TalkBack 터치 탐색이 켜져 있는지 — AccessibilityManager가 null이거나 조회가 실패하면 false.
+   * 예전에는 getSystemService(AccessibilityManager.class)의 반환값을 바로 써서, 서비스가 없는 환경에서
+   * 스크롤마다 NullPointerException이 나 하단 독 숨김 애니메이션이 멈췄다.
+   */
+  static boolean touchExplorationEnabled(android.content.Context c) {
+    if (c == null) return false;
+    try {
+      android.view.accessibility.AccessibilityManager am =
+          c.getSystemService(android.view.accessibility.AccessibilityManager.class);
+      return am != null && am.isTouchExplorationEnabled();
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
    * Scroll listener for the floating dock: runs the auto-hide travel logic and forwards the page
    * content redraw signal to the backdrop as a dirty flag (no unconditional invalidate anymore).
    */
@@ -95,8 +111,8 @@ final class GlassDock {
       int delta = y - oldY;
       if (Integer.signum(delta) != Integer.signum(travel)) travel = 0;
       travel += delta;
-      boolean accessible = v.getContext().getSystemService(
-          android.view.accessibility.AccessibilityManager.class).isTouchExplorationEnabled();
+      // v0.1.13: AccessibilityManager가 없는 기기(서비스 조회가 null)에서도 스크롤이 NPE로 멈추지 않는다.
+      boolean accessible = touchExplorationEnabled(v.getContext());
       // v0.1.11: 숨김 판정·지속 시간을 DockMotion(순수 Java)으로 옮겼다 — 자동 숨김 OFF·TalkBack ON이면 항상 보인다.
       boolean hide = DockMotion.shouldHide(
           autoHide, accessible, y, d, v.canScrollVertically(1), travel, hidden);

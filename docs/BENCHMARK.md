@@ -238,3 +238,8 @@
 - v0.1.12는 `UiScale`로 타입 스케일·높이·간격·글꼴 배율 상한(팝업 1.25배·버튼 1.2배)·팝업 여백 20dp·가로 액션 줄 상한 420dp(`CappedRow`)를 한 곳에 모으고, `Views.cappedText`/`MainActivity.sizeDialogText`가 `COMPLEX_UNIT_PX`로 px를 직접 계산해 상한을 넘지 않게 했다. 업데이트 팝업 요약은 `UiScale.popupSummaryLimit`이 화면 폭·높이·글꼴 배율에서 보이는 만큼만(폰 ≈ 320자 · 태블릿 480자 상한) 남긴다.
 - 감사에서 함께 고친 것: 360dp에서 설정 접이식 제목이 말줄임되던 것(14sp 두 줄 줄바꿈), `AppUpdater.summarizeBody`의 표 구분선·가로줄·파이프 문자, `UpdateProgress.format`의 전체 초과 표시.
 - 의도적으로 넣지 않은 것: 사용자 글꼴 배율 전면 무시(접근성 유지 — 팝업 1.25배·버튼 1.2배까지만 따름), 페이지 본문 글자의 상한(스크롤되므로 그대로 존중), 다이얼로그 폭 변경(520dp 유지), 버튼 터치 영역 확장(Delegation) — 40/36dp 시각 높이는 유지하고 터치 영역은 기존 여백·간격으로 확보.
+
+## 24. v0.1.13 파서 보안·개인키 마스킹·UI 마감 (2026-12-27)
+
+- PadGuard v0.1.12·PayCal v0.2.8의 교차 감사 catch를 NextStop에 같은 기준으로 적용했다. NextStop에 아직 남아 있던 실제 결함은 9가지: `AppUpdater` JSON 파서의 날것 제어 문자(U+0000..U+001F) 수용, `DiagnosticLog`의 PEM 개인키 블록 미가림과 40개 이모지 절단 시 짝 없는 서로게이트, `UpdateProgress.percent`의 `done * 100` 오버플로(0%), `sanitizeProjection`의 보이지 않는 열 이름(NBSP·전각 공백·BOM·너비 0 문자) 통과, `summarizeBody`의 짝 없는 서로게이트, 태블릿 세로 카드·팝업 버튼의 카드 폭 전체(MATCH_PARENT) 늘어남, 팝업이 열린 채 글꼴 크기·밀도를 바꾸면 팝업 글자 px만 옛 크기로 남는 문제(`configChanges=fontScale|density`), 카운트다운 시계의 2.0배 글꼴 64sp, `GlassDock`의 null 참조 가능한 `AccessibilityManager` 호출.
+- v0.1.13은 이 9가지를 모두 고치고, TriggerServer·BackupCodec·BackupFiles·UpdateProvider의 경계(비배열 섹션·중복 id·1e308 exportedAt·BOM+NUL·CESU-8 바이트·61개 이모지 라벨)를 새 테스트로 다시 고정했다. `attachBaseContext` 전역 글꼴 클램프는 override가 초기 배율을 고정해 살아 있는 글꼴 변경을 막으므로 넣지 않고, 위젯별 1.25×/1.2× 상한 + `refitActiveDialogText()`로 대신했다.

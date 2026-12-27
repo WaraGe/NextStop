@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.12";
+  public static final String VERSION = "0.1.13";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -716,6 +716,9 @@ public final class AppUpdater {
         char c = s.charAt(i++);
         if (c == '"') return sb.toString();
         if (c != '\\') {
+          // v0.1.13: RFC 8259 — 문자열 안의 날것 제어 문자(U+0000..U+001F)는 거절한다(BackupCodec.JsonReader와 같은 규칙).
+          // 예전에는 escapes 없이 들어온 \n·\t·NUL을 그대로 문자열에 넣었다.
+          if (c < 0x20) throw new IllegalArgumentException("control char in string");
           sb.append(c);
           continue;
         }
@@ -1130,11 +1133,27 @@ public final class AppUpdater {
     String[] out = new String[projection.length];
     int n = 0;
     for (String col : projection) {
-      if (col == null || col.trim().isEmpty()) continue;
+      if (isBlankColumn(col)) continue;
       out[n++] = col;
     }
     if (n == 0) return defaults;
     return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+  }
+
+  /**
+   * v0.1.13: MatrixCursor의 열 이름으로 쓸 수 없는 값 — null·빈 문자열뿐 아니라 ASCII 공백(" ")과
+   * String.trim()이 지우지 못하는 비ASCII 공백(NBSP U+00A0 · 전각 공백 U+3000), BOM(U+FEFF),
+   * 너비 0 문자(U+200B–U+200D · U+2060)만 있는 이름도 빈 열 이름으로 본다.
+   */
+  static boolean isBlankColumn(String col) {
+    if (col == null) return true;
+    for (int i = 0; i < col.length(); i++) {
+      char c = col.charAt(i);
+      if (c == '\uFEFF' || c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060') continue;
+      if (Character.isWhitespace(c) || Character.isSpaceChar(c)) continue;
+      return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- release notes summary
@@ -1162,7 +1181,8 @@ public final class AppUpdater {
       sb.append(line);
       if (maxChars > 0 && sb.length() >= maxChars) break;
     }
-    String out = sb.toString();
+    // v0.1.13: 짝 없는 서로게이트(잘린 \\uD83D 이스케이프 등)를 먼저 버려 팝업에 깨진 글자가 남지 않게 한다.
+    String out = RouteCodec.stripLoneSurrogates(sb.toString());
     if (maxChars > 0 && out.length() > maxChars) {
       // v0.0.5: 잘라질 경계가 이모지(서로게이트 쌍) 한가운데면 쌍 전체를 버리고 자른다.
       int cut = Math.max(0, maxChars - 1);

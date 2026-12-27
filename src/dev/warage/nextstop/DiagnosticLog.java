@@ -111,7 +111,8 @@ public final class DiagnosticLog {
    */
   public static String text(String s) {
     if (s == null) return "unknown";
-    s = redactSensitive(s);
+    // v0.1.13: 민감 정보를 가리고, 짝 없는 서로게이트는 먼저 버린다.
+    s = RouteCodec.stripLoneSurrogates(redactSensitive(s));
     StringBuilder sb = new StringBuilder();
     boolean pendingSpace = false;
     boolean cut = false;
@@ -132,7 +133,10 @@ public final class DiagnosticLog {
     String t = sb.toString().trim();
     if (t.isEmpty()) return "unknown";
     if (cut) {
-      if (t.length() > MAX_FIELD_CHARS - 1) t = t.substring(0, MAX_FIELD_CHARS - 1);
+      // v0.1.13: 잘리는 자리가 이모지(서로게이트 쌍)의 앞글자면 쌍 전체를 버린다 — 짝 없는 높은 서로게이트가 남지 않게.
+      int n = Math.min(t.length(), MAX_FIELD_CHARS - 1);
+      if (n > 0 && Character.isHighSurrogate(t.charAt(n - 1))) n--;
+      t = t.substring(0, n);
       return t + "…";
     }
     return t;
@@ -174,6 +178,14 @@ public final class DiagnosticLog {
           "(?i)(?:/(?:data|storage|sdcard|home|Users|mnt|media|var|system|proc|run/user|tmp|root)/"
               + "[^\\s,;\"']+|[A-Za-z]:\\\\Users\\\\[^\\s,;\"']+"
               + "|[A-Za-z]:/Users/[^\\s,;\"']+|~/[^\\s,;\"']+|%USERPROFILE%[^\\s,;\"']*)");
+  /**
+   * v0.1.13: PEM 비밀 키 블록 — {@code -----BEGIN [RSA|EC|OPENSSH|ENCRYPTED|PGP … ]PRIVATE KEY-----}부터
+   * 짝이 맞는 {@code -----END …PRIVATE KEY-----}까지(끝 줄이 잘린 블록은 문자열 끝까지) 전부 가린다.
+   */
+  private static final Pattern PRIVATE_KEY_BLOCK =
+      Pattern.compile(
+          "(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\\s\\S]*?"
+              + "(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)");
 
   /**
    * v0.1.11: 진단 보고서에 들어가기 전에 민감 정보를 가린다 — 모든 URL(스킴://…), URL user-info,
@@ -183,7 +195,9 @@ public final class DiagnosticLog {
    */
   public static String redactSensitive(String value) {
     if (value == null || value.isEmpty()) return value;
-    String out = URL.matcher(value).replaceAll("[url]");
+    // v0.1.13: PEM 비밀 키 블록(잘린 블록 포함)을 가장 먼저 가린다 — 다른 규칙이 base64 본문을 건드리기 전에.
+    String out = PRIVATE_KEY_BLOCK.matcher(value).replaceAll("[redacted]");
+    out = URL.matcher(out).replaceAll("[url]");
     out = URL_CREDS.matcher(out).replaceAll("$1[redacted]@");
     out = AUTH_VALUE.matcher(out).replaceAll("$1 [redacted]");
     out = TOKEN_VALUE.matcher(out).replaceAll("[redacted]");

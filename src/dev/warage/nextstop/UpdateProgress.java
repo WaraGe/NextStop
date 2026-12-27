@@ -31,8 +31,13 @@ public final class UpdateProgress {
   public static int percent(long done, long total) {
     if (total <= 0) return -1;
     long d = Math.max(0L, done);
-    long p = d >= total ? 100L : (d * 100L) / total;
-    return (int) Math.max(0L, Math.min(100L, p));
+    if (d >= total) return 100;
+    // v0.1.13: done이 아주 큰 값(> Long.MAX_VALUE / 100)이면 d * 100이 음수로 넘쳐 percent가 0으로
+    // 돌아가던 것을, 실수 비율로 계산해 넘침을 피한다.
+    long p = d <= Long.MAX_VALUE / 100L
+        ? (d * 100L) / total
+        : (long) ((double) d * 100.0 / (double) total);
+    return (int) Math.max(0L, Math.min(99L, p));
   }
 
   /** 메가바이트 표기(1024*1024 바이트 = 1MB, 소수 첫째 자리), 예: {@code "1.2"}. */

@@ -111,6 +111,9 @@ public final class NextStopTest {
     v0111Audit();
     v0112Ui();
     v0112Audit();
+    v0113Security();
+    v0113Ui();
+    v0113Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -571,7 +574,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.12", ping.response.body.contains("\"version\":\"0.1.12\""));
+    ok("ping body reports version 0.1.13", ping.response.body.contains("\"version\":\"0.1.13\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -852,8 +855,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.12 / versionCode 22",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.12\"") && manifest.contains("android:versionCode=\"22\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.13 / versionCode 23",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.13\"") && manifest.contains("android:versionCode=\"23\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -888,8 +891,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.12", "0.1.12", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.12", "NextStop/0.1.12", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.13", "0.1.13", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.13", "NextStop/0.1.13", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -3414,7 +3417,7 @@ public final class NextStopTest {
             && main707.contains("Dialog previous = activeDialog;")
             && main707.contains("previous.dismiss();"));
     ok("dismiss listener clears activeDialog",
-        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) {\n        activeDialog = null;\n        dialogPaletteHooks.clear();\n      }\n    });"));
+        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) {\n        activeDialog = null;\n        dialogPaletteHooks.clear();\n        dialogTextSizes.clear();\n      }\n    });"));
     ok("onDestroy dismisses the dialog and removes every pending handler callback",
         main707.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
     ok("delayed renders use alive-guarded postRender (no raw postDelayed(this::render))",
@@ -5000,7 +5003,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.12", read("tests/run-tests.sh").contains("NextStop v0.1.12"));
+    ok("tests/run-tests.sh header names the current version v0.1.13", read("tests/run-tests.sh").contains("NextStop v0.1.13"));
   }
 
   private static void v010Audit() {
@@ -9589,8 +9592,9 @@ public final class NextStopTest {
             && !main.contains("title.setTextSize(Views.TITLE);")
             && !main.contains("t.setTextSize(Views.TITLE);")
             && !main.contains("m.setTextSize(Views.BODY);"));
-    ok("sizeDialogText caps at UiScale.DIALOG_MAX_FONT_SCALE via Views.cappedText",
-        main.contains("private void sizeDialogText(TextView v, int sp) {\n    Views.cappedText(v, this, sp, UiScale.DIALOG_MAX_FONT_SCALE);\n  }"));
+    ok("sizeDialogText caps at UiScale.DIALOG_MAX_FONT_SCALE via Views.cappedText (v0.1.13 also remembers the (view, sp) pair for font-scale refits)",
+        block(main, "private void sizeDialogText(TextView v, int sp)").contains("Views.cappedText(v, this, sp, UiScale.DIALOG_MAX_FONT_SCALE);")
+            && main.contains("dialogTextSizes.add(new DialogTextSize(v, sp));"));
     ok("showUpdateDialog computes the summary limit from the live screen (UiScale.popupSummaryLimit) instead of the fixed 700 chars",
         block(main, "private void showUpdateDialog(final AppUpdater.ReleaseInfo release)").contains("UiScale.popupSummaryLimit(cfg.screenWidthDp, cfg.screenHeightDp, cfg.fontScale)")
             && block(main, "private void showUpdateDialog(final AppUpdater.ReleaseInfo release)").contains("AppUpdater.summarizeBody(release.body, limit)")
@@ -9600,8 +9604,8 @@ public final class NextStopTest {
             && main.contains("Views.cappedText(sub, this, UiScale.ACCORDION_SUBTITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("row.setMinimumHeight(dp(UiScale.ACCORDION_ROW_MIN_DP));")
             && main.contains("tv.setSingleLine(false);\n    tv.setMaxLines(2);"));
-    ok("the countdown clock is 32sp (UiScale.CLOCK_SP) and the busy progress line is capped at 1.2x",
-        main.contains("tripClockView.setTextSize(UiScale.CLOCK_SP);")
+    ok("the countdown clock is 32sp (UiScale.CLOCK_SP, v0.1.13 capped at 1.2x font scale) and the busy progress line is capped at 1.2x",
+        main.contains("Views.cappedText(tripClockView, this, UiScale.CLOCK_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("Views.cappedText(bt, this, Views.BODY, UiScale.BUTTON_MAX_FONT_SCALE);"));
     Matcher literal = Pattern.compile("setTextSize\\((\\d+)\\)").matcher(main + views);
     int literalCount = 0;
@@ -9644,10 +9648,10 @@ public final class NextStopTest {
     String rel = read("docs/releases/v0.1.12.md");
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 22 · versionName 0.1.12",
-        manifest.contains("android:versionCode=\"22\"") && manifest.contains("android:versionName=\"0.1.12\"")
-            && !manifest.contains("android:versionCode=\"21\""));
-    eq("AppUpdater.VERSION is 0.1.12 (User-Agent NextStop/0.1.12)", "0.1.12", AppUpdater.VERSION);
+    ok("manifest tracks the current versionCode 23 · versionName 0.1.13 (v0.1.12 moved on)",
+        manifest.contains("android:versionCode=\"23\"") && manifest.contains("android:versionName=\"0.1.13\"")
+            && !manifest.contains("android:versionCode=\"22\""));
+    eq("AppUpdater.VERSION is 0.1.13 (User-Agent NextStop/0.1.13)", "0.1.13", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9712,6 +9716,263 @@ public final class NextStopTest {
     ok("all 6 READMEs keep the v0.1.11 tokens (versionCode 21, docs/releases/v0.1.11.md, SettingsGroups, NextStop-0.1.11.apk)", keepOld);
     ok("docs/SOURCES.md §27 and docs/BENCHMARK.md §23 record v0.1.12",
         read("docs/SOURCES.md").contains("## 27. v0.1.12") && read("docs/BENCHMARK.md").contains("## 23. v0.1.12"));
+  }
+
+  private static void v0113Security() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String diagSrc = read("src/dev/warage/nextstop/DiagnosticLog.java");
+    String updaterSrc = read("src/dev/warage/nextstop/AppUpdater.java");
+    String backupSrc = read("src/dev/warage/nextstop/BackupCodec.java");
+
+    System.out.println("== v0.1.13 AppUpdater JSON parser: raw control characters rejected (RFC 8259), escapes intact");
+    AppUpdater.ReleaseInfo good = AppUpdater.parseReleaseJson(
+        "{\"tag_name\":\"v0.1.13\",\"body\":\"a\\nb\\tc\\u0041\",\"assets\":[]}");
+    ok("escaped \\n · \\t · \\u0041 still decode to real control chars / A",
+        good != null && "a\nb\tcA".equals(good.body) && "0.1.13".equals(good.version));
+    ok("raw LF inside a JSON string is rejected (parseReleaseJson → null)",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.13\",\"body\":\"a\nb\"}") == null);
+    ok("raw CR, TAB, NUL and U+001F inside a JSON string are rejected",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.13\",\"body\":\"a\rb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.13\",\"body\":\"a\tb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.13\",\"body\":\"a" + (char) 0 + "b\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.13\",\"body\":\"a" + (char) 0x1f + "b\"}") == null);
+    ok("a raw control char in a key name is rejected too",
+        AppUpdater.parseReleaseJson("{\"tag" + (char) 0x01 + "name\":\"v0.1.13\"}") == null);
+    ok("DEL (U+007F) is not a C0 control and stays accepted",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.13\",\"body\":\"a" + (char) 0x7f + "b\"}") != null);
+    ok("the parser rejects with the explicit 'control char in string' error",
+        updaterSrc.contains("if (c < 0x20) throw new IllegalArgumentException(\"control char in string\");"));
+    ok("BackupCodec keeps the same raw control-character rule (parity)",
+        backupSrc.contains("if (c < 0x20) throw fail(\"문자열 안에 제어 문자가 있습니다\");"));
+
+    System.out.println("== v0.1.13 summarizeBody: inline markdown stripped, station/route underscores & hyphens kept");
+    eq("bold + backtick markers stripped around a route name with underscores and a hyphen",
+        "• 서면_1호선 v0.1.13 경유 - 부산역",
+        AppUpdater.summarizeBody("- **서면_1호선** `v0.1.13` 경유 - 부산역", 200));
+    eq("single underscores and hyphens in station names survive (__ markers are removed, _ is not)",
+        "부산_1-2호선 · 1003번",
+        AppUpdater.summarizeBody("**부산_1-2호선** · `1003번`", 200));
+    String loneBody = "제목 " + (char) 0xD83D + " 끝";
+    ok("a lone high surrogate from a broken \\uD83D escape is dropped from the summary",
+        wellFormedUtf16(AppUpdater.summarizeBody(loneBody, 200))
+            && AppUpdater.summarizeBody(loneBody, 200).equals("제목  끝"));
+    String cutEmoji = AppUpdater.summarizeBody(repeat("🚇", 30), 20);
+    ok("an emoji cut at maxChars leaves no lone high surrogate (9 emoji + …)",
+        wellFormedUtf16(cutEmoji) && cutEmoji.endsWith("…") && cutEmoji.length() == 19
+            && cutEmoji.equals(repeat("🚇", 9) + "…"));
+
+    System.out.println("== v0.1.13 DiagnosticLog: PEM private key blocks masked (incl. truncated), surrogate-safe cut");
+    String pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
+    eq("a full PEM PRIVATE KEY block is replaced with [redacted] (text around kept)",
+        "키 [redacted] 끝", DiagnosticLog.redactSensitive("키 " + pem + " 끝"));
+    eq("OPENSSH PRIVATE KEY blocks are masked too", "[redacted]",
+        DiagnosticLog.redactSensitive("-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----"));
+    ok("RSA / EC / ENCRYPTED / PGP PRIVATE KEY BLOCK all masked",
+        "[redacted]".equals(DiagnosticLog.redactSensitive("-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY-----"))
+            && "[redacted]".equals(DiagnosticLog.redactSensitive("-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----"))
+            && "[redacted]".equals(DiagnosticLog.redactSensitive("-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----"))
+            && "[redacted]".equals(DiagnosticLog.redactSensitive("-----BEGIN PGP PRIVATE KEY BLOCK-----\nAAAA\n-----END PGP PRIVATE KEY BLOCK-----")));
+    eq("a truncated block (BEGIN without END) is masked to the end of the value",
+        "앞 [redacted]", DiagnosticLog.redactSensitive("앞 -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC"));
+    eq("a header-only fragment is masked", "[redacted]", DiagnosticLog.redactSensitive("-----BEGIN PRIVATE KEY-----"));
+    ok("lowercase markers are masked, ordinary text without PEM markers is untouched",
+        "[redacted]".equals(DiagnosticLog.redactSensitive("-----begin openssh private key-----\nabc"))
+            && DiagnosticLog.redactSensitive("기기: OPPO Pad Mini").equals("기기: OPPO Pad Mini")
+            && DiagnosticLog.redactSensitive("privacy key note").equals("privacy key note"));
+    eq("DiagnosticLog.text collapses a PEM block to one [redacted] value",
+        "키 [redacted]", DiagnosticLog.text("키 " + pem));
+    String cutText = DiagnosticLog.text(repeat("🚇", 41));
+    ok("text() cut at 80 UTF-16 units leaves no lone high surrogate (39 emoji + …)",
+        wellFormedUtf16(cutText) && cutText.endsWith("…") && cutText.length() == 79
+            && cutText.codePointCount(0, cutText.length()) == 40
+            && cutText.equals(repeat("🚇", 39) + "…"));
+    ok("text() keeps a value of exactly 80 units without ellipsis",
+        DiagnosticLog.text(repeat("🚇", 40)).equals(repeat("🚇", 40)));
+    ok("text() drops lone surrogates and keeps normal values",
+        !DiagnosticLog.text("a" + (char) 0xD83D + "b").contains("\uD83D")
+            && DiagnosticLog.text("정상 값").equals("정상 값"));
+    String redactBlock = block(diagSrc, "public static String redactSensitive(String value)");
+    ok("DiagnosticLog applies PRIVATE_KEY_BLOCK first, before URL/token/path rules",
+        diagSrc.contains("private static final Pattern PRIVATE_KEY_BLOCK")
+            && redactBlock.indexOf("PRIVATE_KEY_BLOCK") >= 0
+            && redactBlock.indexOf("PRIVATE_KEY_BLOCK") < redactBlock.indexOf("URL.matcher(out)"));
+
+    System.out.println("== v0.1.13 UpdateProgress.percent: extreme byte counts never overflow");
+    eq("percent(Long.MAX_VALUE - 1, Long.MAX_VALUE) is 99, not 0 (done*100 overflow fixed)",
+        99, UpdateProgress.percent(Long.MAX_VALUE - 1, Long.MAX_VALUE));
+    ok("percent stays 0..100 for huge values and still handles 0 / -1 totals",
+        UpdateProgress.percent(Long.MAX_VALUE, Long.MAX_VALUE) == 100
+            && UpdateProgress.percent(Long.MAX_VALUE / 2, Long.MAX_VALUE) >= 49
+            && UpdateProgress.percent(Long.MAX_VALUE / 2, Long.MAX_VALUE) <= 50
+            && UpdateProgress.percent(0L, Long.MAX_VALUE) == 0
+            && UpdateProgress.percent(5L, 0L) == -1);
+    ok("percent keeps ordinary values (1/3 → 33, 3/3 → 100, done>total → 100)",
+        UpdateProgress.percent(1, 3) == 33 && UpdateProgress.percent(3, 3) == 100 && UpdateProgress.percent(9, 3) == 100);
+    ok("format with a huge total shows 99% and never a negative percent",
+        UpdateProgress.format(Long.MAX_VALUE - 1, Long.MAX_VALUE).startsWith("99% · "));
+
+    System.out.println("== v0.1.13 UpdateProvider projection: blank / invisible column names dropped");
+    String[] p1 = AppUpdater.sanitizeProjection(new String[] {
+        null, "", "   ", "\u00A0", "\u3000", "\uFEFF", "\u200B", "_display_name", "_data", " \t "
+    });
+    ok("null, empty, ASCII/NBSP/full-width space, BOM and zero-width names are dropped; real columns kept in order",
+        p1.length == 2 && "_display_name".equals(p1[0]) && "_data".equals(p1[1]));
+    String[] p2 = AppUpdater.sanitizeProjection(new String[] {"", "\u00A0", "\u200D"});
+    ok("an all-blank projection falls back to [_display_name, _size]",
+        p2.length == 2 && "_display_name".equals(p2[0]) && "_size".equals(p2[1]));
+    ok("null projection returns a fresh defaults array each call",
+        AppUpdater.sanitizeProjection(null) != AppUpdater.sanitizeProjection(null));
+    ok("isBlankColumn classifies invisible names but keeps real ones",
+        AppUpdater.isBlankColumn(null) && AppUpdater.isBlankColumn("\u2060") && AppUpdater.isBlankColumn("\u3000")
+            && !AppUpdater.isBlankColumn("_size") && !AppUpdater.isBlankColumn(" _size "));
+
+    System.out.println("== v0.1.13 BackupCodec / BackupFiles corner cases re-verified");
+    ok("non-array routes/rides/aliases are rejected with bad_section (object, string, number, boolean)",
+        "bad_section".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":{}}").code)
+            && "bad_section".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"rides\":\"x\"}").code)
+            && "bad_section".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"aliases\":5}").code)
+            && "bad_section".equals(BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":true}").code));
+    BackupCodec.Result dup = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":["
+        + "{\"id\":\"u-same\",\"boardingStop\":\"서면\",\"targetStop\":\"노포\"},"
+        + "{\"id\":\"u-same\",\"boardingStop\":\"부산역\",\"targetStop\":\"해운대\"}]}");
+    ok("duplicate route ids in one backup parse into two routes",
+        dup.ok && dup.parsed.routes.size() == 2 && "u-same".equals(dup.parsed.routes.get(0).id));
+    MapStorage dupMem = new MapStorage();
+    RouteStore dupStore = new RouteStore(dupMem);
+    RideBook dupBook = new RideBook(dupMem);
+    BackupCodec.Result dupApply = BackupCodec.apply(dup.parsed, BackupCodec.Mode.OVERWRITE, dupStore, dupBook);
+    ok("OVERWRITE apply gives the duplicate id a new id instead of dropping or overwriting the second route",
+        dupApply.ok && dupStore.size() == 2 && !dupStore.all().get(0).id.equals(dupStore.all().get(1).id));
+    BackupCodec.Result bigAt = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":1e308,\"routes\":[]}");
+    ok("an extreme exportedAt (1e308) parses to Long.MAX_VALUE without crashing",
+        bigAt.ok && bigAt.parsed.exportedAt == Long.MAX_VALUE);
+    BackupCodec.Result negAt = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":\"-5\"}");
+    ok("a negative numeric-string exportedAt is accepted as -5 and never displayed",
+        negAt.ok && negAt.parsed.exportedAt == -5L);
+    BackupCodec.Result truncEmoji = BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[{\"boardingStop\":\"서면\\uD83D\",\"targetStop\":\"노포\"}]}");
+    ok("a truncated emoji surrogate escape in a stop is cleaned to '서면' (no lone surrogate)",
+        truncEmoji.ok && "서면".equals(truncEmoji.parsed.routes.get(0).boardingStop)
+            && wellFormedUtf16(truncEmoji.parsed.routes.get(0).boardingStop));
+    BackupFiles.ReadResult bomText = BackupFiles.decode(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, (byte) '{', (byte) '}'});
+    ok("BOM + content is not blank (text kept with BOM for the JSON reader)",
+        bomText.ok && bomText.text.length() == 3);
+    BackupFiles.ReadResult bomNul = BackupFiles.decode(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, 0x00, 0x20});
+    ok("BOM + NUL/space only is still treated as blank (empty)", !bomNul.ok && "empty".equals(bomNul.code));
+    BackupFiles.ReadResult cesu = BackupFiles.decode(new byte[] {(byte) 0xED, (byte) 0xA0, (byte) 0x80});
+    ok("UTF-8-encoded surrogate bytes are rejected as bad_encoding", !cesu.ok && "bad_encoding".equals(cesu.code));
+
+    System.out.println("== v0.1.13 GlassDock / TriggerServer contracts");
+    String glass = read("src/dev/warage/nextstop/GlassDock.java");
+    ok("GlassDock looks up AccessibilityManager null-safely (no bare getSystemService(...).isTouchExplorationEnabled())",
+        glass.contains("static boolean touchExplorationEnabled(android.content.Context c)")
+            && glass.contains("return am != null && am.isTouchExplorationEnabled();")
+            && glass.contains("boolean accessible = touchExplorationEnabled(v.getContext());")
+            && !glass.contains("getSystemService(\n          android.view.accessibility.AccessibilityManager.class).isTouchExplorationEnabled()"));
+    ok("GlassDock.touchExplorationEnabled catches RuntimeException and defaults to false",
+        block(glass, "static boolean touchExplorationEnabled(android.content.Context c)").contains("catch (RuntimeException e)")
+            && block(glass, "static boolean touchExplorationEnabled(android.content.Context c)").contains("return false;"));
+    ok("MainActivity does not touch AccessibilityManager itself", !main.contains("AccessibilityManager"));
+  }
+
+  private static void v0113Ui() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String views = read("src/dev/warage/nextstop/Views.java");
+    String manifest = read("AndroidManifest.xml");
+
+    System.out.println("== v0.1.13 tablet button pills (vertical WRAP_CONTENT) + live font-scale refit");
+    ok("UiScale.verticalButtonWidthSpec: wide → WRAP_CONTENT(-2), phone → MATCH_PARENT(-1)",
+        UiScale.verticalButtonWidthSpec(true) == -2 && UiScale.verticalButtonWidthSpec(false) == -1
+            && UiScale.WIDTH_WRAP_CONTENT == -2 && UiScale.WIDTH_MATCH_PARENT == -1
+            && UiScale.verticalButtonWidthSpec(960 >= NarrowLayout.WIDE_MIN_DP) == -2);
+    ok("Views.styledButton picks the vertical width from UiScale.verticalButtonWidthSpec(wide(c))",
+        views.contains("p = new LinearLayout.LayoutParams(UiScale.verticalButtonWidthSpec(wide(c)), -2);"));
+    ok("horizontal rows keep equal-weight buttons (weight 1, 8dp gap) — only vertical card/dialog buttons become pills",
+        views.contains("p = new LinearLayout.LayoutParams(0, -2, 1);\n      p.setMargins(0, dp(c, 4), dp(c, 8), dp(c, 4));"));
+    ok("manifest keeps fontScale and density in configChanges (no recreate → the live refit path applies)",
+        manifest.contains("android:configChanges=\"uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection\""));
+    String configBlock = block(main, "public void onConfigurationChanged(Configuration newConfig)");
+    ok("onConfigurationChanged detects fontScale/density changes and refits the open dialog after render/resize",
+        configBlock.contains("float scaleNow = newConfig == null ? lastFontScale : newConfig.fontScale;")
+            && configBlock.contains("boolean textMetricsChanged = Math.abs(scaleNow - lastFontScale) > 0.001f")
+            && configBlock.contains("|| Math.abs(densityNow - lastDensity) > 0.001f;")
+            && configBlock.contains("if (textMetricsChanged) refitActiveDialogText();")
+            && configBlock.indexOf("render();") >= 0
+            && configBlock.indexOf("render();") < configBlock.indexOf("if (textMetricsChanged) refitActiveDialogText();")
+            && !configBlock.contains("dismissActiveDialog"));
+    ok("lastFontScale / lastDensity are seeded in onCreate from the live configuration",
+        main.contains("lastFontScale = getResources().getConfiguration().fontScale;\n    lastDensity = getResources().getDisplayMetrics().density;"));
+    String refit = block(main, "private void refitActiveDialogText()");
+    ok("refitActiveDialogText re-applies Views.cappedText(…, DIALOG_MAX_FONT_SCALE) to every remembered dialog text and resizes",
+        refit.contains("for (DialogTextSize s : new ArrayList<>(dialogTextSizes))")
+            && refit.contains("Views.cappedText(s.view, this, s.sp, UiScale.DIALOG_MAX_FONT_SCALE);")
+            && refit.contains("resizeActiveDialog();")
+            && refit.contains("catch (RuntimeException ignored)"));
+    ok("sizeDialogText remembers each (view, sp) and every hook reset also clears the list",
+        main.contains("dialogTextSizes.add(new DialogTextSize(v, sp));")
+            && count(main, "dialogTextSizes.clear();") >= 3
+            && block(main, "private void resetDialogPaletteHooks()").contains("dialogTextSizes.clear();")
+            && block(main, "private void dismissActiveDialog()").contains("dialogTextSizes.clear();"));
+    ok("caps stay capped after a live font change: 1.25x dialog / 1.2x buttons at 2.0x system scale",
+        UiScale.cappedPx(UiScale.DIALOG_TITLE_SP, 2.0f, 2.0f, UiScale.DIALOG_MAX_FONT_SCALE) == 17 * 2.0f * 1.25f
+            && UiScale.cappedPx(UiScale.DIALOG_BODY_SP, 2.0f, 2.0f, UiScale.DIALOG_MAX_FONT_SCALE) == 14 * 2.0f * 1.25f
+            && UiScale.cappedPx(UiScale.BUTTON_SP, 2.0f, 2.0f, UiScale.BUTTON_MAX_FONT_SCALE) == 14 * 2.0f * 1.2f);
+    ok("the countdown clock is capped at 1.2x (32sp → ≤38.4sp) instead of following 2.0x system scale",
+        main.contains("Views.cappedText(tripClockView, this, UiScale.CLOCK_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && !main.contains("tripClockView.setTextSize(UiScale.CLOCK_SP);")
+            && UiScale.cappedPx(UiScale.CLOCK_SP, 2.0f, 2.0f, UiScale.BUTTON_MAX_FONT_SCALE) == 32 * 2.0f * 1.2f);
+  }
+
+  private static void v0113Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.13.md");
+    final String apkSha = "b1be568e259817e55228ba0fb1781370c7b08be379b57d7640422c12532e94f0";
+    final String checkCount = "3616 체크";
+
+    System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
+    ok("manifest is versionCode 23 · versionName 0.1.13 (and no stale 22)",
+        manifest.contains("android:versionCode=\"23\"") && manifest.contains("android:versionName=\"0.1.13\"")
+            && !manifest.contains("android:versionCode=\"22\""));
+    eq("AppUpdater.VERSION is 0.1.13 (User-Agent NextStop/0.1.13)", "0.1.13", AppUpdater.VERSION);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
+        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.13 as newer than 0.1.12 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.12", "0.1.13") && AppUpdater.isNewer("0.1.12", "v0.1.13")
+            && !AppUpdater.isNewer("0.1.13", "0.1.13") && AppUpdater.compareVersions("0.1.13", "0.1.12") > 0);
+    ok("apkFileName(0.1.13) is NextStop-0.1.13.apk", "NextStop-0.1.13.apk".equals(AppUpdater.apkFileName("0.1.13")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.13 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    ok("CHANGELOG has a v0.1.13 section before v0.1.12",
+        changelog.indexOf("## v0.1.13 —") >= 0 && changelog.indexOf("## v0.1.13 —") < changelog.indexOf("## v0.1.12 —"));
+    ok("CHANGELOG v0.1.13 names versionCode 23, PRIVATE_KEY_BLOCK, isBlankColumn, verticalButtonWidthSpec, refitActiveDialogText, summarizeBody and the check count",
+        changelog.contains("versionCode 23") && changelog.contains("PRIVATE_KEY_BLOCK") && changelog.contains("isBlankColumn")
+            && changelog.contains("verticalButtonWidthSpec") && changelog.contains("refitActiveDialogText")
+            && changelog.contains("summarizeBody") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.13.md names versionCode 23, v0.1.13, PRIVATE_KEY_BLOCK, 8 permissions, the APK name and sha",
+        rel.contains("versionCode 23") && rel.contains("v0.1.13") && rel.contains("PRIVATE_KEY_BLOCK")
+            && rel.contains("8개") && rel.contains("NextStop-0.1.13.apk") && rel.contains(apkSha));
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName = true, allDescribe = true, keepOld = true;
+    for (String f : readmes) {
+      String s = read(f);
+      if (!(s.contains("v0.1.13") && s.contains("versionCode 23") && s.contains("(docs/releases/v0.1.13.md)"))) allName = false;
+      if (!(s.contains("PRIVATE_KEY_BLOCK") && s.contains("isBlankColumn") && s.contains("verticalButtonWidthSpec")
+          && s.contains("NextStop-0.1.13.apk"))) allDescribe = false;
+      if (!(s.contains("v0.1.12") && s.contains("versionCode 22") && s.contains("(docs/releases/v0.1.12.md)")
+          && s.contains("UiScale") && s.contains("NextStop-0.1.12.apk"))) keepOld = false;
+    }
+    ok("all 6 READMEs name v0.1.13 / versionCode 23 and link docs/releases/v0.1.13.md", allName);
+    ok("all 6 READMEs describe the v0.1.13 items (PRIVATE_KEY_BLOCK, isBlankColumn, verticalButtonWidthSpec) and the 0.1.13 APK", allDescribe);
+    ok("all 6 READMEs keep the v0.1.12 tokens (versionCode 22, docs/releases/v0.1.12.md, UiScale, NextStop-0.1.12.apk)", keepOld);
+    ok("docs/SOURCES.md §28 and docs/BENCHMARK.md §24 record v0.1.13",
+        read("docs/SOURCES.md").contains("## 28. v0.1.13") && read("docs/BENCHMARK.md").contains("## 24. v0.1.13"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

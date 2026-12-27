@@ -140,6 +140,19 @@ public final class UiScale {
   public static final int POPUP_SUMMARY_MIN = 160;
   public static final int POPUP_SUMMARY_MAX = 480;
 
+  /** v0.1.13: ViewGroup.LayoutParams.WRAP_CONTENT(-2) — 태블릿의 세로 카드·팝업 버튼은 내용 폭 알약. */
+  public static final int WIDTH_WRAP_CONTENT = -2;
+  /** v0.1.13: ViewGroup.LayoutParams.MATCH_PARENT(-1) — 폰의 세로 버튼은 누르기 좋은 전체 폭. */
+  public static final int WIDTH_MATCH_PARENT = -1;
+  /**
+   * v0.1.13: 세로 카드·팝업에 놓는 기본 버튼({@code Views.styledButton})의 LayoutParams.width.
+   * 넓은 화면(≥{@link NarrowLayout#WIDE_MIN_DP}dp, 태블릿)은 컴팩트 알약(WRAP_CONTENT)으로 묶어
+   * 버튼 하나가 카드 폭(800dp+)을 가로지르지 않게 하고, 폰에서는 전체 폭을 유지한다.
+   */
+  public static int verticalButtonWidthSpec(boolean wide) {
+    return wide ? WIDTH_WRAP_CONTENT : WIDTH_MATCH_PARENT;
+  }
+
   /** 팝업 안쪽 본문 폭이 양수인지 보장하는 최소치. */
   private static final int MIN_INNER_DP = 1;
 
