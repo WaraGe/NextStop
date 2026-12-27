@@ -10,9 +10,13 @@
 
 ## 하차 알림 설정
 
+<div align="left">
+
 1. **지하철**에서 노선과 출발역·도착역을 고르거나 **버스**에서 자주 타는 노선을 등록합니다.
 2. 예상 소요 시간과 미리 알림 시점을 확인하고 카운트다운을 시작합니다. 자주 가는 구간은 즐겨찾기에 저장하세요.
 3. **연동·설정**에서 알림 방식을 조정합니다. GPS가 없는 태블릿은 iPhone 단축어의 위치 자동화로 NextStop의 로컬 웹훅을 호출할 수 있습니다.
+
+</div>
 
 도착 예정 시각을 공유하거나, 같은 구간의 실측 평균과 편차를 확인할 수 있습니다. **예상 시간에는 환승과 대기 시간이 포함되지 않습니다.**
 
@@ -38,12 +42,18 @@
 
 필요: JDK 17, Android SDK platform 35 + build-tools 35.0.0(`aapt2`, `d8`, `zipalign`, `apksigner`). Gradle 없음.
 
+<div align="left">
+
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
 sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (3228 체크)
 ```
 
+</div>
+
 서명(APK Signature Scheme v3 전용, minSdk 28):
+
+<div align="left">
 
 ```bash
 set -a; . /workspace/nextstop-keystore/keystore.env; set +a
@@ -53,10 +63,14 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
   --min-sdk-version 28 --out NextStop-0.1.10.apk nextstop-unsigned.apk
 ```
 
+</div>
+
 릴리스 keystore는 저장소 밖 `/workspace/nextstop-keystore/`에 있습니다(`*.jks`·`keystore.env` 커밋 금지).
 인증서 SHA-256: `1388fdf8eb952390812d4a30ff7d79f1005c4764c6921c3809973ec0f6b38219`.
 
 ## 프로젝트 구조
+
+<div align="left">
 
 ```
 AndroidManifest.xml        package dev.warage.nextstop · 5 <activity-alias> 런처 아이콘
@@ -97,13 +111,19 @@ docs/BENCHMARK.md          하차 알림 앱 벤치마크와 반영한 개선 (v
 docs/releases/             버전별 릴리스 노트
 ```
 
+</div>
+
 ## 디자인 규칙
+
+<div align="left">
 
 - **순수 무채색 단색 배경만**: 라이트 `#F5F6F8`, 다크 `#0E1014`. 그라데이션·앰비언트 오브·색조 배경 없음.
 - **Liquid Glass 프레임**: PadFont/PadCTS와 같은 플로팅 하단 독, `dock_glass_pct`·`card_glass_pct` 슬라이더(0% 불투명 → 100% 맑은 유리), 그림자는 유리 바깥에만.
 - **다이얼로그는 항상 불투명**(`GlassOpacity.DIALOG_PERCENT = 0`) — 두 슬라이더와 무관.
 - 슬라이더는 플랫폼 `SeekBar`(스크롤 컨테이너 안에서 세로 스와이프를 양보하고 터치 슬롭 뒤에만 드래그) + 8 dp 얇은 트랙(`GlassSliderTrack`).
 - 명확한 섹션 머리글, 카드당 하나의 책임, 터치 대상 44~48 dp 이상, 좁은 창에서 버튼 세로 배치, 아이콘 선택 타일은 같은 크기 그리드 + 체크 배지, 라이트/다크 텍스트 대비 WCAG AA(4.5:1) 이상.
+
+</div>
 
 </details>
 

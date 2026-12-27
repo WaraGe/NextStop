@@ -28,12 +28,18 @@ Backup files use SAF (the system document picker) with no extra permission.
 
 Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8`, `zipalign`, `apksigner`). No Gradle.
 
+<div align="left">
+
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
 sh tests/run-tests.sh      # desktop JVM unit tests (3228 checks)
 ```
 
+</div>
+
 Sign (APK Signature Scheme v3 only, minSdk 28):
+
+<div align="left">
 
 ```bash
 set -a; . /workspace/nextstop-keystore/keystore.env; set +a
@@ -42,6 +48,8 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
   --min-sdk-version 28 --out NextStop-0.1.10.apk nextstop-unsigned.apk
 ```
+
+</div>
 
 The release keystore lives outside the repository at `/workspace/nextstop-keystore/` (never commit `*.jks` or
 `keystore.env`). Certificate SHA-256: `1388fdf8eb952390812d4a30ff7d79f1005c4764c6921c3809973ec0f6b38219`.

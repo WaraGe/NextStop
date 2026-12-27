@@ -28,12 +28,18 @@
 
 需要：JDK 17、Android SDK platform 35 + build-tools 35.0.0（`aapt2`、`d8`、`zipalign`、`apksigner`）。不使用 Gradle。
 
+<div align="left">
+
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
 sh tests/run-tests.sh      # 桌面 JVM 单元测试（3228 项检查）
 ```
 
+</div>
+
 签名（仅 APK Signature Scheme v3，minSdk 28）：
+
+<div align="left">
 
 ```bash
 set -a; . /workspace/nextstop-keystore/keystore.env; set +a
@@ -42,6 +48,8 @@ apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
   --min-sdk-version 28 --out NextStop-0.1.10.apk nextstop-unsigned.apk
 ```
+
+</div>
 
 发布用 keystore 位于仓库之外 `/workspace/nextstop-keystore/`（切勿提交 `*.jks` 或 `keystore.env`）。
 证书 SHA-256：`1388fdf8eb952390812d4a30ff7d79f1005c4764c6921c3809973ec0f6b38219`。
