@@ -3,13 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.14 發行說明](docs/releases/v0.1.14.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.15 發行說明](docs/releases/v0.1.15.md) · [v0.1.14 發行說明](docs/releases/v0.1.14.md) · [v0.1.13 發行說明](docs/releases/v0.1.13.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.14**（`versionCode 24`）。
+目前版本：**v0.1.15**（`versionCode 25`）。
+
+> **v0.1.15 — 實測平均建議 · 微調按鈕 · 到達時間複製 · 交叉審查：同一區間最近下車紀錄達到 2 筆時顯示實測平均耗時建議按鈕（`RideAverage`：`평균 약 19분 적용`）· 微調按鈕改為 `−1 分鐘 · +1 分鐘 · +5 分鐘` · 到達時間分享一行複製（`ArrivalShare`）· 交叉安全/解析器審查（`DiagnosticLog` 遮蓋帶引號的 JSON 金鑰對、前綴金鑰與 `Cookie:` 標頭到行尾，`AppUpdater` `parseDocument` 拒絕尾端垃圾、非字串欄位與 Infinity 數字，`BackupCodec` `strictObjectStructure` 回歸鎖定）**
+> - **實測平均建議（`RideAverage`）**：進行中的 COUNTDOWN 卡片比較目前區間與最近下車紀錄，同一路線·乘車·下車區間（同方向）耗時紀錄達到 2 筆以上時顯示 `평균 약 19분 적용` 按鈕。點一下將目前預估時間調整到實測平均（每次最多 ±30 分鐘）；已經相等時顯示 `평균 약 19분 반영됨`。
+> - **微調按鈕（`−1 分鐘 · +1 分鐘 · +5 分鐘`）**：原先 `±1 分鐘`/`±2 分鐘` 的 4 個按鈕改為 3 個，5 分鐘延誤一次即可調整，360dp 一行放得下。
+> - **到達時間複製（`ArrivalShare`）**：受 Kakao 地鐵·地鐵終結者「到達時間分享」啟發的一行剪貼簿複製 — `NextStop · 서면 → 노포 · 도착 예정 19:42 · 약 19분 남음`（暫停時為 `일시정지 중`）。不新增權限與對話框。
+> - **交叉審查**：`DiagnosticLog` 現在遮蓋帶引號的 JSON 金鑰對（`"password":"…"`）、前綴金鑰（`access_token=`、`client_secret=`）與 `Cookie:` / `Set-Cookie:` 標頭到行尾，並繼續遮蓋 OpenPGP 私鑰區塊；`AppUpdater.parseReleaseJson` 拒絕尾端垃圾（`{…} x`）、非字串欄位與 `1e999` Infinity（SemVer `beta.2 < beta.10` 已確認）；`BackupCodec` 官方物件 JSON 語法（`strictObjectStructure`：拒絕缺少/多餘成員逗號）以回歸測試鎖定。
+> - **驗證**：`sh tests/run-tests.sh`（**3915 項檢查**）、`zipalign -c 4`、`apksigner verify`（僅 v3，沿用原金鑰）、`aapt dump badging`（versionCode 25，8 項權限）。APK `NextStop-0.1.15.apk`（597,147 bytes · SHA-256 `2610fcc3…41b0c7e`）。
 
 > **v0.1.14 — 一鍵通勤 · 最近下車紀錄 · 電池檢查：一鍵通勤/回家快捷按鈕（`CommuteShortcuts`）· 最近下車提醒紀錄（`HistoryText`：路線名·完成時間·耗時，最多 10 筆，可折疊卡片·刪除/清空，含 JSON 備份）· 電池最佳化/背景限制檢查卡片（`BatteryGuide`，不新增權限，開啟允許清單畫面）· 審查修正（`QuickFilter` Unicode 空白搜尋、`AppUpdater` 版本比較 `leadingDigits`、JSON 數字 RFC 8259 `bad_json`、`SettingsGroups.updateSubtitle`）**
 > - **一鍵通勤（`CommuteShortcuts`）**：捷運分頁最上方一列顯示最常用的最多 2 條路線——上班/下班/回家暱稱優先 → ★收藏 → 最近，點一下立即開始倒數。沒有紀錄時不顯示，360dp 下可橫向捲動。
@@ -62,7 +69,7 @@ NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站�
 
 | 分頁 | 區段 | 功能 |
 | --- | --- | --- |
-| **捷運** | `RIDE` · `LINE` · `STATION` | **快速開始**（最近搭乘 · ★收藏 · 預設，一鍵開始 · ↔反向 · **✎ 暱稱**，**快速搜尋·篩選**（暱稱·車站部分符合，全部/★收藏/最近）），**一鍵通勤**（`CommuteShortcuts`：上班·下班·回家暱稱優先 → ★收藏 → 最近，最多 2 個一鍵開始），**最近下車提醒紀錄**（`HistoryText`：路線名·完成時間·耗時摘要，最多 10 筆僅本機，單筆刪除/全部清除，含 JSON 備份），進行中的倒數（剩餘時間、站數、**預計抵達 HH:MM**、**±1 分鐘/±2 分鐘微調**、暫停/繼續/取消），7 條路線 / 166 個車站：釜山地鐵 1~4 號線、東海線（釜田–太和江）、釜山–金海輕軌、梁山線（老圃–北亭，**2026-12-31 開通預定**，2 號線梁山中央延伸段也標示開通預定）。先點上車站再點目的站，[↔ 交換出發/抵達]，**路線平均速度·轉乘站提示**，支援全路線車站搜尋。 |
+| **捷運** | `RIDE` · `LINE` · `STATION` | **快速開始**（最近搭乘 · ★收藏 · 預設，一鍵開始 · ↔反向 · **✎ 暱稱**，**快速搜尋·篩選**（暱稱·車站部分符合，全部/★收藏/最近）），**一鍵通勤**（`CommuteShortcuts`：上班·下班·回家暱稱優先 → ★收藏 → 最近，最多 2 個一鍵開始），**最近下車提醒紀錄**（`HistoryText`：路線名·完成時間·耗時摘要，最多 10 筆僅本機，單筆刪除/全部清除，含 JSON 備份），進行中的倒數（剩餘時間、站數、**預計抵達 HH:MM**、**±1 分鐘/±2 分鐘 → −1/+1/+5 分鐘微調 · 實測平均套用 · 到達時間複製**、暫停/繼續/取消），7 條路線 / 166 個車站：釜山地鐵 1~4 號線、東海線（釜田–太和江）、釜山–金海輕軌、梁山線（老圃–北亭，**2026-12-31 開通預定**，2 號線梁山中央延伸段也標示開通預定）。先點上車站再點目的站，[↔ 交換出發/抵達]，**路線平均速度·轉乘站提示**，支援全路線車站搜尋。 |
 | **公車** | `MY ROUTES` · `CURATED` · `REALTIME API` | 我的路線（新增/編輯/刪除、持久保存、防止重複、**我的路線搜尋**（路線號碼·車站·類型·備註部分符合）），15 條精選路線 + 篩選 **全部 / 釜山 / 梁山 / 城際** + **路線號碼·站名搜尋**（2026-12-26 查證，包括老圃 → 通度寺新坪/石溪城際客運，以及老圃↔梁山市区無直達城際客運的說明），僅 10 條往返市區公車有 **[↔ 反向]**，公共資料入口 API 金鑰保存入口（即時查詢尚未接入），**JSON 備份·還原**（備份複製·貼上還原·**匯出到檔案·從檔案匯入**（SAF，無額外權限，上限 4MB）·合併/覆蓋·schema 1·上限 2MB·詳細錯誤提示）。 |
 | **連結與設定** | `TRIGGER` · `ALERT` · `GPS` · `THEME` · `GLASS` · `ICON` · `UPDATE` · `APP` | iPhone 捷徑 Webhook 伺服器（連接埠 + 每次安裝的隨機權杖 + 可複製 URL + **捷徑 URL 助手**（快速下車站·提前提醒選擇 → 完整 URL 預覽與複製） + 5 步韓文指南，顯示啟動失敗原因）、影片暫停 / 震動與彈窗 / **抵達震動模式**（標準·強·長·短） / **提醒聲音** / 提前提醒（1~2 站或 N 分鐘前）、`[下車提醒 + 暫停影片測試]`、GPS 狀態（無 GPS 裝置自動鎖定）、自動/淺色/深色主題、兩個 Liquid Glass 透明度滑桿（底欄與卡片 0~100%）、5 種啟動圖示、**電池最佳化·背景限制檢查卡片**（`BatteryGuide`：允許/省電/受限狀態，開啟允許畫面），應用內更新（GitHub `WaraGe/NextStop`，SHA-256 校驗）、**應用資訊 · 診斷**（版本·8 項權限·166 站·15 條路線·我的路線數 **摘要徽章**）。 |
 

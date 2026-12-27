@@ -117,6 +117,9 @@ public final class NextStopTest {
     v0114Features();
     v0114Audit();
     v0114Release();
+    v0115Features();
+    v0115Audit();
+    v0115Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -577,7 +580,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.14", ping.response.body.contains("\"version\":\"0.1.14\""));
+    ok("ping body reports version 0.1.15", ping.response.body.contains("\"version\":\"0.1.15\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -858,8 +861,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.14 / versionCode 24",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.14\"") && manifest.contains("android:versionCode=\"24\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.15 / versionCode 25",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.15\"") && manifest.contains("android:versionCode=\"25\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -894,8 +897,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.14", "0.1.14", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.14", "NextStop/0.1.14", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.15", "0.1.15", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.15", "NextStop/0.1.15", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -2548,11 +2551,11 @@ public final class NextStopTest {
     ok("onStartCommand handles a null intent without crashing",
         service.contains("String action = intent == null ? null : intent.getAction();")
             && service.contains("if (serverWanted(this) && !serverOn) startServerInternal();"));
-    ok("active card has -2/-1/+1/+2 min buttons in a horizontal scroll row",
-        main.contains("final int[] deltas = {-2, -1, 1, 2};") && main.contains("scrollRow(adjustRow)")
+    ok("active card has -1/+1/+5 min buttons in a horizontal scroll row (v0.1.15 refined chips)",
+        main.contains("final int[] deltas = {-1, 1, 5};") && main.contains("scrollRow(adjustRow)")
             && main.contains("\"−\"") && main.contains("\"+\""));
-    ok("360dp card content fits 4 × 56dp adjust buttons + 3 × 6dp gaps",
-        NarrowLayout.cardContentWidthDp(360) >= 4 * 56f + 3 * 6f);
+    ok("360dp card content fits 3 × 56dp adjust buttons + 2 × 6dp gaps",
+        NarrowLayout.cardContentWidthDp(360) >= 3 * 56f + 2 * 6f);
     ok("connection test runs off the main thread (NetworkOnMainThreadException fix)",
         count(main, "TriggerServer.probe(") == 1 && main.contains("new Thread(() -> {")
             && main.contains("probeHostsAsync(localAddresses(), NextStopService.portOf(this))") && !main.contains("final int code = TriggerServer.probe"));
@@ -5009,7 +5012,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names the current version v0.1.14", read("tests/run-tests.sh").contains("NextStop v0.1.14"));
+    ok("tests/run-tests.sh header names the current version v0.1.15", read("tests/run-tests.sh").contains("NextStop v0.1.15"));
   }
 
   private static void v010Audit() {
@@ -9654,10 +9657,10 @@ public final class NextStopTest {
     String rel = read("docs/releases/v0.1.12.md");
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
-    ok("manifest tracks the current versionCode 24 · versionName 0.1.14 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"24\"") && manifest.contains("android:versionName=\"0.1.14\"")
+    ok("manifest tracks the current versionCode 25 · versionName 0.1.15 (v0.1.12 moved on)",
+        manifest.contains("android:versionCode=\"25\"") && manifest.contains("android:versionName=\"0.1.15\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.14 (User-Agent NextStop/0.1.14)", "0.1.14", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.15 (User-Agent NextStop/0.1.15)", "0.1.15", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9937,10 +9940,10 @@ public final class NextStopTest {
     final String checkCount = "3616 체크";
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 24 · versionName 0.1.14 (and no stale 23)",
-        manifest.contains("android:versionCode=\"24\"") && manifest.contains("android:versionName=\"0.1.14\"")
-            && !manifest.contains("android:versionCode=\"23\""));
-    eq("AppUpdater.VERSION is 0.1.14 (User-Agent NextStop/0.1.14)", "0.1.14", AppUpdater.VERSION);
+    ok("manifest is versionCode 25 · versionName 0.1.15 (and no stale 24)",
+        manifest.contains("android:versionCode=\"25\"") && manifest.contains("android:versionName=\"0.1.15\"")
+            && !manifest.contains("android:versionCode=\"24\""));
+    eq("AppUpdater.VERSION is 0.1.15 (User-Agent NextStop/0.1.15)", "0.1.15", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9990,11 +9993,11 @@ public final class NextStopTest {
     final String checkCount = "3807 체크";
 
     System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 24 · versionName 0.1.14 (and no stale 23)",
-        manifest.contains("android:versionCode=\"24\"") && manifest.contains("android:versionName=\"0.1.14\"")
-            && !manifest.contains("android:versionCode=\"23\""));
-    eq("AppUpdater.VERSION is 0.1.14 (User-Agent NextStop/0.1.14)", "0.1.14", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.14", "NextStop/0.1.14", AppUpdater.USER_AGENT);
+    ok("manifest is versionCode 25 · versionName 0.1.15 (and no stale 24)",
+        manifest.contains("android:versionCode=\"25\"") && manifest.contains("android:versionName=\"0.1.15\"")
+            && !manifest.contains("android:versionCode=\"24\""));
+    eq("AppUpdater.VERSION is 0.1.15 (User-Agent NextStop/0.1.15)", "0.1.15", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.15", "NextStop/0.1.15", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -10624,6 +10627,343 @@ public final class NextStopTest {
             && shortRide.tick(120000L) == RideCountdown.Event.ALIGHT
             && "1분 전".equals(AlightSettings.preLabel(shortPlan[0], shortPlan[1]))
             && "약 2분".equals(HistoryText.duration(shortTrip.estMinutes * 60000L)));
+  }
+
+
+  // ---------------------------------------------------------------- v0.1.15 — 평균 시간 제안 · 도착 시각 공유 · 교차 감사
+
+  /** v0.1.15: 공식 객체 백업 JSON 문법 검사 — 멤버 쉼표 누락·뒤 쉼표·쉼표만 있는 객체는 bad_json이어야 한다. */
+  private static boolean strictObjectStructure(String json) {
+    BackupCodec.Result r = BackupCodec.parse(json);
+    return !r.ok && "bad_json".equals(r.code);
+  }
+
+  private static RideBook.HistoryEntry histRide(String lineId, String from, String to, long startedAt, long minutes) {
+    return new RideBook.HistoryEntry(lineId, from, to, "1호선", from + " → " + to, startedAt, startedAt + minutes * 60000L);
+  }
+
+  private static void v0115Features() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    TimeZone kst = TimeZone.getTimeZone("Asia/Seoul");
+    final long min = 60000L;
+    final long t0 = 1_800_000_000_000L;
+
+    System.out.println("== v0.1.15 RideAverage: same-segment measured average → suggestion chip + delta");
+    List<RideBook.HistoryEntry> hist = new ArrayList<>();
+    hist.add(new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "출근", t0, t0 + 20 * min));
+    hist.add(new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "출근", t0 + 100 * min, t0 + 118 * min));
+    // 다른 구간·반대 방향·다른 노선·일반(단축어) 기록·0분 기록은 평균에서 빠진다.
+    hist.add(new RideBook.HistoryEntry("1", "노포", "서면", "1호선", "퇴근", t0, t0 + 40 * min));
+    hist.add(new RideBook.HistoryEntry("2", "서면", "해운대", "2호선", "주말", t0, t0 + 50 * min));
+    hist.add(new RideBook.HistoryEntry("", "", "", "iPhone 단축어", "노포역", t0, t0 + 60 * min));
+    hist.add(new RideBook.HistoryEntry("1", "서면", "노포", "1호선", "즉시", t0, t0));
+    eq("only same-direction subway rides with a duration are sampled", 2, RideAverage.sampleCount(hist, "1", "서면", "노포"));
+    eq("samples hold the two durations", 2, RideAverage.samples(hist, "1", "서면", "노포").length);
+    eq("average of 18m and 20m is 19m", 19L * min, RideAverage.averageMs(hist, "1", "서면", "노포"));
+    eq("averageMinutes rounds to 19", 19, RideAverage.averageMinutes(hist, "1", "서면", "노포"));
+    eq("reverse direction has only one sample", 1, RideAverage.sampleCount(hist, "1", "노포", "서면"));
+    eq("below MIN_SAMPLES → averageMs 0", 0L, RideAverage.averageMs(hist, "1", "노포", "서면"));
+    eq("below MIN_SAMPLES → averageMinutes 0", 0, RideAverage.averageMinutes(hist, "1", "노포", "서면"));
+    eq("other line / generic lines have no samples", 0, RideAverage.sampleCount(hist, "2", "노포", "서면")
+        + RideAverage.sampleCount(hist, "", "서면", "노포"));
+    List<RideBook.HistoryEntry> rounding = new ArrayList<>();
+    rounding.add(histRide("1", "서면", "노포", t0, 18));
+    rounding.add(histRide("1", "서면", "노포", t0 + 100 * min, 19));
+    eq("18m + 19m → 18.5m rounds to 19", 19, RideAverage.averageMinutes(rounding, "1", "서면", "노포"));
+    List<RideBook.HistoryEntry> three = new ArrayList<>();
+    three.add(histRide("2", "서면", "해운대", t0, 25));
+    three.add(histRide("2", "서면", "해운대", t0 + 100 * min, 27));
+    three.add(histRide("2", "서면", "해운대", t0 + 200 * min, 28));
+    eq("three rides average to 27 (26.67 → 27)", 27, RideAverage.averageMinutes(three, "2", "서면", "해운대"));
+    List<RideBook.HistoryEntry> longRides = new ArrayList<>();
+    longRides.add(new RideBook.HistoryEntry("1", "다대포해수욕장", "노포", "1호선", "", t0, t0 + RideBook.MAX_HISTORY_DURATION_MS));
+    longRides.add(new RideBook.HistoryEntry("1", "다대포해수욕장", "노포", "1호선", "", t0 + 1000, t0 + 1000 + RideBook.MAX_HISTORY_DURATION_MS));
+    eq("average minutes clamp at 600 for 24h samples", RideAverage.MAX_MINUTES,
+        RideAverage.averageMinutes(longRides, "1", "다대포해수욕장", "노포"));
+    eq("null history / blank segment → no samples", 0, RideAverage.sampleCount(null, "1", "서면", "노포")
+        + RideAverage.sampleCount(hist, "", "서면", "노포") + RideAverage.sampleCount(hist, "1", null, "노포"));
+
+    eq("delta from 20m estimate to 19m average is −1", -1, RideAverage.deltaMinutes(20 * min, 0L, 19));
+    eq("delta is 0 once the adjusted total already equals the average", 0, RideAverage.deltaMinutes(20 * min, -min, 19));
+    eq("delta from 10m estimate to 20m average is +10", 10, RideAverage.deltaMinutes(10 * min, 0L, 20));
+    eq("delta is clamped to the ±30 one-step limit", -RideAverage.MAX_STEP_MINUTES, RideAverage.deltaMinutes(60 * min, 0L, 10));
+    eq("delta is clamped upward too", RideAverage.MAX_STEP_MINUTES, RideAverage.deltaMinutes(1 * min, 0L, 200));
+    eq("no average → delta 0", 0, RideAverage.deltaMinutes(20 * min, 0L, 0));
+    eq("currentMinutes reflects the adjustment", 19, RideAverage.currentMinutes(20 * min, -min));
+    eq("currentMinutes floors at 0", 0, RideAverage.currentMinutes(2 * min, -5 * min));
+    eq("chip label for 19 minutes", "평균 약 19분 적용", RideAverage.chipLabel(19));
+    eq("applied label for 19 minutes", "평균 약 19분 반영됨", RideAverage.appliedLabel(19));
+    eq("chip label for 65 minutes uses hours", "평균 약 1시간 5분 적용", RideAverage.chipLabel(65));
+    ok("note names the sample count and average",
+        RideAverage.note(3, 19).startsWith("최근 3회 실측 평균 약 19분") && RideAverage.appliedToast(19).contains("약 19분"));
+    ok("already toast is fixed text", !RideAverage.alreadyToast().isEmpty() && RideAverage.alreadyToast().contains("실측 평균"));
+
+    MapStorage avgMem = new MapStorage();
+    RideBook avgBook = new RideBook(avgMem);
+    avgBook.beginRide("1", "서면", "노포", "1호선", "출근", t0);
+    avgBook.completeRide(t0 + 19 * min, "x", "카운트다운 도착");
+    avgBook.beginRide("1", "서면", "노포", "1호선", "출근", t0 + 200 * min);
+    avgBook.completeRide(t0 + 200 * min + 21 * min, "x", "카운트다운 도착");
+    eq("two completed RideBook rides yield two samples", 2, RideAverage.sampleCount(avgBook.history(), "1", "서면", "노포"));
+    eq("their average is 20 minutes", 20, RideAverage.averageMinutes(avgBook.history(), "1", "서면", "노포"));
+    avgBook.beginRide("1", "서면", "노포", "1호선", "출근", t0 + 400 * min);
+    ok("pending ride still exists while the countdown is active", avgBook.pendingRide() != null && avgBook.pendingRide().subway());
+    ok("a three-sample segment with 2 rides of the same trip does not leak into another segment",
+        RideAverage.sampleCount(avgBook.history(), "1", "노포", "서면") == 0);
+
+    System.out.println("== v0.1.15 ArrivalShare: one-line ETA share text for the clipboard");
+    String share = ArrivalShare.message("서면 → 노포", t0, 19 * min, kst);
+    String eta = ClockText.hhmm(t0 + 19 * min, kst);
+    eq("progressing share line", "NextStop · 서면 → 노포 · 도착 예정 " + eta + " · 약 19분 남음", share);
+    eq("paused share line omits the ETA", "NextStop · 서면 → 노포 · 일시정지 중", ArrivalShare.pausedMessage("서면 → 노포"));
+    eq("remaining text: 0 → 곧 도착", "곧 도착", ArrivalShare.remainingText(0L));
+    eq("remaining text: 30s → 약 1분 남음", "약 1분 남음", ArrivalShare.remainingText(30000L));
+    eq("remaining text: 90s → 약 2분 남음", "약 2분 남음", ArrivalShare.remainingText(90000L));
+    eq("blank label falls back to 하차 지점", "하차 지점", ArrivalShare.label("   "));
+    eq("null label falls back to 하차 지점", "하차 지점", ArrivalShare.label(null));
+    ok("label is one line and capped at 60 code points",
+        !ArrivalShare.label("서면\n\t→ 노포").contains("\n") && ArrivalShare.label("서면\n\t→ 노포").contains("서면")
+            && ArrivalShare.label(repeat("가", 80)).length() == 60);
+    ok("share toasts are non-empty", ArrivalShare.copiedToast().contains("복사") && ArrivalShare.failedToast().contains("못했습니다"));
+
+    System.out.println("== v0.1.15 active card source contracts: refined chips · average chip · share copy");
+    ok("adjust chips are −1 / +1 / +5 minutes", main.contains("final int[] deltas = {-1, 1, 5};")
+        && main.contains("(−1분 · +1분 · +5분)"));
+    ok("360dp card content still fits 3 × 56dp adjust buttons + 2 × 6dp gaps",
+        NarrowLayout.cardContentWidthDp(360) >= 3 * 56f + 2 * 6f);
+    ok("active card reads pending ride + history and shows the average chip",
+        main.contains("final RideBook.HistoryEntry pendingRide = rideBook().pendingRide();")
+            && main.contains("if (pendingRide != null && pendingRide.subway())")
+            && main.contains("RideAverage.sampleCount(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to)")
+            && main.contains("RideAverage.averageMinutes(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to)")
+            && main.contains("RideAverage.deltaMinutes(NextStopService.tripTotalMs(), NextStopService.tripAdjustMs(), avgMinutes)")
+            && main.contains("RideAverage.chipLabel(avgMinutes)")
+            && main.contains("RideAverage.appliedLabel(avgMinutes)")
+            && main.contains("NextStopService.adjustTrip(this, avgDelta)")
+            && main.contains("RideAverage.note(avgCount, avgMinutes)"));
+    ok("average chip row is horizontally scrollable and labelled for TalkBack",
+        main.contains("card.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));")
+            && main.contains("applyAvg.setContentDescription(\"최근 \" + avgCount + \"회 실측 평균 \" + avgMinutes + \"분으로 남은 시간 맞추기\")"));
+    ok("share button copies ArrivalShare text (paused variant when paused) through copyToClipboard",
+        main.contains("smallButton(\"도착 시각 복사\"")
+            && main.contains("ArrivalShare.pausedMessage(NextStopService.tripLabel())")
+            && main.contains("ArrivalShare.message(NextStopService.tripLabel(), System.currentTimeMillis(), remaining, TimeZone.getDefault())")
+            && main.contains("toast(copyToClipboard(msg) ? ArrivalShare.copiedToast() : ArrivalShare.failedToast())"));
+    ok("new classes are pure Java (no Android imports)",
+        !read("src/dev/warage/nextstop/RideAverage.java").contains("import android")
+            && !read("src/dev/warage/nextstop/ArrivalShare.java").contains("import android"));
+    ok("no new permissions or dialogs were added for v0.1.15",
+        count(read("AndroidManifest.xml"), "<uses-permission") == 8
+            && count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4);
+    ok("service still owns the adjust clamp and trip getters used by the chip",
+        service.contains("public static long tripAdjustMs()") && service.contains("public static long tripTotalMs()")
+            && service.contains("int d = Math.max(-30, Math.min(30, intent.getIntExtra(EXTRA_ADJUST_MINUTES, 0)));"));
+  }
+
+  private static void v0115Audit() {
+    String updaterSrc = read("src/dev/warage/nextstop/AppUpdater.java");
+    String codecSrc = read("src/dev/warage/nextstop/BackupCodec.java");
+    String diagSrc = read("src/dev/warage/nextstop/DiagnosticLog.java");
+
+    System.out.println("== v0.1.15 audit 1: DiagnosticLog — quoted JSON secrets · prefixed keys · Cookie headers · OpenPGP blocks");
+    String quoted = DiagnosticLog.redactSensitive("{\"password\":\"hunter2\",\"token\":\"abc123\",\"cookie\":\"sid=xyz\",\"session_id\":\"sess9\"}");
+    ok("quoted JSON secret values are masked and keys/quotes preserved",
+        quoted.equals("{\"password\":\"[redacted]\",\"token\":\"[redacted]\",\"cookie\":\"[redacted]\",\"session_id\":\"[redacted]\"}"));
+    ok("no quoted secret leaks", !quoted.contains("hunter2") && !quoted.contains("abc123") && !quoted.contains("sid=xyz") && !quoted.contains("sess9"));
+    String spacedQuote = DiagnosticLog.redactSensitive("{ \"api_key\" : \"abc def\" }");
+    ok("quoted key/value with spaces and a spaced value is masked", spacedQuote.equals("{ \"api_key\" : \"[redacted]\" }") && !spacedQuote.contains("abc def"));
+    String prefixed = DiagnosticLog.redactSensitive("access_token=abc123&refresh_token=def456&client_secret=ghi789&id_token=zzz");
+    ok("prefixed secret keys keep their full name and lose only the value",
+        prefixed.equals("access_token=[redacted]&refresh_token=[redacted]&client_secret=[redacted]&id_token=[redacted]"));
+    ok("my_password / private_key / x-api-key / session-hyphen are masked",
+        DiagnosticLog.redactSensitive("my_password=hunter2").equals("my_password=[redacted]")
+            && DiagnosticLog.redactSensitive("private_key=abc").equals("private_key=[redacted]")
+            && DiagnosticLog.redactSensitive("x-api-key=abc").equals("x-api-key=[redacted]")
+            && DiagnosticLog.redactSensitive("x-session-id: zzz").equals("x-session-id: [redacted]")
+            && DiagnosticLog.redactSensitive("SESSION_ID: zzz").equals("SESSION_ID: [redacted]"));
+    eq("Cookie header is masked to the end of its line only", "Cookie: [redacted]\nUser-Agent: x/1.0",
+        DiagnosticLog.redactSensitive("Cookie: sid=abc; other=def\nUser-Agent: x/1.0"));
+    eq("Set-Cookie header is masked to the end of its line", "Set-Cookie: [redacted]",
+        DiagnosticLog.redactSensitive("Set-Cookie: sid=abc; Path=/; HttpOnly; Secure"));
+    ok("lower-case set-cookie is masked too", DiagnosticLog.redactSensitive("set-cookie: a=1; b=2").equals("set-cookie: [redacted]"));
+    ok("empty Cookie: header is not allowed to swallow the next line",
+        DiagnosticLog.redactSensitive("Cookie:\nNext line").equals("Cookie:\nNext line"));
+    ok("Authorization/Bearer JSON value stays masked",
+        DiagnosticLog.redactSensitive("{\"Authorization\":\"Bearer abcdef123456\",\"x-api-key\":\"k-123\"}")
+            .equals("{\"Authorization\":\"[redacted]\",\"x-api-key\":\"[redacted]\"}"));
+    String pgp = "-----BEGIN PGP PRIVATE KEY BLOCK-----\r\nVersion: GnuPG v1\r\n\r\nlQOYBF...\r\n-----END PGP PRIVATE KEY BLOCK-----";
+    eq("OpenPGP private key block (CRLF) is masked as one token", "[redacted]", DiagnosticLog.redactSensitive(pgp));
+    eq("truncated OpenPGP block is masked to the end", "[redacted]",
+        DiagnosticLog.redactSensitive("-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG v1\n\nlQOYBF..."));
+    ok("lower-case/multiple blocks are masked individually",
+        DiagnosticLog.redactSensitive("a -----begin pgp private key block-----\nx\n-----end pgp private key block----- b -----BEGIN PGP PRIVATE KEY BLOCK-----\ny\n-----END PGP PRIVATE KEY BLOCK----- c")
+            .equals("a [redacted] b [redacted] c"));
+    ok("ordinary words are left untouched by the new key rule",
+        DiagnosticLog.redactSensitive("privacy key note").equals("privacy key note")
+            && DiagnosticLog.redactSensitive("cookie recipe").equals("cookie recipe")
+            && DiagnosticLog.redactSensitive("mytoken=5").equals("mytoken=5")
+            && DiagnosticLog.redactSensitive("tokenize this input").equals("tokenize this input")
+            && DiagnosticLog.redactSensitive("OPPO OPD2515").equals("OPPO OPD2515"));
+    ok("DiagnosticLog.text() collapses a JSON secret line without leaking",
+        !DiagnosticLog.text("{\"password\":\"hunter2\",\"label\":\"노포\"}").contains("hunter2")
+            && DiagnosticLog.redactSensitive("access_token=" + repeat("a", 32)).equals("access_token=[redacted]"));
+    ok("source keeps COOKIE_HEADER before SECRET_PAIR and a lookbehind-prefixed key group",
+        diagSrc.contains("private static final Pattern COOKIE_HEADER")
+            && diagSrc.indexOf("COOKIE_HEADER.matcher") < diagSrc.indexOf("SECRET_PAIR.matcher")
+            && diagSrc.contains("(?:[a-z0-9]+[_-])*")
+            && !diagSrc.contains("SECRET_PAIR.matcher(out).replaceAll(\"$1=[redacted]\")"));
+
+    System.out.println("== v0.1.15 audit 2: BackupCodec strictObjectStructure — official object JSON member grammar");
+    String okBase = "{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":1,\"routes\":[],\"rides\":[],\"aliases\":[]}";
+    ok("well-formed object backup still parses", BackupCodec.parse(okBase).ok && BackupCodec.parse(okBase + "  \n").ok);
+    ok("missing member comma is rejected as bad_json",
+        strictObjectStructure("{\"app\":\"NextStop\" \"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[]}"));
+    ok("trailing comma after a member is rejected ({\"a\":1,})",
+        strictObjectStructure("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[],}"));
+    ok("comma-only object {,} is rejected", strictObjectStructure("{,}"));
+    ok("double comma between members is rejected", strictObjectStructure("{\"app\":\"NextStop\",,\"schema\":1}"));
+    ok("leading comma before the first member is rejected",
+        strictObjectStructure("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[] , ,\"rides\":[]}"));
+    ok("missing colon is rejected", strictObjectStructure("{\"app\" \"NextStop\"}"));
+    ok("unquoted key is rejected", strictObjectStructure("{app:\"NextStop\"}"));
+    ok("trailing bytes after the root object are rejected", strictObjectStructure(okBase + " x") && strictObjectStructure(okBase + "{}"));
+    ok("nested object trailing comma is rejected",
+        strictObjectStructure("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[],\"history\":[{\"lineId\":\"\",\"from\":\"\",\"to\":\"\",\"lineName\":\"x\",\"label\":\"y\",\"startedAt\":1,\"completedAt\":1,}]}"));
+    ok("array trailing comma is rejected",
+        strictObjectStructure("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[1,]}"));
+    ok("missing comma inside a nested object is rejected",
+        strictObjectStructure("{\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[{\"lineId\":\"1\" \"from\":\"서면\"}]}"));
+    ok("duplicate keys are still accepted (last value wins, existing rule)",
+        BackupCodec.parse("{\"app\":\"Evil\",\"app\":\"NextStop\",\"schema\":1,\"routes\":[],\"rides\":[],\"aliases\":[]}").ok);
+    ok("BackupCodec uses the recursive JsonReader (no loose scanner) for object structure",
+        codecSrc.contains("if (c != ',') throw fail(\"',' 또는 '}'가 필요합니다\");")
+            && codecSrc.contains("if (i != s.length()) throw fail(\"문서 끝에 예상치 못한 글자\");"));
+
+    System.out.println("== v0.1.15 audit 3: AppUpdater — whole-document JSON, strict field types, finite numbers, SemVer prerelease order");
+    String goodRelease = "{\"tag_name\":\"v0.1.15\",\"name\":\"NextStop v0.1.15\",\"body\":\"b\",\"html_url\":\"h\",\"prerelease\":false,\"draft\":false,\"assets\":[]}";
+    ok("clean release JSON parses (and trailing whitespace is fine)",
+        AppUpdater.parseReleaseJson(goodRelease) != null && AppUpdater.parseReleaseJson(goodRelease + "  \r\n\t") != null);
+    ok("trailing garbage after the root object is rejected ({…} x)",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[]} x") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[]}{}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[]}[]") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[]},{}") == null);
+    ok("non-string or blank tag_name is rejected (array · number · boolean · object · spaces · bare v)",
+        AppUpdater.parseReleaseJson("{\"tag_name\":[\"v0.1.15\"],\"assets\":[]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":15,\"assets\":[]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":true,\"assets\":[]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":{\"v\":\"v1\"},\"assets\":[]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"   \",\"assets\":[]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v\",\"assets\":[]}") == null);
+    ok("tag_name is trimmed before it becomes the version",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"  v0.1.15  \",\"assets\":[]}").version.equals("0.1.15"));
+    AppUpdater.ReleaseInfo typed = AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"name\":7,\"body\":[],\"html_url\":{},\"prerelease\":\"true\",\"draft\":1,\"assets\":[{\"name\":123,\"browser_download_url\":\"https://x/a\",\"size\":10,\"digest\":{\"a\":1}},{\"name\":\"NextStop-0.1.15.apk\",\"browser_download_url\":[\"x\"],\"size\":10},{\"name\":\"NextStop-0.1.15.apk\",\"browser_download_url\":\"https://x/a\",\"size\":10,\"digest\":\"sha256:abc\"}]}");
+    ok("non-string name/body/html_url/digest become empty instead of being stringified",
+        typed != null && typed.name.isEmpty() && typed.body.isEmpty() && typed.htmlUrl.isEmpty()
+            && typed.assets.size() == 1 && typed.assets.get(0).digest.equals("sha256:abc"));
+    ok("non-string asset name or URL entries are skipped, not coerced",
+        typed != null && typed.assets.size() == 1 && typed.assets.get(0).name.equals("NextStop-0.1.15.apk"));
+    ok("string/number booleans no longer mark prerelease or draft", typed != null && !typed.prerelease && !typed.draft);
+    ok("1e999 (non-finite double) is rejected; 1e308 stays finite",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[{\"name\":\"a\",\"size\":1e999}]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[{\"name\":\"a\",\"size\":-1e999}]}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[{\"name\":\"a\",\"size\":1e308}]}") != null);
+    ok("numeric strings for size still parse (ASCII only)",
+        AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[{\"name\":\"a\",\"size\":\"12\"}]}").assets.get(0).size == 12L
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"assets\":[{\"name\":\"a\",\"size\":\"１２\"}]}").assets.get(0).size == 0L);
+    ok("SemVer prerelease numeric identifiers compare numerically (beta.2 < beta.10)",
+        AppUpdater.compareVersions("0.1.15-beta.2", "0.1.15-beta.10") < 0
+            && AppUpdater.compareVersions("0.1.15-beta.10", "0.1.15-beta.2") > 0
+            && AppUpdater.compareVersions("1.0.0-rc.2", "1.0.0-rc.10") < 0
+            && AppUpdater.isNewer("0.1.15-beta.2", "0.1.15-beta.10")
+            && AppUpdater.compareVersions("1.0.0-2", "1.0.0-10") < 0);
+    ok("SemVer prerelease rules: numeric < alphanumeric, shorter first, prerelease < release, build ignored",
+        AppUpdater.compareVersions("1.0.0-alpha.1", "1.0.0-alpha.beta") < 0
+            && AppUpdater.compareVersions("0.0.4-alpha", "0.0.4-alpha.1") < 0
+            && AppUpdater.compareVersions("1.0.0-rc.1", "1.0.0") < 0
+            && AppUpdater.compareVersions("0.0.4+build.7", "0.0.4") == 0
+            && AppUpdater.compareVersions("1.0.0-beta.2+b1", "1.0.0-beta.10+b2") < 0);
+    ok("AppUpdater source uses parseDocument() and strict helpers",
+        updaterSrc.contains("root = new JsonParser(json).parseDocument();")
+            && updaterSrc.contains("Object parseDocument()")
+            && updaterSrc.contains("if (i != s.length()) throw new IllegalArgumentException(\"trailing data at \" + i);")
+            && updaterSrc.contains("return o instanceof Boolean && (Boolean) o;")
+            && updaterSrc.contains("return o instanceof String ? (String) o : \"\";")
+            && updaterSrc.contains("if (Double.isNaN(d) || Double.isInfinite(d)) throw new IllegalArgumentException(\"bad number \" + n);"));
+
+    System.out.println("== v0.1.15 recheck: v0.1.14 / v0.1.13 fixes still hold");
+    ok("v0.1.14 QuickFilter full-width space + AppUpdater ASCII digits still work",
+        QuickFilter.tokens("서면\u3000노포").length == 2 && AppUpdater.compareVersions("1.0.0", "\u0661.0.0") > 0);
+    ok("v0.1.14 strict RFC 8259 numbers still rejected in both parsers",
+        BackupCodec.parse("{\"app\":\"NextStop\",\"schema\":1,\"exportedAt\":01}").code.equals("bad_json")
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"id\":01}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v1.0.0\",\"id\":1.}") == null);
+    ok("v0.1.13 PEM masking and raw control-character rejection still hold",
+        !DiagnosticLog.redactSensitive("-----BEGIN RSA PRIVATE KEY-----\nMIIEpA\n-----END RSA PRIVATE KEY-----").contains("MIIEpA")
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"body\":\"a\nb\"}") == null
+            && AppUpdater.parseReleaseJson("{\"tag_name\":\"v0.1.15\",\"body\":\"a\tb\"}") == null);
+    ok("v0.1.14 HistoryText / CommuteShortcuts / BatteryGuide still present",
+        HistoryText.duration(18 * 60000L).equals("약 18분")
+            && CommuteShortcuts.picks(new RideBook(new MapStorage())).isEmpty()
+            && BatteryGuide.badge(Boolean.TRUE, false, false) != null && !BatteryGuide.badge(Boolean.TRUE, false, false).isEmpty());
+  }
+
+  private static void v0115Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.15.md");
+    final String apkSha = "2610fcc3d4d9e1f759af0e113326faa438bac4f9ddb7191c31da469a541b0c7e";
+    final String checkCount = "3915 체크";
+
+    System.out.println("== v0.1.15 release hygiene: versionCode 25 / 0.1.15 / same 8 permissions / pure solid backgrounds");
+    ok("manifest is versionCode 25 · versionName 0.1.15 (and no stale 24)",
+        manifest.contains("android:versionCode=\"25\"") && manifest.contains("android:versionName=\"0.1.15\"")
+            && !manifest.contains("android:versionCode=\"24\""));
+    eq("AppUpdater.VERSION is 0.1.15 (User-Agent NextStop/0.1.15)", "0.1.15", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.15", "NextStop/0.1.15", AppUpdater.USER_AGENT);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
+        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.15 as newer than 0.1.14 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.14", "0.1.15") && AppUpdater.isNewer("0.1.14", "v0.1.15")
+            && !AppUpdater.isNewer("0.1.15", "0.1.15") && AppUpdater.compareVersions("0.1.15", "0.1.14") > 0);
+    ok("apkFileName(0.1.15) is NextStop-0.1.15.apk", "NextStop-0.1.15.apk".equals(AppUpdater.apkFileName("0.1.15")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.15 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    ok("CHANGELOG has a v0.1.15 section before v0.1.14",
+        changelog.indexOf("## v0.1.15 —") >= 0 && changelog.indexOf("## v0.1.15 —") < changelog.indexOf("## v0.1.14 —"));
+    ok("CHANGELOG v0.1.15 names versionCode 25, RideAverage, ArrivalShare, strictObjectStructure, COOKIE_HEADER, parseDocument and the check count",
+        changelog.contains("versionCode 25") && changelog.contains("RideAverage") && changelog.contains("ArrivalShare")
+            && changelog.contains("strictObjectStructure") && changelog.contains("COOKIE_HEADER")
+            && changelog.contains("parseDocument") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.15.md names versionCode 25, v0.1.15, RideAverage, ArrivalShare, 8 permissions, the APK name and sha",
+        rel.contains("versionCode 25") && rel.contains("v0.1.15") && rel.contains("RideAverage") && rel.contains("ArrivalShare")
+            && rel.contains("8개") && rel.contains("NextStop-0.1.15.apk") && rel.contains(apkSha));
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName = true, allDescribe = true, keepOld = true;
+    for (String f : readmes) {
+      String s = read(f);
+      if (!(s.contains("v0.1.15") && s.contains("versionCode 25") && s.contains("(docs/releases/v0.1.15.md)"))) allName = false;
+      if (!(s.contains("RideAverage") && s.contains("ArrivalShare") && s.contains("NextStop-0.1.15.apk"))) allDescribe = false;
+      if (!(s.contains("v0.1.14") && s.contains("versionCode 24") && s.contains("(docs/releases/v0.1.14.md)")
+          && s.contains("CommuteShortcuts") && s.contains("NextStop-0.1.14.apk"))) keepOld = false;
+    }
+    ok("all 6 READMEs name v0.1.15 / versionCode 25 and link docs/releases/v0.1.15.md", allName);
+    ok("all 6 READMEs describe the v0.1.15 items (RideAverage, ArrivalShare) and the 0.1.15 APK", allDescribe);
+    ok("all 6 READMEs keep the v0.1.14 tokens (versionCode 24, docs/releases/v0.1.14.md, CommuteShortcuts, NextStop-0.1.14.apk)", keepOld);
+    ok("all 6 READMEs keep 7 H2 sections (no structure drift)",
+        count(read("README.md"), "\n## ") == 7 && count(read("README.en.md"), "\n## ") == 7
+            && count(read("README.zh-CN.md"), "\n## ") == 7 && count(read("README.zh-TW.md"), "\n## ") == 7
+            && count(read("README.ja.md"), "\n## ") == 7 && count(read("README.th.md"), "\n## ") == 7);
+    ok("docs/SOURCES.md §30 and docs/BENCHMARK.md §26 record v0.1.15",
+        read("docs/SOURCES.md").contains("## 30. v0.1.15") && read("docs/BENCHMARK.md").contains("## 26. v0.1.15"));
   }
 
   private static RideBook.Ride ride1() {

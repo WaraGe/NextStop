@@ -1514,14 +1514,47 @@ public final class MainActivity extends Activity {
     plp.setMargins(0, 0, 0, dp(10));
     card.addView(tripProgress, plp);
 
-    // v0.0.5: 출발 지연 / 조기 도착에 맞춰 남은 시간을 ±1분 / ±2분 실시간 미세 조정. 가로 스크롤 안에 두어 360dp에서도 잘리지 않는다.
-    Views.caption(card, "출발이 늦어지거나 일찍 오면 남은 시간을 조정하세요(±1분 · ±2분).");
+    // v0.1.15: 같은 구간 최근 하차 기록이 2회 이상 쌓였으면 실측 평균 소요 시간 제안 칩을 보여 준다.
+    // 하차 기록(RideBook.HistoryEntry)은 최신순 최대 10건이고, 같은 노선·승차역·하차역(같은 방향)의
+    // 소요 시간 평균만 쓴다. 누르면 지금 예상 시간(원래 예상 + 지금 보정)을 그 평균에 맞춘다.
+    final RideBook.HistoryEntry pendingRide = rideBook().pendingRide();
+    if (pendingRide != null && pendingRide.subway()) {
+      final List<RideBook.HistoryEntry> recentHistory = rideBook().history();
+      final int avgCount = RideAverage.sampleCount(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to);
+      if (avgCount >= RideAverage.MIN_SAMPLES) {
+        final int avgMinutes = RideAverage.averageMinutes(recentHistory, pendingRide.lineId, pendingRide.from, pendingRide.to);
+        final int avgDelta = RideAverage.deltaMinutes(NextStopService.tripTotalMs(), NextStopService.tripAdjustMs(), avgMinutes);
+        LinearLayout avgRow = new LinearLayout(this);
+        avgRow.setOrientation(LinearLayout.HORIZONTAL);
+        avgRow.setGravity(Gravity.CENTER_VERTICAL);
+        avgRow.setPadding(0, dp(4), dp(4), 0);
+        Button applyAvg = smallButton(
+            avgDelta == 0 ? RideAverage.appliedLabel(avgMinutes) : RideAverage.chipLabel(avgMinutes),
+            avgDelta != 0, () -> {
+              if (avgDelta == 0) {
+                toast(RideAverage.alreadyToast());
+                return;
+              }
+              NextStopService.adjustTrip(this, avgDelta);
+              toast(RideAverage.appliedToast(avgMinutes));
+              postRender(200);
+            });
+        applyAvg.setContentDescription("최근 " + avgCount + "회 실측 평균 " + avgMinutes + "분으로 남은 시간 맞추기");
+        avgRow.addView(applyAvg);
+        card.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));
+        Views.caption(card, RideAverage.note(avgCount, avgMinutes));
+      }
+    }
+
+    // v0.1.15: 출발 지연 / 조기 도착에 맞춰 남은 시간을 −1분 / +1분 / +5분으로 실시간 미세 조정.
+    // 가로 스크롤 안에 두어 360dp에서도 잘리지 않는다.
+    Views.caption(card, "출발이 늦어지거나 일찍 오면 남은 시간을 조정하세요(−1분 · +1분 · +5분).");
     LinearLayout adjustRow = new LinearLayout(this);
     adjustRow.setOrientation(LinearLayout.HORIZONTAL);
     adjustRow.setGravity(Gravity.CENTER_VERTICAL);
     adjustRow.setPadding(0, dp(4), dp(4), 0);
     card.addView(scrollRow(adjustRow), new LinearLayout.LayoutParams(-1, -2));
-    final int[] deltas = {-2, -1, 1, 2};
+    final int[] deltas = {-1, 1, 5};
     for (int k = 0; k < deltas.length; k++) {
       final int delta = deltas[k];
       String label = (delta > 0 ? "+" : "−") + Math.abs(delta) + "분";
@@ -1546,8 +1579,25 @@ public final class MainActivity extends Activity {
     Views.caption(card, "미리 알림: " + NextStopService.tripPreText() + " · 정거장 " + NextStopService.tripTotalStops() + "개 구간");
     // v0.1.2: 이 구간에서 도착 알림이 소리·진동·무음 중 무엇으로 울리는지 한 줄로 표시한다.
     Views.caption(card, alertModeLine());
-    // v0.1.3: ±1분·±2분 보정이 실제로 적용됐는지·얼마나 더해졌는지 한 줄로 보여 준다.
+    // v0.1.3: 보정이 실제로 적용됐는지·얼마나 더해졌는지 한 줄로 보여 준다.
     Views.caption(card, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));
+    // v0.1.15: 도착 예정 시각 공유용 한 줄 복사(카카오지하철·지하철종결자의 '도착시간 공유'에서 착안 —
+    // 앱 SDK 없이 클립보드에 넣어 메신저에 붙여넣는다). 일시정지 중에는 예정 시각 대신 일시정지 중으로 적는다.
+    LinearLayout shareRow = new LinearLayout(this);
+    shareRow.setOrientation(LinearLayout.HORIZONTAL);
+    shareRow.setGravity(Gravity.CENTER_VERTICAL);
+    shareRow.setPadding(0, dp(4), dp(4), 0);
+    Button shareBtn = smallButton("도착 시각 복사", false, () -> {
+      final boolean paused = NextStopService.tripPaused();
+      final long remaining = NextStopService.tripRemainingMs();
+      final String msg = paused
+          ? ArrivalShare.pausedMessage(NextStopService.tripLabel())
+          : ArrivalShare.message(NextStopService.tripLabel(), System.currentTimeMillis(), remaining, TimeZone.getDefault());
+      toast(copyToClipboard(msg) ? ArrivalShare.copiedToast() : ArrivalShare.failedToast());
+    });
+    shareBtn.setContentDescription("도착 예정 시각을 메신저 공유용 한 줄로 복사");
+    shareRow.addView(shareBtn);
+    card.addView(scrollRow(shareRow), new LinearLayout.LayoutParams(-1, -2));
     if (NextStopService.gpsListening()) {
       tripGpsView = Views.caption(card, "GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
     }

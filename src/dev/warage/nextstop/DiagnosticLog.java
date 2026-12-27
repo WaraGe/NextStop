@@ -2,6 +2,7 @@
 // NextStop v0.1.11 — 개인정보를 가린 진단 로그 한 장(순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -164,11 +165,29 @@ public final class DiagnosticLog {
   /** 32자리 16진 토큰(NextStop 웹훅 토큰 형식) 단독 출현. */
   private static final Pattern HEX32 =
       Pattern.compile("(?<![0-9A-Fa-f])[0-9A-Fa-f]{32}(?![0-9A-Fa-f])");
+  /**
+   * v0.1.15: HTTP {@code Cookie:} / {@code Set-Cookie:} 헤더 줄 — 쿠키 여러 개가 한 줄에 이어져 있어도
+   * 줄 끝까지 통째로 가린다.{@code Cookie: SID=abc; csrftoken=zzz} → {@code Cookie: [redacted]}.
+   */
+  private static final Pattern COOKIE_HEADER =
+      Pattern.compile("(?i)\\b((?:set-)?cookie[ \\t]*:[ \\t]*)([^\\r\\n]+)");
+  /**
+   * v0.1.15: 비밀 키-값(키 그룹 1, 키 뒤 따옴표·구분자 그룹 3, 값 그룹 4).
+   *
+   * <p>예전 패턴은 {@code \\b(token|secret|…)}로 시작해 ① JSON처럼 키가 따옴표로 닫힌
+   * {@code "password":"hunter2"}·{@code "session_id":"…"}를 키 뒤 따옴표에서 막혔고(구분자 앞에 "가 있음),
+   * ② {@code access_token=}·{@code refresh_token=}·{@code client_secret=}·{@code x-api-key}처럼 식별자 접두사가
+   * 붙은 키를(밑줄·하이픈은 단어 문자라 \\b가 없음) 건드리지 않아 비밀 값이 진단 보고서에 그대로 나갔다.
+   * 이제 키 앞의 {@code foo_}/{@code foo-} 접두사를 허용하고 키 전체를 보존하며, 값이 따옴표로 감싸이면
+   * 따옴표 안의 값을 가린다. 구분자 주변은 공백만(줄바꿈을 넘어 다음 줄을 삼키지 않게).
+   */
   private static final Pattern SECRET_PAIR =
       Pattern.compile(
-          "(?i)\\b(token|api[_-]?key|apikey|password|passwd|pwd|secret|auth(?:orization)?"
-              + "|cookie|set-cookie|x-nextstop-token|session(?:id)?|sig(?:nature)?|key)"
-              + "\\b\\s*[:=]\\s*(\"[^\"]*\"|'[^']*'|[^\\s,;&\"']+)");
+          "(?i)(?<![A-Za-z0-9])((?:[a-z0-9]+[_-])*(token|api[_-]?key|apikey|password|passwd|pwd|secret"
+              + "|auth(?:orization)?|cookie|set-cookie|session(?:[_-]?id)?|sig(?:nature)?|key"
+              + "|credential|private[_-]?key))"
+              + "(\\b[\"']?[ \\t]*[:=][ \\t]*)"
+              + "(\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|[^\\s,;&\"']+)");
   private static final Pattern PIPE_SU =
       Pattern.compile("(?i)[^\\n]*\\|\\s*(?:su|sudo)\\b[^\\n]*");
   private static final Pattern SHELL_CMD =
@@ -197,12 +216,31 @@ public final class DiagnosticLog {
     if (value == null || value.isEmpty()) return value;
     // v0.1.13: PEM 비밀 키 블록(잘린 블록 포함)을 가장 먼저 가린다 — 다른 규칙이 base64 본문을 건드리기 전에.
     String out = PRIVATE_KEY_BLOCK.matcher(value).replaceAll("[redacted]");
+    // v0.1.15: Cookie: / Set-Cookie: 헤더는 줄 끝까지 통째로 가린다(뒤의 쿠키 이름·값까지).
+    Matcher cm = COOKIE_HEADER.matcher(out);
+    StringBuffer cb = new StringBuffer(out.length() + 16);
+    while (cm.find()) {
+      cm.appendReplacement(cb, Matcher.quoteReplacement(cm.group(1) + "[redacted]"));
+    }
+    cm.appendTail(cb);
+    out = cb.toString();
     out = URL.matcher(out).replaceAll("[url]");
     out = URL_CREDS.matcher(out).replaceAll("$1[redacted]@");
     out = AUTH_VALUE.matcher(out).replaceAll("$1 [redacted]");
     out = TOKEN_VALUE.matcher(out).replaceAll("[redacted]");
     out = HEX32.matcher(out).replaceAll("[redacted]");
-    out = SECRET_PAIR.matcher(out).replaceAll("$1=[redacted]");
+    // v0.1.15: 키 전체(접두사 포함)·구분자를 보존하고 값만 가린다 — 따옴표로 감싼 값은 따옴표 안에서 가린다.
+    Matcher sm = SECRET_PAIR.matcher(out);
+    StringBuffer sb = new StringBuffer(out.length() + 16);
+    while (sm.find()) {
+      String val = sm.group(4);
+      char q = val.length() >= 2 ? val.charAt(0) : 0;
+      boolean quoted = (q == '"' || q == '\'') && val.charAt(val.length() - 1) == q;
+      String replacement = sm.group(1) + sm.group(3) + (quoted ? q + "[redacted]" + q : "[redacted]");
+      sm.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+    }
+    sm.appendTail(sb);
+    out = sb.toString();
     out = PIPE_SU.matcher(out).replaceAll("[shell command]");
     out = SHELL_CMD.matcher(out).replaceAll("[shell command]");
     out = USER_PATH.matcher(out).replaceAll("[path]");

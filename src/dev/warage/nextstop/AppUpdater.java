@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.14";
+  public static final String VERSION = "0.1.15";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -540,15 +540,21 @@ public final class AppUpdater {
     if (json == null) return null;
     Object root;
     try {
-      root = new JsonParser(json).parseValue();
+      // v0.1.15: 문서 전체를 읽는다 — 닫힌 객체 뒤의 쓰레기 문자({"tag_name":…} x)는 거절한다.
+      root = new JsonParser(json).parseDocument();
     } catch (RuntimeException e) {
       return null;
     }
     if (!(root instanceof Map)) return null;
     Map<?, ?> map = (Map<?, ?>) root;
-    String tag = str(map.get("tag_name"));
+    // v0.1.15: tag_name은 문자열이어야 한다 — 배열·숫자·불리언·객체를 String.valueOf로 문자열로 바꿔
+    // 받아들이던 것과 공백만 있는 tag_name이 빈 버전으로 통과하던 것을 막는다.
+    Object tagRaw = map.get("tag_name");
+    if (!(tagRaw instanceof String)) return null;
+    String tag = ((String) tagRaw).trim();
     if (tag.isEmpty()) return null;
     String version = normalizeVersion(tag);
+    if (version.isEmpty()) return null;
     String name = str(map.get("name"));
     String body = str(map.get("body"));
     String htmlUrl = str(map.get("html_url"));
@@ -560,9 +566,14 @@ public final class AppUpdater {
       for (Object o : (List<?>) rawAssets) {
         if (!(o instanceof Map)) continue;
         Map<?, ?> m = (Map<?, ?>) o;
-        String assetName = str(m.get("name"));
+        // v0.1.15: 자산 이름·URL은 문자열만 받는다 — 숫자·배열을 문자열로 바꿔 자산을 만들던 것 수정.
+        Object assetNameRaw = m.get("name");
+        if (!(assetNameRaw instanceof String)) continue;
+        String assetName = ((String) assetNameRaw).trim();
         if (assetName.isEmpty()) continue;
-        String url = str(m.get("browser_download_url"));
+        Object urlRaw = m.get("browser_download_url");
+        if (urlRaw != null && !(urlRaw instanceof String)) continue;
+        String url = urlRaw == null ? "" : (String) urlRaw;
         long size = num(m.get("size"));
         String digest = str(m.get("digest"));
         assets.add(new Asset(assetName, url, size, digest));
@@ -579,13 +590,14 @@ public final class AppUpdater {
         draft);
   }
 
+  /** v0.1.15: JSON 불리언만 true로 본다 — 문자열 "true"·숫자 등 다른 타입을 참으로 읽지 않는다. */
   private static boolean bool(Object o) {
-    if (o instanceof Boolean) return (Boolean) o;
-    return o != null && "true".equalsIgnoreCase(String.valueOf(o));
+    return o instanceof Boolean && (Boolean) o;
   }
 
+  /** v0.1.15: JSON 문자열만 그대로, 다른 타입은 빈 문자열 — 숫자·배열·객체를 String.valueOf로 바꾸지 않는다. */
   private static String str(Object o) {
-    return o == null ? "" : String.valueOf(o);
+    return o instanceof String ? (String) o : "";
   }
 
   private static long num(Object o) {
@@ -642,6 +654,14 @@ public final class AppUpdater {
         default:
           return number();
       }
+    }
+
+    /** v0.1.15: 문서 전체가 정확히 한 JSON 값이어야 한다 — 값 뒤 공백이 아닌 쓰레기 문자를 거절. */
+    Object parseDocument() {
+      Object v = parseValue();
+      ws();
+      if (i != s.length()) throw new IllegalArgumentException("trailing data at " + i);
+      return v;
     }
 
     private void ws() {
@@ -807,7 +827,10 @@ public final class AppUpdater {
         if (isInt) {
           return Long.valueOf(Long.parseLong(n));
         }
-        return Double.valueOf(Double.parseDouble(n));
+        double d = Double.parseDouble(n);
+        // v0.1.15: 1e999 같은 유한하지 않은 double(Infinity/NaN)은 거절한다(BackupCodec과 같은 규칙).
+        if (Double.isNaN(d) || Double.isInfinite(d)) throw new IllegalArgumentException("bad number " + n);
+        return Double.valueOf(d);
       } catch (NumberFormatException e) {
         throw new IllegalArgumentException("bad number " + n);
       }

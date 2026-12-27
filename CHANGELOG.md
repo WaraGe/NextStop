@@ -1,5 +1,25 @@
 # NextStop — Changelog
 
+## v0.1.15 — 2026-12-27
+
+`versionCode 25` · `versionName 0.1.15` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (25번째 릴리스: 탑승 중 실측 평균 소요시간 제안 · −1분/+1분/+5분 보정 칩 · 도착 시각 복사 공유 · 교차 보안/파서 감사)
+
+### 새 기능
+1. **실측 평균 소요시간 제안 칩 (`RideAverage`)**: 탑승 중 COUNTDOWN 카드에서 진행 중인 탑승의 구간(`RideBook.pendingRide()`)과 최근 하차 기록(`RideBook.HistoryEntry`)을 비교해, 같은 노선·승차역·하차역(같은 방향)의 소요 시간 기록이 2회 이상이면 실측 평균을 계산해 `평균 약 19분 적용` 칩으로 제안합니다(아래 `최근 3회 실측 평균 약 19분 — 누르면 지금 예상 시간을 평균에 맞춥니다.`). 누르면 지금 예상 시간(원래 예상 + 보정)을 평균에 맞추는 만큼 `NextStopService.adjustTrip`으로 보정하고(한 번에 ±30분, 차이가 더 크면 다시 계산된 칩을 한 번 더), 이미 같으면 `평균 약 19분 반영됨` + "이미 실측 평균과 같습니다" 토스트. 반대 방향·다른 노선·노선 없는 단축어 기록·0분 기록은 제외, 분 단위 반올림(1~600분 상한), 360dp 가로 스크롤(`scrollRow`), TalkBack 설명 포함.
+2. **보정 칩 다듬기**: 탑승 중 시간 보정 칩을 `−2분 · −1분 · +1분 · +2분` 4개에서 `−1분 · +1분 · +5분` 3개로 바꿔 5분 지연을 한 번에 반영하고 360dp 한 줄에 들어가게 했습니다(기존 토스트·`CountdownNote.adjustLine` 피드백 유지).
+3. **도착 시각 복사 — 메신저 공유 한 줄 (`ArrivalShare`) — 자체 벤치마크 발굴**: 카카오지하철·지하철종결자의 "도착시간 공유"에서 착안(공개 자료 1회 조사, `docs/BENCHMARK.md §26`)해 앱 SDK 없이 클립보드 복사만으로 `NextStop · 서면 → 노포 · 도착 예정 19:42 · 약 19분 남음`(일시정지 중에는 `… · 일시정지 중`) 한 줄을 복사하는 [도착 시각 복사] 버튼을 COUNTDOWN 카드에 추가했습니다. 구간 이름은 하차 기록과 같은 한 줄·60 코드 포인트 상한.
+
+### 감사 수정 (교차 보안·파서 정밀 감사)
+1. **`DiagnosticLog` 비밀 가림**: 따옴표로 닫힌 JSON 비밀 키-값(`{"password":"…"}`, `"token"`, `"cookie"`, `"session_id"`)과 접두사가 붙은 비밀 키(`access_token=`, `refresh_token=`, `client_secret=`, `id_token=`, `my_password=`, `x-api-key`, `x-session-id`)가 가려지지 않던 것을 `SECRET_PAIR` 개선(식별자 접두사 허용·키 전체 이름 보존·따옴표 값 안쪽 가림)으로 수정. `Cookie:` / `Set-Cookie:` 헤더는 `COOKIE_HEADER`로 줄 끝까지 `Cookie: [redacted]` 처리. OpenPGP 개인키 블록(CRLF·소문자·잘린 블록·여러 블록) 가림은 회귀 테스트로 재확인.
+2. **`BackupCodec` 공식 객체 JSON 문법 (`strictObjectStructure`)**: 재귀 하강 `JsonReader`가 이미 멤버 쉼표 누락·뒤 쉼표(`{"a":1,}`)·`{,}`·이중 쉼표·닫힌 객체 뒤 쓰레기 문자를 `bad_json`으로 거부하는 것을 `strictObjectStructure` 테스트로 명시적으로 고정(중복 키 마지막 값 우선은 기존 규칙 유지).
+3. **`AppUpdater.parseReleaseJson` 뒤따르는 쓰레기 문자 거부**: `JsonParser.parseDocument()`를 추가해 `{…} x`·`{…}{}`·`{…}[]`를 거절(뒤 공백은 허용). 추가로 잡은 결함: ① 문자열이 아닌 `tag_name`(배열·숫자·불리언·객체)과 공백만 있는 `tag_name`/`v`가 버전으로 통과하던 것 → 비지 않은 문자열만 허용, 자산 `name`·`browser_download_url`도 문자열만(아니면 건너뜀), `name`·`body`·`html_url`·`digest`의 비문자열은 빈 값으로; ② `1e999` 같은 유한하지 않은 double(Infinity)이 `Long.MAX_VALUE` 크기로 통과하던 것 → NaN/Infinity 거절(`1e308`은 유지); ③ `prerelease:"true"`·`draft:1` 같은 비불리언을 참으로 읽던 것 → JSON 불리언만 참.
+4. **SemVer 프리릴리스 숫자 식별자 비교 확인**: `0.1.15-beta.2 < 0.1.15-beta.10`, `1.0.0-rc.2 < 1.0.0-rc.10`(숫자 < 영숫자, 짧은 쪽 낮음, 프리릴리스 < 정식, 빌드 메타데이터 무시)이 `compareNumeric` 기반으로 동작하는 것을 회귀 테스트로 고정.
+
+### 검증
+- `sh tests/run-tests.sh`: **3915 체크** 통과 · `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 25, 권한 8개).
+- APK `NextStop-0.1.15.apk` (597,147 bytes · SHA-256 `2610fcc3d4d9e1f759af0e113326faa438bac4f9ddb7191c31da469a541b0c7e`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 평균 제안 칩·3개 보정 칩·도착 시각 복사 버튼 렌더링/복사 체감, 인앱 업데이트 설치.
+
 ## v0.1.14 — 2026-12-27
 
 `versionCode 24` · `versionName 0.1.14` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (24번째 릴리스: 출퇴근/귀가 원탭 바로가기 · 최근 하차 알림 기록 · 배터리 최적화/백그라운드 제한 점검 카드 · 잔여 버그 감사)
