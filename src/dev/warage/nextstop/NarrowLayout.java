@@ -178,19 +178,20 @@ public final class NarrowLayout {
 
   /**
    * Width inside the Liquid Glass dialog (showGlassDialog): window = min(520, screen − 32),
-   * content = window − 2 × 28 dp padding.
+   * content = window − 2 × padding (v0.1.12: {@link UiScale#DIALOG_PAD_DP} = 20dp, was 28dp →
+   * 288dp at 360dp instead of 272dp; the thinner frame is part of the compact popup budget).
    */
   public static float dialogInnerWidthDp(int screenWidthDp) {
     float window = Math.min(520f, screenWidthDp - 32f);
-    return Math.max(0f, window - 56f);
+    return Math.max(0f, window - 2f * UiScale.DIALOG_PAD_DP);
   }
 
-  /** Text width left for one button in a horizontal k-up dialog button row (18 dp side padding). */
+  /** Text width left for one button in a horizontal k-up dialog button row (16 dp side padding). */
   public static float dialogButtonTextBudgetDp(int screenWidthDp, int columns) {
     if (columns <= 0) return 0f;
     float inner = dialogInnerWidthDp(screenWidthDp);
     float button = (inner - 8f * columns) / columns;
-    return button - 36f;
+    return button - 2f * UiScale.BUTTON_SIDE_PAD_DP;
   }
 
   /** True when a Liquid Glass dialog should stack its two buttons full width (narrow window). */

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
-# NextStop v0.1.11 — desktop JVM unit tests (pure-Java core, no Android imports).
+# NextStop v0.1.12 — desktop JVM unit tests (pure-Java core, no Android imports).
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,6 +22,7 @@ mkdir -p build/test-classes
   src/dev/warage/nextstop/GlassSliderTrack.java \
   src/dev/warage/nextstop/NarrowLayout.java \
   src/dev/warage/nextstop/DialogFit.java \
+  src/dev/warage/nextstop/UiScale.java \
   src/dev/warage/nextstop/SingleFlight.java \
   src/dev/warage/nextstop/Lang.java \
   src/dev/warage/nextstop/MetroData.java \

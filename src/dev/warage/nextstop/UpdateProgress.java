@@ -47,9 +47,11 @@ public final class UpdateProgress {
    */
   public static String format(long done, long total) {
     if (!isDeterminate(total)) return "";
+    // v0.1.12: 받은 양이 전체를 넘겨도 "100% · 2.2 / 2.1 MB"처럼 전체보다 큰 값을 보이지 않는다.
+    long shown = Math.max(0L, Math.min(done, total));
     return percent(done, total)
         + "% · "
-        + megabytes(done)
+        + megabytes(shown)
         + " / "
         + megabytes(total)
         + " MB";

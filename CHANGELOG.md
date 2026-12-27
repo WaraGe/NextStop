@@ -1,5 +1,42 @@
 # NextStop — Changelog
 
+## v0.1.12 — 2026-12-27
+
+`versionCode 22` · `versionName 0.1.12` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (22번째 릴리스: 버튼·팝업 글자 크기 전수 감사(`UiScale`) — 팝업 제목 17sp·본문 14sp·버튼 14sp/40dp·여백 20dp, 버튼 50→40dp·필 44→36dp·칩 44→36dp, 시스템 글꼴 배율 1.25/1.2배 상한, 가로 액션 줄 420dp 상한(`CappedRow`), 업데이트 팝업 요약 화면별 한도(`popupSummaryLimit`), 접이식 머리줄 두 줄 줄바꿈, `summarizeBody` 표·구분선 정리, `UpdateProgress.format` 전체 초과 클램프)
+
+### 신고와 원인
+- 요청: "2시까지 계속 버그수정이랑 보안할점 찾아. **버튼이 너무 크거나 업데이트 팝업 내 글자가 너무커서 글씨기 안보인다**거나 등등".
+- v0.1.11의 화면 크기를 360×640dp 폰 · 960×540dp · 800×480dp 가로 태블릿 × 글꼴 배율 1.0~2.0배 × 밀도 1.0~3.0으로 전수 계산한 결과: 팝업 제목 20sp · 본문 15sp · 버튼 15sp/50dp · 패딩 28dp(안쪽 폭 272dp)에 시스템 글꼴 배율을 그대로 곱해(2.0배 → 제목 40sp) 제목·버튼이 고정 영역을 먹고 본문이 몇 줄로 줄거나 잘렸습니다. 페이지 버튼 50dp · 필 버튼 44dp · 칩 44dp도 과대했고, 태블릿의 가로 액션 줄은 버튼 두 개가 카드 폭 전체(800dp+)로 늘어났습니다. 설정 접이식 머리줄은 360dp에서 긴 제목("화면 · 테마 · 글래스 · 아이콘")이 말줄임됐습니다(계산 297dp > 288dp).
+
+### 화면 크기 모델 — `UiScale` (새 순수 Java 클래스)
+- 타입 스케일: 페이지 제목 22 · 카드 제목 18 · 섹션 16 · 본문 14 · 캡션 12 · 라벨 11sp, 팝업 제목 **17** · 본문 **14** · 버튼 **14** · 오류 13 · 캡션 12sp, 버튼 14 · 보조 필 13 · 칩 13 · 배지 11sp, 시계 38 → **32sp**, 입력 15 → 14sp, 접이식 제목 15 → 14sp · 요약 12 → 11sp.
+- 높이·간격: 버튼 **40dp**(50) · 보조 필 **36dp**(44) · 팝업 버튼 40dp · 칩 최소 **36dp**(44) · 입력칸 **44dp**(48) · 최소 폭 48dp · 간격 8dp · 좌우 패딩 16dp(필 12dp) · 팝업 여백 **20dp**(28/24) · 가로 액션 줄 최대 **420dp** · 접이식 머리줄 52dp.
+- 순수 함수: `cappedScale` · `cappedPx` · `lineHeightDp` · `textWidthDp` · `buttonHeightDp` · `buttonRowDp` · `dialogChromeDp` · `dialogInnerWidthDp` · `scrollAreaDp` · `popupSummaryLimit` · `accordionTitleSlotDp` · `accordionTitleLines`.
+- 글꼴 배율 상한: 팝업 글자 `DIALOG_MAX_FONT_SCALE = 1.25`, 버튼·칩·입력칸 `BUTTON_MAX_FONT_SCALE = 1.2`. `Views.cappedText`가 `COMPLEX_UNIT_PX`로 px를 직접 계산하고, `MainActivity.sizeDialogText`가 팝업 4개의 제목·본문·오류·캡션·버튼에 적용합니다.
+- 실측: 360×640dp@1.0 → 고정 177dp · 예산 544dp · 스크롤 **367dp** · 요약 **320자** / 960×540dp@1.0 → 고정 129dp · 예산 459dp · 스크롤 **330dp** · 요약 480자 상한 / 800×480dp@1.0 → 스크롤 **279dp** · 요약 **408자** / 360×640dp@2.0배 글꼴 → 1.25배 상한 · 스크롤 **361dp** · 요약 **192자**.
+
+### 버튼·팝업 전수 감사에서 고친 것
+1. 팝업 제목 20 → 17sp, 본문 15 → 14sp, 버튼 15sp/50dp → 14sp/40dp, 캡션 12sp, 오류 13sp, 여백 28/24 → 20dp(360dp 안쪽 폭 272 → **288dp**). `NarrowLayout.dialogInnerWidthDp`·`dialogButtonTextBudgetDp`도 20dp/16dp 기준으로 갱신.
+2. `Views.styledButton` 50 → 40dp · 14sp(1.2배 상한) · 좌우 16dp · 모서리 12dp(`applyButtonPalette`도 12dp) · 최소 폭 48dp · 세로 간격 8dp. `smallButton` 44 → 36dp · 패딩 12/6 · 최소 폭 48 · 모서리 12. `choiceChip` 14sp/44dp → 13sp/36dp · 패딩 14/8. `field` 15sp/48dp → 14sp/44dp · 패딩 12/10.
+3. `Views.actions`가 넓은 화면(≥600dp)에서 `CappedRow`로 최대 420dp · 오른쪽 정렬 — 태블릿에서 늘어나던 버튼을 각 210dp 이하로 제한. 폰에서는 전체 폭 세로 쌓기 유지.
+4. `Views.calloutAction` 40 → 36dp · `toggleRow` 52 → 48dp · `statusRow` 40 → 36dp · `checkRow` 46 → 44dp · `langChoiceCell` 46 → 40dp · `iconChoiceCell` 88 → 84dp · 섹션 오버라인 12 → 11sp.
+5. 업데이트 팝업 요약: 고정 700자 → `UiScale.popupSummaryLimit(screenWidthDp, screenHeightDp, fontScale)`만큼만(폰 320자 · 1.25배 192자 · 태블릿 480자 상한). 진행 줄은 1.2배 상한(긴 미정 문구는 `singleLine` 없이 두 줄 줄바꿈).
+6. 설정 6묶음 머리줄: 제목 14sp 두 줄 줄바꿈(`setSingleLine(false)` + `setMaxLines(2)`) · 요약 11sp · 최소 높이 52dp · 셰브론 20dp — 360dp에서 "화면 · 테마 · 글래스 · 아이콘"이 "…아…"로 잘리지 않고 두 줄로 보입니다. 960dp 태블릿에서는 6개 모두 한 줄.
+7. 다이얼로그 제목 13종 · 버튼 14종 · 진행 줄 2종이 360dp(288dp)·태블릿 반폭(204dp) 예산 안에 들어가는지 테스트로 고정.
+
+### 로직·보안 감사에서 고친 것
+1. `AppUpdater.summarizeBody`: 마크다운 표 구분선(`|---|---|`)·가로줄(`---`, `***`)이 업데이트 팝업 본문에 그대로 보이던 것을 건너뛰고(`isMarkdownRule`), 표 한 줄 `| a | b |`을 `a · b`로 접습니다(`tableRow`).
+2. `UpdateProgress.format`: 받은 양이 전체를 넘으면 `100% · 2.2 / 2.1 MB`처럼 전체보다 큰 값을 보이던 것을 전체로 잘라 표시합니다.
+3. 재확인(결함 없음): `TriggerServer`(Host/Origin 403 · 요청 밀수 400 · 16 슬롯 503 · 5초 전체 기한 · 150ms/64KB 드레인 · 상수 시간 토큰 비교 · 라벨 C0/C1/U+2028 제거), `AppUpdater`(`.part` 크기·SHA-256·`isIntactApk` 뒤 원자적 rename · 302 추적 · `NOFOLLOW_LINKS` · JSON 깊이 64), `UpdateProvider`(`O_NOFOLLOW`+`S_ISREG` · `exported=false`), `BackupCodec.validateForApply`(제로 부분 반영), `BackupFiles`(4MB · 엄격 UTF-8 · 0바이트 64회 차단), `DiagnosticLog.redactSensitive`(URL · Bearer · 32-hex · 경로 · 셸 가림), `SecretMask`(토큰 앞뒤 4자 · `token=` 값 가림), `DockMotion` · `SettingsGroups` · `QuickFilter` · `SafePrefs` · `SingleFlight` · `UpdatePopup`.
+
+### 테스트
+- `sh tests/run-tests.sh`: **3550 체크** 통과 (v0.1.11 3403 + v0.1.12 `v0112Ui`·`v0112Audit`: `UiScale` 상수·글꼴 배율 상한·px 변환·줄 높이·글자 폭·버튼/행 높이·다이얼로그 고정 영역·안쪽 폭·스크롤 영역, 6화면 × 4글꼴배율 × 4밀도 매트릭스, 요약 한도 단조성·상한·하한, 다이얼로그 제목 13종·버튼 14종·진행 줄 2종 폭 예산, 접이식 6묶음 줄 수, `Views`/`MainActivity` 소스 계약, `summarizeBody` 표·구분선, `UpdateProgress.format` 클램프, 6개 언어 README·CHANGELOG·릴리스 노트 계약).
+- 빌드 검증: `zipalign -c 4`, `apksigner verify`(v3-only 기존 키, `1388fdf8…38219`), `aapt dump badging`(versionCode 22, versionName 0.1.12, 권한 8개).
+- APK: `NextStop-0.1.12.apk` (584,859 bytes) · SHA-256 `bc66902702cf16eb059d2a70e7217c72a325407276297d2a525dcbb59ab7d2b6`.
+
+### 문서
+- `README.md` + 5개 언어 README(`README.en.md` · `README.zh-CN.md` · `README.zh-TW.md` · `README.ja.md` · `README.th.md`), `docs/releases/v0.1.12.md`, `docs/SOURCES.md` §27, `docs/BENCHMARK.md` §23.
+
 ## v0.1.11 — 2026-12-27
 
 `versionCode 21` · `versionName 0.1.11` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (21번째 릴리스: 설정 6묶음 접이식 개편(`SettingsGroups`) · 하단 독 자동 숨김·애니메이션 속도(`DockMotion`) · 토큰 가림(`SecretMask`) · 진단 로그(`DiagnosticLog`) · 업데이트 진행률·`.part` 검증(`UpdateProgress`·`downloadVerified`) · 엄격한 백업 검증(`validateForApply`) · 전수 감사)

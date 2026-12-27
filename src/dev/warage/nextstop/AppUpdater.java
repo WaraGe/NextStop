@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.11";
+  public static final String VERSION = "0.1.12";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1150,8 +1150,12 @@ public final class AppUpdater {
     for (String raw : lines) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
+      // v0.1.12: 릴리스 노트의 표 구분선(|:--|--:|)과 가로줄(---)은 팝업 본문에 그대로 보이지 않게 건너뛴다.
+      if (isMarkdownRule(line)) continue;
       while (line.startsWith("#")) line = line.substring(1).trim();
       if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2).trim();
+      // v0.1.12: `| a | b |` 표 한 줄은 `a · b`로 접는다(파이프·구분 열이 글자가 커진 팝업에서 줄을 깬다).
+      if (line.length() >= 3 && line.startsWith("|") && line.endsWith("|")) line = tableRow(line);
       line = line.replace("**", "").replace("`", "").replace("__", "");
       if (line.isEmpty()) continue;
       if (sb.length() > 0) sb.append('\n');
@@ -1166,6 +1170,38 @@ public final class AppUpdater {
       out = out.substring(0, cut).trim() + "…";
     }
     return out;
+  }
+
+  /** v0.1.12: '---' · '***' · '___' · '|---|---|' 처럼 마크다운 가로줄·표 구분선만 있는 줄인지. */
+  static boolean isMarkdownRule(String line) {
+    if (line == null) return false;
+    String s = line.trim();
+    if (s.length() < 3) return false;
+    int ruleChars = 0;
+    boolean pipe = false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '-' || c == '*' || c == '_') ruleChars++;
+      else if (c == '|' || c == ':') pipe = true;
+      else if (c == ' ') continue;
+      else return false;
+    }
+    return ruleChars >= 3 || (pipe && ruleChars >= 1);
+  }
+
+  /** v0.1.12: 표 한 줄 `| a | b |` → `a · b` (빈 칸은 건너뜀). */
+  static String tableRow(String line) {
+    if (line == null || line.length() < 3) return line == null ? "" : line;
+    String inner = line.substring(1, line.length() - 1);
+    String[] cells = inner.split("\\|", -1);
+    StringBuilder out = new StringBuilder();
+    for (String cell : cells) {
+      String v = cell.trim();
+      if (v.isEmpty()) continue;
+      if (out.length() > 0) out.append(" · ");
+      out.append(v);
+    }
+    return out.toString();
   }
 
   // ---------------------------------------------------------------- network

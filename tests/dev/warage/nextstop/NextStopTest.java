@@ -109,6 +109,8 @@ public final class NextStopTest {
     v0110Fix();
     v0111Features();
     v0111Audit();
+    v0112Ui();
+    v0112Audit();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -569,7 +571,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.11", ping.response.body.contains("\"version\":\"0.1.11\""));
+    ok("ping body reports version 0.1.12", ping.response.body.contains("\"version\":\"0.1.12\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -850,8 +852,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.11 / versionCode 21",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.11\"") && manifest.contains("android:versionCode=\"21\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.12 / versionCode 22",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.12\"") && manifest.contains("android:versionCode=\"22\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -886,8 +888,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.11", "0.1.11", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.11", "NextStop/0.1.11", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.12", "0.1.12", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.12", "NextStop/0.1.12", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1888,7 +1890,7 @@ public final class NextStopTest {
     System.out.println("== NarrowLayout 360dp audit");
     eq("360dp card content 288", 288.0f, NarrowLayout.cardContentWidthDp(360));
     eq("360dp toggle label 224", 224.0f, NarrowLayout.toggleLabelWidthDp(360));
-    eq("360dp dialog inner 272", 272.0f, NarrowLayout.dialogInnerWidthDp(360));
+    eq("360dp dialog inner 288 (v0.1.12: 20dp padding)", 288.0f, NarrowLayout.dialogInnerWidthDp(360));
     eq("360dp glass endpoint 144", 144.0f, NarrowLayout.glassEndpointWidthDp(360));
     eq("360dp auto cell text 244", 244.0f, NarrowLayout.autoCellTextWidthDp(360));
     eq("360dp icon columns 3", 3, NarrowLayout.iconColumns(360));
@@ -4998,7 +5000,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names v0.1.11", read("tests/run-tests.sh").contains("NextStop v0.1.11"));
+    ok("tests/run-tests.sh header names v0.1.12", read("tests/run-tests.sh").contains("NextStop v0.1.12"));
   }
 
   private static void v010Audit() {
@@ -5435,9 +5437,9 @@ public final class NextStopTest {
         main10.contains("Dialog previous = activeDialog;\n      activeDialog = null;\n      try {\n        previous.dismiss();")
             && main10.contains("dialogPaletteHooks.clear();"));
     ok("dismissActiveDialog clears the palette hooks", block(main10, "private void dismissActiveDialog()").contains("dialogPaletteHooks.clear();"));
-    ok("Views.applyButtonPalette exists and keeps the 16dp radius / ripple",
+    ok("Views.applyButtonPalette exists and keeps the compact 12dp radius / ripple",
         views10.contains("static void applyButtonPalette(Button b, Context c, int fillRes, int textRes)")
-            && views10.contains("rounded(c, fill, 16)"));
+            && views10.contains("rounded(c, fill, 12)"));
     ok("app info card sits in settings after UPDATE with a one-line badge from real counts",
         main10.contains("section(page, \"APP · 앱 정보 · 진단\", \"앱 정보 · 진단\"")
             && main10.contains("buildAppInfoCard(page);")
@@ -8378,7 +8380,7 @@ public final class NextStopTest {
     ok("shortcut check card still recommends pasting the copied URL in step 3 (5 steps intact)",
         count(main19, "\"5. 이 화면에서 '단축어 트리거 서버'를 켜 둔 채 NextStop을 백그라운드로 두세요\"") == 1
             && main19.contains("\"iPhone 단축어 설정 (5단계)\""));
-    ok("dialog inner width at 360dp stays 272dp and the window width 328dp", DialogFit.windowWidthDp(360) == 328 && NarrowLayout.dialogInnerWidthDp(360) == 272f);
+    ok("dialog inner width at 360dp is 288dp (v0.1.12) and the window width 328dp", DialogFit.windowWidthDp(360) == 328 && NarrowLayout.dialogInnerWidthDp(360) == 288f);
     ok("dialog layout invariants kept: 4 dialogs, 4 presentDialog, 4 trackDialogBackground, 4 resetDialogPaletteHooks",
         count(main19, "new Dialog(this)") == 4 && count(main19, "presentDialog(dialog);") == 4
             && count(main19, "trackDialogBackground(box);") == 4 && count(main19, "resetDialogPaletteHooks();") == 4);
@@ -9368,6 +9370,348 @@ public final class NextStopTest {
             && read("README.en.md").contains("README.md") && read("README.ja.md").contains("README.zh-TW.md"));
     ok("docs/SOURCES.md §26 and docs/BENCHMARK.md §22 record v0.1.11",
         read("docs/SOURCES.md").contains("## 26. v0.1.11") && read("docs/BENCHMARK.md").contains("## 22. v0.1.11"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.12 — compact buttons, popup typography & height budget
+
+  private static void v0112Ui() {
+    String views = read("src/dev/warage/nextstop/Views.java");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String scale = read("src/dev/warage/nextstop/UiScale.java");
+    String narrow = read("src/dev/warage/nextstop/NarrowLayout.java");
+    String updater = read("src/dev/warage/nextstop/AppUpdater.java");
+    String progress = read("src/dev/warage/nextstop/UpdateProgress.java");
+
+    System.out.println("== v0.1.12 UiScale: compact type scale (no oversized dialog / button text)");
+    ok("dialog title 16~17sp, body 13~14sp, buttons 13~14sp",
+        UiScale.DIALOG_TITLE_SP >= 16 && UiScale.DIALOG_TITLE_SP <= 17
+            && UiScale.DIALOG_BODY_SP >= 13 && UiScale.DIALOG_BODY_SP <= 14
+            && UiScale.DIALOG_BUTTON_SP >= 13 && UiScale.DIALOG_BUTTON_SP <= 14);
+    ok("no button text size exceeds 14sp (button 14, small 13, chip 13)",
+        UiScale.BUTTON_SP <= 14 && UiScale.SMALL_BUTTON_SP <= 14 && UiScale.CHIP_SP <= 14
+            && UiScale.MAX_BUTTON_TEXT_SP == 14 && UiScale.BUTTON_SP == UiScale.MAX_BUTTON_TEXT_SP);
+    ok("page type scale shrank from v0.1.11 (22/18/16/14/12/11, dialog title 17, clock 32)",
+        UiScale.PAGE_TITLE_SP == 22 && UiScale.CARD_TITLE_SP == 18 && UiScale.SECTION_TITLE_SP == 16
+            && UiScale.BODY_SP == 14 && UiScale.CAPTION_SP == 12 && UiScale.LABEL_SP == 11
+            && UiScale.DIALOG_TITLE_SP == 17 && UiScale.CLOCK_SP == 32
+            && UiScale.MAX_DIALOG_TITLE_SP == UiScale.DIALOG_TITLE_SP && UiScale.MAX_DIALOG_BODY_SP == 14);
+    ok("button heights are compact pills 34~40dp: button 40, small 36, dialog 40, chip 36 (all below v0.1.11's 50/44)",
+        UiScale.BUTTON_HEIGHT_DP >= 34 && UiScale.BUTTON_HEIGHT_DP <= 40
+            && UiScale.SMALL_BUTTON_HEIGHT_DP >= 34 && UiScale.SMALL_BUTTON_HEIGHT_DP <= 40
+            && UiScale.DIALOG_BUTTON_HEIGHT_DP >= 34 && UiScale.DIALOG_BUTTON_HEIGHT_DP <= 40
+            && UiScale.CHIP_MIN_HEIGHT_DP >= 34 && UiScale.CHIP_MIN_HEIGHT_DP <= 40
+            && UiScale.BUTTON_HEIGHT_DP < 50 && UiScale.SMALL_BUTTON_HEIGHT_DP < 44 && UiScale.CHIP_MIN_HEIGHT_DP < 44);
+    eq("button gap is 8dp", 8, UiScale.BUTTON_GAP_DP);
+    eq("dialog padding shrank to 20dp", 20, UiScale.DIALOG_PAD_DP);
+    ok("UiScale is pure Java with no Android imports", !scale.contains("import android"));
+
+    System.out.println("== v0.1.12 UiScale: font-scale cap, line width and height estimates");
+    ok("cappedScale keeps normal scale, caps 1.25/1.2 and treats 0/negative/NaN as 1.0",
+        UiScale.cappedScale(1.0f, 1.25f) == 1.0f && UiScale.cappedScale(2.0f, 1.25f) == 1.25f
+            && UiScale.cappedScale(1.3f, 1.25f) == 1.25f && UiScale.cappedScale(1.3f, 1.2f) == 1.2f
+            && UiScale.cappedScale(0f, 1.25f) == 1.0f && UiScale.cappedScale(-3f, 1.25f) == 1.0f
+            && UiScale.cappedScale(Float.NaN, 1.25f) == 1.0f && UiScale.cappedScale(0.1f, 1.25f) == 0.5f);
+    ok("cappedPx = sp × density × min(fontScale, cap) (px for COMPLEX_UNIT_PX)",
+        UiScale.cappedPx(14, 2.0f, 2.0f, 1.25f) == 35.0f && UiScale.cappedPx(14, 3.0f, 1.0f, 1.25f) == 42.0f
+            && UiScale.cappedPx(17, 2.0f, 1.0f, 1.25f) == 34.0f && UiScale.cappedPx(14, 0f, 1.0f, 1.25f) == 14.0f
+            && UiScale.cappedPx(0, 2.0f, 1.0f, 1.25f) == 0.0f && UiScale.cappedPx(-5, 2.0f, 1.0f, 1.25f) == 0.0f);
+    eq("lineHeightDp(14, 1.0) = 19", 19, UiScale.lineHeightDp(14, 1.0f));
+    eq("lineHeightDp(17, 1.0) = 23", 23, UiScale.lineHeightDp(17, 1.0f));
+    eq("lineHeightDp(14, 1.25) = 24", 24, UiScale.lineHeightDp(14, 1.25f));
+    eq("lineHeightDp(14, 2.0) follows the real scale outside dialogs (37)", 37, UiScale.lineHeightDp(14, 2.0f));
+    eq("textWidthDp Korean glyphs are 1×sp (4 Hangul at 14sp = 56dp)", 56, UiScale.textWidthDp("가나다라", 14, 1.0f));
+    eq("textWidthDp lowercase ASCII is narrower (abcd at 14sp = 31dp)", 31, UiScale.textWidthDp("abcd", 14, 1.0f));
+    eq("textWidthDp empty/null is 0", 0 + 0, UiScale.textWidthDp(null, 14, 1.0f) + UiScale.textWidthDp("", 14, 1.0f));
+    ok("textWidthDp grows with sp and font scale",
+        UiScale.textWidthDp("업데이트", 14, 1.0f) > UiScale.textWidthDp("업데이트", 12, 1.0f)
+            && UiScale.textWidthDp("업데이트", 14, 1.25f) > UiScale.textWidthDp("업데이트", 14, 1.0f));
+    eq("buttonHeightDp keeps 40dp at normal and 1.25x font scale (text never overflows the pill)",
+        40 + "/" + 40, UiScale.buttonHeightDp(40, 14, 1.0f) + "/" + UiScale.buttonHeightDp(40, 14, 1.25f));
+    eq("buttonRowDp: 1 row = 48dp, stacked 2 = 96dp, stacked 3 = 144dp, 0 = 0",
+        "48/96/144/0", UiScale.buttonRowDp(1, true, 40, 14, 1.0f) + "/" + UiScale.buttonRowDp(2, false, 40, 14, 1.0f)
+            + "/" + UiScale.buttonRowDp(3, false, 40, 14, 1.0f) + "/" + UiScale.buttonRowDp(0, false, 40, 14, 1.0f));
+    eq("dialogChromeDp: horizontal 2 buttons = 129dp, stacked = 177dp (was ~220dp at 20sp/50dp)",
+        "129/177", UiScale.dialogChromeDp(2, true, 1.0f) + "/" + UiScale.dialogChromeDp(2, false, 1.0f));
+    eq("dialogChromeDp is capped at 1.25x font scale (fontScale 2.0 == 1.25 == 135dp horizontal)",
+        135 + "/" + 135, UiScale.dialogChromeDp(2, true, 2.0f) + "/" + UiScale.dialogChromeDp(2, true, 1.25f));
+    eq("dialogChromeDp stacked 3 buttons = 225dp", 225, UiScale.dialogChromeDp(3, false, 1.0f));
+    ok("dialogInnerWidthDp: 360dp→288, 960dp→480, 600dp→480, tiny 320dp→248, never below 1",
+        UiScale.dialogInnerWidthDp(360) == 288 && UiScale.dialogInnerWidthDp(960) == 480
+            && UiScale.dialogInnerWidthDp(600) == 480 && UiScale.dialogInnerWidthDp(320) == 248
+            && UiScale.dialogInnerWidthDp(10) == 1 && DialogFit.windowWidthDp(360) == 328);
+
+    System.out.println("== v0.1.12 budget matrix: 360×640 phone + 960×540 / 800×480 landscape tablets × font scale × density");
+    String[] screens = {"360×640 phone", "960×540 tablet", "800×480 tablet", "600×480 small tablet", "360×360 tiny window", "480×320 landscape phone"};
+    int[] sw = {360, 960, 800, 600, 360, 480};
+    int[] sh = {640, 540, 480, 480, 360, 320};
+    float[] scales = {1.0f, 1.3f, 1.5f, 2.0f};
+    float[] densities = {1.0f, 2.0f, 2.5f, 3.0f};
+    for (int s = 0; s < screens.length; s++) {
+      for (float fs : scales) {
+        boolean wide = sw[s] >= 600;
+        int chrome = UiScale.dialogChromeDp(2, wide, fs);
+        int budget = (int) Math.floor(sh[s] * (DialogFit.MAX_HEIGHT_PERCENT / 100.0));
+        int scroll = UiScale.scrollAreaDp(sw[s], sh[s], 2, fs);
+        ok("update popup keeps a scrollable body on " + screens[s] + " @" + fs + "x (chrome " + chrome + "dp, budget " + budget + "dp → scroll " + scroll + "dp)",
+            scroll > 0 && (budget - chrome >= DialogFit.MIN_SCROLL_DP ? scroll == budget - chrome : scroll == DialogFit.MIN_SCROLL_DP));
+        int limit = UiScale.popupSummaryLimit(sw[s], sh[s], fs);
+        ok("  summary limit stays within 160..480 chars on " + screens[s] + " @" + fs + "x (" + limit + ")",
+            limit >= UiScale.POPUP_SUMMARY_MIN && limit <= UiScale.POPUP_SUMMARY_MAX);
+        for (float d : densities) {
+          int scrollPx = Math.round(scroll * d);
+          int chromePx = Math.round(chrome * d);
+          int budgetPx = Math.round(budget * d);
+          int capped = DialogFit.scrollMaxHeightPx(budgetPx, chromePx, Math.round(DialogFit.MIN_SCROLL_DP * d));
+          boolean okPx = scrollPx > 0 && capped > 0 && (scrollPx >= Math.round(DialogFit.MIN_SCROLL_DP * d) || scrollPx == capped);
+          if (!okPx) {
+            ok("  px budget on " + screens[s] + " @" + fs + "x density " + d + " (scroll " + scrollPx + "px, capped " + capped + "px)", false);
+          }
+        }
+        ok("  px budget positive on all densities for " + screens[s] + " @" + fs + "x (" + (scroll * 1.0f) + "dp)", scroll * 1.0f > 0f);
+      }
+    }
+    ok("phone 360×640 @1.0: scroll 367dp and summary ~320 chars (fits the visible lines)",
+        UiScale.scrollAreaDp(360, 640, 2, 1.0f) == 367 && UiScale.popupSummaryLimit(360, 640, 1.0f) == 320);
+    ok("tablet 960×540 @1.0: scroll 330dp and summary capped at 480 chars",
+        UiScale.scrollAreaDp(960, 540, 2, 1.0f) == 330 && UiScale.popupSummaryLimit(960, 540, 1.0f) == 480);
+    ok("tablet 800×480 @1.0: scroll 279dp and summary 408 chars",
+        UiScale.scrollAreaDp(800, 480, 2, 1.0f) == 279 && UiScale.popupSummaryLimit(800, 480, 1.0f) == 408);
+    ok("phone @2.0 font scale is capped like 1.25 (limit 192 chars, scroll 361dp)",
+        UiScale.popupSummaryLimit(360, 640, 2.0f) == UiScale.popupSummaryLimit(360, 640, 1.25f)
+            && UiScale.popupSummaryLimit(360, 640, 2.0f) == 192
+            && UiScale.scrollAreaDp(360, 640, 2, 2.0f) == 361);
+    ok("bigger screen → longer summary; bigger font → shorter or equal summary",
+        UiScale.popupSummaryLimit(960, 540, 1.0f) >= UiScale.popupSummaryLimit(360, 640, 1.0f)
+            && UiScale.popupSummaryLimit(360, 640, 1.0f) >= UiScale.popupSummaryLimit(360, 640, 1.3f)
+            && UiScale.popupSummaryLimit(360, 640, 1.0f) > UiScale.popupSummaryLimit(360, 480, 1.0f)
+            && UiScale.popupSummaryLimit(360, 640, 1.0f) >= 240);
+    ok("a window squeezed below its chrome falls back to the 72dp scroll floor (never 0)",
+        UiScale.scrollAreaDp(360, 150, 2, 1.0f) == DialogFit.MIN_SCROLL_DP && DialogFit.MIN_SCROLL_DP == 72);
+
+    System.out.println("== v0.1.12 dialog titles, buttons, progress line and accordion rows fit at 360dp");
+    String[] titles = {
+      "업데이트 v0.1.12", "구간 별칭", "JSON 백업 복원", "노선 추가", "노선 수정", "설치 권한이 필요합니다",
+      "서명 키가 다릅니다", "토큰을 새로 만들까요?", "노선을 삭제할까요?", "덮어쓰기 복원", "합치기 복원",
+      "하차 알림", "진단 로그"
+    };
+    boolean titlesFit = true;
+    int inner360 = UiScale.dialogInnerWidthDp(360);
+    for (String t : titles) {
+      if (UiScale.textWidthDp(t, UiScale.DIALOG_TITLE_SP, UiScale.DIALOG_MAX_FONT_SCALE) > inner360) titlesFit = false;
+    }
+    ok("every dialog title at 17sp × max 1.25x scale fits one line inside a 360dp dialog (" + inner360 + "dp)", titlesFit);
+    String[] buttonLabels = {"업데이트", "나중에", "앱 정보 열기", "새로 만들기", "취소", "삭제", "합치기", "덮어쓰기", "복사", "닫기", "확인", "설정 열기", "저장", "별칭 지우기"};
+    boolean buttonsFit = true;
+    int wideSlot = (int) NarrowLayout.dialogButtonTextBudgetDp(600, 2);
+    int narrowSlot = inner360 - 2 * UiScale.BUTTON_SIDE_PAD_DP;
+    for (String b : buttonLabels) {
+      if (UiScale.textWidthDp(b, UiScale.DIALOG_BUTTON_SP, UiScale.DIALOG_MAX_FONT_SCALE) > Math.min(wideSlot, narrowSlot)) buttonsFit = false;
+    }
+    ok("every dialog button label at 14sp × 1.25x fits a half-width tablet button (" + wideSlot + "dp) and a 360dp stacked button (" + narrowSlot + "dp)", buttonsFit);
+    String longestProgress = "내려받는 중 100% · 20.0 / 20.0 MB";
+    ok("the longest update progress line (14sp × 1.2x) fits one line of a 360dp card (" + UiScale.textWidthDp(longestProgress, UiScale.BODY_SP, UiScale.BUTTON_MAX_FONT_SCALE) + " ≤ " + inner360 + "dp)",
+        UiScale.textWidthDp(longestProgress, UiScale.BODY_SP, UiScale.BUTTON_MAX_FONT_SCALE) <= inner360);
+    ok("the unknown-size progress line wraps to at most 2 lines of a 360dp card (never clipped; busy text has no singleLine)",
+        UiScale.textWidthDp("내려받는 중 20.0 MB 수신 · 전체 크기 확인 중", UiScale.BODY_SP, UiScale.BUTTON_MAX_FONT_SCALE) <= 2 * inner360
+            && !block(main, "private void addBusyRow(LinearLayout parent, String text)").contains("setSingleLine(true)"));
+    String[] subtitles = {"실행 중 · 8765", "소리 + 진동 · 1정거장 전", "GPS 없음", "자동 · 카드 40%", "자동 숨김 켬 · 1.0×", "v0.1.12 · 새 버전 v0.1.12"};
+    boolean accordionOk = true;
+    boolean accordionTabletOneLine = true;
+    StringBuilder linesNarrow = new StringBuilder();
+    for (int i = 0; i < SettingsGroups.count(); i++) {
+      int lines = UiScale.accordionTitleLines(360, SettingsGroups.titleAt(i), subtitles[i], 1.0f);
+      int linesMax = UiScale.accordionTitleLines(360, SettingsGroups.titleAt(i), subtitles[i], 2.0f);
+      int tablet = UiScale.accordionTitleLines(960, SettingsGroups.titleAt(i), subtitles[i], 1.0f);
+      if (lines > 2 || linesMax > 2) accordionOk = false;
+      if (tablet != 1) accordionTabletOneLine = false;
+      if (i > 0) linesNarrow.append(',');
+      linesNarrow.append(lines);
+    }
+    ok("all 6 accordion titles fit within 2 wrapped lines at 360dp (1.0x and capped 2.0x): " + linesNarrow, accordionOk);
+    ok("all 6 accordion titles fit one line on a 960dp tablet", accordionTabletOneLine);
+    ok("the longest title \"화면 · 테마 · 글래스 · 아이콘\" wraps to 2 lines at 360dp instead of ellipsizing",
+        UiScale.accordionTitleLines(360, "화면 · 테마 · 글래스 · 아이콘", "자동 · 카드 40%", 1.0f) == 2
+            && UiScale.accordionTitleLines(360, "하차 알림 동작", "소리 + 진동 · 1정거장 전", 1.0f) == 1);
+
+    System.out.println("== v0.1.12 source contracts: Views / MainActivity use UiScale and capped text");
+    ok("Views type scale aliases UiScale (DISPLAY, TITLE, HEADING, BODY, CAPTION, LABEL)",
+        views.contains("static final int DISPLAY = UiScale.PAGE_TITLE_SP,")
+            && views.contains("TITLE = UiScale.CARD_TITLE_SP")
+            && views.contains("HEADING = UiScale.SECTION_TITLE_SP")
+            && views.contains("BODY = UiScale.BODY_SP")
+            && views.contains("CAPTION = UiScale.CAPTION_SP")
+            && views.contains("LABEL = UiScale.LABEL_SP"));
+    ok("Views.cappedText sets COMPLEX_UNIT_PX from UiScale.cappedPx",
+        views.contains("static void cappedText(TextView t, Context c, int sp, float maxScale)")
+            && views.contains("t.setTextSize(TypedValue.COMPLEX_UNIT_PX, UiScale.cappedPx(sp, dm.density, fontScale, maxScale));"));
+    ok("styledButton is 40dp / 14sp capped / 16dp side padding / 48dp min width / 8dp gap (no dp(c, 50))",
+        views.contains("cappedText(b, c, UiScale.BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && views.contains("b.setMinHeight(dp(c, UiScale.BUTTON_HEIGHT_DP));")
+            && views.contains("b.setMinimumHeight(dp(c, UiScale.BUTTON_HEIGHT_DP));")
+            && views.contains("b.setMinWidth(dp(c, UiScale.BUTTON_MIN_WIDTH_DP));")
+            && views.contains("dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, 8),")
+            && views.contains("p.setMargins(0, dp(c, 4), 0, dp(c, 4));")
+            && !views.contains("b.setMinHeight(dp(c, 50));")
+            && !views.contains("b.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));"));
+    ok("applyButtonPalette matches the 12dp corner of styledButton",
+        views.contains("rounded(c, fill, 12)") && !views.contains("rounded(c, fill, 16)"));
+    ok("Views.actions caps wide rows at UiScale.ACTION_ROW_MAX_DP with CappedRow and right-aligns them",
+        views.contains("new CappedRow(c, dp(c, UiScale.ACTION_ROW_MAX_DP))")
+            && views.contains("if (rowWise) p.gravity = Gravity.END;")
+            && views.contains("private static final class CappedRow extends LinearLayout")
+            && views.contains("widthSpec = MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY);"));
+    ok("smallButton is 36dp / 13sp capped / 12dp side padding / 48dp min width (no dp(44))",
+        main.contains("Views.cappedText(b, this, UiScale.SMALL_BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("b.setMinHeight(dp(UiScale.SMALL_BUTTON_HEIGHT_DP));")
+            && main.contains("b.setMinWidth(dp(UiScale.BUTTON_MIN_WIDTH_DP));")
+            && main.contains("b.setPadding(dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6), dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6));")
+            && !main.contains("b.setMinHeight(dp(44));"));
+    ok("choiceChip is 36dp / 13sp capped / 14×8dp padding",
+        main.contains("Views.cappedText(t, this, UiScale.CHIP_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("t.setMinHeight(dp(UiScale.CHIP_MIN_HEIGHT_DP));")
+            && main.contains("t.setPadding(dp(14), dp(8), dp(14), dp(8));")
+            && !main.contains("t.setMinHeight(dp(44));"));
+    ok("field is 14sp capped / 44dp / 12×10dp padding",
+        main.contains("Views.cappedText(e, this, UiScale.INPUT_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("e.setMinHeight(dp(UiScale.FIELD_MIN_HEIGHT_DP));")
+            && main.contains("e.setPadding(dp(12), dp(10), dp(12), dp(10));"));
+    ok("all four dialogs use the 20dp padding (int pad = dp(UiScale.DIALOG_PAD_DP) ×4; no dp(28)/dp(24) pads left)",
+        count(main, "int pad = dp(UiScale.DIALOG_PAD_DP);") == 4
+            && !main.contains("int pad = dp(28);") && !main.contains("int pad = dp(24);"));
+    ok("dialog titles/body/error/buttons/captions all go through sizeDialogText with UiScale sizes",
+        count(main, "sizeDialogText(title, UiScale.DIALOG_TITLE_SP);") == 3
+            && count(main, "sizeDialogText(t, UiScale.DIALOG_TITLE_SP);") == 1
+            && count(main, "sizeDialogText(m, UiScale.DIALOG_BODY_SP);") == 1
+            && count(main, "sizeDialogText(error, UiScale.DIALOG_ERROR_SP);") == 2
+            && count(main, "sizeDialogText(b, UiScale.DIALOG_BUTTON_SP);") == 3
+            && count(main, "sizeDialogText(v, UiScale.DIALOG_CAPTION_SP);") == 1
+            && count(main, "sizeDialogText(input, 12);") == 1
+            && !main.contains("title.setTextSize(Views.TITLE);")
+            && !main.contains("t.setTextSize(Views.TITLE);")
+            && !main.contains("m.setTextSize(Views.BODY);"));
+    ok("sizeDialogText caps at UiScale.DIALOG_MAX_FONT_SCALE via Views.cappedText",
+        main.contains("private void sizeDialogText(TextView v, int sp) {\n    Views.cappedText(v, this, sp, UiScale.DIALOG_MAX_FONT_SCALE);\n  }"));
+    ok("showUpdateDialog computes the summary limit from the live screen (UiScale.popupSummaryLimit) instead of the fixed 700 chars",
+        block(main, "private void showUpdateDialog(final AppUpdater.ReleaseInfo release)").contains("UiScale.popupSummaryLimit(cfg.screenWidthDp, cfg.screenHeightDp, cfg.fontScale)")
+            && block(main, "private void showUpdateDialog(final AppUpdater.ReleaseInfo release)").contains("AppUpdater.summarizeBody(release.body, limit)")
+            && !main.contains("summarizeBody(release.body, 700)"));
+    ok("accordion rows use 14sp/11sp capped text, 52dp min height and wrap to max 2 lines",
+        main.contains("Views.cappedText(tv, this, UiScale.ACCORDION_TITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("Views.cappedText(sub, this, UiScale.ACCORDION_SUBTITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("row.setMinimumHeight(dp(UiScale.ACCORDION_ROW_MIN_DP));")
+            && main.contains("tv.setSingleLine(false);\n    tv.setMaxLines(2);"));
+    ok("the countdown clock is 32sp (UiScale.CLOCK_SP) and the busy progress line is capped at 1.2x",
+        main.contains("tripClockView.setTextSize(UiScale.CLOCK_SP);")
+            && main.contains("Views.cappedText(bt, this, Views.BODY, UiScale.BUTTON_MAX_FONT_SCALE);"));
+    Matcher literal = Pattern.compile("setTextSize\\((\\d+)\\)").matcher(main + views);
+    int literalCount = 0;
+    int literalTooBig = 0;
+    while (literal.find()) {
+      literalCount++;
+      if (Integer.parseInt(literal.group(1)) > 14) literalTooBig++;
+    }
+    ok("every literal setTextSize(n) in MainActivity/Views is 14sp or smaller (scanned " + literalCount + ", too big " + literalTooBig + ")",
+        literalCount >= 5 && literalTooBig == 0);
+    ok("NarrowLayout.dialogInnerWidthDp derives from UiScale.DIALOG_PAD_DP (288dp at 360dp)",
+        narrow.contains("return Math.max(0f, window - 2f * UiScale.DIALOG_PAD_DP);")
+            && NarrowLayout.dialogInnerWidthDp(360) == 288f && NarrowLayout.dialogInnerWidthDp(600) == 480f
+            && narrow.contains("return button - 2f * UiScale.BUTTON_SIDE_PAD_DP;"));
+    ok("status rows/check rows/choice cells/icon cells/toggles were trimmed too (36/44/40/84/48dp)",
+        views.contains("row.setMinimumHeight(dp(c, 36));") && views.contains("row.setMinimumHeight(dp(c, 44));")
+            && views.contains("cell.setMinimumHeight(dp(c, 40));") && views.contains("cell.setMinimumHeight(dp(c, 84));")
+            && views.contains("row.setMinimumHeight(dp(c, 48));")
+            && views.contains("b.setMinimumHeight(dp(parent.getContext(), UiScale.SMALL_BUTTON_HEIGHT_DP));"));
+    ok("AppUpdater.summarizeBody skips markdown rules and folds table rows",
+        updater.contains("static boolean isMarkdownRule(String line)") && updater.contains("static String tableRow(String line)")
+            && updater.contains("if (isMarkdownRule(line)) continue;")
+            && updater.contains("line = tableRow(line);")
+            && AppUpdater.summarizeBody("# 제목\n\n| a | b |\n|---|---|\n- 항목 **굵게**", 200).equals("제목\na · b\n• 항목 굵게")
+            && AppUpdater.isMarkdownRule("---") && AppUpdater.isMarkdownRule("|---|---|") && AppUpdater.isMarkdownRule("* * *")
+            && !AppUpdater.isMarkdownRule("1-2") && !AppUpdater.isMarkdownRule("--") && !AppUpdater.isMarkdownRule("가나다")
+            && AppUpdater.tableRow("| a | b |").equals("a · b") && AppUpdater.tableRow("| | b |").equals("b"));
+    ok("UpdateProgress.format clamps done to total (never shows 2.2 / 2.1 MB)",
+        UpdateProgress.format(3 * 1024 * 1024, 2 * 1024 * 1024).equals("100% · 2.0 / 2.0 MB")
+            && UpdateProgress.format((long) (0.9 * 1024 * 1024), (long) (2.1 * 1024 * 1024)).equals("42% · 0.9 / 2.1 MB")
+            && !block(progress, "public static String format(long done, long total)").contains("megabytes(done)")
+            && block(progress, "public static String format(long done, long total)").contains("long shown = Math.max(0L, Math.min(done, total));"));
+  }
+
+  private static void v0112Audit() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String views = read("src/dev/warage/nextstop/Views.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.12.md");
+
+    System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
+    ok("manifest is versionCode 22 · versionName 0.1.12",
+        manifest.contains("android:versionCode=\"22\"") && manifest.contains("android:versionName=\"0.1.12\"")
+            && !manifest.contains("android:versionCode=\"21\""));
+    eq("AppUpdater.VERSION is 0.1.12 (User-Agent NextStop/0.1.12)", "0.1.12", AppUpdater.VERSION);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
+        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.12 as newer than 0.1.11 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.11", "0.1.12") && AppUpdater.isNewer("0.1.11", "v0.1.12")
+            && !AppUpdater.isNewer("0.1.12", "0.1.12") && AppUpdater.compareVersions("0.1.12", "0.1.11") > 0);
+    String apkFile = "NextStop-0.1.12.apk";
+    ok("apkFileName(0.1.12) is NextStop-0.1.12.apk", apkFile.equals(AppUpdater.apkFileName("0.1.12")));
+
+    System.out.println("== v0.1.12 audit: dialog / button / summary contracts kept after the compact redesign");
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+    ok("all four dialogs still use DialogBox + dialogScrollBody + applyDialogWindow (scroll body + fixed buttons)",
+        count(main, "dialogScrollBody(box, body)") == 3 && count(main, "dialogScrollBody(box, form)") == 1
+            && count(main, "applyDialogWindow(dialog.getWindow());") == 4 && count(main, "box.setScrollBody(sv);") == 1);
+    ok("dialog text colours still opaque (trackDialogText + dialogTextColor | 0xFF000000)",
+        main.contains("private int dialogTextColor(int colorRes) {\n    return ink(colorRes) | 0xFF000000;\n  }")
+            && count(main, "trackDialogText(t, R.color.op_text);") == 1
+            && count(main, "trackDialogText(title, R.color.op_text);") == 3
+            && count(main, "trackDialogText(error, R.color.op_danger);") == 2);
+    ok("no AlertDialog / DialogFragment introduced and exactly 4 dialog.show() paths kept",
+        !main.contains("AlertDialog") && !main.contains("DialogFragment") && count(main, "new Dialog(this)") == 4);
+    ok("both glass sliders and the SeekBar import are unchanged",
+        main.contains("Views.styleGlassSlider(this, bar, saved, GlassOpacity.MAX)")
+            && main.contains("Views.styleGlassSlider(this, bar, DockMotion.speedToSlider(speed), DockMotion.SLIDER_MAX)")
+            && views.contains("static void styleGlassSlider(Context c, SeekBar bar, int progress, int max)"));
+    ok("Views.cappedText is used for buttons, chips, fields and dialogs only (body text still follows the system scale in SP)",
+        views.contains("cappedText(b, c, UiScale.BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("Views.cappedText(t, this, UiScale.CHIP_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("Views.cappedText(e, this, UiScale.INPUT_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && main.contains("Views.cappedText(tv, this, UiScale.ACCORDION_TITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && views.contains("t.setLineSpacing(0, 1.18f);\n    parent.addView(t);"));
+
+    System.out.println("== v0.1.12 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    ok("CHANGELOG has a v0.1.12 section before v0.1.11",
+        changelog.indexOf("## v0.1.12 —") >= 0 && changelog.indexOf("## v0.1.12 —") < changelog.indexOf("## v0.1.11 —"));
+    ok("CHANGELOG v0.1.12 names versionCode 22, UiScale, popupSummaryLimit, CappedRow, summarizeBody, UpdateProgress and the check count",
+        changelog.contains("versionCode 22") && changelog.contains("UiScale") && changelog.contains("popupSummaryLimit")
+            && changelog.contains("CappedRow") && changelog.contains("summarizeBody") && changelog.contains("UpdateProgress")
+            && changelog.contains("3550 체크"));
+    ok("docs/releases/v0.1.12.md names versionCode 22, v0.1.12, UiScale, popupSummaryLimit, 8 permissions and the APK sha",
+        rel.contains("versionCode 22") && rel.contains("v0.1.12") && rel.contains("UiScale") && rel.contains("popupSummaryLimit")
+            && rel.contains("8개") && rel.contains("NextStop-0.1.12.apk")
+            && rel.contains("bc66902702cf16eb059d2a70e7217c72a325407276297d2a525dcbb59ab7d2b6"));
+    ok("docs/releases/v0.1.12.md records the sizing table (17sp/14sp/40dp/20dp) and the font-scale cap (1.25/1.2)",
+        rel.contains("17sp") && rel.contains("14sp") && rel.contains("40dp") && rel.contains("20dp")
+            && rel.contains("1.25") && rel.contains("1.2"));
+    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
+    boolean allName = true, allDescribe = true, keepOld = true;
+    for (String f : readmes) {
+      String s = read(f);
+      if (!(s.contains("v0.1.12") && s.contains("versionCode 22") && s.contains("(docs/releases/v0.1.12.md)"))) allName = false;
+      if (!(s.contains("UiScale") && s.contains("popupSummaryLimit") && s.contains("CappedRow") && s.contains("NextStop-0.1.12.apk"))) allDescribe = false;
+      if (!(s.contains("v0.1.11") && s.contains("versionCode 21") && s.contains("(docs/releases/v0.1.11.md)")
+          && s.contains("SettingsGroups") && s.contains("NextStop-0.1.11.apk"))) keepOld = false;
+    }
+    ok("all 6 READMEs name v0.1.12 / versionCode 22 and link docs/releases/v0.1.12.md", allName);
+    ok("all 6 READMEs describe the v0.1.12 items (UiScale, popupSummaryLimit, CappedRow) and the 0.1.12 APK", allDescribe);
+    ok("all 6 READMEs keep the v0.1.11 tokens (versionCode 21, docs/releases/v0.1.11.md, SettingsGroups, NextStop-0.1.11.apk)", keepOld);
+    ok("docs/SOURCES.md §27 and docs/BENCHMARK.md §23 record v0.1.12",
+        read("docs/SOURCES.md").contains("## 27. v0.1.12") && read("docs/BENCHMARK.md").contains("## 23. v0.1.12"));
   }
 
   private static long utcMidnight(int year, int month, int day) {

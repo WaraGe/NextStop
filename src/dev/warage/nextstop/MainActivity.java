@@ -680,25 +680,41 @@ public final class MainActivity extends Activity {
     return b;
   }
 
+  /**
+   * v0.1.12: 다이얼로그 글자 크기 — 시스템 글꼴 배율은 {@link UiScale#DIALOG_MAX_FONT_SCALE}(1.25배)까지만
+   * 따른다. 기기 글꼴을 아무리 키워도 팝업 제목·본문·버튼·캡션이 상자를 밀어내거나 잘리지 않는다.
+   */
+  private void sizeDialogText(TextView v, int sp) {
+    Views.cappedText(v, this, sp, UiScale.DIALOG_MAX_FONT_SCALE);
+  }
+
   /** 다이얼로그 보통 버튼(Views.button과 같은 모양) + 팔레트 훅. */
   private Button dialogButton(LinearLayout row, String label, Runnable action) {
-    return trackDialogButton(
+    Button b = trackDialogButton(
         Views.button(row, label, action), R.color.op_primary_container, R.color.op_on_primary_container);
+    sizeDialogText(b, UiScale.DIALOG_BUTTON_SP);
+    return b;
   }
 
   /** 다이얼로그 주요 버튼(Views.primaryButton과 같은 모양) + 팔레트 훅. */
   private Button dialogPrimaryButton(LinearLayout row, String label, Runnable action) {
-    return trackDialogButton(Views.primaryButton(row, label, action), R.color.op_primary, R.color.op_on_primary);
+    Button b = trackDialogButton(Views.primaryButton(row, label, action), R.color.op_primary, R.color.op_on_primary);
+    sizeDialogText(b, UiScale.DIALOG_BUTTON_SP);
+    return b;
   }
 
   /** 다이얼로그 위험 버튼(Views.dangerButton과 같은 모양) + 팔레트 훅. */
   private Button dialogDangerButton(LinearLayout row, String label, Runnable action) {
-    return trackDialogButton(Views.dangerButton(row, label, action), R.color.op_danger_container, R.color.op_danger);
+    Button b = trackDialogButton(Views.dangerButton(row, label, action), R.color.op_danger_container, R.color.op_danger);
+    sizeDialogText(b, UiScale.DIALOG_BUTTON_SP);
+    return b;
   }
 
   /** 다이얼로그 캡션(Views.caption과 같은 색) + 팔레트 훅. */
   private TextView dialogCaption(LinearLayout parent, String text) {
-    return trackDialogText(Views.caption(parent, text), R.color.op_text_muted);
+    TextView v = trackDialogText(Views.caption(parent, text), R.color.op_text_muted);
+    sizeDialogText(v, UiScale.DIALOG_CAPTION_SP);
+    return v;
   }
 
   /** 다이얼로그 안 선택 칩을 선택 상태에 맞춰 다시 칠한다(choiceChip과 같은 모양). */
@@ -985,7 +1001,7 @@ public final class MainActivity extends Activity {
     lp.setMargins(dp(4), dp(16), dp(4), dp(10));
     TextView ov = new TextView(this);
     ov.setText(overline);
-    ov.setTextSize(12);
+    ov.setTextSize(Views.LABEL);
     ov.setTypeface(Views.medium());
     ov.setLetterSpacing(0.12f);
     ov.setTextColor(ink(R.color.op_primary));
@@ -1029,7 +1045,8 @@ public final class MainActivity extends Activity {
   private TextView choiceChip(String label, boolean selected, Runnable onClick) {
     TextView t = new TextView(this);
     t.setText(label);
-    t.setTextSize(14);
+    // v0.1.12: 컴팩트 칩 — 13sp 글자(글꼴 배율 1.2배 상한), 좌우 14dp · 위아래 8dp 패딩, 최소 높이 36dp(예전 44dp).
+    Views.cappedText(t, this, UiScale.CHIP_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     t.setTypeface(Views.medium());
     t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
     GradientDrawable bg = new GradientDrawable();
@@ -1042,8 +1059,8 @@ public final class MainActivity extends Activity {
       bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
     }
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    t.setPadding(dp(16), dp(10), dp(16), dp(10));
-    t.setMinHeight(dp(44));
+    t.setPadding(dp(14), dp(8), dp(14), dp(8));
+    t.setMinHeight(dp(UiScale.CHIP_MIN_HEIGHT_DP));
     t.setGravity(Gravity.CENTER);
     t.setClickable(true);
     t.setFocusable(true);
@@ -1069,39 +1086,47 @@ public final class MainActivity extends Activity {
     return t;
   }
 
+  /**
+   * v0.1.12: 컴팩트 보조 필 버튼 — 13sp(글꼴 배율 1.2배 상한), 높이 36dp(예전 44dp), 좌우 패딩 12dp,
+   * 최소 폭 48dp. 줄 안에서 나란히 놓인 버튼 사이 간격은 8dp다.
+   */
   private Button smallButton(String label, boolean primary, Runnable action) {
     Button b = new Button(this);
     b.setText(label);
     b.setAllCaps(false);
-    b.setTextSize(13);
+    Views.cappedText(b, this, UiScale.SMALL_BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     b.setTypeface(Views.medium());
     b.setTextColor(ink(primary ? R.color.op_on_primary : R.color.op_on_primary_container));
     b.setStateListAnimator(null);
     b.setBackgroundTintList(null);
     b.setBackground(new RippleDrawable(
         ColorStateList.valueOf(0x33000000),
-        Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_primary_container), 14),
+        Views.rounded(this, ink(primary ? R.color.op_primary : R.color.op_primary_container), 12),
         null));
-    b.setMinHeight(dp(44));
-    b.setMinimumHeight(dp(44));
-    b.setMinWidth(dp(56));
-    b.setPadding(dp(14), dp(8), dp(14), dp(8));
+    b.setMinHeight(dp(UiScale.SMALL_BUTTON_HEIGHT_DP));
+    b.setMinimumHeight(dp(UiScale.SMALL_BUTTON_HEIGHT_DP));
+    b.setMinWidth(dp(UiScale.BUTTON_MIN_WIDTH_DP));
+    b.setPadding(dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6), dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6));
     b.setOnClickListener(v -> action.run());
     return b;
   }
 
+  /**
+   * v0.1.12: 입력칸 — 14sp(예전 15sp, 글꼴 배율 1.2배 상한), 최소 높이 44dp(예전 48dp),
+   * 좌우 12dp · 위아래 10dp 패딩.
+   */
   private EditText field(String hint, String value, int inputType) {
     EditText e = new EditText(this);
     e.setHint(hint);
     e.setText(value == null ? "" : value);
-    e.setTextSize(15);
+    Views.cappedText(e, this, UiScale.INPUT_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     e.setTextColor(ink(R.color.op_text));
     e.setHintTextColor(ink(R.color.op_text_muted));
     e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
-    e.setPadding(dp(14), dp(12), dp(14), dp(12));
+    e.setPadding(dp(12), dp(10), dp(12), dp(10));
     e.setInputType(inputType);
     e.setSingleLine(true);
-    e.setMinHeight(dp(48));
+    e.setMinHeight(dp(UiScale.FIELD_MIN_HEIGHT_DP));
     return e;
   }
   // ---------------------------------------------------------------- render
@@ -1386,7 +1411,7 @@ public final class MainActivity extends Activity {
 
     tripClockView = new TextView(this);
     tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
-    tripClockView.setTextSize(38);
+    tripClockView.setTextSize(UiScale.CLOCK_SP);
     tripClockView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     tripClockView.setTextColor(ink(R.color.op_text));
     row.addView(tripClockView, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1697,12 +1722,13 @@ public final class MainActivity extends Activity {
     // v0.1.9: 높이 상한(85%) 안에서 본문만 스크롤되고 [취소]/[저장] 버튼은 항상 아래에 고정된다.
     DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
-    int pad = dp(24);
+    // v0.1.12: 팝업 안쪽 여백 20dp(예전 28dp/24dp) — 짧은 가로 화면에서도 본문 스크롤 영역을 넓게 남긴다.
+    int pad = dp(UiScale.DIALOG_PAD_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView title = new TextView(this);
     title.setText("구간 별칭");
-    title.setTextSize(Views.TITLE);
+    sizeDialogText(title, UiScale.DIALOG_TITLE_SP);
     title.setTypeface(Views.medium());
     trackDialogText(title, R.color.op_text);
     box.addView(title);
@@ -2462,12 +2488,13 @@ public final class MainActivity extends Activity {
     // 항상 아래에 고정된다(예전에는 WRAP_CONTENT 상자에 키보드가 올라오면 버튼이 가렸다).
     DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
-    int pad = dp(24);
+    // v0.1.12: 팝업 안쪽 여백 20dp.
+    int pad = dp(UiScale.DIALOG_PAD_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView title = new TextView(this);
     title.setText("JSON 백업 복원");
-    title.setTextSize(Views.TITLE);
+    sizeDialogText(title, UiScale.DIALOG_TITLE_SP);
     title.setTypeface(Views.medium());
     trackDialogText(title, R.color.op_text);
     box.addView(title);
@@ -2501,7 +2528,7 @@ public final class MainActivity extends Activity {
     input.setMaxLines(8);
     input.setHorizontallyScrolling(false);
     input.setGravity(Gravity.TOP | Gravity.START);
-    input.setTextSize(12);
+    sizeDialogText(input, 12);
     input.setTypeface(Typeface.MONOSPACE);
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(8), 0, 0);
@@ -2510,7 +2537,7 @@ public final class MainActivity extends Activity {
         + ". 합치기는 기존 데이터에 더하고(중복 노선 건너뜀), 덮어쓰기는 지금 데이터를 지우고 백업 내용으로 바꿉니다.");
 
     final TextView error = new TextView(this);
-    error.setTextSize(13);
+    sizeDialogText(error, UiScale.DIALOG_ERROR_SP);
     error.setTextColor(ink(R.color.op_danger));
     trackDialogText(error, R.color.op_danger);
     error.setPadding(0, dp(6), 0, 0);
@@ -2721,12 +2748,13 @@ public final class MainActivity extends Activity {
     // 스크롤 본문(weight=1)만 늘어나게 해 [취소]/[저장] 버튼을 항상 아래에 고정한다.
     DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
-    int pad = dp(24);
+    // v0.1.12: 팝업 안쪽 여백 20dp — 노선 추가·수정 폼 8칸이 짧은 가로 화면에서도 스크롤된다.
+    int pad = dp(UiScale.DIALOG_PAD_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView title = new TextView(this);
     title.setText(existing == null ? "노선 추가" : "노선 수정");
-    title.setTextSize(Views.TITLE);
+    sizeDialogText(title, UiScale.DIALOG_TITLE_SP);
     title.setTypeface(Views.medium());
     trackDialogText(title, R.color.op_text);
     box.addView(title);
@@ -2772,7 +2800,7 @@ public final class MainActivity extends Activity {
     addField(form, "메모", note);
 
     final TextView error = new TextView(this);
-    error.setTextSize(13);
+    sizeDialogText(error, UiScale.DIALOG_ERROR_SP);
     error.setTextColor(ink(R.color.op_danger));
     trackDialogText(error, R.color.op_danger);
     error.setPadding(0, dp(6), 0, 0);
@@ -2974,24 +3002,27 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(56));
-    row.setPadding(0, dp(10), 0, dp(10));
+    row.setMinimumHeight(dp(UiScale.ACCORDION_ROW_MIN_DP));
+    row.setPadding(0, dp(8), 0, dp(8));
     row.setClickable(true);
     row.setFocusable(true);
     row.setBackground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 12)));
     TextView tv = new TextView(this);
     tv.setText(title);
-    tv.setTextSize(15);
+    // v0.1.12: 제목 14sp · 요약 11sp · 머리줄 최소 52dp. 360dp 폭에서 긴 제목("화면 · 테마 · 글래스 · 아이콘")이
+    // 한 줄에 안 들어가면 말줄임으로 잘리는 대신 두 줄로 줄바꿈해 끝까지 보이게 한다.
+    Views.cappedText(tv, this, UiScale.ACCORDION_TITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     tv.setTypeface(Views.medium());
     tv.setTextColor(ink(R.color.op_text));
-    tv.setSingleLine(true);
+    tv.setSingleLine(false);
+    tv.setMaxLines(2);
     tv.setEllipsize(TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
-    tlp.setMargins(0, 0, dp(8), 0);
+    tlp.setMargins(0, 0, dp(UiScale.ACCORDION_GAP_DP), 0);
     row.addView(tv, tlp);
     TextView sub = new TextView(this);
     sub.setText(subtitle);
-    sub.setTextSize(12);
+    Views.cappedText(sub, this, UiScale.ACCORDION_SUBTITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     sub.setTextColor(ink(R.color.op_text_secondary));
     sub.setSingleLine(true);
     sub.setEllipsize(TextUtils.TruncateAt.END);
@@ -3002,8 +3033,8 @@ public final class MainActivity extends Activity {
     chev.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
     chev.setRotation(expanded ? 180 : 0);
     chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(20), dp(20));
-    clp.setMargins(dp(4), 0, 0, 0);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(UiScale.ACCORDION_CHEVRON_DP), dp(UiScale.ACCORDION_CHEVRON_DP));
+    clp.setMargins(dp(UiScale.ACCORDION_CHEVRON_GAP_DP), 0, 0, 0);
     row.addView(chev, clp);
     row.setContentDescription(title + " · " + subtitle + " · " + Lang.f(expanded ? "a11y_expanded" : "a11y_collapsed", title));
     row.setOnClickListener(v -> {
@@ -4291,7 +4322,11 @@ public final class MainActivity extends Activity {
     String cur = "v" + UpdateCenter.currentVersion(this);
     String newer = "v" + release.version;
     String msg = "현재 " + cur + " → 새 버전 " + newer + "이 있습니다.";
-    String summary = AppUpdater.summarizeBody(release.body, 700);
+    // v0.1.12: 릴리스 노트 요약을 지금 화면의 스크롤 영역에 보이는 만큼만 자른다(360×640dp 폰 ≈ 300자,
+    // 가로 태블릿 480자 상한) — 예전 700자는 글자가 커지면 스크롤을 한참 내려야 끝을 볼 수 있었다.
+    Configuration cfg = getResources().getConfiguration();
+    int limit = UiScale.popupSummaryLimit(cfg.screenWidthDp, cfg.screenHeightDp, cfg.fontScale);
+    String summary = AppUpdater.summarizeBody(release.body, limit);
     if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
     showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
         () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
@@ -4433,7 +4468,9 @@ public final class MainActivity extends Activity {
     busyRow.setPadding(0, dp(6), 0, dp(6));
     TextView bt = new TextView(this);
     bt.setText(text);
-    bt.setTextSize(Views.BODY);
+    // v0.1.12: 진행 줄은 14sp · 글꼴 배율 1.2배 상한 — "내려받는 중 100% · 20.0 / 20.0 MB"가 360dp 카드
+    // 안쪽 폭(288dp)에서 한 줄에 들어가고, 더 커지면 두 줄로 자연스럽게 줄바꿈된다.
+    Views.cappedText(bt, this, Views.BODY, UiScale.BUTTON_MAX_FONT_SCALE);
     bt.setTypeface(Views.medium());
     bt.setTextColor(ink(R.color.op_primary));
     bt.setContentDescription("업데이트 진행 상태");
@@ -4498,12 +4535,14 @@ public final class MainActivity extends Activity {
     // 버튼은 항상 아래에 고정된다.
     DialogBox box = new DialogBox(this);
     trackDialogBackground(box);
-    int pad = dp(28);
+    // v0.1.12: 팝업 글자·여백을 컴팩트하게 — 제목 17sp · 본문 14sp · 버튼 14sp/40dp · 패딩 20dp.
+    // 예전에는 제목 20sp · 본문 15sp · 버튼 15sp/50dp · 패딩 28dp라 짧은 가로 화면에서 본문이 가려졌다.
+    int pad = dp(UiScale.DIALOG_PAD_DP);
     box.setPadding(pad, pad, pad, pad);
 
     TextView t = new TextView(this);
     t.setText(title);
-    t.setTextSize(Views.TITLE);
+    sizeDialogText(t, UiScale.DIALOG_TITLE_SP);
     t.setTypeface(Views.medium());
     trackDialogText(t, R.color.op_text);
     box.addView(t);
@@ -4513,7 +4552,7 @@ public final class MainActivity extends Activity {
     dialogScrollBody(box, body);
     TextView m = new TextView(this);
     m.setText(message == null ? "" : message);
-    m.setTextSize(Views.BODY);
+    sizeDialogText(m, UiScale.DIALOG_BODY_SP);
     trackDialogText(m, R.color.op_text_secondary);
     m.setLineSpacing(0f, 1.18f);
     LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);

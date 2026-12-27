@@ -3,13 +3,20 @@
 [한국어](README.md) | [English](README.en.md) | [简体中文](README.zh-CN.md) | **繁體中文** | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **釜山 · 梁山下車提醒與影片暫停** — 純 Java Android 應用程式（minSdk 28 / targetSdk 35）。
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.12 發行說明](docs/releases/v0.1.12.md) · [v0.1.11 發行說明](docs/releases/v0.1.11.md) · [v0.1.10 發行說明](docs/releases/v0.1.10.md) · [v0.1.9 發行說明](docs/releases/v0.1.9.md) · [v0.1.8 發行說明](docs/releases/v0.1.8.md) · [v0.1.7 發行說明](docs/releases/v0.1.7.md) · [v0.1.6 發行說明](docs/releases/v0.1.6.md) · [v0.1.5 發行說明](docs/releases/v0.1.5.md) · [v0.1.4 發行說明](docs/releases/v0.1.4.md) · [v0.1.3 發行說明](docs/releases/v0.1.3.md) · [v0.1.2 發行說明](docs/releases/v0.1.2.md) · [v0.1.1 發行說明](docs/releases/v0.1.1.md) · [v0.1.0 發行說明](docs/releases/v0.1.0.md) · [v0.0.9 發行說明](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md)
 
 NextStop 幫你在正確的站下車：選擇釜山/梁山的城市軌道車站或公車站並開始倒數，抵達時 NextStop 會
 **暫停正在播放的影片，並震動、彈出提醒**。在沒有 GPS 的平板（OPPO Pad Mini OPD2515）上，可以用
 **iPhone 捷徑的位置自動化**呼叫 NextStop 的本地 Webhook。
 
-目前版本：**v0.1.11**（`versionCode 21`）。
+目前版本：**v0.1.12**（`versionCode 22`）。
+
+> **v0.1.12 — 按鈕與彈窗字級全面稽核（`UiScale`）· 彈窗標題 17sp · 內文 14sp · 按鈕 14sp/40dp · 內距 20dp · 按鈕 50→40dp、小按鈕 44→36dp、標籤 44→36dp · 字型縮放上限 1.25×/1.2× · 橫向按鈕列上限 420dp（`CappedRow`）**
+> - **回報**：「按鈕太大，更新彈窗裡的字太大看不清楚」→ 以 360×640dp 手機、960×540dp 與 800×480dp 橫向平板 × 字型縮放 1.0~2.0× × 密度 1.0~3.0 的預算矩陣逐一核算並修正。
+> - **尺寸模型 `UiScale`（純 Java）**：頁面 22/18/16/14/12/11sp · 彈窗標題 **17** · 內文 **14** · 按鈕 **14** · 錯誤 13sp · 按鈕 **40dp** · 小按鈕 **36dp** · 標籤 **36dp** · 輸入框 44dp · 最小寬度 48dp · 間距 8dp · 彈窗內距 **20dp**（內寬 272→288dp）· 橫向按鈕列最大 **420dp**（`CappedRow`，平板上不再把按鈕拉滿整張卡片）。系統字型縮放僅套用至彈窗 1.25 倍、按鈕 1.2 倍（`Views.cappedText` · `sizeDialogText`，`COMPLEX_UNIT_PX`）。
+> - **更新彈窗**：更新說明摘要依 `UiScale.popupSummaryLimit`（寬 · 高 · 字型縮放）裁剪——手機約 320 字、1.25 倍 192 字、平板上限 480 字（取消固定 700 字），進度列上限 1.2 倍。360×640dp@1.0：固定區 177dp、捲動區 367dp；960×540dp@1.0：固定區 129dp、捲動區 330dp；800×480dp@1.0：捲動區 279dp。
+> - **稽核修正**：6 組摺疊設定標題改為 14sp 並在 360dp 自動換行（不再出現「…」省略）、摘要 11sp、列高 52dp；`AppUpdater.summarizeBody` 跳過表格分隔線（`|---|---|`）與橫線（`---`）並把 `| a | b |` 併成 `a · b`；`UpdateProgress.format` 將超過總量的已下載值裁剪至總量。
+> - **驗證**：`sh tests/run-tests.sh`（**3550 項檢查**）、`zipalign -c 4`、`apksigner verify`（僅 v3，沿用原金鑰）、`aapt dump badging`（versionCode 22，權限 8 個）。APK `NextStop-0.1.12.apk`（584,859 bytes · SHA-256 `bc669027…ab7d2b6`）。
 
 > **v0.1.11 — 設定六組摺疊改版（`SettingsGroups`）· 底部列自動隱藏與動畫速度（`DockMotion`）· 權杖遮罩（`SecretMask`）· 診斷日誌（`DiagnosticLog`）· 更新進度與 `.part` 驗證（`UpdateProgress`·`downloadVerified`）· 嚴格備份驗證（`validateForApply`）**
 > - **設定改版**: 設定頁分為六個摺疊群組（捷徑觸發、下車提醒、GPS、顯示、底部列、更新與應用資訊），預設全部收起，一次只展開一組，右側即時顯示一行摘要並保留旋轉/主題切換後的展開狀態，原有設定卡片全部保留。

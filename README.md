@@ -3,13 +3,20 @@
 **한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)
 
 **부산·양산 하차 알림 & 영상 일시정지** — pure-Java Android app (minSdk 28 / targetSdk 35).
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.12 릴리스 노트](docs/releases/v0.1.12.md) · [v0.1.11 릴리스 노트](docs/releases/v0.1.11.md) · [v0.1.10 릴리스 노트](docs/releases/v0.1.10.md) · [v0.1.9 릴리스 노트](docs/releases/v0.1.9.md) · [v0.1.8 릴리스 노트](docs/releases/v0.1.8.md) · [v0.1.7 릴리스 노트](docs/releases/v0.1.7.md) · [v0.1.6 릴리스 노트](docs/releases/v0.1.6.md) · [v0.1.5 릴리스 노트](docs/releases/v0.1.5.md) · [v0.1.4 릴리스 노트](docs/releases/v0.1.4.md) · [v0.1.3 릴리스 노트](docs/releases/v0.1.3.md) · [v0.1.2 릴리스 노트](docs/releases/v0.1.2.md) · [v0.1.1 릴리스 노트](docs/releases/v0.1.1.md) · [v0.1.0 릴리스 노트](docs/releases/v0.1.0.md) · [v0.0.9 릴리스 노트](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [벤치마크](docs/BENCHMARK.md)
 
 NextStop은 내릴 곳을 놓치지 않게 도와주는 앱입니다. 부산·양산 도시철도 역이나 버스 정류장을 고르고 카운트다운을
 시작하면, 도착 시점에 **재생 중인 영상을 일시정지하고 진동과 알림 팝업**으로 알려 줍니다. GPS가 없는 태블릿
 (OPPO Pad Mini OPD2515)에서는 **iPhone 단축어 위치 자동화**가 NextStop의 로컬 웹훅을 부를 수 있습니다.
 
-현재 버전: **v0.1.11** (`versionCode 21`).
+현재 버전: **v0.1.12** (`versionCode 22`).
+
+> **v0.1.12 — 버튼·팝업 글자 크기 전수 감사(`UiScale`) · 팝업 제목 17sp·본문 14sp·버튼 14sp/40dp·여백 20dp · 버튼 50→40dp·필 44→36dp·칩 44→36dp · 글꼴 배율 1.25/1.2배 상한 · 가로 액션 줄 420dp 상한(`CappedRow`)**
+> - **신고**: "버튼이 너무 크거나 업데이트 팝업 내 글자가 너무 커서 글씨가 안 보인다" → 360×640dp 폰 · 960×540dp · 800×480dp 가로 태블릿 × 글꼴 배율 1.0~2.0배 × 밀도 1.0~3.0 전수 계산으로 확인·수정했습니다.
+> - **화면 크기 모델 `UiScale`(순수 Java)**: 페이지 22/18/16/14/12/11sp · 팝업 제목 **17** · 본문 **14** · 버튼 **14** · 오류 13sp · 버튼 **40dp** · 보조 필 **36dp** · 칩 **36dp** · 입력칸 44dp · 최소 폭 48dp · 간격 8dp · 팝업 여백 **20dp**(안쪽 폭 272→288dp) · 가로 액션 줄 최대 **420dp**(`CappedRow`, 태블릿에서 버튼이 카드 폭 전체로 늘어나지 않음). 시스템 글꼴 배율은 팝업 1.25배 · 버튼 1.2배까지만 반영(`Views.cappedText`·`sizeDialogText`, `COMPLEX_UNIT_PX`).
+> - **업데이트 팝업**: 요약을 `UiScale.popupSummaryLimit`(화면 폭·높이·글꼴 배율)만큼만(폰 ≈ 320자 · 1.25배 192자 · 태블릿 480자 상한, 고정 700자 제거), 진행 줄 1.2배 상한. 360×640dp@1.0에서 고정 177dp·스크롤 367dp, 960×540dp@1.0에서 고정 129dp·스크롤 330dp, 800×480dp@1.0에서 스크롤 279dp.
+> - **감사 수정**: 설정 6묶음 머리줄 제목 14sp 두 줄 줄바꿈(360dp에서 "화면 · 테마 · 글래스 · 아이콘" 말줄임 제거)·요약 11sp·52dp, `AppUpdater.summarizeBody`가 표 구분선(`|---|---|`)·가로줄(`---`)을 건너뛰고 `| a | b |`를 `a · b`로 접음, `UpdateProgress.format`이 전체 초과 값을 전체로 클램프.
+> - **검증**: `sh tests/run-tests.sh` (**3550 체크**), `zipalign -c 4`, `apksigner verify`(v3-only 기존 키), `aapt dump badging`(versionCode 22, 권한 8개). APK `NextStop-0.1.12.apk` (584,859 bytes · SHA-256 `bc669027…ab7d2b6`).
 
 > **v0.1.11 — 설정 6묶음 접이식 개편(`SettingsGroups`) · 하단 독 자동 숨김·애니메이션 속도(`DockMotion`) · 토큰 가림(`SecretMask`) · 진단 로그(`DiagnosticLog`) · 업데이트 진행률·`.part` 검증(`UpdateProgress`·`downloadVerified`) · 엄격한 백업 검증(`validateForApply`)**
 > - **설정 개편**: `연동 · 설정` 탭을 6개 접이식 묶음(단축어 트리거·하차 알림·GPS·화면·하단 독·업데이트)으로 나눠 처음에는 모두 접힌 한 화면으로 보이고 한 번에 하나만 펼칩니다. 오른쪽 한 줄 요약이 실제 값(실행 중 · 8765 / 소리 + 진동 · 1정거장 전 / 다크 · 카드 40% / 자동 숨김 켬 · 1.0× / v0.1.11 · 최신)을 보여 주며 회전·테마 전환에도 펼침 상태를 유지합니다(기능 손실 없음).
