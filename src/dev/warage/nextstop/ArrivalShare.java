@@ -14,7 +14,7 @@ import java.util.TimeZone;
  *
  * <ul>
  *   <li>기본(진행 중): {@code NextStop · 서면 → 노포 · 도착 예정 19:42 · 약 19분 남음}
- *   <li>상세(진행 중): {@code NextStop · 1호선 · 서면 → 노포 · 도착 예정 19:42 · 미리 알림 19:39 (3정거장 전) · 약 19분 남음}
+ *   <li>상세(진행 중): {@code NextStop · 1호선 · 서면 → 노포 · 도착 예정 19:42 · 미리 알림 19:39 (시간 기준 약 3정거장 전) · 약 19분 남음}
  *   <li>일시정지 중: {@code NextStop · 서면 → 노포 · 일시정지 중} (시각이 흐르지 않으므로 예정 시각은 적지 않는다)
  * </ul>
  *
@@ -73,10 +73,19 @@ public final class ArrivalShare {
     return join(APP, lineName(lineName, tripLabel), label(tripLabel), "일시정지 중", preAlertText, null);
   }
 
-  /** v0.1.16: 일시정지 중에는 시각이 흐르지 않으므로 시각 없이 미리 알림 설정만 — {@code 미리 알림 3정거장 전}. */
+  /**
+   * v0.1.16: 일시정지 중에는 시각이 흐르지 않으므로 시각 없이 미리 알림 설정만 — {@code 미리 알림 시간 기준 약 3정거장 전}.
+   * v0.1.17: 정거장 모드의 미리 알림 시각은 시간 비례 추정이므로 '시간 기준 약'을 붙인다.
+   */
   public static String preAlertSetting(int mode, int preValue) {
+    // 2-인자(기존 호출)는 총 정거장 수를 받지 않으므로 정거장 모드를 '수 미상'으로 오해하지 않게 알려진 것으로 본다.
+    return preAlertSetting(mode, preValue, mode == RideCountdown.MODE_MINUTES ? 0 : 1);
+  }
+
+  /** v0.1.17: 총 정거장 수를 아는 일시정지 상세용 — 총 정거장 수가 0이면 '정거장 수 미상'으로 적는다. */
+  public static String preAlertSetting(int mode, int preValue, int totalStops) {
     if (preValue <= 0) return "";
-    return "미리 알림 " + AlightSettings.preLabel(mode, preValue);
+    return "미리 알림 " + StopEstimate.preAlertLabel(mode, preValue, totalStops);
   }
 
   /**
@@ -88,7 +97,7 @@ public final class ArrivalShare {
       long nowMs, long remainingMs, long totalMs, int mode, int preValue, int totalStops,
       boolean preFired, TimeZone tz) {
     if (preValue <= 0) return "";
-    String setting = AlightSettings.preLabel(mode, preValue);
+    String setting = StopEstimate.preAlertLabel(mode, preValue, totalStops);
     if (preFired) return "미리 알림 보냄 (" + setting + ")";
     if (remainingMs <= 0L) return "";
     long inMs = preAlertInMs(remainingMs, totalMs, mode, preValue, totalStops);

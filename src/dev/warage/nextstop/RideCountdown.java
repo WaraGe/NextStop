@@ -147,13 +147,26 @@ public final class RideCountdown {
   /**
    * 남은 정거장 수(올림). 출발 직후에는 전체 정거장 수, 남은 시간이 0이면 0.
    * 총 정거장 수가 없으면(0) 0을 돌려준다.
+   *
+   * <p>v0.1.17: 이 값은 실시간 위치가 아니라 <b>남은 시간 비율 × 전체 정거장 수</b>로 계산한 시간 비례
+   * 추정치다. 화면·알림에서는 {@link StopEstimate}가 {@code 시간 기준 약 N정거장}으로 표기한다.
    */
   public int remainingStops(long now) {
+    return remainingStopsFor(remainingMs(now), totalMs, totalStops);
+  }
+
+  /**
+   * v0.1.17: 남은 시간 비율로 계산한 시간 비례 추정 정거장 수(올림, 1..totalStops).
+   * 남은 시간이 없으면 0, 전체 예상 이상이면 totalStops, totalStops가 0 이하면 0.
+   * {@link #remainingStops}와 {@link StopEstimate#stopsFor}가 같은 식을 쓰도록 공개한다.
+   */
+  public static int remainingStopsFor(long remainingMs, long totalMs, int totalStops) {
     if (totalStops <= 0) return 0;
-    long rem = remainingMs(now);
-    if (rem <= 0) return 0;
-    if (rem >= totalMs) return totalStops;
-    double frac = (double) rem / (double) totalMs;
+    long total = Math.max(1000L, totalMs);
+    long rem = Math.max(0L, remainingMs);
+    if (rem <= 0L) return 0;
+    if (rem >= total) return totalStops;
+    double frac = (double) rem / (double) total;
     int s = (int) Math.ceil(frac * totalStops);
     if (s < 1) s = 1;
     if (s > totalStops) s = totalStops;

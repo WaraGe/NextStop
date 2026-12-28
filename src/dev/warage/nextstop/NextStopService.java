@@ -136,7 +136,8 @@ public final class NextStopService extends Service {
   public static String tripPreText() {
     RideCountdown t = trip;
     if (t == null) return "";
-    return AlightSettings.preLabel(t.mode(), t.preValue());
+    // v0.1.17: 시간 비례 추정 정거장은 '시간 기준 약 N정거장 전'으로 정직하게 표기한다.
+    return StopEstimate.preAlertLabel(t.mode(), t.preValue(), t.totalStops());
   }
 
   /** v0.1.16: 진행 중인 탑승의 미리 알림 모드·값과 이미 울렸는지(공유 문구의 미리 알림 시각 계산용). */
@@ -413,6 +414,10 @@ public final class NextStopService extends Service {
       int preValue = AlightSettings.normalizePlanValue(preMode, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
       if (preMode == RideCountdown.MODE_STOPS && stops <= 0) {
         // 정거장 수를 모르면 분 단위 미리 알림으로 대체(값은 분으로 해석).
+        // v0.1.17: 정거장 모드의 1~2 클램프를 먼저 적용해 외부 Intent의 분 값을 2로 꺾지 않고
+        // 분 모드(0~30)로 다시 해석한다.
+        preValue = AlightSettings.normalizePlanValue(
+            RideCountdown.MODE_MINUTES, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
         preMode = RideCountdown.MODE_MINUTES;
       }
       startTripInternal(intent.getStringExtra(EXTRA_LABEL), minutes, stops, preMode, preValue);
@@ -498,7 +503,8 @@ public final class NextStopService extends Service {
     RideCountdown t = new RideCountdown(totalMs, preMode, preValue, stops);
     t.start(SystemClock.elapsedRealtime());
     tripLabel = label == null || label.trim().isEmpty() ? "하차 지점" : label.trim();
-    tripWhenText = AlightSettings.preLabel(preMode, preValue);
+    // v0.1.17: 정거장 모드면 '시간 기준 약 N정거장 전', 총 정거장 수를 모르면 분으로 해석됐음을 밝힌다.
+    tripWhenText = StopEstimate.preAlertLabel(preMode, preValue, Math.max(0, stops));
     tripTotalMs = totalMs;
     trip = t;
     broadcastState();

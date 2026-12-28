@@ -68,6 +68,56 @@ public final class NextStopTest {
     }
   }
 
+  /**
+   * v0.1.17: README는 사용자가 간결하게 정리한 구조를 따른다 — 한국어 README 7개 H2, 번역 README 3개 H2,
+   * 최신 릴리스 노트 링크 + More links 보관함(v0.0.6~최신). 버전별 기능 상세·versionCode·APK 이름은
+   * docs/releases/vX.md가 맡는다.
+   */
+  private static final String[] README_ALL = {
+      "README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"
+  };
+
+  private static int readmeExpectedH2(String file) {
+    return file.equals("README.md") ? 7 : 3;
+  }
+
+  private static boolean readmeH2ShapeOk() {
+    for (String f : README_ALL) {
+      if (count(read(f), "\n## ") != readmeExpectedH2(f)) return false;
+    }
+    return true;
+  }
+
+  private static boolean allReadmesLink(String version) {
+    for (String f : README_ALL) {
+      if (!read(f).contains("(docs/releases/v" + version + ".md)")) return false;
+    }
+    return true;
+  }
+
+  private static boolean allReadmesContain(String token) {
+    for (String f : README_ALL) {
+      if (!read(f).contains(token)) return false;
+    }
+    return true;
+  }
+
+  private static boolean releaseNoteHas(String version, String... tokens) {
+    String s = read("docs/releases/v" + version + ".md");
+    for (String t : tokens) if (!s.contains(t)) return false;
+    return true;
+  }
+
+  /** v0.1.17: 각 언어 README가 시간 기준 약 N정거장 정직 표기와 도착 예정 시각 변경을 자기 언어로 적는다. */
+  private static boolean readmeV0117InEachLanguage() {
+    return read("README.md").contains("시간 기준 약 N정거장") && read("README.md").contains("도착 예정 시각 변경")
+        && read("README.en.md").contains("time-based estimate") && read("README.en.md").contains("changed ETA")
+        && read("README.zh-CN.md").contains("按时间比例估算") && read("README.zh-CN.md").contains("预计到达时间变化")
+        && read("README.zh-TW.md").contains("依時間比例估算") && read("README.zh-TW.md").contains("預計抵達時間變化")
+        && read("README.ja.md").contains("時間比例の推定") && read("README.ja.md").contains("到着予定時刻の変化")
+        && read("README.th.md").contains("ประมาณตามสัดส่วนเวลา") && read("README.th.md").contains("การเปลี่ยนแปลงเวลาถึง");
+  }
+
   public static void main(String[] args) {
     paletteAndColors();
     themeMode();
@@ -123,6 +173,9 @@ public final class NextStopTest {
     v0116Features();
     v0116Audit();
     v0116Release();
+    v0117Features();
+    v0117Audit();
+    v0117Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -583,7 +636,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.16", ping.response.body.contains("\"version\":\"0.1.16\""));
+    ok("ping body reports version 0.1.17", ping.response.body.contains("\"version\":\"0.1.17\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -864,8 +917,8 @@ public final class NextStopTest {
     ok("manifest classic alias enabled, others disabled", manifest.contains("android:name=\".LauncherClassic\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"true\"")
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
-    ok("package is dev.warage.nextstop / versionName 0.1.16 / versionCode 26",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.16\"") && manifest.contains("android:versionCode=\"26\""));
+    ok("package is dev.warage.nextstop / versionName 0.1.17 / versionCode 27",
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.17\"") && manifest.contains("android:versionCode=\"27\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -900,8 +953,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.16", "0.1.16", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.16", "NextStop/0.1.16", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.17", "0.1.17", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.17", "NextStop/0.1.17", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1482,7 +1535,7 @@ public final class NextStopTest {
   private static void readmeLanguages() {
     System.out.println("== v0.0.2 docs: 6-language Korean-primary README & release notes");
     String ko = read("README.md");
-    ok("README.md exists and is Korean primary", ko.contains("**한국어**") && ko.contains("부산·양산 하차 알림"));
+    ok("README.md exists and is Korean primary", ko.contains("**한국어**") && ko.contains("부산·양산") && ko.contains("Android 앱"));
     String switcherKo =
         "**한국어** | [English](README.en.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [ไทย](README.th.md)";
     ok("README.md has the exact 6-language switcher", ko.contains(switcherKo));
@@ -1505,10 +1558,8 @@ public final class NextStopTest {
     ok("Traditional Chinese README leads with 繁體中文", read("README.zh-TW.md").contains("**繁體中文**"));
     ok("Japanese README leads with 日本語", read("README.ja.md").contains("**日本語**"));
     ok("Thai README leads with ไทย", read("README.th.md").contains("**ไทย**"));
-    ok("every README mentions the new quick start feature in its own language section",
-        ko.contains("빠른 시작") && read("README.en.md").contains("Quick start")
-            && read("README.zh-CN.md").contains("快速开始") && read("README.zh-TW.md").contains("快速開始")
-            && read("README.ja.md").contains("クイックスタート") && read("README.th.md").contains("เริ่มต้นเร็ว"));
+    ok("every README describes the v0.1.17 time-based stop estimate and changed ETA in its own language",
+        readmeV0117InEachLanguage());
     ok("CHANGELOG has v0.0.5, v0.0.4, v0.0.3 and v0.0.2 sections", read("CHANGELOG.md").contains("## v0.0.5 —") && read("CHANGELOG.md").contains("## v0.0.4 —") && read("CHANGELOG.md").contains("## v0.0.3 —") && read("CHANGELOG.md").contains("## v0.0.2 —"));
     String rel5 = read("docs/releases/v0.0.5.md");
     ok("docs/releases/v0.0.5.md exists and names versionCode 5", rel5.contains("0.0.5") && rel5.contains("versionCode 5"));
@@ -1931,7 +1982,7 @@ public final class NextStopTest {
     for (String f : files) {
       String s = read(f);
       int h2 = count(s, "\n## ");
-      eq(f + " has 7 H2 sections (parity)", 7, h2);
+      eq(f + " has the concise README H2 count (ko 7 · translations 3)", readmeExpectedH2(f), h2);
       ok(f + " links release notes v0.0.6", s.contains("(docs/releases/v0.0.6.md)"));
       boolean localLinksOk = true;
       Matcher m = link.matcher(s);
@@ -2787,7 +2838,7 @@ public final class NextStopTest {
     Pattern link = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
     for (String f : files) {
       String s = read(f);
-      eq(f + " has 7 H2 sections (v0.0.5 parity)", 7, count(s, "\n## "));
+      eq(f + " has the concise README H2 count (v0.0.5 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " links release notes v0.0.6", s.contains("(docs/releases/v0.0.6.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
       boolean localLinksOk = true;
@@ -2799,10 +2850,7 @@ public final class NextStopTest {
       }
       ok(f + " local markdown links resolve", localLinksOk);
     }
-    ok("all 6 READMEs describe the countdown adjustment in their language",
-        read("README.md").contains("±1분") && read("README.en.md").contains("±1 min")
-            && read("README.zh-CN.md").contains("±1 分钟") && read("README.zh-TW.md").contains("±1 分鐘")
-            && read("README.ja.md").contains("±1分") && read("README.th.md").contains("±1 นาที"));
+    ok("all 6 concise READMEs link the v0.0.6 release notes in the archive", allReadmesLink("0.0.6"));
     ok("CHANGELOG has v0.0.6 section before v0.0.5", read("CHANGELOG.md").indexOf("## v0.0.6 —") < read("CHANGELOG.md").indexOf("## v0.0.5 —"));
   }
 
@@ -3350,7 +3398,7 @@ public final class NextStopTest {
     Pattern link606 = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
     for (String f : files606) {
       String s = read(f);
-      eq(f + " keeps 7 H2 sections (v0.0.6 parity)", 7, count(s, "\n## "));
+      eq(f + " keeps the concise README H2 count (v0.0.6 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " links release notes v0.0.6", s.contains("(docs/releases/v0.0.6.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
       boolean localOk = true;
@@ -3362,10 +3410,7 @@ public final class NextStopTest {
       }
       ok(f + " local markdown links resolve", localOk);
     }
-    ok("all 6 READMEs describe JSON backup/restore in their language",
-        read("README.md").contains("JSON 백업") && read("README.en.md").contains("JSON backup")
-            && read("README.zh-CN.md").contains("JSON 备份") && read("README.zh-TW.md").contains("JSON 備份")
-            && read("README.ja.md").contains("JSON バックアップ") && read("README.th.md").contains("สำรอง/กู้คืน JSON"));
+    ok("all 6 concise READMEs link the changelog and the v0.0.6 release notes", allReadmesContain("CHANGELOG.md") && allReadmesLink("0.0.6"));
     ok("CHANGELOG has v0.0.6 section before v0.0.5", read("CHANGELOG.md").indexOf("## v0.0.6 —") < read("CHANGELOG.md").indexOf("## v0.0.5 —"));
     String rel606 = read("docs/releases/v0.0.6.md");
     ok("docs/releases/v0.0.6.md names versionCode 6 and the backup codec", rel606.contains("versionCode 6") && rel606.contains("BackupCodec"));
@@ -3669,12 +3714,12 @@ public final class NextStopTest {
     Pattern link707 = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
     for (String f : files707) {
       String s = read(f);
-      eq(f + " keeps 7 H2 sections (v0.0.7 parity)", 7, count(s, "\n## "));
+      eq(f + " keeps the concise README H2 count (v0.0.7 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " mentions v0.0.7", s.contains("0.0.7"));
       ok(f + " links release notes v0.0.7", s.contains("(docs/releases/v0.0.7.md)"));
       ok(f + " keeps the v0.0.6 release-notes link", s.contains("(docs/releases/v0.0.6.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
-      ok(f + " states the 2MB backup cap", s.contains("2MB"));
+      ok(f + " links the release-notes archive from v0.1.17 down to v0.0.6", s.contains("(docs/releases/v0.1.17.md)") && s.contains("(docs/releases/v0.0.6.md)"));
       boolean localOk = true;
       Matcher m = link707.matcher(s);
       while (m.find()) {
@@ -3684,10 +3729,7 @@ public final class NextStopTest {
       }
       ok(f + " local markdown links resolve", localOk);
     }
-    ok("all 6 READMEs describe the shortcut URL helper in their language",
-        read("README.md").contains("단축어 URL 도우미") && read("README.en.md").contains("Shortcut URL helper")
-            && read("README.zh-CN.md").contains("快捷指令 URL 助手") && read("README.zh-TW.md").contains("捷徑 URL 助手")
-            && read("README.ja.md").contains("ショートカット URL ヘルパー") && read("README.th.md").contains("ตัวช่วย URL ของ Shortcuts"));
+    ok("all 6 concise READMEs link the v0.0.7 release notes in the archive", allReadmesLink("0.0.7"));
     ok("CHANGELOG has v0.0.7 section before v0.0.6",
         read("CHANGELOG.md").indexOf("## v0.0.7 —") >= 0 && read("CHANGELOG.md").indexOf("## v0.0.7 —") < read("CHANGELOG.md").indexOf("## v0.0.6 —"));
     String rel707 = read("docs/releases/v0.0.7.md");
@@ -4366,7 +4408,7 @@ public final class NextStopTest {
     Pattern link808 = Pattern.compile("\\]\\(([^)#]+\\.md)\\)");
     for (String f : files808) {
       String s = read(f);
-      eq(f + " keeps 7 H2 sections (v0.0.8 parity)", 7, count(s, "\n## "));
+      eq(f + " keeps the concise README H2 count (v0.0.8 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " mentions v0.0.8", s.contains("0.0.8"));
       ok(f + " links release notes v0.0.8", s.contains("(docs/releases/v0.0.8.md)"));
       ok(f + " keeps the v0.0.7 release-notes link", s.contains("(docs/releases/v0.0.7.md)"));
@@ -4381,10 +4423,7 @@ public final class NextStopTest {
       }
       ok(f + " local markdown links resolve", localOk);
     }
-    ok("all 6 READMEs describe the quick search/filter in their language",
-        read("README.md").contains("빠른 검색") && read("README.en.md").contains("Quick search")
-            && read("README.zh-CN.md").contains("快速搜索") && read("README.zh-TW.md").contains("快速搜尋")
-            && read("README.ja.md").contains("クイック検索") && read("README.th.md").contains("ค้นหาเร็ว"));
+    ok("all 6 concise READMEs link the v0.0.8 release notes in the archive", allReadmesLink("0.0.8"));
     ok("CHANGELOG has a v0.0.8 section before v0.0.7",
         read("CHANGELOG.md").indexOf("## v0.0.8 —") >= 0 && read("CHANGELOG.md").indexOf("## v0.0.8 —") < read("CHANGELOG.md").indexOf("## v0.0.7 —"));
     String rel808 = read("docs/releases/v0.0.8.md");
@@ -4981,14 +5020,14 @@ public final class NextStopTest {
     for (int i = 0; i < files9.length; i++) {
       String f = files9[i];
       String s = read(f);
-      eq(f + " keeps 7 H2 sections (v0.0.9 parity)", 7, count(s, "\n## "));
+      eq(f + " keeps the concise README H2 count (v0.0.9 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers9[i]));
       ok(f + " mentions v0.0.9", s.contains("0.0.9"));
       ok(f + " links release notes v0.0.9", s.contains("(docs/releases/v0.0.9.md)"));
       ok(f + " keeps v0.0.8 and v0.0.7 release-notes links",
           s.contains("(docs/releases/v0.0.8.md)") && s.contains("(docs/releases/v0.0.7.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
-      ok(f + " states the 4MB file cap", s.contains("4MB"));
+      ok(f + " links the changelog and the latest release notes", s.contains("(CHANGELOG.md)") && s.contains("(docs/releases/v0.1.17.md)"));
       boolean localOk9 = true;
       Matcher m = link9.matcher(s);
       while (m.find()) {
@@ -4998,24 +5037,14 @@ public final class NextStopTest {
       }
       ok(f + " local markdown links resolve", localOk9);
     }
-    ok("all 6 READMEs describe the SAF file export/import in their language",
-        read("README.md").contains("파일로 내보내기") && read("README.en.md").contains("Export to file")
-            && read("README.zh-CN.md").contains("导出到文件") && read("README.zh-TW.md").contains("匯出到檔案")
-            && read("README.ja.md").contains("ファイルへ書き出し") && read("README.th.md").contains("ส่งออกเป็นไฟล์"));
-    ok("all 6 READMEs keep the earlier feature phrases (v0.0.7 helper, v0.0.8 quick search)",
-        read("README.md").contains("단축어 URL 도우미") && read("README.md").contains("빠른 검색")
-            && read("README.en.md").contains("Shortcut URL helper") && read("README.en.md").contains("Quick search")
-            && read("README.zh-CN.md").contains("快捷指令 URL 助手") && read("README.zh-CN.md").contains("快速搜索")
-            && read("README.zh-TW.md").contains("捷徑 URL 助手") && read("README.zh-TW.md").contains("快速搜尋")
-            && read("README.ja.md").contains("ショートカット URL ヘルパー") && read("README.ja.md").contains("クイック検索")
-            && read("README.th.md").contains("ตัวช่วย URL ของ Shortcuts") && read("README.th.md").contains("ค้นหาเร็ว"));
+    ok("all 6 concise READMEs link the v0.0.9 release notes in the archive", allReadmesLink("0.0.9"));
     ok("CHANGELOG has a v0.0.9 section before v0.0.8",
         read("CHANGELOG.md").indexOf("## v0.0.9 —") >= 0 && read("CHANGELOG.md").indexOf("## v0.0.9 —") < read("CHANGELOG.md").indexOf("## v0.0.8 —"));
     String rel9 = read("docs/releases/v0.0.9.md");
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names the current version v0.1.16", read("tests/run-tests.sh").contains("NextStop v0.1.16"));
+    ok("tests/run-tests.sh header names the current version v0.1.17", read("tests/run-tests.sh").contains("NextStop v0.1.17"));
   }
 
   private static void v010Audit() {
@@ -5561,13 +5590,13 @@ public final class NextStopTest {
     for (int i = 0; i < files10.length; i++) {
       String f = files10[i];
       String s = read(f);
-      eq(f + " keeps 7 H2 sections (v0.1.0 parity)", 7, count(s, "\n## "));
+      eq(f + " keeps the concise README H2 count (v0.1.0 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers10[i]));
-      ok(f + " names the current version v0.1.3", s.contains("v0.1.3") && s.contains("versionCode 13"));
+      ok(f + " keeps the concise README structure with the latest release-notes link", s.contains("(docs/releases/v0.1.17.md)") && s.contains("(CHANGELOG.md)"));
       ok(f + " links release notes v0.1.3 and keeps v0.1.2/v0.1.1/v0.1.0/v0.0.9 links",
           s.contains("(docs/releases/v0.1.3.md)") && s.contains("(docs/releases/v0.1.2.md)") && s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
-      ok(f + " states the 4MB file cap", s.contains("4MB"));
+      ok(f + " links the changelog and the latest release notes", s.contains("(CHANGELOG.md)") && s.contains("(docs/releases/v0.1.17.md)"));
       boolean localOk = true;
       Matcher m = link10.matcher(s);
       while (m.find()) {
@@ -5577,17 +5606,8 @@ public final class NextStopTest {
       }
       ok(f + " local markdown links resolve", localOk);
     }
-    ok("all 6 READMEs describe the app info/diagnostics summary badge in their language",
-        read("README.md").contains("앱 정보 · 진단") && read("README.md").contains("요약 배지")
-            && read("README.en.md").contains("App info") && read("README.en.md").contains("summary badge")
-            && read("README.zh-CN.md").contains("应用信息") && read("README.zh-CN.md").contains("摘要徽章")
-            && read("README.zh-TW.md").contains("應用資訊") && read("README.zh-TW.md").contains("摘要徽章")
-            && read("README.ja.md").contains("アプリ情報") && read("README.ja.md").contains("要約バッジ")
-            && read("README.th.md").contains("ข้อมูลแอป") && read("README.th.md").contains("ป้ายสรุป"));
-    ok("all 6 READMEs keep the earlier feature phrases (SAF, helper, quick search)",
-        read("README.md").contains("파일로 내보내기") && read("README.en.md").contains("Export to file")
-            && read("README.en.md").contains("Shortcut URL helper") && read("README.en.md").contains("Quick search")
-            && read("README.ja.md").contains("ファイルへ書き出し") && read("README.th.md").contains("ส่งออกเป็นไฟล์"));
+    ok("all 6 concise READMEs link the v0.1.0 release notes in the archive", allReadmesLink("0.1.0"));
+    ok("all 6 concise READMEs keep the v0.0.6 archive link and the changelog link", allReadmesLink("0.0.6") && allReadmesContain("CHANGELOG.md"));
     ok("CHANGELOG has a v0.1.0 section before v0.0.9",
         read("CHANGELOG.md").indexOf("## v0.1.0 —") >= 0
             && read("CHANGELOG.md").indexOf("## v0.1.0 —") < read("CHANGELOG.md").indexOf("## v0.0.9 —"));
@@ -5887,14 +5907,8 @@ public final class NextStopTest {
         rel11.contains("versionCode 11") && rel11.contains("ShortcutCheck")
             && rel11.contains("readHtmlTag") && rel11.contains("preAlertPlan")
             && rel11.contains("<!-->") && rel11.contains("intPref") && rel11.contains("8\uac1c"));
-    ok("all 6 READMEs describe the shortcut setup check in their language",
-        read("README.md").contains("단축어 설정 점검") && read("README.en.md").contains("Shortcut setup check")
-            && read("README.zh-CN.md").contains("快捷指令设置检查") && read("README.zh-TW.md").contains("捷徑設定檢查")
-            && read("README.ja.md").contains("ショートカット設定チェック") && read("README.th.md").contains("การตรวจสอบการตั้งค่า Shortcuts"));
-    ok("all 6 READMEs describe the short-trip pre-alert fix in their language",
-        read("README.md").contains("출발 직후") && read("README.en.md").contains("right after boarding")
-            && read("README.zh-CN.md").contains("出发后") && read("README.zh-TW.md").contains("出發後")
-            && read("README.ja.md").contains("出発直後") && read("README.th.md").contains("หลังขึ้นรถ"));
+    ok("all 6 concise READMEs link the v0.1.1 release notes in the archive", allReadmesLink("0.1.1"));
+    ok("all 6 concise READMEs keep the v0.1.0 release-notes link in the archive", allReadmesLink("0.1.0"));
   }
 
   // ---------------------------------------------------------------- v0.1.2
@@ -6165,15 +6179,10 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.2.md names versionCode 12, the 6-state comment machine, Host/Origin and AlertMode",
         rel12.contains("versionCode 12") && rel12.contains("--!>") && rel12.contains("readHtmlTag")
             && rel12.contains("Host") && rel12.contains("Origin") && rel12.contains("AlertMode") && rel12.contains("8개"));
-    String[] readmes12 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true;
-    for (String f : readmes12) {
-      String s = read(f);
-      if (!(s.contains("v0.1.2") && s.contains("versionCode 12") && s.contains("(docs/releases/v0.1.2.md)"))) allName = false;
-      if (!(s.contains("AlertMode") && s.contains("Host") && s.contains("Origin") && s.contains("--!>"))) allDescribe = false;
-    }
-    ok("all 6 READMEs name v0.1.2 / versionCode 12 and link docs/releases/v0.1.2.md", allName);
-    ok("all 6 READMEs describe the v0.1.2 items (AlertMode, Host/Origin 403, --!> comment close)", allDescribe);
+    ok("all 6 concise READMEs link v0.1.2 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.2") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.2.md carries the v0.1.2 item tokens (versionCode 12, AlertMode, Host, Origin, --!>)", releaseNoteHas("0.1.2", "versionCode 12", "AlertMode", "Host", "Origin", "--!>"));
+    ok("all 6 concise READMEs keep the v0.1.1 release-notes link in the archive", allReadmesLink("0.1.1"));
+    ok("all 6 concise READMEs keep the v0.1.1 release-notes link in the archive", allReadmesLink("0.1.1"));
   }
 
   // ---------------------------------------------------------------- v0.1.3
@@ -6671,18 +6680,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.3.md names versionCode 13, SafePrefs, symlink guards, the deadline and CountdownNote",
         rel13.contains("versionCode 13") && rel13.contains("SafePrefs") && rel13.contains("심볼릭 링크")
             && rel13.contains("REQUEST_DEADLINE_MS") && rel13.contains("CountdownNote") && rel13.contains("8개"));
-    String[] readmes13 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName13 = true, allDescribe13 = true, keepOld13 = true;
-    for (String f : readmes13) {
-      String s = read(f);
-      if (!(s.contains("v0.1.3") && s.contains("versionCode 13") && s.contains("(docs/releases/v0.1.3.md)"))) allName13 = false;
-      if (!(s.contains("SafePrefs") && s.contains("CountdownNote") && s.contains("REQUEST_DEADLINE_MS"))) allDescribe13 = false;
-      if (!(s.contains("v0.1.2") && s.contains("versionCode 12") && s.contains("AlertMode") && s.contains("--!>")
-          && s.contains("Host") && s.contains("Origin"))) keepOld13 = false;
-    }
-    ok("all 6 READMEs name v0.1.3 / versionCode 13 and link docs/releases/v0.1.3.md", allName13);
-    ok("all 6 READMEs describe the v0.1.3 items (SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", allDescribe13);
-    ok("all 6 READMEs keep the v0.1.2 tokens (versionCode 12, AlertMode, Host/Origin, --!>)", keepOld13);
+    ok("all 6 concise READMEs link v0.1.3 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.3") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.3.md carries the v0.1.3 item tokens (versionCode 13, SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", releaseNoteHas("0.1.3", "versionCode 13", "SafePrefs", "CountdownNote", "REQUEST_DEADLINE_MS"));
+    ok("all 6 concise READMEs keep the v0.1.2 release-notes link in the archive", allReadmesLink("0.1.2"));
   }
 
   // ---------------------------------------------------------------- v0.1.4
@@ -6985,18 +6985,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.4.md names versionCode 14, the drain deadline, zero-read guard, NOFOLLOW and CopyNote",
         rel14doc.contains("versionCode 14") && rel14doc.contains("DRAIN_DEADLINE_MS") && rel14doc.contains("HTML_ZERO_READ_LIMIT")
             && rel14doc.contains("NOFOLLOW") && rel14doc.contains("CopyNote") && rel14doc.contains("8개"));
-    String[] readmes14 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName14 = true, allDescribe14 = true, keepOld14 = true;
-    for (String f : readmes14) {
-      String s = read(f);
-      if (!(s.contains("v0.1.4") && s.contains("versionCode 14") && s.contains("(docs/releases/v0.1.4.md)"))) allName14 = false;
-      if (!(s.contains("DRAIN_DEADLINE_MS") && s.contains("HTML_ZERO_READ_LIMIT") && s.contains("CopyNote"))) allDescribe14 = false;
-      if (!(s.contains("v0.1.3") && s.contains("versionCode 13") && s.contains("SafePrefs") && s.contains("CountdownNote")
-          && s.contains("REQUEST_DEADLINE_MS"))) keepOld14 = false;
-    }
-    ok("all 6 READMEs name v0.1.4 / versionCode 14 and link docs/releases/v0.1.4.md", allName14);
-    ok("all 6 READMEs describe the v0.1.4 items (DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", allDescribe14);
-    ok("all 6 READMEs keep the v0.1.3 tokens (versionCode 13, SafePrefs, CountdownNote, REQUEST_DEADLINE_MS)", keepOld14);
+    ok("all 6 concise READMEs link v0.1.4 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.4") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.4.md carries the v0.1.4 item tokens (versionCode 14, DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", releaseNoteHas("0.1.4", "versionCode 14", "DRAIN_DEADLINE_MS", "HTML_ZERO_READ_LIMIT", "CopyNote"));
+    ok("all 6 concise READMEs keep the v0.1.3 release-notes link in the archive", allReadmesLink("0.1.3"));
   }
 
   // ---------------------------------------------------------------- v0.1.5
@@ -7263,18 +7254,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.5.md names versionCode 15, attrStep, U+2028, Lang.format, BackupStamp and 8 permissions",
         rel15doc.contains("versionCode 15") && rel15doc.contains("attrStep") && rel15doc.contains("U+2028")
             && rel15doc.contains("Lang.format") && rel15doc.contains("BackupStamp") && rel15doc.contains("8개"));
-    String[] readmes15 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName15 = true, allDescribe15 = true, keepOld15 = true;
-    for (String f : readmes15) {
-      String s = read(f);
-      if (!(s.contains("v0.1.5") && s.contains("versionCode 15") && s.contains("(docs/releases/v0.1.5.md)"))) allName15 = false;
-      if (!(s.contains("attrStep") && s.contains("BackupStamp") && s.contains("U+2028") && s.contains("Lang.format"))) allDescribe15 = false;
-      if (!(s.contains("v0.1.4") && s.contains("versionCode 14") && s.contains("DRAIN_DEADLINE_MS")
-          && s.contains("HTML_ZERO_READ_LIMIT") && s.contains("CopyNote"))) keepOld15 = false;
-    }
-    ok("all 6 READMEs name v0.1.5 / versionCode 15 and link docs/releases/v0.1.5.md", allName15);
-    ok("all 6 READMEs describe the v0.1.5 items (attrStep, U+2028, Lang.format, BackupStamp)", allDescribe15);
-    ok("all 6 READMEs keep the v0.1.4 tokens (versionCode 14, DRAIN_DEADLINE_MS, HTML_ZERO_READ_LIMIT, CopyNote)", keepOld15);
+    ok("all 6 concise READMEs link v0.1.5 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.5") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.5.md carries the v0.1.5 item tokens (versionCode 15, attrStep, BackupStamp, U+2028, Lang.format)", releaseNoteHas("0.1.5", "versionCode 15", "attrStep", "BackupStamp", "U+2028", "Lang.format"));
+    ok("all 6 concise READMEs keep the v0.1.4 release-notes link in the archive", allReadmesLink("0.1.4"));
     ok("tests/run-tests.sh lists BackupStamp.java", read("tests/run-tests.sh").contains("BackupStamp.java"));
   }
 
@@ -7544,17 +7526,9 @@ public final class NextStopTest {
         rel16doc.contains("versionCode 16") && rel16doc.contains("relHasCanonical") && rel16doc.contains("MAX_AT_MS")
             && rel16doc.contains("C1") && rel16doc.contains("previewLine") && rel16doc.contains("needsResumeRender")
             && rel16doc.contains("O_NOFOLLOW") && rel16doc.contains("8개"));
-    String[] readmes16 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName16 = true, allDescribe16 = true, keepOld16 = true;
-    for (String f : readmes16) {
-      String s = read(f);
-      if (!(s.contains("v0.1.6") && s.contains("versionCode 16") && s.contains("(docs/releases/v0.1.6.md)"))) allName16 = false;
-      if (!(s.contains("relHasCanonical") && s.contains("MAX_AT_MS") && s.contains("previewLine") && s.contains("needsResumeRender"))) allDescribe16 = false;
-      if (!(s.contains("v0.1.5") && s.contains("versionCode 15") && s.contains("attrStep") && s.contains("BackupStamp"))) keepOld16 = false;
-    }
-    ok("all 6 READMEs name v0.1.6 / versionCode 16 and link docs/releases/v0.1.6.md", allName16);
-    ok("all 6 READMEs describe the v0.1.6 items (relHasCanonical, MAX_AT_MS, previewLine, needsResumeRender)", allDescribe16);
-    ok("all 6 READMEs keep the v0.1.5 tokens (versionCode 15, attrStep, BackupStamp)", keepOld16);
+    ok("all 6 concise READMEs link v0.1.6 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.6") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.6.md carries the v0.1.6 item tokens (versionCode 16, relHasCanonical, MAX_AT_MS, previewLine, needsResumeRender)", releaseNoteHas("0.1.6", "versionCode 16", "relHasCanonical", "MAX_AT_MS", "previewLine", "needsResumeRender"));
+    ok("all 6 concise READMEs keep the v0.1.5 release-notes link in the archive", allReadmesLink("0.1.5"));
   }
 
 
@@ -7840,17 +7814,9 @@ public final class NextStopTest {
         rel17doc.contains("versionCode 17") && rel17doc.contains("v0.1.7") && rel17doc.contains("asciiEqualsIgnoreCase")
             && rel17doc.contains("isAsciiAlpha") && rel17doc.contains("badgeWarning") && rel17doc.contains("a11y_chip_selected")
             && rel17doc.contains("8개"));
-    String[] readmes17 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName17 = true, allDescribe17 = true, keepOld17 = true;
-    for (String f : readmes17) {
-      String s = read(f);
-      if (!(s.contains("v0.1.7") && s.contains("versionCode 17") && s.contains("(docs/releases/v0.1.7.md)"))) allName17 = false;
-      if (!(s.contains("asciiEqualsIgnoreCase") && s.contains("isAsciiAlpha") && s.contains("badgeWarning") && s.contains("a11y_chip_selected"))) allDescribe17 = false;
-      if (!(s.contains("v0.1.6") && s.contains("versionCode 16") && s.contains("relHasCanonical") && s.contains("needsResumeRender"))) keepOld17 = false;
-    }
-    ok("all 6 READMEs name v0.1.7 / versionCode 17 and link docs/releases/v0.1.7.md", allName17);
-    ok("all 6 READMEs describe the v0.1.7 items (asciiEqualsIgnoreCase, isAsciiAlpha, badgeWarning, a11y_chip_selected)", allDescribe17);
-    ok("all 6 READMEs keep the v0.1.6 tokens (versionCode 16, relHasCanonical, needsResumeRender)", keepOld17);
+    ok("all 6 concise READMEs link v0.1.7 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.7") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.7.md carries the v0.1.7 item tokens (versionCode 17, asciiEqualsIgnoreCase, isAsciiAlpha, badgeWarning, a11y_chip_selected)", releaseNoteHas("0.1.7", "versionCode 17", "asciiEqualsIgnoreCase", "isAsciiAlpha", "badgeWarning", "a11y_chip_selected"));
+    ok("all 6 concise READMEs keep the v0.1.6 release-notes link in the archive", allReadmesLink("0.1.6"));
     ok("docs/SOURCES.md §22 and docs/BENCHMARK.md §18 record the v0.1.7 audit",
         read("docs/SOURCES.md").contains("## 22. v0.1.7") && read("docs/BENCHMARK.md").contains("## 18. v0.1.7"));
   }
@@ -8198,17 +8164,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.8.md names versionCode 18, backupSignature, decodeNumericRefs, styleDialogChip and 8 permissions",
         rel18doc.contains("versionCode 18") && rel18doc.contains("v0.1.8") && rel18doc.contains("backupSignature")
             && rel18doc.contains("decodeNumericRefs") && rel18doc.contains("styleDialogChip") && rel18doc.contains("8개"));
-    String[] readmes18 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName18 = true, allDescribe18 = true, keepOld18 = true;
-    for (String f : readmes18) {
-      String s = read(f);
-      if (!(s.contains("v0.1.8") && s.contains("versionCode 18") && s.contains("(docs/releases/v0.1.8.md)"))) allName18 = false;
-      if (!(s.contains("backupSignature") && s.contains("decodeNumericRefs") && s.contains("styleDialogChip"))) allDescribe18 = false;
-      if (!(s.contains("v0.1.7") && s.contains("versionCode 17") && s.contains("asciiEqualsIgnoreCase") && s.contains("badgeWarning"))) keepOld18 = false;
-    }
-    ok("all 6 READMEs name v0.1.8 / versionCode 18 and link docs/releases/v0.1.8.md", allName18);
-    ok("all 6 READMEs describe the v0.1.8 items (backupSignature, decodeNumericRefs, styleDialogChip)", allDescribe18);
-    ok("all 6 READMEs keep the v0.1.7 tokens (versionCode 17, asciiEqualsIgnoreCase, badgeWarning)", keepOld18);
+    ok("all 6 concise READMEs link v0.1.8 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.8") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.8.md carries the v0.1.8 item tokens (versionCode 18, backupSignature, decodeNumericRefs, styleDialogChip)", releaseNoteHas("0.1.8", "versionCode 18", "backupSignature", "decodeNumericRefs", "styleDialogChip"));
+    ok("all 6 concise READMEs keep the v0.1.7 release-notes link in the archive", allReadmesLink("0.1.7"));
     ok("docs/SOURCES.md §23 and docs/BENCHMARK.md §19 record the v0.1.8 audit",
         read("docs/SOURCES.md").contains("## 23. v0.1.8") && read("docs/BENCHMARK.md").contains("## 19. v0.1.8"));
   }
@@ -8410,18 +8368,9 @@ public final class NextStopTest {
         rel19doc.contains("versionCode 19") && rel19doc.contains("v0.1.9") && rel19doc.contains("DialogFit")
             && rel19doc.contains("parsePreMinutes") && rel19doc.contains("adjustResize") && rel19doc.contains("NOTI_PRE_ID")
             && rel19doc.contains("8개"));
-    String[] readmes19 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName19 = true, allDescribe19 = true, keepOld19 = true;
-    for (String f : readmes19) {
-      String s = read(f);
-      if (!(s.contains("v0.1.9") && s.contains("versionCode 19") && s.contains("(docs/releases/v0.1.9.md)"))) allName19 = false;
-      if (!(s.contains("DialogFit") && s.contains("parsePreMinutes") && s.contains("adjustResize"))) allDescribe19 = false;
-      if (!(s.contains("v0.1.8") && s.contains("versionCode 18") && s.contains("backupSignature") && s.contains("decodeNumericRefs"))) keepOld19 = false;
-      if (!s.contains("NextStop-0.1.9.apk")) allDescribe19 = false;
-    }
-    ok("all 6 READMEs name v0.1.9 / versionCode 19 and link docs/releases/v0.1.9.md", allName19);
-    ok("all 6 READMEs describe the v0.1.9 items (DialogFit, parsePreMinutes, adjustResize) and the 0.1.9 signing example", allDescribe19);
-    ok("all 6 READMEs keep the v0.1.8 tokens (versionCode 18, backupSignature, decodeNumericRefs)", keepOld19);
+    ok("all 6 concise READMEs link v0.1.9 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.9") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.9.md carries the v0.1.9 item tokens (versionCode 19, DialogFit, parsePreMinutes, adjustResize)", releaseNoteHas("0.1.9", "versionCode 19", "DialogFit", "parsePreMinutes", "adjustResize"));
+    ok("all 6 concise READMEs keep the v0.1.8 release-notes link in the archive", allReadmesLink("0.1.8"));
     ok("docs/SOURCES.md §24 and docs/BENCHMARK.md §20 record the v0.1.9 audit",
         read("docs/SOURCES.md").contains("## 24. v0.1.9") && read("docs/BENCHMARK.md").contains("## 20. v0.1.9"));
   }
@@ -8639,19 +8588,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.10.md documents the root cause (weight mutation) and the landscape budget table",
         rel11doc.contains("weight=0, weight=1") || rel11doc.contains("weight 0 · weight 1") || rel11doc.contains("height=0, weight=1")
             && rel11doc.contains("MIN_SCROLL_DP") && rel11doc.contains("306 px"));
-    String[] readmes11 = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName11 = true, allDescribe11 = true, keepOld11 = true, hasCount11 = true;
-    for (String f : readmes11) {
-      String s = read(f);
-      if (!(s.contains("v0.1.10") && s.contains("versionCode 20") && s.contains("(docs/releases/v0.1.10.md)"))) allName11 = false;
-      if (!(s.contains("CappedScrollView") && s.contains("scrollMaxHeightPx") && s.contains("dialogTextColor") && s.contains("NextStop-0.1.10.apk"))) allDescribe11 = false;
-      if (!(s.contains("v0.1.9") && s.contains("versionCode 19") && s.contains("(docs/releases/v0.1.9.md)") && s.contains("DialogFit") && s.contains("parsePreMinutes") && s.contains("adjustResize") && s.contains("NextStop-0.1.9.apk"))) keepOld11 = false;
-      if (!(s.contains("3228"))) hasCount11 = false;
-    }
-    ok("all 6 READMEs name v0.1.10 / versionCode 20 and link docs/releases/v0.1.10.md", allName11);
-    ok("all 6 READMEs describe the v0.1.10 items (CappedScrollView, scrollMaxHeightPx, dialogTextColor) and the 0.1.10 APK", allDescribe11);
-    ok("all 6 READMEs keep the v0.1.9 tokens (versionCode 19, docs/releases/v0.1.9.md, DialogFit, parsePreMinutes, adjustResize, NextStop-0.1.9.apk)", keepOld11);
-    ok("all 6 READMEs carry the 3228-check test count", hasCount11);
+    ok("all 6 concise READMEs link v0.1.10 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.10") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.10.md carries the v0.1.10 item tokens (versionCode 20, CappedScrollView, scrollMaxHeightPx, dialogTextColor)", releaseNoteHas("0.1.10", "versionCode 20", "CappedScrollView", "scrollMaxHeightPx", "dialogTextColor"));
+    ok("all 6 concise READMEs keep the v0.1.9 release-notes link in the archive", allReadmesLink("0.1.9"));
     ok("docs/SOURCES.md §25 and docs/BENCHMARK.md §21 record the v0.1.10 fix",
         read("docs/SOURCES.md").contains("## 25. v0.1.10") && read("docs/BENCHMARK.md").contains("## 21. v0.1.10"));
   }
@@ -9368,18 +9307,9 @@ public final class NextStopTest {
         rel.contains("versionCode 21") && rel.contains("v0.1.11") && rel.contains("SettingsGroups") && rel.contains("DockMotion")
             && rel.contains("SecretMask") && rel.contains("DiagnosticLog") && rel.contains("UpdateProgress")
             && rel.contains("downloadVerified") && rel.contains("8개") && rel.contains("NextStop-0.1.11.apk"));
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true, keepOld = true;
-    for (String f : readmes) {
-      String s = read(f);
-      if (!(s.contains("v0.1.11") && s.contains("versionCode 21") && s.contains("(docs/releases/v0.1.11.md)"))) allName = false;
-      if (!(s.contains("SettingsGroups") && s.contains("DockMotion") && s.contains("SecretMask") && s.contains("DiagnosticLog")
-          && s.contains("UpdateProgress") && s.contains("NextStop-0.1.11.apk"))) allDescribe = false;
-      if (!(s.contains("v0.1.10") && s.contains("versionCode 20") && s.contains("CappedScrollView") && s.contains("NextStop-0.1.10.apk"))) keepOld = false;
-    }
-    ok("all 6 READMEs name v0.1.11 / versionCode 21 and link docs/releases/v0.1.11.md", allName);
-    ok("all 6 READMEs describe the v0.1.11 items and the 0.1.11 APK", allDescribe);
-    ok("all 6 READMEs keep the v0.1.10 tokens", keepOld);
+    ok("all 6 concise READMEs link v0.1.11 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.11") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.11.md carries the v0.1.11 item tokens (versionCode 21, SettingsGroups, DockMotion, SecretMask, DiagnosticLog)", releaseNoteHas("0.1.11", "versionCode 21", "SettingsGroups", "DockMotion", "SecretMask", "DiagnosticLog"));
+    ok("all 6 concise READMEs keep the v0.1.10 release-notes link in the archive", allReadmesLink("0.1.10"));
     ok("READMEs keep the 6-language switcher links",
         read("README.md").contains("한국어") && read("README.md").contains("README.th.md")
             && read("README.en.md").contains("README.md") && read("README.ja.md").contains("README.zh-TW.md"));
@@ -9660,10 +9590,10 @@ public final class NextStopTest {
     String rel = read("docs/releases/v0.1.12.md");
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
-    ok("manifest tracks the current versionCode 26 · versionName 0.1.16 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"26\"") && manifest.contains("android:versionName=\"0.1.16\"")
+    ok("manifest tracks the current versionCode 27 · versionName 0.1.17 (v0.1.12 moved on)",
+        manifest.contains("android:versionCode=\"27\"") && manifest.contains("android:versionName=\"0.1.17\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.16 (User-Agent NextStop/0.1.16)", "0.1.16", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.17 (User-Agent NextStop/0.1.17)", "0.1.17", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9714,18 +9644,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.12.md records the sizing table (17sp/14sp/40dp/20dp) and the font-scale cap (1.25/1.2)",
         rel.contains("17sp") && rel.contains("14sp") && rel.contains("40dp") && rel.contains("20dp")
             && rel.contains("1.25") && rel.contains("1.2"));
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true, keepOld = true;
-    for (String f : readmes) {
-      String s = read(f);
-      if (!(s.contains("v0.1.12") && s.contains("versionCode 22") && s.contains("(docs/releases/v0.1.12.md)"))) allName = false;
-      if (!(s.contains("UiScale") && s.contains("popupSummaryLimit") && s.contains("CappedRow") && s.contains("NextStop-0.1.12.apk"))) allDescribe = false;
-      if (!(s.contains("v0.1.11") && s.contains("versionCode 21") && s.contains("(docs/releases/v0.1.11.md)")
-          && s.contains("SettingsGroups") && s.contains("NextStop-0.1.11.apk"))) keepOld = false;
-    }
-    ok("all 6 READMEs name v0.1.12 / versionCode 22 and link docs/releases/v0.1.12.md", allName);
-    ok("all 6 READMEs describe the v0.1.12 items (UiScale, popupSummaryLimit, CappedRow) and the 0.1.12 APK", allDescribe);
-    ok("all 6 READMEs keep the v0.1.11 tokens (versionCode 21, docs/releases/v0.1.11.md, SettingsGroups, NextStop-0.1.11.apk)", keepOld);
+    ok("all 6 concise READMEs link v0.1.12 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.12") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.12.md carries the v0.1.12 item tokens (versionCode 22, UiScale, popupSummaryLimit, CappedRow)", releaseNoteHas("0.1.12", "versionCode 22", "UiScale", "popupSummaryLimit", "CappedRow"));
+    ok("all 6 concise READMEs keep the v0.1.11 release-notes link in the archive", allReadmesLink("0.1.11"));
     ok("docs/SOURCES.md §27 and docs/BENCHMARK.md §23 record v0.1.12",
         read("docs/SOURCES.md").contains("## 27. v0.1.12") && read("docs/BENCHMARK.md").contains("## 23. v0.1.12"));
   }
@@ -9943,10 +9864,10 @@ public final class NextStopTest {
     final String checkCount = "3616 체크";
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 26 · versionName 0.1.16 (and no stale 25)",
-        manifest.contains("android:versionCode=\"26\"") && manifest.contains("android:versionName=\"0.1.16\"")
-            && !manifest.contains("android:versionCode=\"25\""));
-    eq("AppUpdater.VERSION is 0.1.16 (User-Agent NextStop/0.1.16)", "0.1.16", AppUpdater.VERSION);
+    ok("manifest is versionCode 27 · versionName 0.1.17 (and no stale 26)",
+        manifest.contains("android:versionCode=\"27\"") && manifest.contains("android:versionName=\"0.1.17\"")
+            && !manifest.contains("android:versionCode=\"26\""));
+    eq("AppUpdater.VERSION is 0.1.17 (User-Agent NextStop/0.1.17)", "0.1.17", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -9970,19 +9891,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.13.md names versionCode 23, v0.1.13, PRIVATE_KEY_BLOCK, 8 permissions, the APK name and sha",
         rel.contains("versionCode 23") && rel.contains("v0.1.13") && rel.contains("PRIVATE_KEY_BLOCK")
             && rel.contains("8개") && rel.contains("NextStop-0.1.13.apk") && rel.contains(apkSha));
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true, keepOld = true;
-    for (String f : readmes) {
-      String s = read(f);
-      if (!(s.contains("v0.1.13") && s.contains("versionCode 23") && s.contains("(docs/releases/v0.1.13.md)"))) allName = false;
-      if (!(s.contains("PRIVATE_KEY_BLOCK") && s.contains("isBlankColumn") && s.contains("verticalButtonWidthSpec")
-          && s.contains("NextStop-0.1.13.apk"))) allDescribe = false;
-      if (!(s.contains("v0.1.12") && s.contains("versionCode 22") && s.contains("(docs/releases/v0.1.12.md)")
-          && s.contains("UiScale") && s.contains("NextStop-0.1.12.apk"))) keepOld = false;
-    }
-    ok("all 6 READMEs name v0.1.13 / versionCode 23 and link docs/releases/v0.1.13.md", allName);
-    ok("all 6 READMEs describe the v0.1.13 items (PRIVATE_KEY_BLOCK, isBlankColumn, verticalButtonWidthSpec) and the 0.1.13 APK", allDescribe);
-    ok("all 6 READMEs keep the v0.1.12 tokens (versionCode 22, docs/releases/v0.1.12.md, UiScale, NextStop-0.1.12.apk)", keepOld);
+    ok("all 6 concise READMEs link v0.1.13 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.13") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.13.md carries the v0.1.13 item tokens (versionCode 23, PRIVATE_KEY_BLOCK, isBlankColumn, verticalButtonWidthSpec)", releaseNoteHas("0.1.13", "versionCode 23", "PRIVATE_KEY_BLOCK", "isBlankColumn", "verticalButtonWidthSpec"));
+    ok("all 6 concise READMEs keep the v0.1.12 release-notes link in the archive", allReadmesLink("0.1.12"));
     ok("docs/SOURCES.md §28 and docs/BENCHMARK.md §24 record v0.1.13",
         read("docs/SOURCES.md").contains("## 28. v0.1.13") && read("docs/BENCHMARK.md").contains("## 24. v0.1.13"));
   }
@@ -9996,11 +9907,11 @@ public final class NextStopTest {
     final String checkCount = "3807 체크";
 
     System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 26 · versionName 0.1.16 (and no stale 25)",
-        manifest.contains("android:versionCode=\"26\"") && manifest.contains("android:versionName=\"0.1.16\"")
-            && !manifest.contains("android:versionCode=\"25\""));
-    eq("AppUpdater.VERSION is 0.1.16 (User-Agent NextStop/0.1.16)", "0.1.16", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.16", "NextStop/0.1.16", AppUpdater.USER_AGENT);
+    ok("manifest is versionCode 27 · versionName 0.1.17 (and no stale 26)",
+        manifest.contains("android:versionCode=\"27\"") && manifest.contains("android:versionName=\"0.1.17\"")
+            && !manifest.contains("android:versionCode=\"26\""));
+    eq("AppUpdater.VERSION is 0.1.17 (User-Agent NextStop/0.1.17)", "0.1.17", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.17", "NextStop/0.1.17", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
@@ -10024,18 +9935,9 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.14.md names versionCode 24, v0.1.14, CommuteShortcuts, HistoryText, BatteryGuide, 8 permissions, the APK name and sha",
         rel.contains("versionCode 24") && rel.contains("v0.1.14") && rel.contains("CommuteShortcuts") && rel.contains("HistoryText")
             && rel.contains("BatteryGuide") && rel.contains("8개") && rel.contains("NextStop-0.1.14.apk") && rel.contains(apkSha));
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true, keepOld = true;
-    for (String f : readmes) {
-      String s = read(f);
-      if (!(s.contains("v0.1.14") && s.contains("versionCode 24") && s.contains("(docs/releases/v0.1.14.md)"))) allName = false;
-      if (!(s.contains("CommuteShortcuts") && s.contains("BatteryGuide") && s.contains("HistoryText") && s.contains("NextStop-0.1.14.apk"))) allDescribe = false;
-      if (!(s.contains("v0.1.13") && s.contains("versionCode 23") && s.contains("(docs/releases/v0.1.13.md)")
-          && s.contains("PRIVATE_KEY_BLOCK") && s.contains("NextStop-0.1.13.apk"))) keepOld = false;
-    }
-    ok("all 6 READMEs name v0.1.14 / versionCode 24 and link docs/releases/v0.1.14.md", allName);
-    ok("all 6 READMEs describe the v0.1.14 items (CommuteShortcuts, HistoryText, BatteryGuide) and the 0.1.14 APK", allDescribe);
-    ok("all 6 READMEs keep the v0.1.13 tokens (versionCode 23, docs/releases/v0.1.13.md, PRIVATE_KEY_BLOCK, NextStop-0.1.13.apk)", keepOld);
+    ok("all 6 concise READMEs link v0.1.14 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.14") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.14.md carries the v0.1.14 item tokens (versionCode 24, CommuteShortcuts, HistoryText, BatteryGuide)", releaseNoteHas("0.1.14", "versionCode 24", "CommuteShortcuts", "HistoryText", "BatteryGuide"));
+    ok("all 6 concise READMEs keep the v0.1.13 release-notes link in the archive", allReadmesLink("0.1.13"));
     ok("docs/SOURCES.md §29 and docs/BENCHMARK.md §25 record v0.1.14",
         read("docs/SOURCES.md").contains("## 29. v0.1.14") && read("docs/BENCHMARK.md").contains("## 25. v0.1.14"));
   }
@@ -10922,19 +10824,19 @@ public final class NextStopTest {
     final String checkCount = "3915 체크";
 
     System.out.println("== v0.1.15 release hygiene: versionCode 25 / 0.1.15 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 26 · versionName 0.1.16 (and no stale 25)",
-        manifest.contains("android:versionCode=\"26\"") && manifest.contains("android:versionName=\"0.1.16\"")
-            && !manifest.contains("android:versionCode=\"25\""));
-    eq("AppUpdater.VERSION is 0.1.16 (User-Agent NextStop/0.1.16)", "0.1.16", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.16", "NextStop/0.1.16", AppUpdater.USER_AGENT);
+    ok("manifest is versionCode 27 · versionName 0.1.17 (and no stale 26)",
+        manifest.contains("android:versionCode=\"27\"") && manifest.contains("android:versionName=\"0.1.17\"")
+            && !manifest.contains("android:versionCode=\"26\""));
+    eq("AppUpdater.VERSION is 0.1.17 (User-Agent NextStop/0.1.17)", "0.1.17", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.17", "NextStop/0.1.17", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
-    ok("AppUpdater recognizes 0.1.16 as newer than 0.1.15 (and not newer than itself)",
-        AppUpdater.isNewer("0.1.15", "0.1.16") && AppUpdater.isNewer("0.1.15", "v0.1.16")
-            && !AppUpdater.isNewer("0.1.16", "0.1.16") && AppUpdater.compareVersions("0.1.16", "0.1.15") > 0);
-    ok("apkFileName(0.1.16) is NextStop-0.1.16.apk", "NextStop-0.1.16.apk".equals(AppUpdater.apkFileName("0.1.16")));
+    ok("AppUpdater recognizes 0.1.17 as newer than 0.1.16 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.16", "0.1.17") && AppUpdater.isNewer("0.1.16", "v0.1.17")
+            && !AppUpdater.isNewer("0.1.17", "0.1.17") && AppUpdater.compareVersions("0.1.17", "0.1.16") > 0);
+    ok("apkFileName(0.1.17) is NextStop-0.1.17.apk", "NextStop-0.1.17.apk".equals(AppUpdater.apkFileName("0.1.17")));
     ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
         count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
             && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
@@ -10950,22 +10852,10 @@ public final class NextStopTest {
     ok("docs/releases/v0.1.15.md names versionCode 25, v0.1.15, RideAverage, ArrivalShare, 8 permissions, the APK name and sha",
         rel.contains("versionCode 25") && rel.contains("v0.1.15") && rel.contains("RideAverage") && rel.contains("ArrivalShare")
             && rel.contains("8개") && rel.contains("NextStop-0.1.15.apk") && rel.contains(apkSha));
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true, keepOld = true;
-    for (String f : readmes) {
-      String s = read(f);
-      if (!(s.contains("v0.1.15") && s.contains("versionCode 25") && s.contains("(docs/releases/v0.1.15.md)"))) allName = false;
-      if (!(s.contains("RideAverage") && s.contains("ArrivalShare") && s.contains("NextStop-0.1.15.apk"))) allDescribe = false;
-      if (!(s.contains("v0.1.14") && s.contains("versionCode 24") && s.contains("(docs/releases/v0.1.14.md)")
-          && s.contains("CommuteShortcuts") && s.contains("NextStop-0.1.14.apk"))) keepOld = false;
-    }
-    ok("all 6 READMEs name v0.1.15 / versionCode 25 and link docs/releases/v0.1.15.md", allName);
-    ok("all 6 READMEs describe the v0.1.15 items (RideAverage, ArrivalShare) and the 0.1.15 APK", allDescribe);
-    ok("all 6 READMEs keep the v0.1.14 tokens (versionCode 24, docs/releases/v0.1.14.md, CommuteShortcuts, NextStop-0.1.14.apk)", keepOld);
-    ok("all 6 READMEs keep 7 H2 sections (no structure drift)",
-        count(read("README.md"), "\n## ") == 7 && count(read("README.en.md"), "\n## ") == 7
-            && count(read("README.zh-CN.md"), "\n## ") == 7 && count(read("README.zh-TW.md"), "\n## ") == 7
-            && count(read("README.ja.md"), "\n## ") == 7 && count(read("README.th.md"), "\n## ") == 7);
+    ok("all 6 concise READMEs link v0.1.15 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.15") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.15.md carries the v0.1.15 item tokens (versionCode 25, RideAverage, ArrivalShare)", releaseNoteHas("0.1.15", "versionCode 25", "RideAverage", "ArrivalShare"));
+    ok("all 6 concise READMEs keep the v0.1.14 release-notes link in the archive", allReadmesLink("0.1.14"));
+    ok("all 6 concise READMEs keep the structure (ko 7 H2 · translations 3 H2)", readmeH2ShapeOk());
     ok("docs/SOURCES.md §30 and docs/BENCHMARK.md §26 record v0.1.15",
         read("docs/SOURCES.md").contains("## 30. v0.1.15") && read("docs/BENCHMARK.md").contains("## 26. v0.1.15"));
   }
@@ -11037,7 +10927,7 @@ public final class NextStopTest {
     System.out.println("== v0.1.16 ArrivalShare: optional line name · ETA · pre-alert time with clean spacing");
     String eta19 = ClockText.hhmm(t0 + 19 * min, kst);
     String pre3 = ArrivalShare.preAlertText(t0, 19 * min, 20 * min, RideCountdown.MODE_STOPS, 3, 10, false, kst);
-    eq("pre-alert clock is now + (remaining - total×pre/stops)", "미리 알림 " + ClockText.hhmm(t0 + 13 * min, kst) + " (3정거장 전)", pre3);
+    eq("pre-alert clock is now + (remaining - total×pre/stops); v0.1.17 labels it 시간 기준 약", "미리 알림 " + ClockText.hhmm(t0 + 13 * min, kst) + " (시간 기준 약 3정거장 전)", pre3);
     eq("detail line with line name, ETA and pre-alert clock",
         "NextStop · 1호선 · 서면 → 노포 · 도착 예정 " + eta19 + " · " + pre3 + " · 약 19분 남음",
         ArrivalShare.detailMessage("서면 → 노포", "1호선", t0, 19 * min, pre3, kst));
@@ -11048,7 +10938,7 @@ public final class NextStopTest {
         ArrivalShare.message("서면 → 노포", t0, 19 * min, kst),
         ArrivalShare.detailMessage("서면 → 노포", "   ", t0, 19 * min, "", kst));
     eq("paused detail keeps line name and pre-alert setting without a clock time",
-        "NextStop · 1호선 · 서면 → 노포 · 일시정지 중 · 미리 알림 3정거장 전",
+        "NextStop · 1호선 · 서면 → 노포 · 일시정지 중 · 미리 알림 시간 기준 약 3정거장 전",
         ArrivalShare.pausedDetailMessage("1호선 · 서면 → 노포", "1호선", ArrivalShare.preAlertSetting(RideCountdown.MODE_STOPS, 3)));
     eq("pre-alert setting text", "미리 알림 5분 전", ArrivalShare.preAlertSetting(RideCountdown.MODE_MINUTES, 5));
     ok("no pre-alert → empty setting/pre-alert text",
@@ -11119,7 +11009,7 @@ public final class NextStopTest {
             && !TransferAlert.shouldFire(0, 5, false) && !TransferAlert.shouldFire(-1, 5, false));
     eq("chip label", "환승 연산", TransferAlert.chipLabel(cands.get(1)));
     eq("none chip label", "환승역 알림 없음", TransferAlert.NONE_LABEL);
-    ok("set/clear toasts", TransferAlert.setToast("연산").equals("환승역 알림 설정 — 연산 1정거장 전에 알려 드립니다")
+    ok("set/clear toasts", TransferAlert.setToast("연산").equals("환승역 알림 설정 — 연산 · 시간 기준 약 1정거장 전에 알려 드립니다")
         && TransferAlert.setToast("  ").isEmpty() && TransferAlert.clearToast().equals("환승역 알림을 껐습니다"));
     ok("title and body name the station and transfer lines",
         TransferAlert.title("연산").equals("환승역 알림 · 연산")
@@ -11127,7 +11017,7 @@ public final class NextStopTest {
             && TransferAlert.alertBody("연산", "1호선·3호선").equals("곧 환승역 도착 — 연산 (1호선·3호선 환승) · 내릴 준비를 하세요")
             && TransferAlert.alertBody("연산", "").equals("곧 환승역 도착 — 연산 · 내릴 준비를 하세요"));
     eq("status: waiting / fired / at station / none",
-        "환승역 알림: 연산 · 3정거장 남음|환승역 알림 보냄 · 연산|환승역 도착 · 연산|",
+        "환승역 알림: 연산 · 시간 기준 약 3정거장 남음|환승역 알림 보냄 · 연산|환승역 도착 · 연산|",
         TransferAlert.status("연산", 12, 14, false) + "|" + TransferAlert.status("연산", 12, 12, true) + "|"
             + TransferAlert.status("연산", 12, 11, false) + "|" + TransferAlert.status("", 0, 5, false));
     ok("service exposes transfer alert state + one-shot firing in the ticker",
@@ -11292,19 +11182,19 @@ public final class NextStopTest {
     final String checkCount = "4008 체크";
 
     System.out.println("== v0.1.16 release hygiene: versionCode 26 / 0.1.16 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 26 · versionName 0.1.16 (and no stale 25)",
-        manifest.contains("android:versionCode=\"26\"") && manifest.contains("android:versionName=\"0.1.16\"")
-            && !manifest.contains("android:versionCode=\"25\""));
-    eq("AppUpdater.VERSION is 0.1.16 (User-Agent NextStop/0.1.16)", "0.1.16", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.16", "NextStop/0.1.16", AppUpdater.USER_AGENT);
+    ok("manifest is versionCode 27 · versionName 0.1.17 (and no stale 26)",
+        manifest.contains("android:versionCode=\"27\"") && manifest.contains("android:versionName=\"0.1.17\"")
+            && !manifest.contains("android:versionCode=\"26\""));
+    eq("AppUpdater.VERSION is 0.1.17 (User-Agent NextStop/0.1.17)", "0.1.17", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.17", "NextStop/0.1.17", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
         Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
-    ok("AppUpdater recognizes 0.1.16 as newer than 0.1.15 (and not newer than itself)",
-        AppUpdater.isNewer("0.1.15", "0.1.16") && AppUpdater.isNewer("0.1.15", "v0.1.16")
-            && !AppUpdater.isNewer("0.1.16", "0.1.16") && AppUpdater.compareVersions("0.1.16", "0.1.15") > 0);
-    ok("apkFileName(0.1.16) is NextStop-0.1.16.apk", "NextStop-0.1.16.apk".equals(AppUpdater.apkFileName("0.1.16")));
+    ok("AppUpdater recognizes 0.1.17 as newer than 0.1.16 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.16", "0.1.17") && AppUpdater.isNewer("0.1.16", "v0.1.17")
+            && !AppUpdater.isNewer("0.1.17", "0.1.17") && AppUpdater.compareVersions("0.1.17", "0.1.16") > 0);
+    ok("apkFileName(0.1.17) is NextStop-0.1.17.apk", "NextStop-0.1.17.apk".equals(AppUpdater.apkFileName("0.1.17")));
     ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
         count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
             && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
@@ -11321,24 +11211,349 @@ public final class NextStopTest {
         rel.contains("versionCode 26") && rel.contains("v0.1.16") && rel.contains("RideAverage") && rel.contains("ArrivalShare")
             && rel.contains("TransferAlert") && rel.contains("8개") && rel.contains("NextStop-0.1.16.apk")
             && rel.contains(apkSha) && rel.contains(apkBytes));
-    String[] readmes = {"README.md", "README.en.md", "README.zh-CN.md", "README.zh-TW.md", "README.ja.md", "README.th.md"};
-    boolean allName = true, allDescribe = true, keepOld = true;
-    for (String f : readmes) {
-      String s = read(f);
-      if (!(s.contains("v0.1.16") && s.contains("versionCode 26") && s.contains("(docs/releases/v0.1.16.md)"))) allName = false;
-      if (!(s.contains("TransferAlert") && s.contains("RideAverage") && s.contains("ArrivalShare") && s.contains("NextStop-0.1.16.apk"))) allDescribe = false;
-      if (!(s.contains("v0.1.15") && s.contains("versionCode 25") && s.contains("(docs/releases/v0.1.15.md)")
-          && s.contains("ArrivalShare") && s.contains("NextStop-0.1.15.apk"))) keepOld = false;
-    }
-    ok("all 6 READMEs name v0.1.16 / versionCode 26 and link docs/releases/v0.1.16.md", allName);
-    ok("all 6 READMEs describe the v0.1.16 items (TransferAlert, RideAverage, ArrivalShare) and the 0.1.16 APK", allDescribe);
-    ok("all 6 READMEs keep the v0.1.15 tokens (versionCode 25, docs/releases/v0.1.15.md, ArrivalShare, NextStop-0.1.15.apk)", keepOld);
-    ok("all 6 READMEs keep 7 H2 sections (no structure drift)",
-        count(read("README.md"), "\n## ") == 7 && count(read("README.en.md"), "\n## ") == 7
-            && count(read("README.zh-CN.md"), "\n## ") == 7 && count(read("README.zh-TW.md"), "\n## ") == 7
-            && count(read("README.ja.md"), "\n## ") == 7 && count(read("README.th.md"), "\n## ") == 7);
+    ok("all 6 concise READMEs link v0.1.16 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.16") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.16.md carries the v0.1.16 item tokens (versionCode 26, TransferAlert, RideAverage, ArrivalShare)", releaseNoteHas("0.1.16", "versionCode 26", "TransferAlert", "RideAverage", "ArrivalShare"));
+    ok("all 6 concise READMEs keep the v0.1.15 release-notes link in the archive", allReadmesLink("0.1.15"));
+    ok("all 6 concise READMEs keep the structure (ko 7 H2 · translations 3 H2)", readmeH2ShapeOk());
     ok("docs/SOURCES.md §31 and docs/BENCHMARK.md §27 record v0.1.16",
         read("docs/SOURCES.md").contains("## 31. v0.1.16") && read("docs/BENCHMARK.md").contains("## 27. v0.1.16"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.17 — honest stop estimate · delay ETA notice · unknown-stop fallback · audit
+
+  private static void v0117Features() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    String runner = read("src/dev/warage/nextstop/AlightRunner.java");
+    final long min = 60000L;
+    final long t0 = 1_800_000_000_000L;
+    TimeZone kst = TimeZone.getTimeZone("Asia/Seoul");
+
+    System.out.println("== v0.1.17 StopEstimate: time-proportional stops are labeled 시간 기준 약 N정거장 (10 stops / 20 min)");
+    eq("stopsFor is the same ratio as RideCountdown.remainingStops", 5, StopEstimate.stopsFor(10 * min, 20 * min, 10));
+    eq("stopsFor caps at totalStops / floors at 1 / 0 when no stops or no time",
+        "10/1/0/0", StopEstimate.stopsFor(25 * min, 20 * min, 10) + "/" + StopEstimate.stopsFor(1L, 20 * min, 10)
+            + "/" + StopEstimate.stopsFor(0L, 20 * min, 10) + "/" + StopEstimate.stopsFor(10 * min, 20 * min, 0));
+    eq("approxStops wording", "시간 기준 약 5정거장", StopEstimate.approxStops(5));
+    eq("approxStops never prints a negative", "시간 기준 약 0정거장", StopEstimate.approxStops(-3));
+    RideCountdown ten = new RideCountdown(20 * min, RideCountdown.MODE_STOPS, 1, 10);
+    ten.start(0);
+    eq("at start: estimate 10 stops", 10, ten.remainingStops(0));
+    eq("10 min elapsed: remainingStops is a 5-stop time estimate, not a position", 5, ten.remainingStops(10 * min));
+    eq("card line at start", "시간 기준 약 10정거장", StopEstimate.remainingLabel(ten.remainingMs(0), ten.totalMs(), 10));
+    eq("card line after 10 min: 시간 기준 약 5정거장", "시간 기준 약 5정거장",
+        StopEstimate.remainingLabel(ten.remainingMs(10 * min), ten.totalMs(), 10));
+    eq("card line 30 s before arrival", "시간 기준 약 1정거장", StopEstimate.remainingLabel(30000L, ten.totalMs(), 10));
+    eq("card line at arrival", "곧 도착", StopEstimate.remainingLabel(0L, ten.totalMs(), 10));
+    eq("no stop count → minutes (ceil)", "남은 10분", StopEstimate.remainingLabel(10 * min, 20 * min, 0));
+    eq("no stop count → minutes cap at 600 and floor at 1", "남은 600분/남은 1분",
+        StopEstimate.remainingLabel(Long.MAX_VALUE, 20 * min, 0) + "/" + StopEstimate.remainingLabel(-5L, 20 * min, 0));
+    eq("zero totalMs never divides by zero", "시간 기준 약 10정거장", StopEstimate.remainingLabel(5000L, 0L, 10));
+    RideCountdown stalled = new RideCountdown(20 * min, RideCountdown.MODE_STOPS, 1, 10);
+    stalled.start(0);
+    stalled.adjust(10 * min, 5 * min); // 정체로 +5분
+    eq("after a +5 min stall at 10 min the estimate grows honestly (15/20×10 → 8)", 8, stalled.remainingStops(10 * min));
+    eq("stalled card line stays time-based", "시간 기준 약 8정거장",
+        StopEstimate.remainingLabel(stalled.remainingMs(10 * min), stalled.totalMs(), 10));
+    eq("remainingStopsFor handles negative input without overflow", 0, RideCountdown.remainingStopsFor(-1L, 20 * min, 10));
+    eq("remainingStopsFor caps huge remaining at totalStops", 10,
+        RideCountdown.remainingStopsFor(Long.MAX_VALUE, 20 * min, 10));
+
+    System.out.println("== v0.1.17 StopEstimate pre-alert labels: 시간 기준 약 N정거장 전 / minutes fallback when stops unknown");
+    eq("stops mode with stop count", "시간 기준 약 1정거장 전", StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10));
+    eq("stops mode 2 stops", "시간 기준 약 2정거장 전", StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 2, 10));
+    eq("stops mode without stop count → minutes, flagged", "시간 기준 2분 전 (정거장 수 미상)",
+        StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 2, 0));
+    eq("minutes mode", "2분 전", StopEstimate.preAlertLabel(RideCountdown.MODE_MINUTES, 2, 0));
+    eq("minutes mode with stop count still plain", "5분 전", StopEstimate.preAlertLabel(RideCountdown.MODE_MINUTES, 5, 10));
+    eq("pre-alert off", "없음/없음", StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 0, 10)
+        + "/" + StopEstimate.preAlertLabel(RideCountdown.MODE_MINUTES, -1, 0));
+    eq("card pre line with stop count", "미리 알림: 시간 기준 약 1정거장 전 · 정거장 10개 구간",
+        StopEstimate.cardPreLine(RideCountdown.MODE_STOPS, 1, 10));
+    eq("card pre line with unknown stops", "미리 알림: 2분 전 · 정거장 수 미상(분 단위)",
+        StopEstimate.cardPreLine(RideCountdown.MODE_MINUTES, 2, 0));
+    eq("card pre line for stops mode without stop count does not repeat 미상 twice",
+        "미리 알림: 시간 기준 2분 전 (정거장 수 미상) · 분 단위",
+        StopEstimate.cardPreLine(RideCountdown.MODE_STOPS, 2, 0));
+    eq("negative stop count is treated as unknown", "미리 알림: 2분 전 · 정거장 수 미상(분 단위)",
+        StopEstimate.cardPreLine(RideCountdown.MODE_MINUTES, 2, -4));
+    ok("unknown-stops notice explains the minutes fallback and that it can be changed before start",
+        StopEstimate.unknownStopsNotice(2).contains("분 단위") && StopEstimate.unknownStopsNotice(2).contains("2분 전")
+            && StopEstimate.unknownStopsNotice(2).contains("바꿀 수 있"));
+    ok("unknown-stops notice for a 1-minute trip says the pre-alert is off now",
+        StopEstimate.unknownStopsNotice(0).contains("미리 알림이 없습니다"));
+    ok("unknown-stops minute is clamped 1~30 in the notice and 0/negative says pre-alert off",
+        StopEstimate.unknownStopsNotice(1).contains("(지금 1분 전)")
+            && StopEstimate.unknownStopsNotice(30).equals(StopEstimate.unknownStopsNotice(99))
+            && StopEstimate.unknownStopsNotice(-5).equals(StopEstimate.unknownStopsNotice(0)));
+    ok("pre-alert notification body reads 곧 하차합니다 · 시간 기준 약 1정거장 전",
+        runner.contains("String text = \"곧 하차합니다 · \" + whenText;")
+            && ("곧 하차합니다 · " + StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10))
+                .equals("곧 하차합니다 · 시간 기준 약 1정거장 전"));
+    ok("service tags the pre-alert notification with StopEstimate and exposes the same text",
+        service.contains("tripWhenText = StopEstimate.preAlertLabel(preMode, preValue, Math.max(0, stops));")
+            && service.contains("return StopEstimate.preAlertLabel(t.mode(), t.preValue(), t.totalStops());"));
+    ok("active card uses StopEstimate for the remaining line, pre line and pre-start preview",
+        main.contains("return StopEstimate.remainingLabel(") && main.contains("StopEstimate.cardPreLine(")
+            && main.contains("private String remainLine()")
+            && main.contains("String label = StopEstimate.preAlertLabel(plan[0], plan[1], stops);"));
+    ok("settings pre-alert caption explains the time-proportional stop pre-alert and the minutes fallback",
+        main.contains("시간 기준 약 N정거장 전") && main.contains("분 단위 미리 알림으로 바뀝니다"));
+    ok("transfer alert card texts are labeled time-based too",
+        main.contains("환승역 알림 — 거치는 환승역을 고르면 시간 기준 약 1정거장 전에 한 번 알려 드립니다.")
+            && main.contains("— 시간 기준 약 1정거장 전 환승역 알림")
+            && TransferAlert.status("연산", 12, 14, false).equals("환승역 알림: 연산 · 시간 기준 약 3정거장 남음")
+            && TransferAlert.setToast("연산").contains("시간 기준 약 1정거장 전"));
+    ok("arrival share pre-alert label is time-based and flags unknown stops",
+        ArrivalShare.preAlertSetting(RideCountdown.MODE_STOPS, 3).equals("미리 알림 시간 기준 약 3정거장 전")
+            && ArrivalShare.preAlertSetting(RideCountdown.MODE_MINUTES, 5).equals("미리 알림 5분 전")
+            && ArrivalShare.preAlertText(t0, 19 * min, 20 * min, RideCountdown.MODE_STOPS, 3, 10, false, kst)
+                .equals("미리 알림 " + ClockText.hhmm(t0 + 13 * min, kst) + " (시간 기준 약 3정거장 전)")
+            && ArrivalShare.preAlertSetting(RideCountdown.MODE_STOPS, 2, 0).equals("미리 알림 시간 기준 2분 전 (정거장 수 미상)"));
+
+    System.out.println("== v0.1.17 DelayNotice: stall/delay shows the changed ETA first (measured average + ±min adjustments)");
+    eq("no adjustment and no measured average → no notice (nothing duplicated)",
+        "", DelayNotice.line(t0 + 10 * min, 10 * min, 20 * min, 0L, 0, kst));
+    eq("no delay headline is empty", "", DelayNotice.headline(20 * min, 0L, 0));
+    eq("stall +5 min at 10 min elapsed: ETA before → after",
+        "정체 · 도착 예정 " + ClockText.hhmm(t0 + 20 * min, kst) + " → " + ClockText.hhmm(t0 + 25 * min, kst) + " (+5분)",
+        DelayNotice.line(t0 + 10 * min, 15 * min, 20 * min, 5 * min, 0, kst));
+    eq("stall +5 min with measured average 20 min notes 5 min late",
+        "정체 · 도착 예정 " + ClockText.hhmm(t0 + 20 * min, kst) + " → " + ClockText.hhmm(t0 + 25 * min, kst)
+            + " (+5분, 실측 평균 20분보다 5분 늦음)",
+        DelayNotice.line(t0 + 10 * min, 15 * min, 20 * min, 5 * min, 20, kst));
+    eq("measured delay minutes: 20→25 is 5 / average missing 0 / shorter 0",
+        "5/0/0", DelayNotice.measuredDelayMinutes(20 * min, 5 * min, 20) + "/"
+            + DelayNotice.measuredDelayMinutes(20 * min, 0L, 0) + "/" + DelayNotice.measuredDelayMinutes(20 * min, 0L, 25));
+    eq("early −2 min: ETA before → after",
+        "조기 도착 · 도착 예정 " + ClockText.hhmm(t0 + 20 * min, kst) + " → " + ClockText.hhmm(t0 + 18 * min, kst) + " (−2분)",
+        DelayNotice.line(t0 + 10 * min, 8 * min, 20 * min, -2 * min, 0, kst));
+    ok("early arrival is not a delay and is never flagged late",
+        !DelayNotice.late(20 * min, -2 * min, 20) && DelayNotice.headline(20 * min, -2 * min, 0).equals("조기 도착")
+            && DelayNotice.late(20 * min, 5 * min, 0) && DelayNotice.headline(20 * min, 5 * min, 0).equals("정체"));
+    eq("measured-average delay without an adjustment",
+        "지연 예상 · 도착 예정 " + ClockText.hhmm(t0 + 20 * min, kst) + " (실측 평균 15분 기준, 지금 20분)",
+        DelayNotice.line(t0, 20 * min, 20 * min, 0L, 15, kst));
+    eq("measured average longer than the estimate → no notice", "",
+        DelayNotice.line(t0, 20 * min, 20 * min, 0L, 25, kst));
+    eq("at arrival (remaining 0) no notice is shown", "", DelayNotice.line(t0, 0L, 20 * min, 5 * min, 20, kst));
+    ok("absurd adjustment is clamped to ±60 min (no Long.MIN_VALUE/MAX overflow)",
+        DelayNotice.line(t0, 15 * min, 20 * min, Long.MAX_VALUE, 0, kst).contains("+60분")
+            && DelayNotice.line(t0, 15 * min, 20 * min, Long.MIN_VALUE, 0, kst).contains("−60분"));
+    ok("absurd remaining clamps to 600 min without overflow",
+        DelayNotice.line(t0, Long.MAX_VALUE, 20 * min, 5 * min, 0, kst).contains(ClockText.hhmm(t0 + 600 * min, kst)));
+    int idxDelayLine = main.indexOf("DelayNotice.line(");
+    int idxClockRow = main.indexOf("tripClockView = new TextView(this);");
+    ok("active card builds the delay callout before the clock row (shown first)",
+        idxDelayLine > 0 && idxClockRow > 0 && idxDelayLine < idxClockRow);
+    ok("delay callout is skipped while paused (no duplicate with the pause notice)",
+        main.contains("if (!NextStopService.tripPaused()) {") && main.contains("DelayNotice.TITLE")
+            && main.contains("DelayNotice.late(delayTotal, delayAdjust, delayAvg)"));
+    ok("delay callout is added only when the line is non-empty and uses the measured-average helper",
+        main.contains("if (!delayLine.isEmpty()) {") && main.contains("private int tripAverageMinutes(RideBook.HistoryEntry pendingRide)")
+            && main.contains("tripAverageMinutes(delayRide)"));
+    eq("delay callout is not duplicated anywhere else in the UI", 1, count(main, "DelayNotice.line("));
+
+    System.out.println("== v0.1.17 unknown stop count (0): minutes pre-alert, pause/resume, and no duplicate pre/media on late extension");
+    int[] zeroPlan = AlightSettings.preAlertPlan(0, 20, RideCountdown.MODE_STOPS, 1);
+    ok("0 stops + stops mode → minutes / 2", zeroPlan[0] == RideCountdown.MODE_MINUTES && zeroPlan[1] == 2);
+    RideCountdown zero = new RideCountdown(20 * min, zeroPlan[0], zeroPlan[1], 0);
+    zero.start(0);
+    eq("0 stops: no fabricated stop estimate", 0, zero.remainingStops(0));
+    eq("0 stops: card shows 남은 분", "남은 20분", StopEstimate.remainingLabel(zero.remainingMs(0), zero.totalMs(), 0));
+    eq("0 stops: NONE until 2 min remaining", RideCountdown.Event.NONE, zero.tick(17 * min + 59000L));
+    eq("0 stops: PRE_ALERT at 2 min remaining (preValue read as minutes)", RideCountdown.Event.PRE_ALERT, zero.tick(18 * min));
+    eq("0 stops pre-alert text", "곧 하차합니다 · 2분 전", "곧 하차합니다 · " + StopEstimate.preAlertLabel(zeroPlan[0], zeroPlan[1], 0));
+    eq("0 stops: ALIGHT at 20 min", RideCountdown.Event.ALIGHT, zero.tick(20 * min));
+    RideCountdown fallback = new RideCountdown(10 * min, RideCountdown.MODE_STOPS, 2, 0);
+    fallback.start(0);
+    eq("stops mode with totalStops 0 reads preValue as minutes: 7.9 min NONE", RideCountdown.Event.NONE,
+        fallback.tick((long) (7.9 * min)));
+    eq("stops mode with totalStops 0: 8 min PRE_ALERT", RideCountdown.Event.PRE_ALERT, fallback.tick(8 * min));
+    eq("fallback label states the minutes interpretation", "시간 기준 2분 전 (정거장 수 미상)",
+        StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 2, 0));
+    ok("bus route cards warn before start when stops are unknown and let the user edit minutes",
+        main.contains("private void buildUnknownStopsPreNotice(LinearLayout card, BusRoute r)")
+            && main.contains("StopEstimate.unknownStopsNotice(minutes)")
+            && main.contains("AlightSettings.parsePreMinutes(minutesEdit.getText().toString())")
+            && main.contains("setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue())")
+            && count(main, "buildUnknownStopsPreNotice(") == 3);
+    int addStart = main.indexOf("private void addRouteActions");
+    int curStart = main.indexOf("private void buildCuratedRouteCard");
+    ok("the unknown-stops notice sits before the 출발 buttons in both route cards",
+        addStart > 0 && curStart > addStart
+            && main.indexOf("buildUnknownStopsPreNotice(parent, r);") > addStart
+            && main.indexOf("buildUnknownStopsPreNotice(parent, r);") < main.indexOf("Views.primaryButton(btns, \"출발\", () -> startBusTrip(r));", addStart)
+            && main.indexOf("buildUnknownStopsPreNotice(card, r);") > curStart
+            && main.indexOf("buildUnknownStopsPreNotice(card, r);") < main.indexOf("Views.primaryButton(btns, \"출발\", () -> startBusTrip(r));", curStart));
+    ok("service converts stops<=0 intents to minute mode and reads the raw value as minutes (0~30)",
+        service.contains("preValue = AlightSettings.normalizePlanValue(\n            RideCountdown.MODE_MINUTES, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));")
+            && service.contains("preMode = RideCountdown.MODE_MINUTES;")
+            && AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, 7) == 7
+            && AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, 0) == 0
+            && AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, 99) == 30);
+
+    RideCountdown pr = new RideCountdown(20 * min, RideCountdown.MODE_STOPS, 1, 10);
+    pr.start(0);
+    eq("pause run: at 9 min NONE", RideCountdown.Event.NONE, pr.tick(9 * min));
+    pr.pause(9 * min);
+    pr.adjust(15 * min, 2 * min);
+    eq("paused remaining stays frozen with the +2 min adjustment", 13 * min, pr.remainingMs(25 * min));
+    eq("no event while paused", RideCountdown.Event.NONE, pr.tick(25 * min));
+    pr.resume(25 * min);
+    eq("resumed remaining keeps the adjustment", 13 * min, pr.remainingMs(25 * min));
+    eq("after resume: PRE_ALERT 2 min before the adjusted arrival (36 min)", RideCountdown.Event.PRE_ALERT, pr.tick(36 * min));
+    eq("after resume: ALIGHT at the adjusted arrival (38 min)", RideCountdown.Event.ALIGHT, pr.tick(38 * min));
+
+    RideCountdown near = new RideCountdown(20 * min, RideCountdown.MODE_STOPS, 1, 10);
+    near.start(0);
+    eq("pre-alert fires once at 2 min remaining", RideCountdown.Event.PRE_ALERT, near.tick(18 * min));
+    eq("30 s before arrival → NONE", RideCountdown.Event.NONE, near.tick(19 * min + 30000L));
+    eq("extend +5 min right before arrival", 5 * min, near.adjust(19 * min + 30000L, 5 * min));
+    eq("remaining becomes 5 m 30 s after the extension", 5 * min + 30000L, near.remainingMs(19 * min + 30000L));
+    int preCount = 0;
+    int alightCount = 0;
+    for (long t = 19 * min + 30500L; t <= 30 * min; t += 500L) {
+      RideCountdown.Event e = near.tick(t);
+      if (e == RideCountdown.Event.PRE_ALERT) preCount++;
+      if (e == RideCountdown.Event.ALIGHT) alightCount++;
+    }
+    eq("extending near arrival never repeats the pre-alert", 0, preCount);
+    eq("alight fires exactly once after the extension", 1, alightCount);
+    ok("alighted at the adjusted arrival (25 min), no later events, and no adjustment after alight",
+        near.isAlighted() && near.tick(31 * min) == RideCountdown.Event.NONE && near.adjust(31 * min, min) == 0L);
+    RideCountdown noPre = new RideCountdown(20 * min, RideCountdown.MODE_STOPS, 0, 10);
+    noPre.start(0);
+    noPre.tick(19 * min + 30000L);
+    noPre.adjust(19 * min + 30000L, 2 * min);
+    int noprePre = 0;
+    int nopreAlight = 0;
+    for (long t = 19 * min + 30500L; t <= 30 * min; t += 500L) {
+      RideCountdown.Event e = noPre.tick(t);
+      if (e == RideCountdown.Event.PRE_ALERT) noprePre++;
+      if (e == RideCountdown.Event.ALIGHT) nopreAlight++;
+    }
+    ok("pre-alert off: extending near arrival yields zero pre-alerts and exactly one alight",
+        noprePre == 0 && nopreAlight == 1);
+    ok("media pause only happens in AlightRunner.fire (pre-alert never pauses media again)",
+        count(runner, "mp.pause(mediaOn)") == 1 && count(runner, "new AndroidMediaOutput(") == 1
+            && !runner.substring(runner.indexOf("static void preAlert"), runner.indexOf("static void transferAlert")).contains("MediaPause"));
+    ok("service alight branch clears the trip right after firing (no second fire on the next tick)",
+        service.contains("AlightRunner.fire(NextStopService.this, label, \"카운트다운 도착\");")
+            && service.contains("trip = null;\n            tripLabel = \"\";"));
+  }
+
+  private static void v0117Audit() {
+    final long min = 60000L;
+    final long t0 = 1_800_000_000_000L;
+    TimeZone kst = TimeZone.getTimeZone("Asia/Seoul");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    String stopSrc = read("src/dev/warage/nextstop/StopEstimate.java");
+    String delaySrc = read("src/dev/warage/nextstop/DelayNotice.java");
+
+    System.out.println("== v0.1.17 audit 1: estimate wording is honest everywhere and stays in one place");
+    ok("active card no longer says \"남은 N정거장\"", !main.contains("return \"남은 \" + stops + \"정거장\";"));
+    ok("StopEstimate is pure Java and holds the single 시간 기준 약 prefix",
+        !stopSrc.contains("import android") && stopSrc.contains("APPROX_PREFIX = \"시간 기준 약 \""));
+    ok("DelayNotice is pure Java and adds no permission or dialog",
+        !delaySrc.contains("import android") && count(read("AndroidManifest.xml"), "<uses-permission") == 8
+            && count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4);
+    ok("RideCountdown.remainingStops delegates to remainingStopsFor (no duplicate ratio formula)",
+        read("src/dev/warage/nextstop/RideCountdown.java").contains("return remainingStopsFor(remainingMs(now), totalMs, totalStops);")
+            && stopSrc.contains("return RideCountdown.remainingStopsFor(remainingMs, totalMs, totalStops);"));
+    ok("Stale pre-alert wording \"곧 하차합니다 · 1정거장 전\" cannot be produced by StopEstimate in stops mode",
+        !StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10).equals("1정거장 전")
+            && StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10).startsWith("시간 기준 약 "));
+    ok("settings preLabel() (a setting name, not a live estimate) is unchanged",
+        AlightSettings.preLabel(RideCountdown.MODE_STOPS, 1).equals("1정거장 전"));
+
+    System.out.println("== v0.1.17 audit 2: boundaries and overflow fixes in the touched helpers");
+    ok("fixed: CountdownNote.duration(Long.MIN_VALUE) no longer returns a negative magnitude",
+        !CountdownNote.duration(Long.MIN_VALUE).startsWith("-") && CountdownNote.duration(Long.MIN_VALUE).contains("분"));
+    eq("CountdownNote.duration normal values unchanged", "1분 30초/1분", CountdownNote.duration(90000L) + "/" + CountdownNote.duration(-min));
+    ok("fixed: remaining minutes no longer overflow an int cast on huge remaining (capped at 600분)",
+        StopEstimate.remainingLabel(Long.MAX_VALUE, 20 * min, 0).equals("남은 600분"));
+    ok("fixed: DelayNotice clamps absurd adjustment/remaining before arithmetic",
+        DelayNotice.line(t0, 15 * min, 20 * min, Long.MAX_VALUE, 0, kst).contains("+60분")
+            && DelayNotice.line(t0, 15 * min, 20 * min, Long.MIN_VALUE, 0, kst).contains("−60분")
+            && DelayNotice.line(t0, Long.MAX_VALUE, 20 * min, 0L, 0, kst).isEmpty());
+    ok("DelayNotice is empty for negative remaining and handles avgMinutes 0 / huge",
+        DelayNotice.line(t0, -min, 20 * min, 5 * min, 20, kst).isEmpty()
+            && DelayNotice.measuredDelayMinutes(20 * min, 0L, Integer.MAX_VALUE) == 0
+            && DelayNotice.line(t0, 20 * min, 20 * min, 0L, 1, kst).equals("지연 예상 · 도착 예정 "
+                + ClockText.hhmm(t0 + 20 * min, kst) + " (실측 평균 1분 기준, 지금 20분)"));
+    ok("StopEstimate handles negative stop counts / time without exceptions",
+        StopEstimate.remainingLabel(-min, -min, -1).equals("남은 1분")
+            && StopEstimate.stopsFor(10 * min, 0L, 0) == 0
+            && StopEstimate.approxStops(-3).equals("시간 기준 약 0정거장")
+            && StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, -1).equals("시간 기준 1분 전 (정거장 수 미상)"));
+    ok("fixed: service ACTION_TRIP_START reads the raw pre_value as minutes when stops<=0 (not the 1..2 stop clamp)",
+        service.contains("preValue = AlightSettings.normalizePlanValue(\n            RideCountdown.MODE_MINUTES, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));")
+            && service.indexOf("preMode = RideCountdown.MODE_MINUTES;") < service.indexOf("startTripInternal(intent.getStringExtra(EXTRA_LABEL)"));
+    ok("StopEstimate source documents the issue #1 rationale (estimate vs real position)",
+        stopSrc.contains("이슈 #1") && stopSrc.contains("시간 비율"));
+    ok("DelayNotice source documents measured average and ±min adjustments and the no-duplicate rule",
+        delaySrc.contains("RideAverage#averageMinutes") && delaySrc.contains("RideCountdown#adjustMs()")
+            && delaySrc.contains("일시정지 중에는"));
+
+    System.out.println("== v0.1.17 audit 3: existing contracts untouched (no new permission, dialog, channel or settings key)");
+    ok("no new settings key in AlightSettings", !read("src/dev/warage/nextstop/AlightSettings.java").contains("KEY_STOP"));
+    ok("notification ids unchanged (4301~4304)", service.contains("NOTI_FG = 4301")
+        && read("src/dev/warage/nextstop/AlightRunner.java").contains("NOTI_ALERT_ID = 4302")
+        && read("src/dev/warage/nextstop/AlightRunner.java").contains("NOTI_PRE_ID = 4303")
+        && read("src/dev/warage/nextstop/AlightRunner.java").contains("NOTI_TRANSFER_ID = 4304"));
+    ok("v0.1.16 behavior still holds for normal cases (preLabel settings, preAlertPlan 0 stops, TransferAlert candidates)",
+        AlightSettings.preLabel(RideCountdown.MODE_MINUTES, 5).equals("5분 전")
+            && AlightSettings.preAlertPlan(0, RideCountdown.MODE_STOPS, 2)[0] == RideCountdown.MODE_MINUTES
+            && TransferAlert.candidates(MetroData.line("1"), MetroData.line("1").indexOf("서면"), MetroData.line("1").indexOf("노포")).size() == 4);
+  }
+
+  private static void v0117Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.17.md");
+    final String apkSha = "6b5bd4a1cd4b6f00aa830703e9337a0a65ad56009e1e1b94a88c088aac9f9bb9";
+    final String apkBytes = "605,339";
+    final String checkCount = "4124 체크";
+
+    System.out.println("== v0.1.17 release hygiene: versionCode 27 / 0.1.17 / same 8 permissions / pure solid backgrounds");
+    ok("manifest is versionCode 27 · versionName 0.1.17 (and no stale 26)",
+        manifest.contains("android:versionCode=\"27\"") && manifest.contains("android:versionName=\"0.1.17\"")
+            && !manifest.contains("android:versionCode=\"26\""));
+    eq("AppUpdater.VERSION is 0.1.17 (User-Agent NextStop/0.1.17)", "0.1.17", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.17", "NextStop/0.1.17", AppUpdater.USER_AGENT);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
+        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.17 as newer than 0.1.16 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.16", "0.1.17") && AppUpdater.isNewer("0.1.16", "v0.1.17")
+            && !AppUpdater.isNewer("0.1.17", "0.1.17") && AppUpdater.compareVersions("0.1.17", "0.1.16") > 0);
+    ok("apkFileName(0.1.17) is NextStop-0.1.17.apk", "NextStop-0.1.17.apk".equals(AppUpdater.apkFileName("0.1.17")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.17 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK");
+    ok("CHANGELOG has a v0.1.17 section before v0.1.16",
+        changelog.indexOf("## v0.1.17 —") >= 0 && changelog.indexOf("## v0.1.17 —") < changelog.indexOf("## v0.1.16 —"));
+    ok("CHANGELOG v0.1.17 names versionCode 27, StopEstimate, DelayNotice, remainingStopsFor, the check count",
+        changelog.contains("versionCode 27") && changelog.contains("StopEstimate") && changelog.contains("DelayNotice")
+            && changelog.contains("remainingStopsFor") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.17.md names versionCode 27, v0.1.17, StopEstimate, DelayNotice, 8 permissions, the APK name, bytes and sha",
+        rel.contains("versionCode 27") && rel.contains("v0.1.17") && rel.contains("StopEstimate") && rel.contains("DelayNotice")
+            && rel.contains("8개") && rel.contains("NextStop-0.1.17.apk")
+            && rel.contains(apkSha) && rel.contains(apkBytes));
+    ok("all 6 concise READMEs link v0.1.17 release notes in the archive (ko 7 H2 · translations 3 H2)", allReadmesLink("0.1.17") && readmeH2ShapeOk());
+    ok("docs/releases/v0.1.17.md carries the v0.1.17 item tokens (versionCode 27, StopEstimate, DelayNotice)", releaseNoteHas("0.1.17", "versionCode 27", "StopEstimate", "DelayNotice"));
+    ok("all 6 concise READMEs keep the v0.1.16 release-notes link in the archive", allReadmesLink("0.1.16"));
+    ok("all 6 concise READMEs keep the structure (ko 7 H2 · translations 3 H2)", readmeH2ShapeOk());
+    ok("all 6 READMEs describe the v0.1.17 time-based stop estimate and changed ETA in their own language", readmeV0117InEachLanguage());
+    ok("docs/SOURCES.md §32 and docs/BENCHMARK.md §28 record v0.1.17",
+        read("docs/SOURCES.md").contains("## 32. v0.1.17") && read("docs/BENCHMARK.md").contains("## 28. v0.1.17"));
   }
 
   private static RideBook.Ride ride1() {

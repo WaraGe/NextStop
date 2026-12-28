@@ -1467,6 +1467,23 @@ public final class MainActivity extends Activity {
         card, "COUNTDOWN", tag(NextStopService.tripPaused() ? "일시정지" : "진행 중", R.color.op_primary, R.color.op_primary_container),
         NextStopService.tripLabel(), "도착하면 영상 일시정지 + 진동 + 알림 팝업이 동작합니다.");
 
+    // v0.1.17: 정체·지연(±분 보정 또는 실측 평균보다 긴 예상)이면 예상 도착 시각이 어떻게 바뀌었는지
+    // 카드 맨 위에서 먼저 보여 준다. 바뀐 것이 없으면 아무것도 붙이지 않고, 일시정지 중에는
+    // 예정 시각이 흐르지 않으므로(아래 일시정지 안내가 이미 있음) 중복해서 붙이지 않는다.
+    if (!NextStopService.tripPaused()) {
+      final RideBook.HistoryEntry delayRide = rideBook().pendingRide();
+      final int delayAvg = tripAverageMinutes(delayRide);
+      final long delayTotal = NextStopService.tripTotalMs();
+      final long delayAdjust = NextStopService.tripAdjustMs();
+      final String delayLine = DelayNotice.line(
+          System.currentTimeMillis(), NextStopService.tripRemainingMs(), delayTotal, delayAdjust,
+          delayAvg, TimeZone.getDefault());
+      if (!delayLine.isEmpty()) {
+        Views.callout(card, DelayNotice.late(delayTotal, delayAdjust, delayAvg) ? Views.Tone.WARNING : Views.Tone.INFO,
+            DelayNotice.TITLE, delayLine);
+      }
+    }
+
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.BOTTOM);
@@ -1553,7 +1570,7 @@ public final class MainActivity extends Activity {
       final List<TransferAlert.Candidate> transferPicks = TransferAlert.candidates(pendingRide);
       if (!transferPicks.isEmpty()) {
         final int transferTotalStops = NextStopService.tripTotalStops();
-        Views.caption(card, "환승역 알림 — 거치는 환승역을 고르면 1정거장 전에 한 번 알려 드립니다.");
+        Views.caption(card, "환승역 알림 — 거치는 환승역을 고르면 시간 기준 약 1정거장 전에 한 번 알려 드립니다.");
         LinearLayout transferRow = new LinearLayout(this);
         transferRow.setOrientation(LinearLayout.HORIZONTAL);
         transferRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1578,7 +1595,7 @@ public final class MainActivity extends Activity {
             postRender(150);
           });
           chip.setContentDescription(c.station + (c.transferText.isEmpty() ? "" : " (" + c.transferText + " 환승)")
-              + " — 1정거장 전 환승역 알림");
+              + " — 시간 기준 약 1정거장 전 환승역 알림");
           transferRow.addView(chip);
         }
         card.addView(scrollRow(transferRow), new LinearLayout.LayoutParams(-1, -2));
@@ -1618,7 +1635,8 @@ public final class MainActivity extends Activity {
     if (NextStopService.tripPaused()) {
       Views.callout(card, Views.Tone.WARNING, "일시정지됨", "재개를 누르면 남은 시간부터 이어서 셉니다.");
     }
-    Views.caption(card, "미리 알림: " + NextStopService.tripPreText() + " · 정거장 " + NextStopService.tripTotalStops() + "개 구간");
+    Views.caption(card, StopEstimate.cardPreLine(
+        NextStopService.tripPreMode(), NextStopService.tripPreValue(), NextStopService.tripTotalStops()));
     // v0.1.2: 이 구간에서 도착 알림이 소리·진동·무음 중 무엇으로 울리는지 한 줄로 표시한다.
     Views.caption(card, alertModeLine());
     // v0.1.3: 보정이 실제로 적용됐는지·얼마나 더해졌는지 한 줄로 보여 준다.
@@ -1673,10 +1691,22 @@ public final class MainActivity extends Activity {
   }
 
   private String remainLine() {
-    int stops = NextStopService.tripRemainingStops();
-    int total = NextStopService.tripTotalStops();
-    if (total > 0) return "남은 " + stops + "정거장";
-    return "남은 " + Math.max(1, (int) Math.ceil(NextStopService.tripRemainingMs() / 60000.0)) + "분";
+    // v0.1.17: 남은 정거장은 실시간 위치가 아니라 남은 시간 비율로 계산한 추정치라 '시간 기준 약 N정거장'으로 적는다.
+    return StopEstimate.remainingLabel(
+        NextStopService.tripRemainingMs(), NextStopService.tripTotalMs(), NextStopService.tripTotalStops());
+  }
+
+  /**
+   * v0.1.17: 진행 중인 탑승 구간의 실측 평균 분(같은 구간 표본 2회 이상일 때만, 없으면 0).
+   * 정체·지연 안내({@link DelayNotice})가 실측 평균과 ±분 보정을 함께 쓰도록 한다.
+   */
+  private int tripAverageMinutes(RideBook.HistoryEntry pendingRide) {
+    if (pendingRide == null || !pendingRide.subway()) return 0;
+    List<RideBook.HistoryEntry> hist = rideBook().history();
+    if (RideAverage.sampleCount(hist, pendingRide.lineId, pendingRide.from, pendingRide.to) < RideAverage.MIN_SAMPLES) {
+      return 0;
+    }
+    return RideAverage.averageMinutes(hist, pendingRide.lineId, pendingRide.from, pendingRide.to);
   }
 
   /** v0.0.2: 지금 시각 + 남은 시간 = 도착 예정 HH:MM. 일시정지 중에는 시각이 흐르지 않으므로 문구만 둔다. */
@@ -2109,7 +2139,8 @@ public final class MainActivity extends Activity {
     int mode = preMode();
     int value = preValue();
     int[] plan = AlightSettings.preAlertPlan(stops, minutes, mode, value);
-    String label = AlightSettings.preLabel(plan[0], plan[1]);
+    // v0.1.17: 정거장 전 미리 알림은 시간 비례 추정이라 '시간 기준 약 N정거장 전'으로 미리 보여 준다.
+    String label = StopEstimate.preAlertLabel(plan[0], plan[1], stops);
     if (plan[0] != mode || plan[1] != value) label += " (짧은 구간이라 자동 조정)";
     return label;
   }
@@ -2924,6 +2955,8 @@ public final class MainActivity extends Activity {
     }
     if (!r.fare.isEmpty()) Views.caption(parent, "요금: " + r.fare);
     if (!r.note.isEmpty()) Views.caption(parent, r.note);
+    // v0.1.17: 정거장 수를 모르면 미리 알림이 분 단위로 바뀜을 시작 전에 안내하고 바꿀 수 있게 한다.
+    buildUnknownStopsPreNotice(parent, r);
 
     LinearLayout btns = Views.actions(parent);
     Views.primaryButton(btns, "출발", () -> startBusTrip(r));
@@ -3027,9 +3060,44 @@ public final class MainActivity extends Activity {
       return;
     }
     Views.caption(card, r.note);
+    // v0.1.17: 정거장 수를 모르면 미리 알림이 분 단위로 바뀜을 시작 전에 안내하고 바꿀 수 있게 한다.
+    buildUnknownStopsPreNotice(card, r);
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "출발", () -> startBusTrip(r));
     Views.button(btns, "내 노선에 추가", () -> addCuratedRoute(r));
+  }
+
+  /**
+   * v0.1.17: 총 정거장 수를 모르는 노선(경유 정류장 미입력 버스 등)은 미리 알림 조건이 정거장 수가 아니라
+   * 분 단위로 바뀐다. [출발]을 누르기 전에 그 사실과 지금 적용될 분을 알리고, 여기서 분 단위로 바꿀 수 있게 한다.
+   */
+  private void buildUnknownStopsPreNotice(LinearLayout card, BusRoute r) {
+    if (r == null || r.stopsBetween() > 0) return;
+    int mode = preMode();
+    int value = r.alertBefore > 0 && mode == RideCountdown.MODE_STOPS ? r.alertBefore : preValue();
+    int[] plan = AlightSettings.preAlertPlan(r.stopsBetween(), r.estMinutes, mode, value);
+    final int minutes = plan[0] == RideCountdown.MODE_MINUTES ? plan[1] : 0;
+    Views.callout(card, Views.Tone.INFO, "정거장 수 미상 — 미리 알림은 분 단위",
+        StopEstimate.unknownStopsNotice(minutes));
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(0, dp(4), 0, dp(2));
+    final EditText minutesEdit = field("미리 알림 분 (1~30)", String.valueOf(minutes > 0 ? minutes : 2), InputType.TYPE_CLASS_NUMBER);
+    minutesEdit.setContentDescription("정거장 수 미상 노선의 미리 알림 분");
+    row.addView(minutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
+    Button save = smallButton("분 저장", true, () -> {
+      Integer parsed = AlightSettings.parsePreMinutes(minutesEdit.getText().toString());
+      if (parsed == null) {
+        toast("미리 알림은 1~30분 사이의 숫자로 입력하세요");
+        return;
+      }
+      setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
+    });
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+    lp.setMargins(dp(8), 0, 0, 0);
+    row.addView(save, lp);
+    card.addView(row, new LinearLayout.LayoutParams(-1, -2));
   }
 
   private void startBusTrip(BusRoute r) {
@@ -4100,7 +4168,7 @@ public final class MainActivity extends Activity {
       mlp.setMargins(dp(3), dp(6), dp(3), 0);
       card.addView(minEditRow, mlp);
     }
-    Views.caption(card, "구간 정거장 수를 모르는 노선(버스 등)은 분 단위 미리 알림으로 대신합니다.");
+    Views.caption(card, "정거장 전 미리 알림은 실시간 위치가 아니라 남은 시간 비례로 계산한 '시간 기준 약 N정거장 전'에 울립니다. 구간 정거장 수를 모르는 노선(버스 등)은 분 단위 미리 알림으로 바뀝니다.");
   }
 
   private void setPreAlert(int mode, int value) {

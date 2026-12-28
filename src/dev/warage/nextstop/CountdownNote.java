@@ -16,7 +16,9 @@ public final class CountdownNote {
 
   /** ms를 "N분" / "N분 M초" / "M초"로. 초 단위로 반올림하고 0이면 "0분". */
   public static String duration(long ms) {
-    long sec = Math.round(Math.abs(ms) / 1000.0);
+    // v0.1.17: Math.abs(Long.MIN_VALUE)는 음수로 넘쳐 "−153722867280912930분"을 만들 수 있었다.
+    // double 크기로 먼저 바꿔 어떤 long 입력에도 양수 크기를 유지한다.
+    long sec = Math.round(Math.abs((double) ms) / 1000.0);
     long m = sec / 60L;
     long s = sec % 60L;
     if (s == 0L) return m + "분";

@@ -7,6 +7,8 @@ import java.util.List;
 
 /**
  * v0.1.16: 탑승 중 카운트다운 카드의 "환승역 알림" 규칙 — 자체 벤치마크 발굴 반영.
+ * v0.1.17: 환승역 알림도 남은 시간 비례 추정 정거장({@link RideCountdown#remainingStops})을 기준으로
+ * 울리므로 카드 상태·토스트에 '시간 기준 약 N정거장'으로 밝힌다.
  *
  * <p>지하철종결자(Smarter Subway)의 "하차알람으로 환승역과 도착역을 놓치지 않아요"·"환승역/목적지역
  * 하차알람"에서 착안해, 승차역과 하차역 사이에 끼어 있는 환승역(예: 1호선 서면→노포의 연산·교대·동래)을
@@ -98,7 +100,7 @@ public final class TransferAlert {
   public static String setToast(String station) {
     String s = station == null ? "" : station.trim();
     if (s.isEmpty()) return "";
-    return "환승역 알림 설정 — " + s + " 1정거장 전에 알려 드립니다";
+    return "환승역 알림 설정 — " + s + " · 시간 기준 약 1정거장 전에 알려 드립니다";
   }
 
   /** 환승역 알림을 껐을 때의 토스트. */
@@ -125,8 +127,8 @@ public final class TransferAlert {
 
   /**
    * 카드 한 줄 상태: 울렸으면 {@code 환승역 알림 보냄 · 연산}, 아직이면
-   * {@code 환승역 알림: 연산 · 3정거장 남음}, 이미 그 역에 닿았으면 {@code 환승역 도착 · 연산}.
-   * 설정이 없으면 "".
+   * {@code 환승역 알림: 연산 · 시간 기준 약 3정거장 남음}, 이미 그 역에 닿았으면 {@code 환승역 도착 · 연산}.
+   * 남은 정거장은 시간 비례 추정이므로 v0.1.17부터 '시간 기준 약'을 붙인다. 설정이 없으면 "".
    */
   public static String status(String station, int stopsLeft, int remainingStops, boolean fired) {
     String s = station == null ? "" : station.trim();
@@ -134,6 +136,6 @@ public final class TransferAlert {
     if (fired) return "환승역 알림 보냄 · " + s;
     int toTransfer = remainingStops - (stopsLeft - 1);
     if (toTransfer <= 0) return "환승역 도착 · " + s;
-    return "환승역 알림: " + s + " · " + toTransfer + "정거장 남음";
+    return "환승역 알림: " + s + " · 시간 기준 약 " + toTransfer + "정거장 남음";
   }
 }
