@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- NextStop dark palette: pure neutral solid background (#0E1014). -->
+<!-- NextStop v0.1.19 dark palette: pure #000000 solid canvas, surface step #141414, 1dp hairlines
+     #262626 — 0% gradients. Monochrome inverted-ink accent (op_primary = near-white #F5F6F8). -->
 <resources>
-  <color name="op_background">#FF0E1014</color>
-  <color name="op_surface">#FF15181E</color>
-  <color name="op_surface_high">#FF1E232B</color>
-  <color name="op_outline">#FF333C48</color>
+  <color name="op_background">#FF000000</color>
+  <color name="op_surface">#FF141414</color>
+  <color name="op_surface_high">#FF1F1F1F</color>
+  <color name="op_outline">#FF262626</color>
   <color name="op_text">#FFE8EDF3</color>
   <color name="op_text_secondary">#FFB4BECC</color>
   <color name="op_text_muted">#FF8591A2</color>
-  <color name="op_primary">#FF8AB4F8</color>
-  <color name="op_on_primary">#FF0B1B33</color>
-  <color name="op_primary_container">#FF213656</color>
-  <color name="op_on_primary_container">#FFD6E3FF</color>
+  <color name="op_primary">#FFF5F6F8</color>
+  <color name="op_on_primary">#FF10161D</color>
+  <color name="op_primary_container">#FF262626</color>
+  <color name="op_on_primary_container">#FFF2F4F7</color>
   <color name="op_success">#FF5BD69A</color>
   <color name="op_success_container">#FF143426</color>
   <color name="op_danger">#FFFF8A80</color>
@@ -20,13 +21,16 @@
   <color name="op_warning">#FFF3C04F</color>
   <color name="op_warning_container">#FF3A2F12</color>
   <color name="op_scrim">#B3000000</color>
+  <!-- v0.1.19 crystal tab bar: selected tab ink is crisp solid (#FFFFFF), unselected 55% alpha. -->
+  <color name="op_tab_selected">#FFFFFFFF</color>
+  <color name="op_tab_unselected">#8CFFFFFF</color>
   <color name="icon_bg">#FF0E1014</color>
   <color name="icon_bg_classic">#FF0E1014</color>
   <color name="icon_bg_dark">#FF000000</color>
   <color name="icon_bg_light">#FFF5F6F8</color>
   <color name="icon_bg_subway">#FF16324F</color>
   <color name="icon_bg_bus">#FF3A2A1A</color>
-  <color name="op_choice_fill">#FF1B222C</color>
+  <color name="op_choice_fill">#FF1C1C1C</color>
   <color name="op_choice_stroke">#FF62748C</color>
   <color name="op_slider_track">#FF5F7087</color>
   <color name="op_slider_thumb_ring">#FF101419</color>

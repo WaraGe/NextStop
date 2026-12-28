@@ -132,6 +132,8 @@ public final class MainActivity extends Activity {
   // 활성 카운트다운 뷰(1초 갱신용)
   private TextView tripClockView;
   private TextView tripRemainView;
+  private TextView tripHeroSubView;
+  private TextView tripRemainDetailView;
   private TextView tripEtaView;
   private TextView tripGpsView;
   private ProgressBar tripProgress;
@@ -777,14 +779,16 @@ public final class MainActivity extends Activity {
     return v;
   }
 
-  /** 다이얼로그 안 선택 칩을 선택 상태에 맞춰 다시 칠한다(choiceChip과 같은 모양). */
+  /** 다이얼로그 안 선택 칩을 선택 상태에 맞춰 다시 칠한다(choiceChip과 같은 모양: 채움 강조 대신 테두리 강조). */
   private void styleDialogChip(TextView chip, boolean selected) {
     if (chip == null) return;
-    chip.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    chip.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text));
     GradientDrawable bg = new GradientDrawable();
     bg.setCornerRadius(dp(999));
-    bg.setColor(ink(selected ? R.color.op_primary : R.color.op_choice_fill));
-    bg.setStroke(Math.max(1, dp(1)), ink(selected ? R.color.op_primary : R.color.op_choice_stroke));
+    bg.setColor(ink(selected ? R.color.op_surface_high : R.color.op_choice_fill));
+    bg.setStroke(
+        selected ? dp(2) : Math.max(1, dp(1)),
+        ink(selected ? R.color.op_primary : R.color.op_choice_stroke));
     chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
     // v0.1.8: 다시 칠할 때 선택 상태와 TalkBack 설명도 같이 바꾼다 — 예전에는 노선 다이얼로그의
     // 지역 칩을 바꿔도 setSelected·contentDescription이 처음 선택에 머물러 TalkBack이 옛 선택을 읽었다.
@@ -1058,13 +1062,14 @@ public final class MainActivity extends Activity {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(dp(4), dp(16), dp(4), dp(10));
+    // v0.1.19: 8 / 16 / 24 spacing — section title 24 dp above, 8 dp internal, same left start line.
+    lp.setMargins(0, dp(UiSpec.SECTION_GAP), 0, dp(UiSpec.GROUP_GAP));
     TextView ov = new TextView(this);
     ov.setText(overline);
     ov.setTextSize(Views.LABEL);
     ov.setTypeface(Views.medium());
     ov.setLetterSpacing(0.12f);
-    ov.setTextColor(ink(R.color.op_primary));
+    ov.setTextColor(ink(R.color.op_text_secondary));
     box.addView(ov);
     TextView tt = new TextView(this);
     tt.setText(title);
@@ -1072,7 +1077,7 @@ public final class MainActivity extends Activity {
     tt.setTypeface(Views.medium());
     tt.setTextColor(ink(R.color.op_text));
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
-    tlp.setMargins(0, dp(2), 0, 0);
+    tlp.setMargins(0, dp(UiSpec.GROUP_GAP), 0, 0);
     box.addView(tt, tlp);
     if (summary != null && !summary.isEmpty()) {
       TextView ss = new TextView(this);
@@ -1081,7 +1086,7 @@ public final class MainActivity extends Activity {
       ss.setTextColor(ink(R.color.op_text_secondary));
       ss.setLineSpacing(0, 1.15f);
       LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-      slp.setMargins(0, dp(3), 0, 0);
+      slp.setMargins(0, dp(UiSpec.GROUP_GAP), 0, 0);
       box.addView(ss, slp);
     }
     page.addView(box, lp);
@@ -1098,28 +1103,29 @@ public final class MainActivity extends Activity {
   private LinearLayout chipRow() {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(0, dp(2), dp(4), dp(2));
+    row.setPadding(0, 0, 0, 0);
     return row;
   }
 
   private TextView choiceChip(String label, boolean selected, Runnable onClick) {
     TextView t = new TextView(this);
     t.setText(label);
-    // v0.1.12: 컴팩트 칩 — 13sp 글자(글꼴 배율 1.2배 상한), 좌우 14dp · 위아래 8dp 패딩, 최소 높이 36dp(예전 44dp).
+    // v0.1.19: 칩 터치 영역 48dp · 13sp 상한 · 좌우 16dp/위아래 8dp 패딩 · 선택은 채움 강조가 아닌
+    // 테두리 강조(강조색은 핵심 CTA 한 곳만).
     Views.cappedText(t, this, UiScale.CHIP_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     t.setTypeface(Views.medium());
-    t.setTextColor(ink(selected ? R.color.op_on_primary : R.color.op_text));
+    t.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text));
     GradientDrawable bg = new GradientDrawable();
     bg.setCornerRadius(dp(999));
     if (selected) {
-      bg.setColor(ink(R.color.op_primary));
-      bg.setStroke(dp(1), ink(R.color.op_primary));
+      bg.setColor(ink(R.color.op_surface_high));
+      bg.setStroke(dp(2), ink(R.color.op_primary));
     } else {
       bg.setColor(ink(R.color.op_choice_fill));
       bg.setStroke(Math.max(1, dp(1)), ink(R.color.op_choice_stroke));
     }
     t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), bg, null));
-    t.setPadding(dp(14), dp(8), dp(14), dp(8));
+    t.setPadding(dp(16), dp(8), dp(16), dp(8));
     t.setMinHeight(dp(UiScale.CHIP_MIN_HEIGHT_DP));
     t.setGravity(Gravity.CENTER);
     t.setClickable(true);
@@ -1141,14 +1147,14 @@ public final class MainActivity extends Activity {
     t.setTypeface(Views.medium());
     t.setTextColor(ink(fgRes));
     t.setBackground(Views.rounded(this, ink(bgRes), 999));
-    t.setPadding(dp(8), dp(3), dp(8), dp(3));
+    t.setPadding(dp(8), dp(8), dp(8), dp(8));
     t.setSingleLine(true);
     return t;
   }
 
   /**
-   * v0.1.12: 컴팩트 보조 필 버튼 — 13sp(글꼴 배율 1.2배 상한), 높이 36dp(예전 44dp), 좌우 패딩 12dp,
-   * 최소 폭 48dp. 줄 안에서 나란히 놓인 버튼 사이 간격은 8dp다.
+   * v0.1.19: 보조 필 버튼 — 13sp 상한, 48dp 터치 높이, 좌우 16dp 패딩, 최소 폭 48dp.
+   * 줄 안에서 나란히 놓인 버튼 사이 간격은 8dp다.
    */
   private Button smallButton(String label, boolean primary, Runnable action) {
     Button b = new Button(this);
@@ -1166,14 +1172,13 @@ public final class MainActivity extends Activity {
     b.setMinHeight(dp(UiScale.SMALL_BUTTON_HEIGHT_DP));
     b.setMinimumHeight(dp(UiScale.SMALL_BUTTON_HEIGHT_DP));
     b.setMinWidth(dp(UiScale.BUTTON_MIN_WIDTH_DP));
-    b.setPadding(dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6), dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6));
+    b.setPadding(dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(8), dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(8));
     b.setOnClickListener(v -> action.run());
     return b;
   }
 
   /**
-   * v0.1.12: 입력칸 — 14sp(예전 15sp, 글꼴 배율 1.2배 상한), 최소 높이 44dp(예전 48dp),
-   * 좌우 12dp · 위아래 10dp 패딩.
+   * v0.1.19: 입력칸 — 14sp 상한, 48dp 터치 높이, 좌우 16dp · 위아래 8dp 패딩, 동심원 8dp 모서리.
    */
   private EditText field(String hint, String value, int inputType) {
     EditText e = new EditText(this);
@@ -1183,7 +1188,7 @@ public final class MainActivity extends Activity {
     e.setTextColor(ink(R.color.op_text));
     e.setHintTextColor(ink(R.color.op_text_muted));
     e.setBackground(Views.rounded(this, ink(R.color.op_choice_fill), 12));
-    e.setPadding(dp(12), dp(10), dp(12), dp(10));
+    e.setPadding(dp(16), dp(8), dp(16), dp(8));
     e.setInputType(inputType);
     e.setSingleLine(true);
     e.setMinHeight(dp(UiScale.FIELD_MIN_HEIGHT_DP));
@@ -1204,6 +1209,8 @@ public final class MainActivity extends Activity {
     dockView = null;
     tripClockView = null;
     tripRemainView = null;
+    tripHeroSubView = null;
+    tripRemainDetailView = null;
     tripEtaView = null;
     tripGpsView = null;
     tripProgress = null;
@@ -1236,11 +1243,14 @@ public final class MainActivity extends Activity {
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
-    int navWidth = Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(40));
+    // v0.1.19: 바깥 28dp 캡슐 + 4dp 패딩 = 24dp 선택 알약(동심원) · 높이 64dp · 좌우 16dp 여백.
+    int navWidth = Math.min(dp(UiSpec.BAR_MAX_WIDTH),
+        Math.max(dp(UiSpec.BAR_MIN_WIDTH),
+            getResources().getDisplayMetrics().widthPixels - dp(UiSpec.BAR_MARGIN_H) * 2));
     FrameLayout.LayoutParams navLp = new FrameLayout.LayoutParams(navWidth, dp(Views.NAV_BAR_HEIGHT_DP));
     navLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
     navLp.bottomMargin = dp(Views.NAV_BAR_MARGIN_DP);
-    dockView = GlassDock.wrap(scroll, bottomNav(), 7);
+    dockView = GlassDock.wrap(scroll, bottomNav(), UiSpec.BAR_SHADOW_PAD);
     // v0.1.9: 페이지를 다시 그리는 동안 키보드가 떠 있었으면 새 독도 숨긴 채로 그린다.
     dockView.setVisibility(imeShowing ? View.GONE : View.VISIBLE);
     frame.addView(dockView, navLp);
@@ -1264,12 +1274,13 @@ public final class MainActivity extends Activity {
   private View topBar() {
     LinearLayout bar = new LinearLayout(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.setPadding(dp(16), dp(8), dp(6), dp(2));
+    // v0.1.19: 한 시작선 — 왼쪽 패딩을 페이지 여백(16/24dp)과 맞춘다.
+    bar.setPadding(dp(Views.wide(this) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW), dp(UiSpec.GROUP_GAP), dp(UiSpec.GROUP_GAP), dp(UiSpec.GROUP_GAP));
     ImageView logo = new ImageView(this);
     logo.setImageResource(logoRes(iconChoice));
     logo.setContentDescription("NextStop");
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(30));
-    lp.setMargins(0, 0, dp(10), 0);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(32), dp(32));
+    lp.setMargins(0, 0, dp(UiSpec.GROUP_GAP), 0);
     bar.addView(logo, lp);
     LinearLayout words = new LinearLayout(this);
     words.setOrientation(LinearLayout.VERTICAL);
@@ -1351,51 +1362,17 @@ public final class MainActivity extends Activity {
     render();
   }
 
+  /**
+   * v0.1.19: 하단 플로팅 캡슐 탭 바 — {@link LiquidGlassTabBar} 가 드래그 선택·1.07× 잡기 확대·스프링
+   * 스냅·햅틱을 맡고, 선택 알약은 캡슐 드로어블 안에서 24dp 동심원으로 그려진다. 탭 전후 위치는
+   * {@link #lastRenderedTabIndex} → 현재 탭으로 스프링 슬라이드된다.
+   */
   private View bottomNav() {
-    final int current = tabIndex(tab);
-    final LiquidGlassDrawable glass = LiquidGlassDrawable.capsule(this, lastRenderedTabIndex, TABS.length);
-    // v0.1.11: 탭 선택 표시 이동 시간도 설정 탭의 '애니메이션 속도'에 따른다(기준 200ms).
-    int dockSpeed = DockMotion.speedFrom(uiPrefs());
-    glass.setIndicator(current, TABS.length, animateIndicator, DockMotion.indicatorDurationMs(dockSpeed));
-    FrameLayout bar = new FrameLayout(this);
-    bar.setBackground(glass);
-    bar.setClipToPadding(false);
-    bar.setClipChildren(false);
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(dp(4), dp(4), dp(4), dp(4));
-    bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
     String[] labels = {"지하철", "버스", "연동·설정"};
-    for (int i = 0; i < TABS.length; i++) {
-      final String id = TABS[i];
-      final boolean selected = i == current;
-      LinearLayout cell = new LinearLayout(this);
-      cell.setOrientation(LinearLayout.VERTICAL);
-      cell.setGravity(Gravity.CENTER);
-      cell.setClickable(true);
-      cell.setFocusable(true);
-      cell.setContentDescription(labels[i] + (selected ? " 탭 (선택됨)" : " 탭"));
-      cell.setForeground(new RippleDrawable(ColorStateList.valueOf(ink(R.color.op_outline)), null, Views.rounded(this, 0xffffffff, 28)));
-      cell.setOnClickListener(v -> selectTab(id));
-      ImageView icon = new ImageView(this);
-      icon.setImageResource(TAB_ICONS[i]);
-      icon.setImageTintList(ColorStateList.valueOf(ink(selected ? R.color.op_primary : R.color.op_text_secondary)));
-      icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-      cell.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
-      TextView text = new TextView(this);
-      text.setText(labels[i]);
-      text.setTextSize(11);
-      text.setTypeface(Views.medium());
-      text.setSingleLine(true);
-      text.setEllipsize(TextUtils.TruncateAt.END);
-      text.setGravity(Gravity.CENTER);
-      text.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
-      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
-      tp.setMargins(0, dp(2), 0, 0);
-      cell.addView(text, tp);
-      row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
-    }
-    return bar;
+    int speed = DockMotion.speedFrom(uiPrefs());
+    return new LiquidGlassTabBar(
+        this, labels, TAB_ICONS, tabIndex(tab), lastRenderedTabIndex, animateIndicator, speed,
+        index -> selectTab(TABS[index]));
   }
 
   private void buildPage(LinearLayout page) {
@@ -1414,7 +1391,7 @@ public final class MainActivity extends Activity {
     TextView f = Views.caption(page, "NextStop" + (ver.isEmpty() ? "" : " " + ver) + " · 부산·양산 하차 알림 & 영상 일시정지 · WaraGe");
     f.setGravity(Gravity.CENTER_HORIZONTAL);
     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) f.getLayoutParams();
-    lp.setMargins(0, dp(14), 0, dp(26));
+    lp.setMargins(0, dp(16), 0, dp(24));
   }
 
   private String versionLabel() {
@@ -1431,14 +1408,16 @@ public final class MainActivity extends Activity {
   // ================================================================ TAB 1 — 지하철
 
   private void buildSubwayPage(LinearLayout page) {
-    Views.header(page, "지하철", "부산·양산 도시철도 7개 노선 · 166개 역. 빠른 시작으로 바로 출발하거나(최근·즐겨찾기 검색·필터), 역 목록에서 승차역과 하차역을 차례로 탭하세요.", null);
+    // v0.1.19: 장황한 설명문은 걷어 내고, 첫 화면은 히어로 카드 → 빠른 시작 → 역 선택 순으로 정리한다.
+    Views.header(page, "지하철", "부산·양산 도시철도", null);
 
     boolean active = NextStopService.tripActive();
-    section(page, "RIDE", active ? "하차 카운트다운" : "탑승 준비",
-        active ? "남은 시간·정거장 수·도착 예정 시각을 세며 미리 알림·하차 알림을 보냅니다." : "자주 타는 경로를 한 번에 시작하거나, 노선을 고르고 승차역 → 하차역을 탭한 뒤 [하차 알림 시작]을 누르세요.");
+    section(page, "RIDE", active ? "하차 카운트다운" : "탑승 준비", null);
     if (active) {
       buildActiveTripCard(page);
     } else {
+      // v0.1.19: 첫 화면 히어로 — 고른 구간을 크게 보여 주고 핵심 [출발] 버튼 하나만 둔다.
+      buildIdleHeroCard(page);
       // v0.0.2: 최근 탑승 · 즐겨찾기(고정) · 추천 프리셋을 RIDE 맨 위에 둔다(1탭 시작).
       // v0.1.14: 출퇴근/귀가 원탭 바로가기 한 줄을 맨 위에 두고, 최근 하차 알림 기록 카드를 아래에 둔다.
       buildCommuteBar(page);
@@ -1447,7 +1426,7 @@ public final class MainActivity extends Activity {
       buildTripHistoryCard(page);
     }
 
-    section(page, "LINE", "노선 선택", "노선을 탭하면 역 목록이 바뀝니다. 양산선과 2호선 양산중앙은 2026-12-31 개통 예정입니다.");
+    section(page, "LINE", "노선 선택", "양산선 · 2호선 양산중앙은 2026-12-31 개통 예정");
     buildLineChips(page);
     MetroData.Line line = MetroData.line(selectedLineId);
     if (line == null) {
@@ -1456,19 +1435,60 @@ public final class MainActivity extends Activity {
     }
     buildLineInfoCard(page, line);
 
-    section(page, "STATION", "역 선택 · " + line.shortName, "먼저 승차역을, 다음으로 하차역을 탭하세요. 같은 역을 다시 탭하면 선택이 풀립니다.");
+    section(page, "STATION", "역 선택 · " + line.shortName, null);
     buildSelectionCard(page, line);
     buildStationListCard(page, line);
   }
 
+  /**
+   * v0.1.19 첫 화면 히어로(탑승 전): 고른 구간을 초대형 숫자 자리에 크게 보여 주고, 도착 예정·걸리는
+   * 시간을 한 줄로, 심플한 1dp 구분선과 핵심 [출발] 버튼 하나만 둔다. 구간을 아직 고르지 않았으면
+   * "어디로 갈까요?"와 안내 한 줄만 보여 준다.
+   */
+  private void buildIdleHeroCard(LinearLayout page) {
+    LinearLayout card = Views.card(page);
+    MetroData.Line line = MetroData.line(selectedLineId);
+    if (line == null) {
+      line = MetroData.line("1");
+      selectedLineId = line.id;
+    }
+    boolean valid = boardIdx >= 0 && boardIdx < line.stations.length
+        && targetIdx >= 0 && targetIdx < line.stations.length;
+    MetroData.Trip trip = valid ? MetroData.trip(line, boardIdx, targetIdx) : null;
+    if (trip == null) valid = false;
+    String big = valid
+        ? line.stations[boardIdx].name + " → " + line.stations[targetIdx].name
+        : "어디로 갈까요?";
+    Views.overline(card, valid ? "NEXT TRIP · " + line.shortName : "NEXT STOP");
+    TextView hero = Views.heroNumber(card, big);
+    hero.setSingleLine(false);
+    hero.setMaxLines(2);
+    Views.caption(card, valid
+        ? "정거장 " + trip.stops + "개 · " + trip.estMinutes + "분 · " + etaForMinutes(trip.estMinutes)
+        : "아래에서 노선과 승차역 · 하차역을 고르세요");
+    View rule = new View(this);
+    rule.setBackgroundColor(ink(R.color.op_outline));
+    LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
+    ruleLp.setMargins(0, dp(UiSpec.GROUP_GAP), 0, dp(UiSpec.TWO));
+    card.addView(rule, ruleLp);
+    if (valid) {
+      final MetroData.Line fl = line;
+      final int fb = boardIdx;
+      final int ft = targetIdx;
+      LinearLayout btns = Views.actions(card);
+      Views.primaryButton(btns, "출발", () -> startSubwayTrip(fl, fb, ft));
+    }
+  }
+
   private void buildActiveTripCard(LinearLayout page) {
     LinearLayout card = Views.card(page);
-    Views.cardHeaderBadge(
-        card, "COUNTDOWN", tag(NextStopService.tripPaused() ? "일시정지" : "진행 중", R.color.op_primary, R.color.op_primary_container),
-        NextStopService.tripLabel(), "도착하면 영상 일시정지 + 진동 + 알림 팝업이 동작합니다.");
+    // v0.1.19: 첫 화면은 히어로 숫자 + 진행선 + 핵심 버튼만 남기고, 나머지 상세 안내·보정·공유는
+    // "자세히 보기" 안으로 접는다. 화면이 접혀 있어도 기능과 동작은 그대로다.
+    LinearLayout details = new LinearLayout(this);
+    details.setOrientation(LinearLayout.VERTICAL);
 
     // v0.1.17: 정체·지연(±분 보정 또는 실측 평균보다 긴 예상)이면 예상 도착 시각이 어떻게 바뀌었는지
-    // 카드 맨 위에서 먼저 보여 준다. 바뀐 것이 없으면 아무것도 붙이지 않고, 일시정지 중에는
+    // 자세히 보기 맨 위에서 먼저 보여 준다. 바뀐 것이 없으면 아무것도 붙이지 않고, 일시정지 중에는
     // 예정 시각이 흐르지 않으므로(아래 일시정지 안내가 이미 있음) 중복해서 붙이지 않는다.
     if (!NextStopService.tripPaused()) {
       final RideBook.HistoryEntry delayRide = rideBook().pendingRide();
@@ -1479,17 +1499,86 @@ public final class MainActivity extends Activity {
           System.currentTimeMillis(), NextStopService.tripRemainingMs(), delayTotal, delayAdjust,
           delayAvg, TimeZone.getDefault());
       if (!delayLine.isEmpty()) {
-        Views.callout(card, DelayNotice.late(delayTotal, delayAdjust, delayAvg) ? Views.Tone.WARNING : Views.Tone.INFO,
+        Views.callout(details, DelayNotice.late(delayTotal, delayAdjust, delayAvg) ? Views.Tone.WARNING : Views.Tone.INFO,
             DelayNotice.TITLE, delayLine);
       }
     }
 
+    // ---- HERO: 남은 정거장(또는 남은 분) 초대형 숫자 + 도착 예정 시각 + 심플한 진행선 ----
+    LinearLayout heroHead = new LinearLayout(this);
+    heroHead.setOrientation(LinearLayout.HORIZONTAL);
+    heroHead.setGravity(Gravity.CENTER_VERTICAL);
+    TextView heroLabel = new TextView(this);
+    heroLabel.setText(NextStopService.tripLabel());
+    heroLabel.setTextSize(Views.CAPTION);
+    heroLabel.setTypeface(Views.medium());
+    heroLabel.setTextColor(ink(R.color.op_text_secondary));
+    heroLabel.setSingleLine(true);
+    heroLabel.setEllipsize(TextUtils.TruncateAt.END);
+    heroHead.addView(heroLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+    heroHead.addView(tag(NextStopService.tripPaused() ? "일시정지" : "진행 중", R.color.op_primary, R.color.op_primary_container));
+    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+    hlp.setMargins(0, 0, 0, dp(UiSpec.GROUP_GAP));
+    card.addView(heroHead, hlp);
+
+    tripRemainView = Views.heroNumber(card, heroLine());
+    tripRemainView.setContentDescription(remainLine());
+
+    LinearLayout subRow = new LinearLayout(this);
+    subRow.setOrientation(LinearLayout.HORIZONTAL);
+    subRow.setGravity(Gravity.CENTER_VERTICAL);
+    tripEtaView = new TextView(this);
+    tripEtaView.setText(tripEtaText());
+    tripEtaView.setTextSize(Views.BODY);
+    tripEtaView.setTypeface(Views.medium());
+    tripEtaView.setTextColor(ink(R.color.op_text_secondary));
+    subRow.addView(tripEtaView, new LinearLayout.LayoutParams(-2, -2));
+    tripHeroSubView = new TextView(this);
+    tripHeroSubView.setText(StopEstimate.heroSubline(NextStopService.tripRemainingMs()));
+    tripHeroSubView.setTextSize(Views.BODY);
+    tripHeroSubView.setTypeface(Views.medium());
+    tripHeroSubView.setTextColor(ink(R.color.op_text_secondary));
+    LinearLayout.LayoutParams shlp = new LinearLayout.LayoutParams(-2, -2);
+    shlp.setMargins(dp(UiSpec.GROUP_GAP), 0, 0, 0);
+    subRow.addView(tripHeroSubView, shlp);
+    LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
+    subLp.setMargins(0, 0, 0, dp(UiSpec.TWO));
+    card.addView(subRow, subLp);
+
+    tripProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    tripProgress.setMax(1000);
+    tripProgress.setProgress(progressOf());
+    tripProgress.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    tripProgress.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(8));
+    plp.setMargins(0, 0, 0, dp(UiSpec.TWO));
+    card.addView(tripProgress, plp);
+
+    // ---- 핵심 원탭 버튼 1개(일시정지/재개) + 알림 취소 ----
+    LinearLayout btns = Views.actions(card);
+    if (NextStopService.tripPaused()) {
+      Views.primaryButton(btns, "재개", () -> {
+        NextStopService.resumeTrip(this);
+        postRender(200);
+      });
+    } else {
+      Views.primaryButton(btns, "일시정지", () -> {
+        NextStopService.pauseTrip(this);
+        postRender(200);
+      });
+    }
+    Views.dangerButton(btns, "알림 취소", () -> {
+      NextStopService.cancelTrip(this);
+      postRender(200);
+    });
+
+    // ---- 자세히 보기: 남은 시간 시계 · 추정/보정 · 실측 평균 · 환승역 · 공유 · 상태 한 줄 ----
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setGravity(Gravity.BOTTOM);
+    row.setGravity(Gravity.CENTER_VERTICAL);
     LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-    rlp.setMargins(0, dp(6), 0, dp(8));
-    card.addView(row, rlp);
+    rlp.setMargins(0, 0, 0, dp(UiSpec.GROUP_GAP));
+    details.addView(row, rlp);
 
     tripClockView = new TextView(this);
     tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
@@ -1497,39 +1586,17 @@ public final class MainActivity extends Activity {
     // 시계만 64sp로 커져 오른쪽 남은 정거장·도착 시각 줄을 밀어내지 않게 한다.
     Views.cappedText(tripClockView, this, UiScale.CLOCK_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     tripClockView.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    tripClockView.setFontFeatureSettings(UiSpec.TABULAR_FEATURES);
     tripClockView.setTextColor(ink(R.color.op_text));
     row.addView(tripClockView, new LinearLayout.LayoutParams(0, -2, 1f));
 
-    // v0.0.2: 오른쪽에 남은 정거장 수와 함께 실제 도착 예정 시각(HH:MM)을 보여 준다.
-    LinearLayout right = new LinearLayout(this);
-    right.setOrientation(LinearLayout.VERTICAL);
-    right.setGravity(Gravity.END);
-    tripRemainView = new TextView(this);
-    tripRemainView.setText(remainLine());
-    tripRemainView.setTextSize(Views.BODY);
-    tripRemainView.setTypeface(Views.medium());
-    tripRemainView.setTextColor(ink(R.color.op_primary));
-    tripRemainView.setGravity(Gravity.END);
-    right.addView(tripRemainView, new LinearLayout.LayoutParams(-2, -2));
-    tripEtaView = new TextView(this);
-    tripEtaView.setText(tripEtaText());
-    tripEtaView.setTextSize(Views.CAPTION);
-    tripEtaView.setTypeface(Views.medium());
-    tripEtaView.setTextColor(ink(R.color.op_text_secondary));
-    tripEtaView.setGravity(Gravity.END);
-    LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
-    elp.setMargins(0, dp(2), 0, 0);
-    right.addView(tripEtaView, elp);
-    row.addView(right, new LinearLayout.LayoutParams(-2, -2));
-
-    tripProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-    tripProgress.setMax(1000);
-    tripProgress.setProgress(progressOf());
-    tripProgress.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-    tripProgress.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
-    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(10));
-    plp.setMargins(0, 0, 0, dp(10));
-    card.addView(tripProgress, plp);
+    tripRemainDetailView = new TextView(this);
+    tripRemainDetailView.setText(remainLine());
+    tripRemainDetailView.setTextSize(Views.CAPTION);
+    tripRemainDetailView.setTypeface(Views.medium());
+    tripRemainDetailView.setTextColor(ink(R.color.op_text_secondary));
+    tripRemainDetailView.setGravity(Gravity.END);
+    row.addView(tripRemainDetailView, new LinearLayout.LayoutParams(-2, -2));
 
     // v0.1.15: 같은 구간 최근 하차 기록이 2회 이상 쌓였으면 실측 평균 소요 시간 제안 칩을 보여 준다.
     // 하차 기록(RideBook.HistoryEntry)은 최신순 최대 10건이고, 같은 노선·승차역·하차역(같은 방향)의
@@ -1546,7 +1613,7 @@ public final class MainActivity extends Activity {
         LinearLayout avgRow = new LinearLayout(this);
         avgRow.setOrientation(LinearLayout.HORIZONTAL);
         avgRow.setGravity(Gravity.CENTER_VERTICAL);
-        avgRow.setPadding(0, dp(4), dp(4), 0);
+        avgRow.setPadding(0, dp(8), dp(8), 0);
         Button applyAvg = smallButton(
             avgDelta == 0 ? RideAverage.appliedLabel(avgMinutes) : RideAverage.chipLabel(avgMinutes),
             avgDelta != 0, () -> {
@@ -1562,19 +1629,19 @@ public final class MainActivity extends Activity {
         applyAvg.setContentDescription("최근 " + avgCount + "회(신뢰도 " + RideAverage.reliability(avgCount)
             + ") 실측 평균 " + avgMinutes + "분으로 남은 시간 맞추기");
         avgRow.addView(applyAvg);
-        card.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));
+        details.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));
         // v0.1.16: 평균 소요시간과 함께 편차(최소~최대 범위)·표본 수·실측 신뢰도 배지를 한 줄로 보여 준다.
-        Views.caption(card, RideAverage.note(avgCount, avgMinutes, avgMinMs, avgMaxMs));
+        Views.caption(details, RideAverage.note(avgCount, avgMinutes, avgMinMs, avgMaxMs));
       }
       // v0.1.16: 환승역 알림 — 구간 안에 거치는 환승역(예: 연산·교대·동래)을 골라 1정거장 전에 한 번 알림.
       final List<TransferAlert.Candidate> transferPicks = TransferAlert.candidates(pendingRide);
       if (!transferPicks.isEmpty()) {
         final int transferTotalStops = NextStopService.tripTotalStops();
-        Views.caption(card, "환승역 알림 — 거치는 환승역을 고르면 시간 기준 약 1정거장 전에 한 번 알려 드립니다.");
+        Views.caption(details, "환승역 알림 — 거치는 환승역을 고르면 시간 기준 약 1정거장 전에 한 번 알려 드립니다.");
         LinearLayout transferRow = new LinearLayout(this);
         transferRow.setOrientation(LinearLayout.HORIZONTAL);
         transferRow.setGravity(Gravity.CENTER_VERTICAL);
-        transferRow.setPadding(0, dp(4), dp(4), 0);
+        transferRow.setPadding(0, dp(8), dp(8), 0);
         final String currentStation = NextStopService.transferStation();
         final int currentLeft = NextStopService.transferStopsLeft();
         boolean noneSelected = currentLeft <= 0;
@@ -1610,21 +1677,21 @@ public final class MainActivity extends Activity {
               + (c.stopsBefore == 1 ? " — 다음 역에 닿을 때 환승역 알림" : " — 시간 기준 약 1정거장 전 환승역 알림"));
           transferRow.addView(chip);
         }
-        card.addView(scrollRow(transferRow), new LinearLayout.LayoutParams(-1, -2));
+        details.addView(scrollRow(transferRow), new LinearLayout.LayoutParams(-1, -2));
         String transferStatus = TransferAlert.status(currentStation, currentLeft,
             NextStopService.tripRemainingStops(), NextStopService.transferAlertFired(), currentStopsBefore);
-        if (!transferStatus.isEmpty()) Views.caption(card, transferStatus);
+        if (!transferStatus.isEmpty()) Views.caption(details, transferStatus);
       }
     }
 
     // v0.1.15: 출발 지연 / 조기 도착에 맞춰 남은 시간을 −1분 / +1분 / +5분으로 실시간 미세 조정.
     // 가로 스크롤 안에 두어 360dp에서도 잘리지 않는다.
-    Views.caption(card, "출발이 늦어지거나 일찍 오면 남은 시간을 조정하세요(−1분 · +1분 · +5분).");
+    Views.caption(details, "출발이 늦어지거나 일찍 오면 남은 시간을 조정하세요(−1분 · +1분 · +5분).");
     LinearLayout adjustRow = new LinearLayout(this);
     adjustRow.setOrientation(LinearLayout.HORIZONTAL);
     adjustRow.setGravity(Gravity.CENTER_VERTICAL);
-    adjustRow.setPadding(0, dp(4), dp(4), 0);
-    card.addView(scrollRow(adjustRow), new LinearLayout.LayoutParams(-1, -2));
+    adjustRow.setPadding(0, dp(8), dp(8), 0);
+    details.addView(scrollRow(adjustRow), new LinearLayout.LayoutParams(-1, -2));
     final int[] deltas = {-1, 1, 5};
     for (int k = 0; k < deltas.length; k++) {
       final int delta = deltas[k];
@@ -1637,7 +1704,7 @@ public final class MainActivity extends Activity {
       adj.setContentDescription(delta > 0 ? Math.abs(delta) + "분 지연 보정" : Math.abs(delta) + "분 조기 도착 보정");
       if (k > 0) {
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
-        alp.setMargins(dp(6), 0, 0, 0);
+        alp.setMargins(dp(8), 0, 0, 0);
         adjustRow.addView(adj, alp);
       } else {
         adjustRow.addView(adj);
@@ -1645,20 +1712,20 @@ public final class MainActivity extends Activity {
     }
 
     if (NextStopService.tripPaused()) {
-      Views.callout(card, Views.Tone.WARNING, "일시정지됨", "재개를 누르면 남은 시간부터 이어서 셉니다.");
+      Views.callout(details, Views.Tone.WARNING, "일시정지됨", "재개를 누르면 남은 시간부터 이어서 셉니다.");
     }
-    Views.caption(card, StopEstimate.cardPreLine(
+    Views.caption(details, StopEstimate.cardPreLine(
         NextStopService.tripPreMode(), NextStopService.tripPreValue(), NextStopService.tripTotalStops()));
     // v0.1.2: 이 구간에서 도착 알림이 소리·진동·무음 중 무엇으로 울리는지 한 줄로 표시한다.
-    Views.caption(card, alertModeLine());
+    Views.caption(details, alertModeLine());
     // v0.1.3: 보정이 실제로 적용됐는지·얼마나 더해졌는지 한 줄로 보여 준다.
-    Views.caption(card, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));
+    Views.caption(details, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));
     // v0.1.15: 도착 예정 시각 공유용 한 줄 복사(카카오지하철·지하철종결자의 '도착시간 공유'에서 착안 —
     // 앱 SDK 없이 클립보드에 넣어 메신저에 붙여넣는다). 일시정지 중에는 예정 시각 대신 일시정지 중으로 적는다.
     LinearLayout shareRow = new LinearLayout(this);
     shareRow.setOrientation(LinearLayout.HORIZONTAL);
     shareRow.setGravity(Gravity.CENTER_VERTICAL);
-    shareRow.setPadding(0, dp(4), dp(4), 0);
+    shareRow.setPadding(0, dp(8), dp(8), 0);
     Button shareBtn = smallButton("도착 시각 복사", false, () -> {
       final boolean paused = NextStopService.tripPaused();
       final long remaining = NextStopService.tripRemainingMs();
@@ -1679,32 +1746,25 @@ public final class MainActivity extends Activity {
     });
     shareBtn.setContentDescription("도착 예정 시각을 메신저 공유용 한 줄로 복사");
     shareRow.addView(shareBtn);
-    card.addView(scrollRow(shareRow), new LinearLayout.LayoutParams(-1, -2));
+    details.addView(scrollRow(shareRow), new LinearLayout.LayoutParams(-1, -2));
     if (NextStopService.gpsListening()) {
-      tripGpsView = Views.caption(card, "GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
+      tripGpsView = Views.caption(details, "GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
     }
 
-    LinearLayout btns = Views.actions(card);
-    if (NextStopService.tripPaused()) {
-      Views.primaryButton(btns, "재개", () -> {
-        NextStopService.resumeTrip(this);
-        postRender(200);
-      });
-    } else {
-      Views.primaryButton(btns, "일시정지", () -> {
-        NextStopService.pauseTrip(this);
-        postRender(200);
-      });
-    }
-    Views.dangerButton(btns, "알림 취소", () -> {
-      NextStopService.cancelTrip(this);
-      postRender(200);
-    });
+    // 자세히 보기는 기본 접힘 — 필요할 때만 펼쳐 본다.
+    LinearLayout more = Views.disclosure(card, "자세히 보기", "trip_details", false);
+    more.addView(details, new LinearLayout.LayoutParams(-1, -2));
   }
 
   private String remainLine() {
     // v0.1.17: 남은 정거장은 실시간 위치가 아니라 남은 시간 비율로 계산한 추정치라 '시간 기준 약 N정거장'으로 적는다.
     return StopEstimate.remainingLabel(
+        NextStopService.tripRemainingMs(), NextStopService.tripTotalMs(), NextStopService.tripTotalStops());
+  }
+
+  /** v0.1.19 첫 화면 히어로 숫자: 남은 정거장(시간 기준 추정) 또는 남은 분, 도착이면 "곧 도착". */
+  private String heroLine() {
+    return StopEstimate.heroHeadline(
         NextStopService.tripRemainingMs(), NextStopService.tripTotalMs(), NextStopService.tripTotalStops());
   }
 
@@ -1791,7 +1851,7 @@ public final class MainActivity extends Activity {
       }));
     }
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-    slp.setMargins(0, dp(2), 0, dp(6));
+    slp.setMargins(0, dp(8), 0, dp(8));
     card.addView(scrollRow(scopeRow), slp);
 
     EditText quickSearch = field("빠른 시작 검색 (별칭·역)", quickQuery, InputType.TYPE_CLASS_TEXT);
@@ -1838,7 +1898,7 @@ public final class MainActivity extends Activity {
     if (picks.isEmpty()) return;
     LinearLayout card = Views.card(page);
     // 한 줄 컴팩트: 기본 카드(위 18dp·아래 20dp)보다 좁은 위아래 여백.
-    card.setPadding(dp(20), dp(10), dp(20), dp(10));
+    card.setPadding(dp(24), dp(8), dp(24), dp(8));
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1853,7 +1913,7 @@ public final class MainActivity extends Activity {
     LinearLayout btns = new LinearLayout(this);
     btns.setOrientation(LinearLayout.HORIZONTAL);
     btns.setGravity(Gravity.CENTER_VERTICAL);
-    btns.setPadding(dp(10), 0, dp(4), 0);
+    btns.setPadding(dp(8), 0, dp(8), 0);
     for (int i = 0; i < picks.size(); i++) {
       final RideBook.Ride ride = picks.get(i);
       final MetroData.Line line = ride.line();
@@ -1919,7 +1979,7 @@ public final class MainActivity extends Activity {
   private void addHistoryRow(LinearLayout card, final int index, final RideBook.HistoryEntry e, long now, TimeZone tz) {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(0, dp(6), 0, dp(2));
+    box.setPadding(0, dp(8), 0, dp(8));
     final String desc = HistoryText.describe(index, e, now, tz);
     // v0.1.16: 이 기록이 평소(같은 구간 실측 평균)보다 얼마나 다른지·신뢰도 배지. 표본 1회 이하면 빈 문자열.
     final String badge = RideAverage.entryBadge(e, rideBook().history());
@@ -2005,7 +2065,7 @@ public final class MainActivity extends Activity {
 
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(0, dp(6), 0, dp(4));
+    box.setPadding(0, dp(8), 0, dp(8));
     card.addView(box, new LinearLayout.LayoutParams(-1, -2));
 
     TextView title = new TextView(this);
@@ -2028,7 +2088,7 @@ public final class MainActivity extends Activity {
     LinearLayout btns = new LinearLayout(this);
     btns.setOrientation(LinearLayout.HORIZONTAL);
     btns.setGravity(Gravity.CENTER_VERTICAL);
-    btns.setPadding(0, dp(4), 0, 0);
+    btns.setPadding(0, dp(8), 0, 0);
     // v0.0.3: 360dp 창·큰 글꼴에서도 세 버튼이 잘리지 않게 가로 스크롤 안에 둔다.
     box.addView(scrollRow(btns), new LinearLayout.LayoutParams(-1, -2));
 
@@ -2083,13 +2143,13 @@ public final class MainActivity extends Activity {
     box.addView(title);
 
     LinearLayout body = new LinearLayout(this);
-    body.setPadding(0, dp(4), 0, dp(4));
+    body.setPadding(0, dp(8), 0, dp(8));
     dialogScrollBody(box, body);
     final String current = rideBook().alias(line.id, ride.from, ride.to);
     dialogCaption(body, ride.title() + " · " + line.shortName);
     final EditText input = trackDialogField(field("예: 출근길 (비우면 지워짐)", current, InputType.TYPE_CLASS_TEXT));
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
-    ilp.setMargins(0, dp(10), 0, 0);
+    ilp.setMargins(0, dp(8), 0, 0);
     body.addView(input, ilp);
     dialogCaption(body, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
 
@@ -2178,7 +2238,7 @@ public final class MainActivity extends Activity {
   private void buildLineInfoCard(LinearLayout page, MetroData.Line line) {
     LinearLayout card = Views.card(page);
     LinearLayout.LayoutParams cp = (LinearLayout.LayoutParams) card.getLayoutParams();
-    cp.setMargins(0, dp(10), 0, dp(18));
+    cp.setMargins(0, dp(8), 0, dp(16));
     Views.cardHeaderBadge(card, "LINE · " + line.shortName, tag(line.stations.length + "개 역", R.color.op_primary, R.color.op_primary_container),
         line.name, line.range + " · " + (line.yangsanCount() > 0 ? "양산 " + line.yangsanCount() + "개 역 포함" : "부산 구간"));
     if (line.openingSoon()) {
@@ -2220,11 +2280,11 @@ public final class MainActivity extends Activity {
     Views.title(card, from.name + " → " + to.name);
     String detail = "정거장 " + trip.stops + "개 · " + String.format(Locale.US, "%.1f", trip.km) + "km · 예상 " + trip.estMinutes + "분 · " + etaForMinutes(trip.estMinutes);
     Views.body(card, detail);
-    Views.caption(card, "예상 시간은 " + line.shortName + " 평균 " + MetroData.speedText(line) + "km/분 기준 근사치이며 환승·대기 시간은 포함하지 않습니다. 미리 알림: " + effectivePreLabel(trip.stops, trip.estMinutes));
     String transferNote = MetroData.transferNote(line, boardIdx, targetIdx);
     if (!transferNote.isEmpty()) Views.caption(card, transferNote);
     LinearLayout btns = Views.actions(card);
-    Views.primaryButton(btns, "하차 알림 시작", () -> startSubwayTrip(line, boardIdx, targetIdx));
+    // v0.1.19: 채움 강조 CTA는 첫 화면 히어로의 [출발] 한 곳만 — 여기는 같은 동작의 보조 버튼으로 둔다.
+    Views.button(btns, "하차 알림 시작", () -> startSubwayTrip(line, boardIdx, targetIdx));
     Views.button(btns, "↔ 출발·도착 바꾸기", () -> {
       int tmp = boardIdx;
       boardIdx = targetIdx;
@@ -2236,6 +2296,10 @@ public final class MainActivity extends Activity {
       targetIdx = -1;
       render();
     });
+    // 장황한 예상 시간 설명은 접어 둔다.
+    LinearLayout more = Views.disclosure(card, "예상 시간 안내", "trip_estimate", false);
+    Views.caption(more, "예상 시간은 " + line.shortName + " 평균 " + MetroData.speedText(line) + "km/분 기준 근사치이며 환승·대기 시간은 포함하지 않습니다. 미리 알림: " + effectivePreLabel(trip.stops, trip.estMinutes));
+    Views.caption(more, "미리 알림은 시간 비율로 계산한 추정 정거장 수를 기준으로 합니다(실시간 열차 위치가 아닙니다).");
   }
 
   private void buildStationListCard(LinearLayout page, MetroData.Line line) {
@@ -2265,7 +2329,7 @@ public final class MainActivity extends Activity {
       }
     });
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-    slp.setMargins(0, 0, 0, dp(10));
+    slp.setMargins(0, 0, 0, dp(8));
     card.addView(stationSearchEdit, slp);
 
     stationListBox = new LinearLayout(this);
@@ -2307,7 +2371,7 @@ public final class MainActivity extends Activity {
     v.setBackgroundColor(ink(R.color.op_outline));
     v.setAlpha(0.55f);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
-    lp.setMargins(dp(10), 0, dp(10), 0);
+    lp.setMargins(dp(8), 0, dp(8), 0);
     v.setLayoutParams(lp);
     return v;
   }
@@ -2319,10 +2383,10 @@ public final class MainActivity extends Activity {
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setMinimumHeight(dp(56));
-    row.setPadding(dp(10), dp(8), dp(10), dp(8));
+    row.setPadding(dp(8), dp(8), dp(8), dp(8));
     if (isBoard || isTarget) {
       GradientDrawable bg = new GradientDrawable();
-      bg.setCornerRadius(dp(14));
+      bg.setCornerRadius(dp(16));
       bg.setColor(ink(isBoard ? R.color.op_primary_container : R.color.op_success_container));
       bg.setStroke(dp(2), ink(R.color.op_primary));
       row.setBackground(bg);
@@ -2333,8 +2397,8 @@ public final class MainActivity extends Activity {
     no.setTextSize(12);
     no.setTypeface(Typeface.MONOSPACE);
     no.setTextColor(ink(R.color.op_text_muted));
-    no.setMinWidth(dp(46));
-    no.setMaxWidth(dp(52));
+    no.setMinWidth(dp(48));
+    no.setMaxWidth(dp(56));
     row.addView(no);
 
     LinearLayout words = new LinearLayout(this);
@@ -2355,7 +2419,7 @@ public final class MainActivity extends Activity {
       words.addView(tr, new LinearLayout.LayoutParams(-1, -2));
     }
     LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, -2, 1f);
-    wlp.setMargins(dp(4), 0, dp(8), 0);
+    wlp.setMargins(dp(8), 0, dp(8), 0);
     row.addView(words, wlp);
 
     LinearLayout tags = new LinearLayout(this);
@@ -2365,7 +2429,7 @@ public final class MainActivity extends Activity {
     if (s.openingSoon()) {
       TextView st = tag("개통 예정", R.color.op_warning, R.color.op_warning_container);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-      lp.setMargins(dp(4), 0, 0, 0);
+      lp.setMargins(dp(8), 0, 0, 0);
       tags.addView(st, lp);
     }
     if (isBoard) tags.addView(marginLeft(tag("승차", R.color.op_on_primary, R.color.op_primary)));
@@ -2380,8 +2444,8 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(54));
-    row.setPadding(dp(10), dp(8), dp(10), dp(8));
+    row.setMinimumHeight(dp(56));
+    row.setPadding(dp(8), dp(8), dp(8), dp(8));
     LinearLayout words = new LinearLayout(this);
     words.setOrientation(LinearLayout.VERTICAL);
     TextView name = new TextView(this);
@@ -2410,7 +2474,7 @@ public final class MainActivity extends Activity {
 
   private View marginLeft(View v) {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-    lp.setMargins(dp(4), 0, 0, 0);
+    lp.setMargins(dp(8), 0, 0, 0);
     v.setLayoutParams(lp);
     return v;
   }
@@ -2453,7 +2517,12 @@ public final class MainActivity extends Activity {
         return;
       }
       if (tripClockView != null) tripClockView.setText(NextStopService.formatClock(NextStopService.tripRemainingMs()));
-      if (tripRemainView != null) tripRemainView.setText(remainLine());
+      if (tripRemainView != null) {
+        tripRemainView.setText(heroLine());
+        tripRemainView.setContentDescription(remainLine());
+      }
+      if (tripHeroSubView != null) tripHeroSubView.setText(StopEstimate.heroSubline(NextStopService.tripRemainingMs()));
+      if (tripRemainDetailView != null) tripRemainDetailView.setText(remainLine());
       if (tripEtaView != null) tripEtaView.setText(tripEtaText());
       if (tripProgress != null) tripProgress.setProgress(progressOf());
       if (tripGpsView != null) tripGpsView.setText("GPS: " + (NextStopService.gpsFixText().isEmpty() ? "위치 받는 중…" : NextStopService.gpsFixText()));
@@ -2464,13 +2533,14 @@ public final class MainActivity extends Activity {
   // ================================================================ TAB 2 — 버스
 
   private void buildBusPage(LinearLayout page) {
-    Views.header(page, "버스", "부산·양산 시내버스와 노포 출발 시외버스. 대표 노선은 2026-12-26 공개 자료로 확인한 예시이며 내 노선으로 저장·수정할 수 있습니다.", null);
+    // v0.1.19: 장황한 설명문을 걷어 내고 짧은 제목·리스트 중심으로 정리한다.
+    Views.header(page, "버스", "부산·양산 시내버스 · 시외버스", null);
 
-    section(page, "MY ROUTES", "내 노선", "자주 타는 노선을 저장해 두고 한 번에 카운트다운을 시작하세요. 노선 번호·정류장으로 빠르게 검색하고, 즐겨찾기·별칭과 함께 JSON으로 백업·복원할 수 있습니다.");
+    section(page, "MY ROUTES", "내 노선", null);
     buildSavedRoutesCard(page);
     buildBackupCard(page);
 
-    section(page, "CURATED", "대표 노선 (검증된 예시)", "지역 칩과 검색으로 골라 보세요. 왕복 시내버스는 [↔ 반대]로 반대 방향도 바로 출발합니다. 요금·시간표는 바뀔 수 있으니 탑승 전 공식 안내를 확인하세요.");
+    section(page, "CURATED", "대표 노선", null);
     buildBusFilterChips(page);
     // v0.0.3: 부산↔양산 버스 노선을 번호·정류장 이름으로 바로 찾는다. 입력 중에는 목록만 다시 그린다.
     EditText routeSearch = field("노선 번호·정류장 검색 (예: 17, 노포, 통도사)", busQuery, InputType.TYPE_CLASS_TEXT);
@@ -2484,14 +2554,14 @@ public final class MainActivity extends Activity {
       }
     });
     LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
-    qlp.setMargins(0, dp(2), 0, dp(8));
+    qlp.setMargins(0, dp(8), 0, dp(8));
     page.addView(routeSearch, qlp);
     busListBox = new LinearLayout(this);
     busListBox.setOrientation(LinearLayout.VERTICAL);
     page.addView(busListBox, new LinearLayout.LayoutParams(-1, -2));
     renderBusList();
 
-    section(page, "REALTIME API", "실시간 도착정보 API (공공데이터포털 · 선택)", "인증키는 이 기기의 앱 저장소에만 보관합니다. v0.0.1은 키 보관 훅만 제공하며 실시간 조회는 아직 연동하지 않았습니다.");
+    section(page, "REALTIME API", "실시간 도착정보 API (선택)", null);
     buildApiCard(page);
   }
 
@@ -2543,7 +2613,7 @@ public final class MainActivity extends Activity {
         }
       });
       LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
-      qlp.setMargins(0, dp(4), 0, dp(8));
+      qlp.setMargins(0, dp(8), 0, dp(8));
       card.addView(savedSearch, qlp);
       savedRoutesBox = new LinearLayout(this);
       savedRoutesBox.setOrientation(LinearLayout.VERTICAL);
@@ -2874,7 +2944,7 @@ public final class MainActivity extends Activity {
       }
     }
     LinearLayout body = new LinearLayout(this);
-    body.setPadding(0, dp(4), 0, dp(4));
+    body.setPadding(0, dp(8), 0, dp(8));
     dialogScrollBody(box, body);
     if (clipNote != null) dialogCaption(body, clipNote);
 
@@ -2896,7 +2966,7 @@ public final class MainActivity extends Activity {
     sizeDialogText(error, UiScale.DIALOG_ERROR_SP);
     error.setTextColor(ink(R.color.op_danger));
     trackDialogText(error, R.color.op_danger);
-    error.setPadding(0, dp(6), 0, 0);
+    error.setPadding(0, dp(8), 0, 0);
     error.setVisibility(View.GONE);
     box.addView(error);
 
@@ -3025,7 +3095,7 @@ public final class MainActivity extends Activity {
     title.setTextSize(Views.BODY + 1);
     title.setTypeface(Views.medium());
     title.setTextColor(ink(R.color.op_text));
-    title.setPadding(0, dp(4), 0, dp(2));
+    title.setPadding(0, dp(8), 0, dp(8));
     row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
     if (r.canReverse()) {
       Button rev = smallButton("↔ 반대", false, () -> startBusTrip(r.reversed()));
@@ -3052,7 +3122,7 @@ public final class MainActivity extends Activity {
     page.addView(scrollRow(row), new LinearLayout.LayoutParams(-1, -2));
     TextView c = Views.caption(page, "검증일 " + BusData.VERIFIED_ON + " · 운행 시각·요금은 바뀔 수 있습니다.");
     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) c.getLayoutParams();
-    lp.setMargins(dp(4), dp(4), dp(4), dp(12));
+    lp.setMargins(dp(8), dp(8), dp(8), dp(16));
   }
 
   private void buildCuratedRouteCard(LinearLayout page, BusRoute r) {
@@ -3094,7 +3164,7 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(4), 0, dp(2));
+    row.setPadding(0, dp(8), 0, dp(8));
     final EditText minutesEdit = field("미리 알림 분 (1~30)", String.valueOf(minutes > 0 ? minutes : 2), InputType.TYPE_CLASS_NUMBER);
     minutesEdit.setContentDescription("정거장 수 미상 노선의 미리 알림 분");
     row.addView(minutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -3155,12 +3225,12 @@ public final class MainActivity extends Activity {
     box.addView(title);
 
     LinearLayout form = new LinearLayout(this);
-    form.setPadding(0, dp(8), 0, dp(4));
+    form.setPadding(0, dp(8), 0, dp(8));
     dialogScrollBody(box, form);
 
     final LinearLayout regionRow = new LinearLayout(this);
     regionRow.setOrientation(LinearLayout.HORIZONTAL);
-    form.addView(trackDialogText(label("지역"), R.color.op_text_secondary), formLp(dp(6)));
+    form.addView(trackDialogText(label("지역"), R.color.op_text_secondary), formLp(dp(8)));
     form.addView(regionRow, new LinearLayout.LayoutParams(-1, -2));
     final TextView[] cells = new TextView[BusRoute.REGIONS.length];
     for (int i = 0; i < BusRoute.REGIONS.length; i++) {
@@ -3198,7 +3268,7 @@ public final class MainActivity extends Activity {
     sizeDialogText(error, UiScale.DIALOG_ERROR_SP);
     error.setTextColor(ink(R.color.op_danger));
     trackDialogText(error, R.color.op_danger);
-    error.setPadding(0, dp(6), 0, 0);
+    error.setPadding(0, dp(8), 0, 0);
     error.setVisibility(View.GONE);
     box.addView(error);
 
@@ -3290,7 +3360,7 @@ public final class MainActivity extends Activity {
 
   private LinearLayout.LayoutParams formLp(int top) {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, dp(top), 0, dp(2));
+    lp.setMargins(0, dp(top), 0, dp(8));
     return lp;
   }
 
@@ -3335,7 +3405,7 @@ public final class MainActivity extends Activity {
     card.addView(Views.statusRow(card, "API 키 상태", set, set ? "저장됨 · " + AlightSettings.maskKey(saved) : "미설정"), new LinearLayout.LayoutParams(-1, -2));
     apiKeyEdit = field("서비스 키 입력 (data.go.kr)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, dp(8), 0, dp(6));
+    lp.setMargins(0, dp(8), 0, dp(8));
     card.addView(apiKeyEdit, lp);
     LinearLayout btns = Views.actions(card);
     Views.primaryButton(btns, "키 저장", () -> {
@@ -3554,7 +3624,7 @@ public final class MainActivity extends Activity {
     badge.setEllipsize(TextUtils.TruncateAt.END);
     badge.setContentDescription("앱 요약 배지: " + badgeText);
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-    blp.setMargins(0, dp(2), 0, dp(8));
+    blp.setMargins(0, dp(8), 0, dp(8));
     card.addView(badge, blp);
     card.addView(Views.statusRow(card, "버전", true, versionBadge()), new LinearLayout.LayoutParams(-1, -2));
     card.addView(Views.statusRow(card, "권한", true, perms + "개 · 저장소 권한 없음"), new LinearLayout.LayoutParams(-1, -2));
@@ -3701,7 +3771,7 @@ public final class MainActivity extends Activity {
 
     Views.divider(card);
     TextView hl = Views.heading(card, "포트");
-    hl.setPadding(0, 0, 0, dp(4));
+    hl.setPadding(0, 0, 0, dp(8));
     LinearLayout portRow = new LinearLayout(this);
     portRow.setOrientation(LinearLayout.HORIZONTAL);
     portRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -3761,7 +3831,7 @@ public final class MainActivity extends Activity {
     LinearLayout labelRow = new LinearLayout(this);
     labelRow.setOrientation(LinearLayout.VERTICAL);
     TextView hl = Views.heading(labelRow, "하차 지점 이름 (label)");
-    hl.setPadding(0, 0, 0, dp(4));
+    hl.setPadding(0, 0, 0, dp(8));
     triggerLabelEdit = field("예: 양산 시외버스터미널", triggerLabel, InputType.TYPE_CLASS_TEXT);
     triggerLabelEdit.addTextChangedListener(new TextWatcher() {
       @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -3774,13 +3844,13 @@ public final class MainActivity extends Activity {
     });
     labelRow.addView(triggerLabelEdit, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(-1, -2);
-    lrp.setMargins(0, 0, 0, dp(10));
+    lrp.setMargins(0, 0, 0, dp(8));
     card.addView(labelRow, lrp);
 
     // v0.0.7: iPhone 단축어 자동화 URL 도우미 — 하차 지점 빠른 선택 + 미리 알림 선택으로 완성된 웹훅
     // URL(…&pre=1 또는 …&preMin=3)을 미리 보고 [URL 복사]로 복사한다.
     TextView sh = Views.heading(card, "단축어 URL 도우미");
-    sh.setPadding(0, 0, 0, dp(2));
+    sh.setPadding(0, 0, 0, dp(8));
     Views.caption(card, "최근·즐겨찾기 구간이나 저장한 버스 노선의 하차 지점을 누르면 라벨이 채워집니다. 미리 알림을 고르면 아래 [URL 복사]가 &pre= / &preMin=까지 포함한 완성 URL을 담습니다.");
     List<String> labelPicks = shortcutLabelPicks();
     if (!labelPicks.isEmpty()) {
@@ -3793,11 +3863,11 @@ public final class MainActivity extends Activity {
         }));
       }
       LinearLayout.LayoutParams prlp = new LinearLayout.LayoutParams(-1, -2);
-      prlp.setMargins(0, dp(4), 0, dp(2));
+      prlp.setMargins(0, dp(8), 0, dp(8));
       card.addView(scrollRow(pickRow), prlp);
     }
     TextView preHl = Views.heading(card, "미리 알림 포함");
-    preHl.setPadding(0, dp(6), 0, dp(2));
+    preHl.setPadding(0, dp(8), 0, dp(8));
     LinearLayout preRow = chipRow();
     for (int i = 0; i < UrlBuilder.PRE_OPTION_STOPS.length; i++) {
       final int idx = i;
@@ -3826,7 +3896,7 @@ public final class MainActivity extends Activity {
 
     Views.divider(card);
     TextView tl = Views.heading(card, "비밀 토큰");
-    tl.setPadding(0, 0, 0, dp(4));
+    tl.setPadding(0, 0, 0, dp(8));
     // v0.1.11: 토큰은 기본으로 가려서 표시하고, [토큰 보기]를 눌렀을 때만 펼친다(안전 복사는 언제나 전체 값).
     TextView tokenView = new TextView(this);
     tokenView.setText(tokenVisible ? token : SecretMask.maskSecret(token));
@@ -3835,7 +3905,7 @@ public final class MainActivity extends Activity {
     tokenView.setTextIsSelectable(tokenVisible);
     tokenView.setTextColor(ink(R.color.op_text_secondary));
     tokenView.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 10));
-    tokenView.setPadding(dp(12), dp(10), dp(12), dp(10));
+    tokenView.setPadding(dp(16), dp(8), dp(16), dp(8));
     tokenView.setContentDescription(tokenVisible ? "비밀 토큰 표시 중" : "비밀 토큰 가림 — 보려면 토큰 보기");
     card.addView(tokenView, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout tokRow = Views.actions(card);
@@ -3910,7 +3980,7 @@ public final class MainActivity extends Activity {
       LinearLayout row = new LinearLayout(this);
       row.setOrientation(LinearLayout.HORIZONTAL);
       row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(0, dp(4), 0, dp(4));
+      row.setPadding(0, dp(8), 0, dp(8));
       TextView tv = new TextView(this);
       // v0.1.11: 표시용 URL은 토큰 질의 값만 가운데를 가린다(복사 버튼은 전체 URL을 담는다).
       tv.setText(tokenVisible ? url : SecretMask.maskUrl(url));
@@ -4029,7 +4099,7 @@ public final class MainActivity extends Activity {
       t.setTextSize(Views.BODY);
       t.setTextColor(ink(R.color.op_text));
       t.setLineSpacing(0, 1.18f);
-      t.setPadding(0, dp(6), 0, 0);
+      t.setPadding(0, dp(8), 0, 0);
       card.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
     // v0.0.9: 단계만으로는 URL이 어떻게 완성되는지 보이지 않아 실제 예시를 짧게 덧붙인다.
@@ -4037,7 +4107,7 @@ public final class MainActivity extends Activity {
         + "…/alight?token=<토큰>&label=%EB%85%B8%ED%8F%AC%EC%97%AD&pre=1 처럼 한글 라벨을 인코딩하고 "
         + "&pre=1(또는 &preMin=3)을 붙인 완성 URL을 보여 줍니다. 미리 알림이 '없음'이면 &pre 파라미터는 붙지 않습니다.");
     LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
-    clp.setMargins(0, dp(10), 0, 0);
+    clp.setMargins(0, dp(8), 0, 0);
     LinearLayout callout = Views.callout(card, Views.Tone.INFO, "연결 조건",
         "iPhone과 이 기기가 같은 Wi-Fi 또는 iPhone 핫스팟에 연결되어 있어야 합니다. OPPO Pad Mini(OPD2515)는 GPS가 없어서 iPhone 위치 트리거가 더 확실합니다.");
     callout.setLayoutParams(clp);
@@ -4128,7 +4198,7 @@ public final class MainActivity extends Activity {
     // v0.0.4: 도착 진동 패턴 선택(기본 · 강하게 · 길게 · 짧게). 2×2 격자로 360dp에서도 잘리지 않는다.
     Views.divider(card);
     TextView vl = Views.heading(card, "도착 진동 패턴");
-    vl.setPadding(0, 0, 0, dp(2));
+    vl.setPadding(0, 0, 0, dp(8));
     final String vibId =
         VibrationChoice.normalize(
             stringSetting(AlightSettings.KEY_VIBRATE_PATTERN, AlightSettings.DEFAULT_VIBRATE_PATTERN));
@@ -4137,7 +4207,7 @@ public final class MainActivity extends Activity {
     for (int i = 0; i < vopts.size(); i += 2) {
       LinearLayout vrow = new LinearLayout(this);
       vrow.setOrientation(LinearLayout.HORIZONTAL);
-      vrow.setPadding(dp(3), dp(6), dp(3), 0);
+      vrow.setPadding(dp(8), dp(8), dp(8), 0);
       for (int j = i; j < Math.min(i + 2, vopts.size()); j++) {
         final VibrationChoice.Option opt = vopts.get(j);
         Views.langChoiceCell(vrow, opt.label, opt.id.equals(vibId), () -> setVibratePattern(opt.id));
@@ -4148,19 +4218,19 @@ public final class MainActivity extends Activity {
 
     Views.divider(card);
     TextView hl = Views.heading(card, "미리 알림");
-    hl.setPadding(0, 0, 0, dp(2));
+    hl.setPadding(0, 0, 0, dp(8));
     Views.caption(card, "현재 설정: " + AlightSettings.preLabel(preMode(), preValue()));
     final int mode = preMode();
     final int value = preValue();
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(dp(3), dp(6), dp(3), 0);
+    row.setPadding(dp(8), dp(8), dp(8), 0);
     card.addView(row, new LinearLayout.LayoutParams(-1, -2));
     Views.langChoiceCell(row, "1정거장 전", mode == RideCountdown.MODE_STOPS && value == 1, () -> setPreAlert(RideCountdown.MODE_STOPS, 1));
     Views.langChoiceCell(row, "2정거장 전", mode == RideCountdown.MODE_STOPS && value == 2, () -> setPreAlert(RideCountdown.MODE_STOPS, 2));
     LinearLayout minRow = new LinearLayout(this);
     minRow.setOrientation(LinearLayout.VERTICAL);
-    minRow.setPadding(dp(3), 0, dp(3), 0);
+    minRow.setPadding(dp(8), 0, dp(8), 0);
     card.addView(minRow, new LinearLayout.LayoutParams(-1, -2));
     Views.langChoiceCell(minRow, "N분 전" + (mode == RideCountdown.MODE_MINUTES ? " (현재 " + value + "분)" : ""),
         mode == RideCountdown.MODE_MINUTES,
@@ -4186,7 +4256,7 @@ public final class MainActivity extends Activity {
       bp.setMargins(dp(8), 0, 0, 0);
       minEditRow.addView(saveMin, bp);
       LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
-      mlp.setMargins(dp(3), dp(6), dp(3), 0);
+      mlp.setMargins(dp(8), dp(8), dp(8), 0);
       card.addView(minEditRow, mlp);
     }
     Views.caption(card, "정거장 전 미리 알림은 실시간 위치가 아니라 남은 시간 비례로 계산한 '시간 기준 약 N정거장 전'에 울립니다. 구간 정거장 수를 모르는 노선(버스 등)은 분 단위 미리 알림으로 바뀝니다.");
@@ -4403,7 +4473,7 @@ public final class MainActivity extends Activity {
     Views.langChoiceCell(row, "라이트", ThemeMode.LIGHT.equals(mode), () -> onThemeModeChoice(ThemeMode.LIGHT));
     LinearLayout autoRow = new LinearLayout(this);
     autoRow.setOrientation(LinearLayout.VERTICAL);
-    autoRow.setPadding(dp(3), 0, dp(3), 0);
+    autoRow.setPadding(dp(8), 0, dp(8), 0);
     card.addView(autoRow, new LinearLayout.LayoutParams(-1, -2));
     Views.langChoiceCell(autoRow, "자동 (시스템)", ThemeMode.SYSTEM.equals(mode), () -> onThemeModeChoice(ThemeMode.SYSTEM));
     Views.caption(card, "상단 막대의 해/달 버튼으로도 다크·라이트를 바로 바꿀 수 있습니다.");
@@ -4438,7 +4508,7 @@ public final class MainActivity extends Activity {
     name.setTypeface(Views.medium());
     name.setTextColor(ink(R.color.op_text));
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
-    np.setMargins(0, 0, dp(10), 0);
+    np.setMargins(0, 0, dp(8), 0);
     head.addView(name, np);
     final TextView value = new TextView(this);
     value.setText(GlassOpacity.label(saved));
@@ -4446,12 +4516,12 @@ public final class MainActivity extends Activity {
     value.setTypeface(Views.medium());
     value.setTextColor(ink(R.color.op_primary));
     value.setBackground(Views.rounded(this, ink(R.color.op_primary_container), 999));
-    value.setPadding(dp(10), dp(3), dp(10), dp(3));
+    value.setPadding(dp(8), dp(8), dp(8), dp(8));
     value.setSingleLine(true);
     value.setGravity(Gravity.CENTER);
     head.addView(value, new LinearLayout.LayoutParams(-2, -2));
     LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-    hp.setMargins(0, dp(first ? 10 : 0), 0, dp(2));
+    hp.setMargins(0, dp(first ? 10 : 0), 0, dp(8));
     card.addView(head, hp);
 
     final SeekBar bar = new SeekBar(this);
@@ -4472,7 +4542,7 @@ public final class MainActivity extends Activity {
     clear.setGravity(Gravity.END);
     ends.addView(clear, new LinearLayout.LayoutParams(0, -2, 1f));
     LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
-    ep.setMargins(0, 0, 0, dp(2));
+    ep.setMargins(0, 0, 0, dp(8));
     card.addView(ends, ep);
 
     bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -4482,7 +4552,6 @@ public final class MainActivity extends Activity {
         if (dock) {
           LiquidGlassDrawable.saveDockPercent(MainActivity.this, pct);
           LiquidGlassDrawable.previewDockTransparency(pct);
-          GlassDock.previewTransparency(pct);
         } else {
           LiquidGlassDrawable.saveCardPercent(MainActivity.this, pct);
           LiquidGlassDrawable.previewCardTransparency(pct);
@@ -4534,7 +4603,7 @@ public final class MainActivity extends Activity {
     name.setTypeface(Views.medium());
     name.setTextColor(ink(R.color.op_text));
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
-    np.setMargins(0, 0, dp(10), 0);
+    np.setMargins(0, 0, dp(8), 0);
     head.addView(name, np);
     final TextView value = new TextView(this);
     value.setText(DockMotion.speedLabel(speed) + "×");
@@ -4542,7 +4611,7 @@ public final class MainActivity extends Activity {
     value.setTypeface(Views.medium());
     value.setTextColor(ink(R.color.op_primary));
     value.setBackground(Views.rounded(this, ink(R.color.op_primary_container), 999));
-    value.setPadding(dp(10), dp(3), dp(10), dp(3));
+    value.setPadding(dp(8), dp(8), dp(8), dp(8));
     value.setSingleLine(true);
     value.setGravity(Gravity.CENTER);
     head.addView(value, new LinearLayout.LayoutParams(-2, -2));
@@ -4956,7 +5025,7 @@ public final class MainActivity extends Activity {
   private void addBusyRow(LinearLayout parent, String text) {
     LinearLayout busyRow = new LinearLayout(this);
     busyRow.setOrientation(LinearLayout.VERTICAL);
-    busyRow.setPadding(0, dp(6), 0, dp(6));
+    busyRow.setPadding(0, dp(8), 0, dp(8));
     TextView bt = new TextView(this);
     bt.setText(text);
     // v0.1.12: 진행 줄은 14sp · 글꼴 배율 1.2배 상한 — "내려받는 중 100% · 20.0 / 20.0 MB"가 360dp 카드
@@ -4973,8 +5042,8 @@ public final class MainActivity extends Activity {
     pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
     pb.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
     pb.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
-    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(6));
-    plp.setMargins(0, dp(6), 0, 0);
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(8));
+    plp.setMargins(0, dp(8), 0, 0);
     busyRow.addView(pb, plp);
     parent.addView(busyRow, new LinearLayout.LayoutParams(-1, -2));
     updateBusyView = bt;
@@ -5039,7 +5108,7 @@ public final class MainActivity extends Activity {
     box.addView(t);
 
     LinearLayout body = new LinearLayout(this);
-    body.setPadding(0, dp(4), 0, dp(4));
+    body.setPadding(0, dp(8), 0, dp(8));
     dialogScrollBody(box, body);
     TextView m = new TextView(this);
     m.setText(message == null ? "" : message);
@@ -5047,7 +5116,7 @@ public final class MainActivity extends Activity {
     trackDialogText(m, R.color.op_text_secondary);
     m.setLineSpacing(0f, 1.18f);
     LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
-    mp.setMargins(0, dp(10), 0, 0);
+    mp.setMargins(0, dp(8), 0, 0);
     body.addView(m, mp);
 
     boolean twoButtons = negativeLabel != null;

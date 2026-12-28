@@ -6,7 +6,7 @@
 
 เมื่อใกล้ถึงจุดลงรถในปูซานหรือยางซาน NextStop จะหยุดวิดีโอชั่วคราว พร้อมสั่นและแสดงการแจ้งเตือน
 
-[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.18](docs/releases/v0.1.18.md) · [บันทึกรุ่น v0.1.16](docs/releases/v0.1.16.md)
+[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.19](docs/releases/v0.1.19.md) · [บันทึกรุ่น v0.1.16](docs/releases/v0.1.16.md)
 
 ## เริ่มต้นใช้งาน
 
@@ -17,6 +17,8 @@
 จำนวนสถานีที่เหลือเป็นการประมาณตามสัดส่วนเวลาจึงแสดงเป็น **`시간 기준 약 N정거장`** (`StopEstimate`) เส้นทางรถเมล์ที่ไม่ทราบจำนวนสถานีจะแจ้งก่อนออกเดินทางว่าการแจ้งเตือนล่วงหน้าเปลี่ยนเป็นนาทีและแก้ไขได้ เมื่อปรับเวลาจากความล่าช้าจะแสดง**การเปลี่ยนแปลงเวลาถึง** (`DelayNotice`) ที่ด้านบนสุดของการ์ดก่อนให้บริการ
 
 เปิด **เสียงแนะนำ** ในการตั้งค่า › การทำงานแจ้งเตือนลง แล้วระบบจะอ่านเสียงแจ้งเตือนล่วงหน้า สถานีเปลี่ยนเส้นทาง และแจ้งเตือนลงด้วย TTS ของอุปกรณ์ (`VoiceGuide`) โดยไม่ต้องขอสิทธิ์เพิ่ม ช่วยให้ไม่พลาดจุดลงรถแม้กำลังดูวิดีโอหรือฟังเพลงด้วยหูฟัง
+
+**v0.1.19** หน้าแรกแสดงจำนวนสถานีที่เหลือ (หรือนาทีที่เหลือ) เป็น**ฮีโร่**ตัวเลขขนาด 40sp พร้อมเส้นความคืบหน้าบาง ๆ และปุ่มหลักปุ่มเดียว ส่วนรายละเอียดอื่น ๆ ถูกเก็บไว้ในแถบพับ "รายละเอียด" (`UiSpec`: ระยะห่าง 8 · 16 · 24dp และสูตรมุมโค้งศูนย์กลางรวม 9 ข้อ) แถบแท็บลอยล่าง (`LiquidGlassTabBar`) เป็นแคปซูล**คริสตัล**แก้วโปร่งแสงคมชัดที่**ไม่มีฟรอสต์เบลอ 0%** ทั้งแคปซูลด้านนอกและแคปซูลที่เลือกเป็นแก้วโปร่งแสง เส้นขอบสเปกกูลาร์และไฮไลต์เลนส์ด้านบนอยู่เฉพาะบนชิ้นแก้วของแถบแท็บเท่านั้น (ลากเพื่อเลือก ขยาย 1.07× ดีดกลับแบบสปริง สั่นเบา)
 
 ## สิทธิ์ (น้อยที่สุด)
 
@@ -36,7 +38,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4192 การตรวจสอบ)
+sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4289 การตรวจสอบ)
 ```
 
 </div>
@@ -69,7 +71,7 @@ GPL-3.0-only ดู `LICENSE` และ `THIRD_PARTY_NOTICES.md`
 <details>
 <summary>ลิงก์เพิ่มเติม</summary>
 
-[v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

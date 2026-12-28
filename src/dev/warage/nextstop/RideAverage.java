@@ -31,6 +31,13 @@ public final class RideAverage {
   public static final int MAX_STEP_MINUTES = 30;
   /** 예상 소요 시간 상한(NextStopService.startTrip 1~600분과 같은 값). */
   public static final int MAX_MINUTES = 600;
+  /**
+   * v0.1.19 감사: 보정까지 반영한 지금 예상 시간의 상한 — 원래 예상 600분 + 정체 보정 60분
+   * ({@link RideCountdown#MAX_ADJUST_MS}) = 660분. 예전에는 {@link #currentMinutes}가 600분에서
+   * 잘라, 600분 구간을 +분 보정하면 DelayNotice·평균 맞춤이 실제보다 60분 짧은 지금 예상(600분)을
+   * 적었습니다(예: 600+10 보정 후 평균 590분과 비교 → 20분 늦음이 아닌 10분 늦음).
+   */
+  public static final int ADJUSTED_MAX_MINUTES = MAX_MINUTES + (int) (RideCountdown.MAX_ADJUST_MS / 60000L);
   /** 실측 신뢰도 "높음"의 최소 표본 수. */
   public static final int HIGH_CONFIDENCE_SAMPLES = 5;
 
@@ -175,13 +182,14 @@ public final class RideAverage {
     return cmp.isEmpty() ? sum : cmp + " · " + sum;
   }
 
-  /** 지금 보정까지 반영된 전체 예상 시간의 분 값(반올림, 0~{@value #MAX_MINUTES}). */
+  /** 지금 보정까지 반영된 전체 예상 시간의 분 값(반올림, 0~{@value #ADJUSTED_MAX_MINUTES}). */
   public static int currentMinutes(long totalMs, long adjustMs) {
     // v0.1.18 감사: totalMs + adjustMs 넘침(Long.MAX_VALUE + 보정 → 음수 → 0분)을 포화 덧셈으로 막는다.
+    // v0.1.19 감사: 상한을 600이 아니라 600 + 보정 상한 60 = 660분으로 맞춘다.
     long adjusted = Math.max(0L, ClockText.addClamped(totalMs, adjustMs));
     long m = Math.round(adjusted / 60000.0);
     if (m < 0L) m = 0L;
-    if (m > MAX_MINUTES) m = MAX_MINUTES;
+    if (m > ADJUSTED_MAX_MINUTES) m = ADJUSTED_MAX_MINUTES;
     return (int) m;
   }
 

@@ -186,6 +186,9 @@ public final class NextStopTest {
     v0118Features();
     v0118Audit();
     v0118Release();
+    v0119Ui();
+    v0119Audit();
+    v0119Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -196,8 +199,8 @@ public final class NextStopTest {
 
   private static void paletteAndColors() {
     System.out.println("== Palette & neutral background");
-    eq("light bg constant", 0xFFF5F6F8, Palette.LIGHT_BG);
-    eq("dark bg constant", 0xFF0E1014, Palette.DARK_BG);
+    eq("light bg constant", 0xFFFFFFFF, Palette.LIGHT_BG);
+    eq("dark bg constant", 0xFF000000, Palette.DARK_BG);
     ok("light bg opaque neutral", Palette.isNeutralBackground(Palette.LIGHT_BG));
     ok("dark bg opaque neutral", Palette.isNeutralBackground(Palette.DARK_BG));
     ok("saturated colour rejected as background", !Palette.isNeutralBackground(0xFF1B5FA8));
@@ -205,8 +208,8 @@ public final class NextStopTest {
 
     String light = read("res/values/colors.xml");
     String dark = read("res/values-night/colors.xml");
-    ok("values/colors.xml op_background == #FFF5F6F8", light.contains("<color name=\"op_background\">#FFF5F6F8</color>"));
-    ok("values-night/colors.xml op_background == #FF0E1014", dark.contains("<color name=\"op_background\">#FF0E1014</color>"));
+    ok("values/colors.xml op_background == #FFFFFFFF", light.contains("<color name=\"op_background\">#FFFFFFFF</color>"));
+    ok("values-night/colors.xml op_background == #FF000000", dark.contains("<color name=\"op_background\">#FF000000</color>"));
     Set<String> lightNames = colorNames(light);
     Set<String> darkNames = colorNames(dark);
     ok("both themes define colors", lightNames.size() > 20);
@@ -646,7 +649,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.18", ping.response.body.contains("\"version\":\"0.1.18\""));
+    ok("ping body reports version 0.1.19", ping.response.body.contains("\"version\":\"0.1.19\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -928,7 +931,7 @@ public final class NextStopTest {
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
     ok("package is dev.warage.nextstop / versionName 0.1.18 / versionCode 28",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.18\"") && manifest.contains("android:versionCode=\"28\""));
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.19\"") && manifest.contains("android:versionCode=\"29\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -963,8 +966,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.18", "0.1.18", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.18", "NextStop/0.1.18", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.19", "0.1.19", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1966,7 +1969,7 @@ public final class NextStopTest {
     System.out.println("== NarrowLayout 360dp audit");
     eq("360dp card content 288", 288.0f, NarrowLayout.cardContentWidthDp(360));
     eq("360dp toggle label 224", 224.0f, NarrowLayout.toggleLabelWidthDp(360));
-    eq("360dp dialog inner 288 (v0.1.12: 20dp padding)", 288.0f, NarrowLayout.dialogInnerWidthDp(360));
+    eq("360dp dialog inner 296 (v0.1.19: 16dp padding)", 296.0f, NarrowLayout.dialogInnerWidthDp(360));
     eq("360dp glass endpoint 144", 144.0f, NarrowLayout.glassEndpointWidthDp(360));
     eq("360dp auto cell text 244", 244.0f, NarrowLayout.autoCellTextWidthDp(360));
     eq("360dp icon columns 3", 3, NarrowLayout.iconColumns(360));
@@ -3729,7 +3732,7 @@ public final class NextStopTest {
       ok(f + " links release notes v0.0.7", s.contains("(docs/releases/v0.0.7.md)"));
       ok(f + " keeps the v0.0.6 release-notes link", s.contains("(docs/releases/v0.0.6.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
-      ok(f + " links the release-notes archive from v0.1.18 down to v0.0.6", s.contains("(docs/releases/v0.1.18.md)") && s.contains("(docs/releases/v0.0.6.md)"));
+      ok(f + " links the release-notes archive from v0.1.19 down to v0.0.6", s.contains("(docs/releases/v0.1.19.md)") && s.contains("(docs/releases/v0.0.6.md)"));
       boolean localOk = true;
       Matcher m = link707.matcher(s);
       while (m.find()) {
@@ -5003,8 +5006,8 @@ public final class NextStopTest {
       double rd9 = contrastRatio(dark9.get(fg), dark9.get(bg));
       ok("dark non-text " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rd9) + " >= 3.0", rd9 >= 3.0);
     }
-    eq("neutral backgrounds unchanged", "F5F6F8", light9.get("op_background"));
-    eq("neutral dark background unchanged", "0E1014", dark9.get("op_background"));
+    eq("neutral backgrounds unchanged", "FFFFFF", light9.get("op_background"));
+    eq("neutral dark background unchanged", "000000", dark9.get("op_background"));
     eq("dialog stays opaque", 0, GlassOpacity.DIALOG_PERCENT);
     eq("slider track design thickness 8dp", 8.0f, GlassSliderTrack.thickness(26f, 8f));
     eq("360dp card button text budget 248dp", 248.0f, NarrowLayout.cardButtonTextWidthDp(360));
@@ -5037,7 +5040,7 @@ public final class NextStopTest {
       ok(f + " keeps v0.0.8 and v0.0.7 release-notes links",
           s.contains("(docs/releases/v0.0.8.md)") && s.contains("(docs/releases/v0.0.7.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
-      ok(f + " links the changelog and the latest release notes", s.contains("(CHANGELOG.md)") && s.contains("(docs/releases/v0.1.18.md)"));
+      ok(f + " links the changelog and the latest release notes", s.contains("(CHANGELOG.md)") && s.contains("(docs/releases/v0.1.19.md)"));
       boolean localOk9 = true;
       Matcher m = link9.matcher(s);
       while (m.find()) {
@@ -5054,7 +5057,7 @@ public final class NextStopTest {
     ok("docs/releases/v0.0.9.md names versionCode 9, SAF backup files and the audit fixes",
         rel9.contains("versionCode 9") && rel9.contains("BackupFiles") && rel9.contains("ACTION_CREATE_DOCUMENT")
             && rel9.contains("4MB") && rel9.contains("MAX_DEPTH") && rel9.contains("readHtmlTag") && rel9.contains("잘린 태그"));
-    ok("tests/run-tests.sh header names the current version v0.1.18", read("tests/run-tests.sh").contains("NextStop v0.1.18"));
+    ok("tests/run-tests.sh header names the current version v0.1.19", read("tests/run-tests.sh").contains("NextStop v0.1.19"));
   }
 
   private static void v010Audit() {
@@ -5576,8 +5579,8 @@ public final class NextStopTest {
       double rd = contrastRatio(dark10.get(fg), dark10.get(bg));
       ok("dark non-text " + fg + " on " + bg + " contrast " + String.format(java.util.Locale.US, "%.2f", rd) + " >= 3.0", rd >= 3.0);
     }
-    eq("light background stays #F5F6F8", "F5F6F8", light10.get("op_background"));
-    eq("dark background stays #0E1014", "0E1014", dark10.get("op_background"));
+    eq("light background stays #FFFFFF", "FFFFFF", light10.get("op_background"));
+    eq("dark background stays #000000", "000000", dark10.get("op_background"));
     ok("app info badge fits 360dp card content (ellipsized single line)",
         AppSummary.badgeWidthDp(AppSummary.badge("0.1.0", 8, MetroData.totalStationCount(), BusData.curated().size(), RouteStore.MAX_ROUTES))
             <= NarrowLayout.cardContentWidthDp(360));
@@ -5602,11 +5605,11 @@ public final class NextStopTest {
       String s = read(f);
       eq(f + " keeps the concise README H2 count (v0.1.0 parity: ko 7 · translations 3)", readmeExpectedH2(f), count(s, "\n## "));
       ok(f + " has the exact 6-language switcher with the current language bolded", s.contains(switchers10[i]));
-      ok(f + " keeps the concise README structure with the latest release-notes link", s.contains("(docs/releases/v0.1.18.md)") && s.contains("(CHANGELOG.md)"));
+      ok(f + " keeps the concise README structure with the latest release-notes link", s.contains("(docs/releases/v0.1.19.md)") && s.contains("(CHANGELOG.md)"));
       ok(f + " links release notes v0.1.3 and keeps v0.1.2/v0.1.1/v0.1.0/v0.0.9 links",
           s.contains("(docs/releases/v0.1.3.md)") && s.contains("(docs/releases/v0.1.2.md)") && s.contains("(docs/releases/v0.1.1.md)") && s.contains("(docs/releases/v0.1.0.md)") && s.contains("(docs/releases/v0.0.9.md)"));
       ok(f + " no longer links v0.0.5 as current", !s.contains("(docs/releases/v0.0.5.md)"));
-      ok(f + " links the changelog and the latest release notes", s.contains("(CHANGELOG.md)") && s.contains("(docs/releases/v0.1.18.md)"));
+      ok(f + " links the changelog and the latest release notes", s.contains("(CHANGELOG.md)") && s.contains("(docs/releases/v0.1.19.md)"));
       boolean localOk = true;
       Matcher m = link10.matcher(s);
       while (m.find()) {
@@ -6175,7 +6178,7 @@ public final class NextStopTest {
     eq("AlertMode badge no permission", "진동만 · 권한 없음", AlertMode.badge(true, true, false));
     eq("AlertMode badge off", "무음", AlertMode.badge(false, false, false));
     ok("alert mode line is shown in the active trip card and the alert settings card",
-        count(main, "Views.caption(card, alertModeLine());") == 2 && main.contains("private String alertModeLine()")
+        count(main, "Views.caption(card, alertModeLine());") == 1 && count(main, "Views.caption(details, alertModeLine());") == 1 && main.contains("private String alertModeLine()")
             && main.contains("AlertMode.line(") && main.contains("AlightRunner.notificationsAllowed(this)"));
     ok("ShortcutCheck boundary note explains the Host/Origin 403 policy",
         ShortcutCheck.boundaryNote().contains("Host") && ShortcutCheck.boundaryNote().contains("403"));
@@ -7200,8 +7203,8 @@ public final class NextStopTest {
             && main.contains("out.putInt(\"shortcutPreOption\", shortcutPreOption);")
             && main.contains("raw = settings().getAll().get(BackupStamp.KEY);"));
     ok("active trip card shows AlertMode and CountdownNote lines from service state on every render",
-        main.contains("Views.caption(card, alertModeLine());")
-            && main.contains("Views.caption(card, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));"));
+        main.contains("Views.caption(details, alertModeLine());")
+            && main.contains("Views.caption(details, CountdownNote.adjustLine(NextStopService.tripAdjustMs(), NextStopService.tripTotalMs()));"));
 
     System.out.println("== v0.1.5 BackupStamp: last JSON backup time + counts line on the backup card");
     Calendar kst15 = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
@@ -8363,7 +8366,7 @@ public final class NextStopTest {
     ok("shortcut check card still recommends pasting the copied URL in step 3 (5 steps intact)",
         count(main19, "\"5. 이 화면에서 '단축어 트리거 서버'를 켜 둔 채 NextStop을 백그라운드로 두세요\"") == 1
             && main19.contains("\"iPhone 단축어 설정 (5단계)\""));
-    ok("dialog inner width at 360dp is 288dp (v0.1.12) and the window width 328dp", DialogFit.windowWidthDp(360) == 328 && NarrowLayout.dialogInnerWidthDp(360) == 288f);
+    ok("dialog inner width at 360dp is 296dp (v0.1.19: 16dp padding) and the window width 328dp", DialogFit.windowWidthDp(360) == 328 && NarrowLayout.dialogInnerWidthDp(360) == 296f);
     ok("dialog layout invariants kept: 4 dialogs, 4 presentDialog, 4 trackDialogBackground, 4 resetDialogPaletteHooks",
         count(main19, "new Dialog(this)") == 4 && count(main19, "presentDialog(dialog);") == 4
             && count(main19, "trackDialogBackground(box);") == 4 && count(main19, "resetDialogPaletteHooks();") == 4);
@@ -8721,7 +8724,7 @@ public final class NextStopTest {
         && main.contains("if (SettingsGroups.TRIGGER.equals(id))"));
     ok("accordion keeps pure solid backgrounds (no gradient/orb added to the settings group UI)",
         !settingsGroupsSrc.contains("Gradient") && !main.contains("RadialGradient")
-            && Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014);
+            && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000);
     String rowBlock = block(main, "private LinearLayout settingsGroupRow(final int index, final boolean expanded)");
     ok("settingsGroupRow has no hardcoded colors (theme-aware ink())",
         rowBlock.contains("ink(R.color.op_text)") && rowBlock.contains("ink(R.color.op_text_secondary)")
@@ -8793,11 +8796,16 @@ public final class NextStopTest {
         dock.contains("DockMotion.shouldHide(") && dock.contains("DockMotion.hideDurationMs(speed)")
             && dock.contains("DockMotion.showDurationMs(speed)") && dock.contains("GlassOpacity.PREFS")
             && dock.contains("DockMotion.autoHideFrom(all)") && dock.contains("DockMotion.speedFrom(all)"));
-    ok("LiquidGlassDrawable.setIndicator gained a duration overload (3-arg delegates with INDICATOR_MS)",
+    String tabBarSrc = read("src/dev/warage/nextstop/LiquidGlassTabBar.java");
+    ok("LiquidGlassDrawable.setIndicator gained a duration overload (3-arg delegates with INDICATOR_MS); v0.1.19 tab bar drives the pill through the model + dock speed",
         glass.contains("public void setIndicator(int index, int count, boolean animate) {\n    setIndicator(index, count, animate, INDICATOR_MS);")
             && glass.contains("public void setIndicator(int index, int count, boolean animate, long durationMs)")
             && glass.contains("anim.setDuration(Math.max(1L, durationMs));")
-            && main.contains("glass.setIndicator(current, TABS.length, animateIndicator, DockMotion.indicatorDurationMs(dockSpeed));"));
+            && tabBarSrc.contains("LiquidGlassDrawable.capsule(c,")
+            && tabBarSrc.contains("LiquidGlassTabBarModel.stepSpring(spring, springTarget, dt, speedPercent)")
+            && tabBarSrc.contains("LiquidGlassTabBarModel.GRAB_SCALE")
+            && main.contains("new LiquidGlassTabBar(")
+            && main.contains("DockMotion.speedFrom(uiPrefs())"));
     ok("MainActivity settings has the dock card: auto-hide toggle + speed slider 0.5×~2.0×",
         main.contains("private void buildDockCard(LinearLayout page)")
             && main.contains("Views.toggleRow(card, \"스크롤할 때 하단 독 자동 숨김\",")
@@ -9350,14 +9358,14 @@ public final class NextStopTest {
             && UiScale.BODY_SP == 14 && UiScale.CAPTION_SP == 12 && UiScale.LABEL_SP == 11
             && UiScale.DIALOG_TITLE_SP == 17 && UiScale.CLOCK_SP == 32
             && UiScale.MAX_DIALOG_TITLE_SP == UiScale.DIALOG_TITLE_SP && UiScale.MAX_DIALOG_BODY_SP == 14);
-    ok("button heights are compact pills 34~40dp: button 40, small 36, dialog 40, chip 36 (all below v0.1.11's 50/44)",
-        UiScale.BUTTON_HEIGHT_DP >= 34 && UiScale.BUTTON_HEIGHT_DP <= 40
-            && UiScale.SMALL_BUTTON_HEIGHT_DP >= 34 && UiScale.SMALL_BUTTON_HEIGHT_DP <= 40
-            && UiScale.DIALOG_BUTTON_HEIGHT_DP >= 34 && UiScale.DIALOG_BUTTON_HEIGHT_DP <= 40
-            && UiScale.CHIP_MIN_HEIGHT_DP >= 34 && UiScale.CHIP_MIN_HEIGHT_DP <= 40
-            && UiScale.BUTTON_HEIGHT_DP < 50 && UiScale.SMALL_BUTTON_HEIGHT_DP < 44 && UiScale.CHIP_MIN_HEIGHT_DP < 44);
+    ok("button heights are 48dp touch targets (v0.1.19 @leem0gi formula: button/small/dialog/chip all 48dp)",
+        UiScale.BUTTON_HEIGHT_DP == UiSpec.TOUCH_MIN && UiScale.SMALL_BUTTON_HEIGHT_DP == UiSpec.TOUCH_MIN
+            && UiScale.DIALOG_BUTTON_HEIGHT_DP == UiSpec.TOUCH_MIN && UiScale.CHIP_MIN_HEIGHT_DP == UiSpec.TOUCH_MIN
+            && UiScale.FIELD_MIN_HEIGHT_DP == UiSpec.TOUCH_MIN
+            && UiScale.BUTTON_HEIGHT_DP >= 48 && UiScale.SMALL_BUTTON_HEIGHT_DP >= 48
+            && UiScale.CHIP_MIN_HEIGHT_DP >= 48);
     eq("button gap is 8dp", 8, UiScale.BUTTON_GAP_DP);
-    eq("dialog padding shrank to 20dp", 20, UiScale.DIALOG_PAD_DP);
+    eq("dialog padding is 16dp (concentric: 24 − 16 = 8dp inner radius)", UiSpec.DIALOG_PADDING, UiScale.DIALOG_PAD_DP);
     ok("UiScale is pure Java with no Android imports", !scale.contains("import android"));
 
     System.out.println("== v0.1.12 UiScale: font-scale cap, line width and height estimates");
@@ -9380,19 +9388,19 @@ public final class NextStopTest {
     ok("textWidthDp grows with sp and font scale",
         UiScale.textWidthDp("업데이트", 14, 1.0f) > UiScale.textWidthDp("업데이트", 12, 1.0f)
             && UiScale.textWidthDp("업데이트", 14, 1.25f) > UiScale.textWidthDp("업데이트", 14, 1.0f));
-    eq("buttonHeightDp keeps 40dp at normal and 1.25x font scale (text never overflows the pill)",
-        40 + "/" + 40, UiScale.buttonHeightDp(40, 14, 1.0f) + "/" + UiScale.buttonHeightDp(40, 14, 1.25f));
-    eq("buttonRowDp: 1 row = 48dp, stacked 2 = 96dp, stacked 3 = 144dp, 0 = 0",
-        "48/96/144/0", UiScale.buttonRowDp(1, true, 40, 14, 1.0f) + "/" + UiScale.buttonRowDp(2, false, 40, 14, 1.0f)
-            + "/" + UiScale.buttonRowDp(3, false, 40, 14, 1.0f) + "/" + UiScale.buttonRowDp(0, false, 40, 14, 1.0f));
-    eq("dialogChromeDp: horizontal 2 buttons = 129dp, stacked = 177dp (was ~220dp at 20sp/50dp)",
-        "129/177", UiScale.dialogChromeDp(2, true, 1.0f) + "/" + UiScale.dialogChromeDp(2, false, 1.0f));
-    eq("dialogChromeDp is capped at 1.25x font scale (fontScale 2.0 == 1.25 == 135dp horizontal)",
-        135 + "/" + 135, UiScale.dialogChromeDp(2, true, 2.0f) + "/" + UiScale.dialogChromeDp(2, true, 1.25f));
-    eq("dialogChromeDp stacked 3 buttons = 225dp", 225, UiScale.dialogChromeDp(3, false, 1.0f));
-    ok("dialogInnerWidthDp: 360dp→288, 960dp→480, 600dp→480, tiny 320dp→248, never below 1",
-        UiScale.dialogInnerWidthDp(360) == 288 && UiScale.dialogInnerWidthDp(960) == 480
-            && UiScale.dialogInnerWidthDp(600) == 480 && UiScale.dialogInnerWidthDp(320) == 248
+    eq("buttonHeightDp keeps 48dp at normal and 1.25x font scale (text never overflows the pill)",
+        48 + "/" + 48, UiScale.buttonHeightDp(48, 14, 1.0f) + "/" + UiScale.buttonHeightDp(48, 14, 1.25f));
+    eq("buttonRowDp: 1 row = 56dp, stacked 2 = 112dp, stacked 3 = 168dp, 0 = 0 (48dp + 8dp gap)",
+        "56/112/168/0", UiScale.buttonRowDp(1, true, 48, 14, 1.0f) + "/" + UiScale.buttonRowDp(2, false, 48, 14, 1.0f)
+            + "/" + UiScale.buttonRowDp(3, false, 48, 14, 1.0f) + "/" + UiScale.buttonRowDp(0, false, 48, 14, 1.0f));
+    eq("dialogChromeDp: horizontal 2 buttons = 135dp, stacked = 191dp (16dp pad, 48dp buttons)",
+        "135/191", UiScale.dialogChromeDp(2, true, 1.0f) + "/" + UiScale.dialogChromeDp(2, false, 1.0f));
+    eq("dialogChromeDp is capped at 1.25x font scale (fontScale 2.0 == 1.25 == 141dp horizontal)",
+        141 + "/" + 141, UiScale.dialogChromeDp(2, true, 2.0f) + "/" + UiScale.dialogChromeDp(2, true, 1.25f));
+    eq("dialogChromeDp stacked 3 buttons = 247dp", 247, UiScale.dialogChromeDp(3, false, 1.0f));
+    ok("dialogInnerWidthDp: 360dp→296, 960dp→488, 600dp→488, tiny 320dp→256, never below 1",
+        UiScale.dialogInnerWidthDp(360) == 296 && UiScale.dialogInnerWidthDp(960) == 488
+            && UiScale.dialogInnerWidthDp(600) == 488 && UiScale.dialogInnerWidthDp(320) == 256
             && UiScale.dialogInnerWidthDp(10) == 1 && DialogFit.windowWidthDp(360) == 328);
 
     System.out.println("== v0.1.12 budget matrix: 360×640 phone + 960×540 / 800×480 landscape tablets × font scale × density");
@@ -9425,16 +9433,16 @@ public final class NextStopTest {
         ok("  px budget positive on all densities for " + screens[s] + " @" + fs + "x (" + (scroll * 1.0f) + "dp)", scroll * 1.0f > 0f);
       }
     }
-    ok("phone 360×640 @1.0: scroll 367dp and summary ~320 chars (fits the visible lines)",
-        UiScale.scrollAreaDp(360, 640, 2, 1.0f) == 367 && UiScale.popupSummaryLimit(360, 640, 1.0f) == 320);
-    ok("tablet 960×540 @1.0: scroll 330dp and summary capped at 480 chars",
-        UiScale.scrollAreaDp(960, 540, 2, 1.0f) == 330 && UiScale.popupSummaryLimit(960, 540, 1.0f) == 480);
-    ok("tablet 800×480 @1.0: scroll 279dp and summary 408 chars",
-        UiScale.scrollAreaDp(800, 480, 2, 1.0f) == 279 && UiScale.popupSummaryLimit(800, 480, 1.0f) == 408);
-    ok("phone @2.0 font scale is capped like 1.25 (limit 192 chars, scroll 361dp)",
+    ok("phone 360×640 @1.0: scroll 353dp and summary ~336 chars (fits the visible lines)",
+        UiScale.scrollAreaDp(360, 640, 2, 1.0f) == 353 && UiScale.popupSummaryLimit(360, 640, 1.0f) == 336);
+    ok("tablet 960×540 @1.0: scroll 324dp and summary 476 chars (under the 480 cap)",
+        UiScale.scrollAreaDp(960, 540, 2, 1.0f) == 324 && UiScale.popupSummaryLimit(960, 540, 1.0f) == 476);
+    ok("tablet 800×480 @1.0: scroll 273dp and summary 408 chars",
+        UiScale.scrollAreaDp(800, 480, 2, 1.0f) == 273 && UiScale.popupSummaryLimit(800, 480, 1.0f) == 408);
+    ok("phone @2.0 font scale is capped like 1.25 (limit 192 chars, scroll 347dp)",
         UiScale.popupSummaryLimit(360, 640, 2.0f) == UiScale.popupSummaryLimit(360, 640, 1.25f)
             && UiScale.popupSummaryLimit(360, 640, 2.0f) == 192
-            && UiScale.scrollAreaDp(360, 640, 2, 2.0f) == 361);
+            && UiScale.scrollAreaDp(360, 640, 2, 2.0f) == 347);
     ok("bigger screen → longer summary; bigger font → shorter or equal summary",
         UiScale.popupSummaryLimit(960, 540, 1.0f) >= UiScale.popupSummaryLimit(360, 640, 1.0f)
             && UiScale.popupSummaryLimit(360, 640, 1.0f) >= UiScale.popupSummaryLimit(360, 640, 1.3f)
@@ -9499,13 +9507,14 @@ public final class NextStopTest {
     ok("Views.cappedText sets COMPLEX_UNIT_PX from UiScale.cappedPx",
         views.contains("static void cappedText(TextView t, Context c, int sp, float maxScale)")
             && views.contains("t.setTextSize(TypedValue.COMPLEX_UNIT_PX, UiScale.cappedPx(sp, dm.density, fontScale, maxScale));"));
-    ok("styledButton is 40dp / 14sp capped / 16dp side padding / 48dp min width / 8dp gap (no dp(c, 50))",
+    ok("styledButton is 48dp touch / 14sp capped / 16dp side padding / 48dp min width / 8dp gap (v0.1.19 @leem0gi)",
         views.contains("cappedText(b, c, UiScale.BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && views.contains("b.setMinHeight(dp(c, UiScale.BUTTON_HEIGHT_DP));")
             && views.contains("b.setMinimumHeight(dp(c, UiScale.BUTTON_HEIGHT_DP));")
             && views.contains("b.setMinWidth(dp(c, UiScale.BUTTON_MIN_WIDTH_DP));")
-            && views.contains("dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, 8),")
-            && views.contains("p.setMargins(0, dp(c, 4), 0, dp(c, 4));")
+            && views.contains("dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, UiSpec.GROUP_GAP),")
+            && views.contains("p.setMargins(0, 0, dp(c, UiSpec.BUTTON_GAP), 0);")
+            && views.contains("p.setMargins(0, 0, 0, dp(c, UiSpec.BUTTON_GAP));")
             && !views.contains("b.setMinHeight(dp(c, 50));")
             && !views.contains("b.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));"));
     ok("applyButtonPalette matches the 12dp corner of styledButton",
@@ -9515,21 +9524,21 @@ public final class NextStopTest {
             && views.contains("if (rowWise) p.gravity = Gravity.END;")
             && views.contains("private static final class CappedRow extends LinearLayout")
             && views.contains("widthSpec = MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY);"));
-    ok("smallButton is 36dp / 13sp capped / 12dp side padding / 48dp min width (no dp(44))",
+    ok("smallButton is 48dp / 13sp capped / 16dp side padding / 48dp min width (v0.1.19 touch minimum)",
         main.contains("Views.cappedText(b, this, UiScale.SMALL_BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("b.setMinHeight(dp(UiScale.SMALL_BUTTON_HEIGHT_DP));")
             && main.contains("b.setMinWidth(dp(UiScale.BUTTON_MIN_WIDTH_DP));")
-            && main.contains("b.setPadding(dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6), dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(6));")
+            && main.contains("b.setPadding(dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(8), dp(UiScale.SMALL_BUTTON_SIDE_PAD_DP), dp(8));")
             && !main.contains("b.setMinHeight(dp(44));"));
-    ok("choiceChip is 36dp / 13sp capped / 14×8dp padding",
+    ok("choiceChip is 48dp / 13sp capped / 16×8dp padding (selected = outline, no filled accent)",
         main.contains("Views.cappedText(t, this, UiScale.CHIP_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("t.setMinHeight(dp(UiScale.CHIP_MIN_HEIGHT_DP));")
-            && main.contains("t.setPadding(dp(14), dp(8), dp(14), dp(8));")
+            && main.contains("t.setPadding(dp(16), dp(8), dp(16), dp(8));")
             && !main.contains("t.setMinHeight(dp(44));"));
-    ok("field is 14sp capped / 44dp / 12×10dp padding",
+    ok("field is 14sp capped / 48dp / 16×8dp padding",
         main.contains("Views.cappedText(e, this, UiScale.INPUT_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("e.setMinHeight(dp(UiScale.FIELD_MIN_HEIGHT_DP));")
-            && main.contains("e.setPadding(dp(12), dp(10), dp(12), dp(10));"));
+            && main.contains("e.setPadding(dp(16), dp(8), dp(16), dp(8));"));
     ok("all four dialogs use the 20dp padding (int pad = dp(UiScale.DIALOG_PAD_DP) ×4; no dp(28)/dp(24) pads left)",
         count(main, "int pad = dp(UiScale.DIALOG_PAD_DP);") == 4
             && !main.contains("int pad = dp(28);") && !main.contains("int pad = dp(24);"));
@@ -9551,7 +9560,7 @@ public final class NextStopTest {
         block(main, "private void showUpdateDialog(final AppUpdater.ReleaseInfo release)").contains("UiScale.popupSummaryLimit(cfg.screenWidthDp, cfg.screenHeightDp, cfg.fontScale)")
             && block(main, "private void showUpdateDialog(final AppUpdater.ReleaseInfo release)").contains("AppUpdater.summarizeBody(release.body, limit)")
             && !main.contains("summarizeBody(release.body, 700)"));
-    ok("accordion rows use 14sp/11sp capped text, 52dp min height and wrap to max 2 lines",
+    ok("accordion rows use 14sp/11sp capped text, 56dp min height and wrap to max 2 lines",
         main.contains("Views.cappedText(tv, this, UiScale.ACCORDION_TITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("Views.cappedText(sub, this, UiScale.ACCORDION_SUBTITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
             && main.contains("row.setMinimumHeight(dp(UiScale.ACCORDION_ROW_MIN_DP));")
@@ -9568,14 +9577,14 @@ public final class NextStopTest {
     }
     ok("every literal setTextSize(n) in MainActivity/Views is 14sp or smaller (scanned " + literalCount + ", too big " + literalTooBig + ")",
         literalCount >= 5 && literalTooBig == 0);
-    ok("NarrowLayout.dialogInnerWidthDp derives from UiScale.DIALOG_PAD_DP (288dp at 360dp)",
+    ok("NarrowLayout.dialogInnerWidthDp derives from UiScale.DIALOG_PAD_DP (296dp at 360dp)",
         narrow.contains("return Math.max(0f, window - 2f * UiScale.DIALOG_PAD_DP);")
-            && NarrowLayout.dialogInnerWidthDp(360) == 288f && NarrowLayout.dialogInnerWidthDp(600) == 480f
+            && NarrowLayout.dialogInnerWidthDp(360) == 296f && NarrowLayout.dialogInnerWidthDp(600) == 488f
             && narrow.contains("return button - 2f * UiScale.BUTTON_SIDE_PAD_DP;"));
-    ok("status rows/check rows/choice cells/icon cells/toggles were trimmed too (36/44/40/84/48dp)",
-        views.contains("row.setMinimumHeight(dp(c, 36));") && views.contains("row.setMinimumHeight(dp(c, 44));")
-            && views.contains("cell.setMinimumHeight(dp(c, 40));") && views.contains("cell.setMinimumHeight(dp(c, 84));")
-            && views.contains("row.setMinimumHeight(dp(c, 48));")
+    ok("status rows/check rows/choice cells/icon cells/toggles are 48dp touch targets (v0.1.19)",
+        views.contains("row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && views.contains("cell.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && views.contains("cell.setMinimumHeight(dp(c, 96));")
             && views.contains("b.setMinimumHeight(dp(parent.getContext(), UiScale.SMALL_BUTTON_HEIGHT_DP));"));
     ok("AppUpdater.summarizeBody skips markdown rules and folds table rows",
         updater.contains("static boolean isMarkdownRule(String line)") && updater.contains("static String tableRow(String line)")
@@ -9600,13 +9609,13 @@ public final class NextStopTest {
     String rel = read("docs/releases/v0.1.12.md");
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
-    ok("manifest tracks the current versionCode 28 · versionName 0.1.18 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest tracks the current versionCode 29 · versionName 0.1.19 (v0.1.12 moved on)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.18 (User-Agent NextStop/0.1.17)", "0.1.18", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.19 (User-Agent NextStop/0.1.17)", "0.1.19", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.12 as newer than 0.1.11 (and not newer than itself)",
         AppUpdater.isNewer("0.1.11", "0.1.12") && AppUpdater.isNewer("0.1.11", "v0.1.12")
@@ -9830,7 +9839,7 @@ public final class NextStopTest {
     ok("Views.styledButton picks the vertical width from UiScale.verticalButtonWidthSpec(wide(c))",
         views.contains("p = new LinearLayout.LayoutParams(UiScale.verticalButtonWidthSpec(wide(c)), -2);"));
     ok("horizontal rows keep equal-weight buttons (weight 1, 8dp gap) — only vertical card/dialog buttons become pills",
-        views.contains("p = new LinearLayout.LayoutParams(0, -2, 1);\n      p.setMargins(0, dp(c, 4), dp(c, 8), dp(c, 4));"));
+        views.contains("p = new LinearLayout.LayoutParams(0, -2, 1);\n      // Adjacent buttons keep at least 8 dp between them (right gap only — one left start line).\n      p.setMargins(0, 0, dp(c, UiSpec.BUTTON_GAP), 0);"));
     ok("manifest keeps fontScale and density in configChanges (no recreate → the live refit path applies)",
         manifest.contains("android:configChanges=\"uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection\""));
     String configBlock = block(main, "public void onConfigurationChanged(Configuration newConfig)");
@@ -9874,13 +9883,13 @@ public final class NextStopTest {
     final String checkCount = "3616 체크";
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 28 · versionName 0.1.18 (and no stale 27)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.18 (User-Agent NextStop/0.1.17)", "0.1.18", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.19 (User-Agent NextStop/0.1.17)", "0.1.19", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.13 as newer than 0.1.12 (and not newer than itself)",
         AppUpdater.isNewer("0.1.12", "0.1.13") && AppUpdater.isNewer("0.1.12", "v0.1.13")
@@ -9917,14 +9926,14 @@ public final class NextStopTest {
     final String checkCount = "3807 체크";
 
     System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 28 · versionName 0.1.18 (and no stale 27)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.18 (User-Agent NextStop/0.1.17)", "0.1.18", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.18", "NextStop/0.1.18", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.19 (User-Agent NextStop/0.1.17)", "0.1.19", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.14 as newer than 0.1.13 (and not newer than itself)",
         AppUpdater.isNewer("0.1.13", "0.1.14") && AppUpdater.isNewer("0.1.13", "v0.1.14")
@@ -10188,7 +10197,7 @@ public final class NextStopTest {
     eq("description null ride → empty", "", CommuteShortcuts.description(null, "출근", "1호선"));
     ok("commute bar source: compact one-row card, one-tap start via startSubwayTrip, horizontal scroll",
         main.contains("private void buildCommuteBar(LinearLayout page)") && main.contains("CommuteShortcuts.picks(rideBook())")
-            && main.contains("card.setPadding(dp(20), dp(10), dp(20), dp(10));")
+            && main.contains("card.setPadding(dp(24), dp(8), dp(24), dp(8));")
             && main.contains("() -> startSubwayTrip(line, ride.fromIndex(), ride.toIndex())")
             && main.contains("CommuteShortcuts.label(ride, rideAlias)") && main.contains("CommuteShortcuts.description(ride, rideAlias, line.shortName)"));
     ok("subway page puts the commute bar before quick start, history card after idle card (quick start pair kept)",
@@ -10658,7 +10667,7 @@ public final class NextStopTest {
             && main.contains("NextStopService.adjustTrip(this, avgDelta)")
             && main.contains("RideAverage.note(avgCount, avgMinutes, avgMinMs, avgMaxMs)"));
     ok("average chip row is horizontally scrollable and labelled for TalkBack",
-        main.contains("card.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));")
+        main.contains("details.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));")
             && main.contains("applyAvg.setContentDescription(\"최근 \" + avgCount + \"회(신뢰도 \" + RideAverage.reliability(avgCount)"));
     ok("share button copies ArrivalShare text (paused variant when paused) through copyToClipboard",
         main.contains("smallButton(\"도착 시각 복사\"")
@@ -10834,14 +10843,14 @@ public final class NextStopTest {
     final String checkCount = "3915 체크";
 
     System.out.println("== v0.1.15 release hygiene: versionCode 25 / 0.1.15 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 28 · versionName 0.1.18 (and no stale 27)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.18 (User-Agent NextStop/0.1.17)", "0.1.18", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.18", "NextStop/0.1.18", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.19 (User-Agent NextStop/0.1.17)", "0.1.19", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.17 as newer than 0.1.16 (and not newer than itself)",
         AppUpdater.isNewer("0.1.16", "0.1.17") && AppUpdater.isNewer("0.1.16", "v0.1.17")
@@ -10971,8 +10980,8 @@ public final class NextStopTest {
     ok("detail never starts/ends with a separator or doubles them",
         !messy.startsWith(" ·") && !messy.endsWith(" · ") && !messy.contains("NextStop ·  ·"));
     ok("fixed: remainingText clamps absurd durations to 600 minutes",
-        ArrivalShare.remainingText(Long.MAX_VALUE).equals("약 600분 남음")
-            && ArrivalShare.remainingText(601 * min).equals("약 600분 남음")
+        ArrivalShare.remainingText(Long.MAX_VALUE).equals("약 660분 남음")
+            && ArrivalShare.remainingText(661 * min).equals("약 660분 남음")
             && ArrivalShare.remainingText(600 * min).equals("약 600분 남음")
             && ArrivalShare.remainingText(0L).equals("곧 도착") && ArrivalShare.remainingText(-1L).equals("곧 도착"));
     eq("plain message is unchanged for v0.1.15 callers",
@@ -11196,14 +11205,14 @@ public final class NextStopTest {
     final String checkCount = "4008 체크";
 
     System.out.println("== v0.1.16 release hygiene: versionCode 26 / 0.1.16 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 28 · versionName 0.1.18 (and no stale 27)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.18 (User-Agent NextStop/0.1.17)", "0.1.18", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.18", "NextStop/0.1.18", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.19 (User-Agent NextStop/0.1.17)", "0.1.19", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.17 as newer than 0.1.16 (and not newer than itself)",
         AppUpdater.isNewer("0.1.16", "0.1.17") && AppUpdater.isNewer("0.1.16", "v0.1.17")
@@ -11533,14 +11542,14 @@ public final class NextStopTest {
     final String checkCount = "4124 체크";
 
     System.out.println("== v0.1.17 release hygiene: versionCode 27 / 0.1.17 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 28 · versionName 0.1.18 (and no stale 27)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.18 (User-Agent NextStop/0.1.17)", "0.1.18", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.18", "NextStop/0.1.18", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.19 (User-Agent NextStop/0.1.17)", "0.1.19", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.17 as newer than 0.1.16 (and not newer than itself)",
         AppUpdater.isNewer("0.1.16", "0.1.17") && AppUpdater.isNewer("0.1.16", "v0.1.17")
@@ -11731,7 +11740,7 @@ public final class NextStopTest {
     eq("ClockText.arrivalEpochMs saturates instead of wrapping", Long.MAX_VALUE,
         ClockText.arrivalEpochMs(Long.MAX_VALUE, 15 * min));
     eq("RideAverage.currentMinutes handles Long extremes without wrapping to 0",
-        "600/600/0", RideAverage.currentMinutes(Long.MAX_VALUE, 60000L) + "/"
+        "660/660/0", RideAverage.currentMinutes(Long.MAX_VALUE, 60000L) + "/"
             + RideAverage.currentMinutes(Long.MAX_VALUE, Long.MAX_VALUE) + "/"
             + RideAverage.currentMinutes(20 * min, -25 * min));
     ok("CountdownNote.progressPermille stays 0..1000 on extreme total/adjust/remaining",
@@ -11873,14 +11882,14 @@ public final class NextStopTest {
     final String checkCount = "4192 체크";
 
     System.out.println("== v0.1.18 release hygiene: versionCode 28 / 0.1.18 / same 8 permissions / pure solid backgrounds");
-    ok("manifest is versionCode 28 · versionName 0.1.18 (and no stale 27)",
-        manifest.contains("android:versionCode=\"28\"") && manifest.contains("android:versionName=\"0.1.18\"")
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.18", "0.1.18", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.18", "NextStop/0.1.18", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.19", "0.1.19", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
-    ok("backgrounds stay pure solid neutral (F5F6F8 / 0E1014) with no gradient",
-        Palette.LIGHT_BG == 0xFFF5F6F8 && Palette.DARK_BG == 0xFF0E1014
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
     ok("AppUpdater recognizes 0.1.18 as newer than 0.1.17 (and not newer than itself)",
         AppUpdater.isNewer("0.1.17", "0.1.18") && AppUpdater.isNewer("0.1.17", "v0.1.18")
@@ -11907,6 +11916,500 @@ public final class NextStopTest {
     ok("all 6 READMEs describe the v0.1.18 voice guidance in their own language", readmeV0118InEachLanguage());
     ok("docs/SOURCES.md §33 and docs/BENCHMARK.md §29 record v0.1.18",
         read("docs/SOURCES.md").contains("## 33. v0.1.18") && read("docs/BENCHMARK.md").contains("## 29. v0.1.18"));
+  }
+
+  /** v0.1.19: 각 언어 README가 크리스탈 유리 탭 바·히어로 화면 개편을 자기 언어로 적는다. */
+  private static boolean readmeV0119InEachLanguage() {
+    return read("README.md").contains("크리스탈 유리") && read("README.md").contains("히어로")
+        && read("README.en.md").contains("crystal glass") && read("README.en.md").contains("hero")
+        && read("README.zh-CN.md").contains("水晶玻璃") && read("README.zh-CN.md").contains("主数字")
+        && read("README.zh-TW.md").contains("水晶玻璃") && read("README.zh-TW.md").contains("主數字")
+        && read("README.ja.md").contains("クリスタルガラス") && read("README.ja.md").contains("ヒーロー")
+        && read("README.th.md").contains("คริสตัล") && read("README.th.md").contains("ฮีโร่")
+        && allReadmesContain("LiquidGlassTabBar") && allReadmesContain("UiSpec");
+  }
+
+  private static void v0119Ui() {
+    String views = read("src/dev/warage/nextstop/Views.java");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String glass = read("src/dev/warage/nextstop/LiquidGlassDrawable.java");
+    String dock = read("src/dev/warage/nextstop/GlassDock.java");
+    String tabBar = read("src/dev/warage/nextstop/LiquidGlassTabBar.java");
+    String model = read("src/dev/warage/nextstop/LiquidGlassTabBarModel.java");
+    String uiSpec = read("src/dev/warage/nextstop/UiSpec.java");
+    String colors = read("res/values/colors.xml");
+    String colorsNight = read("res/values-night/colors.xml");
+
+    System.out.println("== v0.1.19 @leem0gi 9 formulas: UiSpec tokens, spacing, concentric radii, 2 shadow steps");
+    ok("spacing scale is only 8 · 16 · 24 dp", Arrays.equals(UiSpec.SPACING_SCALE, new int[] {8, 16, 24})
+        && UiSpec.ONE == 8 && UiSpec.TWO == 16 && UiSpec.THREE == 24
+        && UiSpec.isSpacing(8) && UiSpec.isSpacing(16) && UiSpec.isSpacing(24)
+        && !UiSpec.isSpacing(0) && !UiSpec.isSpacing(4) && !UiSpec.isSpacing(12) && !UiSpec.isSpacing(20));
+    eq("snapSpacing 4→8 · 10→8 · 12→16 · 20→24 · 30→24 (ties round up)", "8/8/16/24/24",
+        UiSpec.snapSpacing(4) + "/" + UiSpec.snapSpacing(10) + "/" + UiSpec.snapSpacing(12) + "/"
+            + UiSpec.snapSpacing(20) + "/" + UiSpec.snapSpacing(30));
+    ok("group gap 8dp, section gap 24dp, page side 16/24dp, page bottom 120dp (5×24), 8dp grid",
+        UiSpec.GROUP_GAP == 8 && UiSpec.SECTION_GAP == 24 && UiSpec.PAGE_SIDE_NARROW == 16
+            && UiSpec.PAGE_SIDE_WIDE == 24 && UiSpec.PAGE_BOTTOM_PADDING == 120
+            && UiSpec.onGrid(0) && UiSpec.onGrid(48) && !UiSpec.onGrid(12));
+    ok("reel 1 concentric radius: inner = outer − padding (28−4=24 bar · 24−16=8 card/dialog · 12−4=8 button)",
+        UiSpec.BAR_OUTER_RADIUS == 28 && UiSpec.BAR_PADDING == 4 && UiSpec.BAR_INNER_RADIUS == 24
+            && UiSpec.isConcentric(28, 4, 24) && UiSpec.concentric(28, 4) == 24
+            && UiSpec.CARD_RADIUS == 24 && UiSpec.CARD_PADDING == 16 && UiSpec.INNER_RADIUS == 8
+            && UiSpec.isConcentric(24, 16, 8) && UiSpec.DIALOG_RADIUS == 24 && UiSpec.DIALOG_PADDING == 16
+            && UiSpec.DIALOG_INNER_RADIUS == 8 && UiSpec.isConcentric(24, 16, 8)
+            && UiSpec.BUTTON_RADIUS == 12 && UiSpec.BUTTON_INSET == 4 && UiSpec.BUTTON_INNER_RADIUS == 8
+            && UiSpec.isConcentric(12, 4, 8));
+    ok("reel 1 shadow: only two steps 0dp flat / 4dp floating (card 0, bar & dialog 4)",
+        UiSpec.ELEVATION_FLAT_DP == 0 && UiSpec.ELEVATION_FLOATING_DP == 4
+            && UiSpec.elevationDp("card") == 0 && UiSpec.elevationDp("floating") == 4
+            && UiSpec.elevationDp("bar") == 0 && UiSpec.elevationDp("dialog") == 0
+            && UiSpec.elevationDp("pill") == 0);
+    ok("reel 2 touch: 48×48 minimum, 48dp buttons/chips/fields/icon buttons, 8dp button gap, bar 64dp",
+        UiSpec.TOUCH_MIN == 48 && UiSpec.BUTTON_HEIGHT == 48 && UiSpec.BUTTON_GAP == 8
+            && UiSpec.ICON_BUTTON_SIZE == 48 && UiSpec.ICON_BUTTON == 24
+            && UiSpec.BAR_HEIGHT == 64 && UiSpec.BAR_HEIGHT % 8 == 0 && UiSpec.BAR_SHADOW_PAD == 4
+            && UiSpec.BAR_MARGIN_H == 16 && UiSpec.BAR_MARGIN_BOTTOM == 16
+            && UiSpec.BAR_MAX_WIDTH == 440 && UiSpec.BAR_MIN_WIDTH == 240);
+    ok("glass tiers (no blur tier): software → opaque · hardware <100% → crystal · 100% → clear",
+        UiSpec.glassTier(false, 100) == UiSpec.GLASS_OPAQUE && UiSpec.glassTier(true, 0) == UiSpec.GLASS_CRYSTAL
+            && UiSpec.glassTier(true, 50) == UiSpec.GLASS_CRYSTAL && UiSpec.glassTier(true, 99) == UiSpec.GLASS_CRYSTAL
+            && UiSpec.glassTier(true, 100) == UiSpec.GLASS_CLEAR
+            && UiSpec.glassTierName(UiSpec.GLASS_OPAQUE).equals("opaque")
+            && UiSpec.glassTierName(UiSpec.GLASS_CRYSTAL).equals("crystal")
+            && UiSpec.glassTierName(UiSpec.GLASS_CLEAR).equals("clear")
+            && UiSpec.crystalFillAlpha(100) == 0 && UiSpec.crystalFillAlpha(0) == 255);
+    ok("hero number 40sp inside the 36..44 range, −0.02em tracking, tabular numerals (tnum)",
+        UiSpec.HERO_SP == 40f && UiSpec.HERO_SP >= UiSpec.HERO_MIN_SP && UiSpec.HERO_SP <= UiSpec.HERO_MAX_SP
+            && UiScale.HERO_SP == 40 && UiSpec.TABULAR_FEATURES.equals("tnum")
+            && UiSpec.HERO_LETTER_SPACING < 0f);
+    ok("bar width clamps to 240..440dp: 360→328, 400→368, 600→440, 200→240",
+        UiSpec.barWidthDp(360) == 328 && UiSpec.barWidthDp(400) == 368 && UiSpec.barWidthDp(600) == 440
+            && UiSpec.barWidthDp(200) == 240);
+    ok("UiSpec and LiquidGlassTabBarModel are pure Java (no Android imports)",
+        !uiSpec.contains("import android") && !model.contains("import android"));
+
+    System.out.println("== v0.1.19 LiquidGlassTabBarModel: concentric geometry, drag, 1.07× grab, spring snap, dock speed");
+    ok("concentric inner radius 24dp · content inset 8dp (4 shadow pad + 4 padding) at 1× and 3× density",
+        LiquidGlassTabBarModel.innerRadiusDp(28, 4) == 24
+            && LiquidGlassTabBarModel.contentInsetPx(1f) == 8f && LiquidGlassTabBarModel.contentInsetPx(3f) == 24f);
+    ok("360dp @3× (bar 984px, inset 24px): 3 cells 312px = 104dp each, pill height 144px = 48dp",
+        LiquidGlassTabBarModel.cellWidth(984, 24f, 3) == 312f
+            && LiquidGlassTabBarModel.pillWidth(984, 24f, 3) == 312f
+            && LiquidGlassTabBarModel.pillHeight(192, 3f) == 144f
+            && LiquidGlassTabBarModel.slotWidthDp(360, 3) == 104f
+            && LiquidGlassTabBarModel.labelsFitAt360());
+    ok("slotWidthDp 360dp with 5 tabs would be 62.4dp (< 72dp label budget) — only 3 tabs fit",
+        Math.abs(LiquidGlassTabBarModel.slotWidthDp(360, 5) - 62.4f) < 0.01f);
+    ok("clampPosition / nearestIndex: −5→0, 99→2, NaN→0; 0.49→0, 0.51→1, 2.9→2, −1→0; count 0 = 0",
+        LiquidGlassTabBarModel.clampPosition(-5f, 3) == 0f && LiquidGlassTabBarModel.clampPosition(99f, 3) == 2f
+            && LiquidGlassTabBarModel.clampPosition(Float.NaN, 3) == 0f
+            && LiquidGlassTabBarModel.nearestIndex(0.49f, 3) == 0 && LiquidGlassTabBarModel.nearestIndex(0.51f, 3) == 1
+            && LiquidGlassTabBarModel.nearestIndex(2.9f, 3) == 2 && LiquidGlassTabBarModel.nearestIndex(-1f, 3) == 0
+            && LiquidGlassTabBarModel.nearestIndex(1f, 0) == 0 && LiquidGlassTabBarModel.clampPosition(1f, 0) == 0f);
+    ok("dragPosition puts the pill centre under the finger; indexAtX maps cells and rejects the inset",
+        Math.abs(LiquidGlassTabBarModel.dragPosition(24f + 312f * 1.5f, 984, 24f, 3) - 1f) < 0.001f
+            && LiquidGlassTabBarModel.dragPosition(0f, 984, 24f, 3) == 0f
+            && LiquidGlassTabBarModel.dragPosition(9999f, 984, 24f, 3) == 2f
+            && LiquidGlassTabBarModel.indexAtX(24f + 100f, 984, 24f, 3) == 0
+            && LiquidGlassTabBarModel.indexAtX(24f + 312f * 2.5f, 984, 24f, 3) == 2
+            && LiquidGlassTabBarModel.indexAtX(10f, 984, 24f, 3) == -1
+            && LiquidGlassTabBarModel.indexAtX(984f - 10f, 984, 24f, 3) == -1);
+    ok("exceedsSlop uses absolute horizontal travel (100→105 slop 8 false, 110 true, 90 true)",
+        !LiquidGlassTabBarModel.exceedsSlop(100f, 105f, 8f) && LiquidGlassTabBarModel.exceedsSlop(100f, 110f, 8f)
+            && LiquidGlassTabBarModel.exceedsSlop(100f, 90f, 8f) && !LiquidGlassTabBarModel.exceedsSlop(100f, 100f, 0f));
+    ok("grab magnify 1.07× inside the 1.06–1.08 window (1.05/1.09 rejected), idle 1.0",
+        LiquidGlassTabBarModel.GRAB_SCALE == 1.07f
+            && LiquidGlassTabBarModel.grabScaleInRange(LiquidGlassTabBarModel.GRAB_SCALE)
+            && LiquidGlassTabBarModel.grabScaleInRange(1.06f) && LiquidGlassTabBarModel.grabScaleInRange(1.08f)
+            && !LiquidGlassTabBarModel.grabScaleInRange(1.05f) && !LiquidGlassTabBarModel.grabScaleInRange(1.09f)
+            && LiquidGlassTabBarModel.grabScale(true) == 1.07f && LiquidGlassTabBarModel.grabScale(false) == 1f);
+    ok("emphasisScale elastic reaction: at centre +6% (1.06), halfway (0.5) 1.03, one cell away 1.0",
+        Math.abs(LiquidGlassTabBarModel.emphasisScale(0f, 0) - 1.06f) < 0.0001f
+            && Math.abs(LiquidGlassTabBarModel.emphasisScale(0.5f, 0) - 1.03f) < 0.0001f
+            && LiquidGlassTabBarModel.emphasisScale(1f, 0) == 1f
+            && LiquidGlassTabBarModel.emphasisScale(0.25f, 2) == 1f);
+    ok("tierFor: software → opaque, hardware 50% → crystal, 100% → clear; names opaque/crystal/clear",
+        LiquidGlassTabBarModel.tierFor(false, 50) == LiquidGlassTabBarModel.TIER_OPAQUE
+            && LiquidGlassTabBarModel.tierFor(true, 50) == LiquidGlassTabBarModel.TIER_CRYSTAL
+            && LiquidGlassTabBarModel.tierFor(true, 100) == LiquidGlassTabBarModel.TIER_CLEAR
+            && LiquidGlassTabBarModel.tierName(LiquidGlassTabBarModel.TIER_OPAQUE).equals("opaque")
+            && LiquidGlassTabBarModel.tierName(LiquidGlassTabBarModel.TIER_CRYSTAL).equals("crystal")
+            && LiquidGlassTabBarModel.tierName(LiquidGlassTabBarModel.TIER_CLEAR).equals("clear"));
+    float[] st = {0f, 0f};
+    int frames = 0;
+    float maxPos = 0f;
+    while (frames < 240 && !LiquidGlassTabBarModel.settled(st[0], st[1], 1f)) {
+      LiquidGlassTabBarModel.stepSpring(st, 1f, 1f / 60f, 100);
+      if (st[0] > maxPos) maxPos = st[0];
+      frames++;
+    }
+    ok("spring (k 220 · c 16 · m 0.8) from 0→1 settles within 240 frames; overshoot bounded < 1.15, final ≈ 1 "
+            + "(frames " + frames + ", max " + String.format(java.util.Locale.US, "%.3f", maxPos) + ")",
+        frames < 240 && LiquidGlassTabBarModel.settled(st[0], st[1], 1f)
+            && Math.abs(st[0] - 1f) <= LiquidGlassTabBarModel.SETTLE_POSITION && maxPos > 1f && maxPos < 1.15f);
+    ok("spring is under-damped enough to feel elastic (overshoots a little) and monotone when critically far",
+        LiquidGlassTabBarModel.SPRING_STIFFNESS == 220f && LiquidGlassTabBarModel.SPRING_DAMPING == 16f
+            && LiquidGlassTabBarModel.SPRING_MASS == 0.8f && LiquidGlassTabBarModel.SPRING_STEP == 0.002f
+            && LiquidGlassTabBarModel.settled(1.003f, 0.04f, 1f) && !LiquidGlassTabBarModel.settled(1.01f, 0f, 1f)
+            && !LiquidGlassTabBarModel.settled(1f, 0.06f, 1f));
+    int f200 = LiquidGlassTabBarModel.settleFrames(1f, 200);
+    int f100 = LiquidGlassTabBarModel.settleFrames(1f, 100);
+    int f50 = LiquidGlassTabBarModel.settleFrames(1f, 50);
+    ok("dock speed setting scales the snap: 200% faster than 100% faster than 50% (" + f200 + " < " + f100 + " < " + f50 + ")",
+        f200 > 0 && f200 < f100 && f100 < f50 && f50 <= 240
+            && LiquidGlassTabBarModel.settleDurationMs(1f, 100) == Math.round(f100 * 1000f / 60f));
+    ok("grab grow/shrink durations scale with speed: 110/140ms at 100%, 55/70ms at 200%, 220/280ms at 50%",
+        LiquidGlassTabBarModel.grabDurationMs(true, 100) == 110 && LiquidGlassTabBarModel.grabDurationMs(false, 100) == 140
+            && LiquidGlassTabBarModel.grabDurationMs(true, 200) == 55 && LiquidGlassTabBarModel.grabDurationMs(false, 200) == 70
+            && LiquidGlassTabBarModel.grabDurationMs(true, 50) == 220 && LiquidGlassTabBarModel.grabDurationMs(false, 50) == 280
+            && LiquidGlassTabBarModel.grabDurationMs(true, 10) == 220 && LiquidGlassTabBarModel.grabDurationMs(true, 9999) == 55);
+
+    System.out.println("== v0.1.19 UI source contracts: hero-first home, disclosure details, no blur/no gradient, crystal pill");
+    ok("Views.heroNumber: 40sp Bold tnum hero helper with −0.02em tracking",
+        views.contains("static TextView heroNumber(LinearLayout parent, String value)")
+            && views.contains("cappedText(t, c, UiScale.HERO_SP, UiScale.BUTTON_MAX_FONT_SCALE);")
+            && views.contains("t.setLetterSpacing(UiSpec.HERO_LETTER_SPACING);")
+            && views.contains("t.setFontFeatureSettings(UiSpec.TABULAR_FEATURES);"));
+    ok("Views uses UiSpec spacing/radius tokens: page side 16/24, card padding 16 + margin 24, inner 8, button radius 12, button height 48",
+        views.contains("UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW")
+            && views.contains("dp(c, UiSpec.CARD_PADDING), dp(c, UiSpec.CARD_PADDING),")
+            && views.contains("p.setMargins(0, 0, 0, dp(c, UiSpec.SECTION_GAP));")
+            && views.contains("rounded(c, fill, 12)")
+            && views.contains("roundedStroke(")
+            && views.contains("UiSpec.BUTTON_RADIUS);")
+            && views.contains("UiSpec.INNER_RADIUS")
+            && views.contains("UiSpec.PILL_RADIUS")
+            && views.contains("UiSpec.ICON_BUTTON_SIZE")
+            && views.contains("static Button selectedButton(LinearLayout l, String title, Runnable action)"));
+    ok("only 8/16/24dp spacing literals remain in Views / MainActivity / tab bar paddings & margins (1dp = hairline inset)",
+        spacingLiteralsClean(views) && spacingLiteralsClean(main) && spacingLiteralsClean(tabBar));
+    ok("subway home is hero-first: buildIdleHeroCard (big route + [출발] CTA) runs before commute bar; idle chain kept",
+        main.contains("private void buildIdleHeroCard(LinearLayout page)")
+            && main.indexOf("buildIdleHeroCard(page);") > 0
+            && main.indexOf("buildIdleHeroCard(page);") < main.indexOf("buildCommuteBar(page);")
+            && main.contains("Views.primaryButton(btns, \"출발\", () -> startSubwayTrip(fl, fb, ft));")
+            && main.contains("buildCommuteBar(page);\n      buildQuickStartCard(page);")
+            && main.contains("buildQuickStartCard(page);\n      buildIdleTripCard(page);")
+            && main.contains("buildIdleTripCard(page);\n      buildTripHistoryCard(page);"));
+    ok("active trip card: hero number + progress + one primary button on top, everything else in 자세히 보기 disclosure",
+        main.contains("tripRemainView = Views.heroNumber(card, heroLine());")
+            && main.contains("tripRemainView.setText(heroLine());")
+            && main.contains("tripRemainDetailView.setText(remainLine());")
+            && main.contains("LinearLayout more = Views.disclosure(card, \"자세히 보기\", \"trip_details\", false);")
+            && main.contains("more.addView(details, new LinearLayout.LayoutParams(-1, -2));")
+            && main.contains("details.addView(scrollRow(avgRow), new LinearLayout.LayoutParams(-1, -2));")
+            && main.contains("details.addView(scrollRow(adjustRow), new LinearLayout.LayoutParams(-1, -2));")
+            && main.contains("details.addView(scrollRow(shareRow), new LinearLayout.LayoutParams(-1, -2));")
+            && count(main, "Views.callout(details, DelayNotice.late(") == 1
+            && main.contains("Views.primaryButton(btns, \"일시정지\"") && main.contains("Views.primaryButton(btns, \"재개\""));
+    ok("selection card keeps its start action as a tonal button and folds the long ETA note into a disclosure",
+        main.contains("Views.button(btns, \"하차 알림 시작\", () -> startSubwayTrip(line, boardIdx, targetIdx));")
+            && main.contains("Views.disclosure(card, \"예상 시간 안내\", \"trip_estimate\", false)")
+            && !main.contains("Views.primaryButton(btns, \"하차 알림 시작\""));
+    ok("verbose section summaries removed; only the Yangsan opening-date note stays on LINE",
+        main.contains("section(page, \"RIDE\", active ? \"하차 카운트다운\" : \"탑승 준비\", null);")
+            && main.contains("section(page, \"LINE\", \"노선 선택\", \"양산선 · 2호선 양산중앙은 2026-12-31 개통 예정\");")
+            && main.contains("section(page, \"STATION\", \"역 선택 · \" + line.shortName, null);")
+            && main.contains("Views.header(page, \"지하철\", \"부산·양산 도시철도\", null);")
+            && main.contains("Views.header(page, \"버스\", \"부산·양산 시내버스 · 시외버스\", null);"));
+    ok("tab bar wiring: LiquidGlassTabBar with 3 tabs, dock speed, GlassDock.wrap(…, UiSpec.BAR_SHADOW_PAD), bar width clamp",
+        main.contains("return new LiquidGlassTabBar(\n        this, labels, TAB_ICONS, tabIndex(tab), lastRenderedTabIndex, animateIndicator, speed,\n        index -> selectTab(TABS[index]));")
+            && main.contains("String[] labels = {\"지하철\", \"버스\", \"연동·설정\"};")
+            && main.contains("DockMotion.speedFrom(uiPrefs())")
+            && main.contains("dockView = GlassDock.wrap(scroll, bottomNav(), UiSpec.BAR_SHADOW_PAD);")
+            && main.contains("dp(UiSpec.BAR_MAX_WIDTH)")
+            && main.contains("dp(UiSpec.BAR_MARGIN_H) * 2")
+            && main.contains("dp(Views.NAV_BAR_HEIGHT_DP)")
+            && main.contains("dp(Views.NAV_BAR_MARGIN_DP)"));
+    ok("LiquidGlassTabBar: drag-to-select, 1.07× grab, CLOCK_TICK/CONFIRM haptics, spring frames, listener re-render",
+        tabBar.contains("final class LiquidGlassTabBar extends FrameLayout")
+            && tabBar.contains("public boolean onInterceptTouchEvent(MotionEvent ev)")
+            && tabBar.contains("LiquidGlassTabBarModel.GRAB_SCALE")
+            && tabBar.contains("performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);")
+            && tabBar.contains("performHapticFeedback(HapticFeedbackConstants.CONFIRM);")
+            && tabBar.contains("LiquidGlassTabBarModel.stepSpring(spring, springTarget, dt, speedPercent);")
+            && tabBar.contains("LiquidGlassTabBarModel.nearestIndex(pos, count)")
+            && tabBar.contains("LiquidGlassTabBarModel.indexAtX(")
+            && tabBar.contains("listener.onTabSelected(target);")
+            && tabBar.contains("LiquidGlassTabBarModel.grabDurationMs(true, speedPercent)"));
+    ok("crystal glass steering: RenderEffect/blur/snapshot removed from GlassDock & tab bar; gradient 0% in LiquidGlassDrawable",
+        !dock.contains("RenderEffect") && !dock.contains("Backdrop") && !dock.contains("createBlurEffect")
+            && !dock.contains("BlurMaskFilter") && !dock.contains("snapshot")
+            && !tabBar.contains("RenderEffect") && !tabBar.contains("createBlurEffect") && !tabBar.contains("BlurMaskFilter")
+            && !glass.contains("LinearGradient") && !glass.contains("RadialGradient") && !glass.contains("SweepGradient")
+            && !glass.contains("RenderEffect") && !glass.contains("BlurMaskFilter")
+            && glass.contains("final int fillAlpha = GlassOpacity.fillAlpha(style, percent);")
+            && glass.contains("if (!GlassOpacity.followsSlider(style)) return;"));
+    ok("crystal glass: 1.25–1.5dp specular rim + top specular clip + lens oval, limited to the capsule piece",
+        glass.contains("UiSpec.SPECULAR_RIM_DP") && UiSpec.SPECULAR_RIM_DP >= 1.25f && UiSpec.SPECULAR_RIM_DP <= 1.5f
+            && glass.contains("// 3) Lens reflection")
+            && glass.contains("// 4) Specular top rim highlight")
+            && glass.contains("canvas.clipRect(glass.left, glass.top, glass.right, glass.top + glass.height() * 0.46f);")
+            && glass.contains("specularPaint") && glass.contains("lensPaint")
+            && glass.contains("if (style == STYLE_CAPSULE) {"));
+    ok("selection pill is translucent crystal glass (light 0x1A–0x24 black / dark 0x30–0x42 white + white rim + lens), never opaque inverted ink",
+        UiSpec.pillFillInRange(false, UiSpec.LIGHT_PILL_FILL) && UiSpec.pillFillInRange(true, UiSpec.DARK_PILL_FILL)
+            && UiSpec.LIGHT_PILL_FILL == 0x20000000 && UiSpec.DARK_PILL_FILL == 0x3AFFFFFF
+            && UiSpec.PILL_RIM == 0x99FFFFFF && UiSpec.PILL_SPECULAR == 0xCCFFFFFF && UiSpec.PILL_LENS == 0x55FFFFFF
+            && glass.contains("indicatorFill = UiSpec.DARK_PILL_FILL;")
+            && glass.contains("indicatorFill = UiSpec.LIGHT_PILL_FILL;")
+            && glass.contains("indicatorRim = UiSpec.PILL_RIM;")
+            && !glass.contains("indicatorFill = 0xFF")
+            && !glass.contains("0xFF111418") && !glass.contains("0xFFF5F6F8"));
+    ok("selected tab ink: crisp solid (#111111 light / #FFFFFF dark), unselected ~55% alpha (0x8C) from colors.xml",
+        colors.contains("<color name=\"op_tab_selected\">#FF111111</color>")
+            && colors.contains("<color name=\"op_tab_unselected\">#8C111111</color>")
+            && colorsNight.contains("<color name=\"op_tab_selected\">#FFFFFFFF</color>")
+            && colorsNight.contains("<color name=\"op_tab_unselected\">#8CFFFFFF</color>")
+            && tabBar.contains("R.color.op_tab_selected") && tabBar.contains("R.color.op_tab_unselected")
+            && tabBar.contains("iconViews[i].setImageTintList(ColorStateList.valueOf(tint));")
+            && tabBar.contains("labelViews[i].setTextColor(tint);")
+            && UiSpec.LIGHT_TAB_SELECTED == 0xFF111111 && UiSpec.DARK_TAB_SELECTED == 0xFFFFFFFF
+            && UiSpec.LIGHT_TAB_UNSELECTED == 0x8C111111 && UiSpec.DARK_TAB_UNSELECTED == 0x8CFFFFFF);
+    ok("GlassDock keeps auto-hide (DockMotion) + TalkBack touch exploration guard",
+        dock.contains("DockMotion.autoHideFrom(all)") && dock.contains("DockMotion.speedFrom(all)")
+            && dock.contains("DockMotion.shouldHide(") && dock.contains("DockMotion.hideDurationMs(speed)")
+            && dock.contains("DockMotion.showDurationMs(speed)") && dock.contains("touchExplorationEnabled(v.getContext())")
+            && dock.contains("GlassOpacity.PREFS"));
+    ok("monochrome inverted-ink palette: op_primary #111418 light / #F5F6F8 dark; success/warning/danger kept for badges only",
+        colors.contains("<color name=\"op_primary\">#FF111418</color>")
+            && colors.contains("<color name=\"op_on_primary\">#FFFFFFFF</color>")
+            && colors.contains("<color name=\"op_primary_container\">#FFE9EBEE</color>")
+            && colorsNight.contains("<color name=\"op_primary\">#FFF5F6F8</color>")
+            && colorsNight.contains("<color name=\"op_on_primary\">#FF10161D</color>")
+            && colorsNight.contains("<color name=\"op_primary_container\">#FF262626</color>")
+            && Palette.LIGHT_SURFACE == 0xFFF5F6F8 && Palette.DARK_SURFACE == 0xFF141414);
+    ok("Play-style glass has zero blur wording in the release surface: no RenderEffect anywhere in src",
+        !read("src/dev/warage/nextstop/MainActivity.java").contains("RenderEffect")
+            && !read("src/dev/warage/nextstop/Views.java").contains("RenderEffect")
+            && !read("src/dev/warage/nextstop/LiquidGlassDrawable.java").contains("createBlurEffect"));
+  }
+
+  /** True when every literal dp(n) inside setPadding(/setMargins( lines is 0, 1 (hairline inset), 8, 16 or 24. */
+  private static boolean spacingLiteralsClean(String src) {
+    Matcher m = Pattern.compile("(setPadding|setMargins)\\([^;]*").matcher(src);
+    Pattern dpLit = Pattern.compile("dp\\((?:c,\\s*)?(\\d+)\\)");
+    while (m.find()) {
+      Matcher d = dpLit.matcher(m.group());
+      while (d.find()) {
+        int n = Integer.parseInt(d.group(1));
+        if (n != 0 && n != 1 && n != 8 && n != 16 && n != 24) return false;
+      }
+    }
+    return true;
+  }
+
+  private static void v0119Audit() {
+    String diag = read("src/dev/warage/nextstop/DiagnosticLog.java");
+    String voice = read("src/dev/warage/nextstop/VoiceGuide.java");
+    String announcer = read("src/dev/warage/nextstop/VoiceAnnouncer.java");
+    String rider = read("src/dev/warage/nextstop/RideAverage.java");
+    String arrival = read("src/dev/warage/nextstop/ArrivalShare.java");
+    String updaterSrc = read("src/dev/warage/nextstop/AppUpdater.java");
+    String estimate = read("src/dev/warage/nextstop/StopEstimate.java");
+
+    System.out.println("== v0.1.19 audit 1: DiagnosticLog — invisible FORMAT chars (LRM/RLM/soft hyphen/bidi) no longer bypass masking");
+    eq("LRM U+200E between key and '=' is folded then masked", "token =[redacted]", DiagnosticLog.text("token\u200E=abc123"));
+    eq("RLM U+200F between key and '=' is folded then masked", "token =[redacted]", DiagnosticLog.text("token\u200F=abc123"));
+    eq("soft hyphen U+00AD between key and '=' is folded then masked", "token =[redacted]", DiagnosticLog.text("token\u00AD=abc123"));
+    eq("Arabic letter mark U+061C between key and '=' is folded then masked", "token =[redacted]", DiagnosticLog.text("token\u061C=abc123"));
+    eq("bidi override U+202E is folded then masked", "token =[redacted]", DiagnosticLog.text("token\u202E=abc123"));
+    eq("bidi isolate U+2066/U+2069 are folded then masked", "token =[redacted]", DiagnosticLog.text("token\u2066=abc123\u2069"));
+    eq("combining grapheme joiner U+034F is folded then masked", "token =[redacted]", DiagnosticLog.text("token\u034F=abc123"));
+    ok("direct redactSensitive also accepts FORMAT blanks around '=' and after Bearer (no bypass without fold)",
+        DiagnosticLog.redactSensitive("token\u200E=abc123").equals("token\u200E=[redacted]")
+            && DiagnosticLog.redactSensitive("Bearer\u200Eabcdef").equals("Bearer [redacted]")
+            && DiagnosticLog.redactSensitive("token\u00AD=abc123").equals("token\u00AD=[redacted]"));
+    eq("ordinary words containing key/token are preserved (no over-masking)",
+        "tokenizer works · Secretary called · 서면 → 노포",
+        DiagnosticLog.text("tokenizer works · Secretary called · 서면 → 노포"));
+    eq("blank FORMAT-only input becomes unknown", "unknown", DiagnosticLog.text("\u200E\u00AD\u2066\u200F"));
+    ok("isBreakOrControl folds Character.FORMAT and BLANKS includes the FORMAT ranges",
+        diag.contains("if (Character.getType(c) == Character.FORMAT) return true;")
+            && diag.contains("u00AD") && diag.contains("u034F") && diag.contains("u061C")
+            && diag.contains("u202A-") && diag.contains("u2066-"));
+
+    System.out.println("== v0.1.19 audit 2: VoiceGuide — arrow/middle-dot spacing variants and whole-utterance 80 code point cap");
+    eq("'서면→ 노포' one-sided arrow spaces → natural '에서'", "서면에서 노포", VoiceGuide.spokenLabel("서면→ 노포"));
+    eq("'서면 →노포' one-sided arrow spaces → natural '에서'", "서면에서 노포", VoiceGuide.spokenLabel("서면 →노포"));
+    eq("'서면 → 노포' both spaces", "서면에서 노포", VoiceGuide.spokenLabel("서면 → 노포"));
+    eq("'서면→노포' no spaces", "서면에서 노포", VoiceGuide.spokenLabel("서면→노포"));
+    eq("'1호선·서면' middle dot without spaces → ', '", "1호선, 서면", VoiceGuide.spokenLabel("1호선·서면"));
+    eq("'1호선 · 서면' spaced middle dot → single ', '", "1호선, 서면", VoiceGuide.spokenLabel("1호선 · 서면"));
+    eq("'1호선  ·   서면' multi-space middle dot collapses", "1호선, 서면", VoiceGuide.spokenLabel("1호선  ·   서면"));
+    eq("invisible FORMAT chars around arrow are folded before speaking", "서면에서 노포", VoiceGuide.spokenLabel("서면\u200E→\u00AD노포"));
+    eq("blank label → '하차 지점'", "하차 지점", VoiceGuide.spokenLabel(" \u200E "));
+    String longLabel = repeat("가", 200);
+    ok("MAX_SPEECH_CHARS 80 caps the WHOLE utterance, not just the label",
+        VoiceGuide.MAX_SPEECH_CHARS == 80
+            && VoiceGuide.preText(longLabel, repeat("나", 200)).codePointCount(0, VoiceGuide.preText(longLabel, repeat("나", 200)).length()) <= 80
+            && VoiceGuide.alightText(longLabel).codePointCount(0, VoiceGuide.alightText(longLabel).length()) <= 80
+            && VoiceGuide.transferText(longLabel).codePointCount(0, VoiceGuide.transferText(longLabel).length()) <= 80
+            && VoiceGuide.preText("노포", "1정거장 전").equals("곧 하차합니다. 노포. 1정거장 전.")
+            && VoiceGuide.alightText("노포").equals("하차할 역입니다. 노포.")
+            && VoiceGuide.preText("노포", "없음").equals("곧 하차합니다. 노포."));
+    eq("capSpeech trims a dangling comma after cutting at 80 code points", repeat("가", 79),
+        VoiceGuide.capSpeech(repeat("가", 79) + ", 나나"));
+    eq("capSpeech keeps short text untouched and trims spaces/dots", "곧 하차합니다. 노포.",
+        VoiceGuide.capSpeech("  곧 하차합니다. 노포.  "));
+    ok("VoiceGuide routes pre/alight/transfer through capSpeech and clean folds Character.FORMAT",
+        count(voice, "capSpeech(") >= 4 && voice.contains("Character.getType(cp) == Character.FORMAT"));
+
+    System.out.println("== v0.1.19 audit 3: VoiceAnnouncer synchronous init failure + pending timer refresh");
+    ok("synchronous onInit during constructor is remembered and handled right after construction",
+        announcer.contains("final boolean[] earlyDone = new boolean[1];")
+            && announcer.contains("earlyDone[0] = true;")
+            && announcer.contains("if (earlyDone[0]) onInit(t, earlyStatus[0]);")
+            && announcer.contains("private static void onInit(TextToSpeech cur, int status)")
+            && announcer.contains("if (cur == null || cur != engine) return;"));
+    ok("queuing a pending utterance while not ready refreshes the 8s idle-shutdown timer (3 postDelayed call sites)",
+        count(announcer, "MAIN.postDelayed(SHUTDOWN, IDLE_SHUTDOWN_MS);") == 3
+            && count(announcer, "MAIN.removeCallbacks(SHUTDOWN);") >= 3);
+
+    System.out.println("== v0.1.19 audit 4: 600↔660 boundary — RideAverage / DelayNotice / ArrivalShare / StopEstimate agree");
+    long min = 60000L;
+    ok("RideAverage.ADJUSTED_MAX_MINUTES = 600 + 60 = 660 and currentMinutes keeps +adjust above 600",
+        RideAverage.ADJUSTED_MAX_MINUTES == 660 && RideAverage.MAX_MINUTES == 600
+            && RideAverage.currentMinutes(600 * min, 0L) == 600
+            && RideAverage.currentMinutes(600 * min, 10 * min) == 610
+            && RideAverage.currentMinutes(600 * min, 60 * min) == 660
+            && RideAverage.currentMinutes(600 * min, -60 * min) == 540
+            && RideAverage.currentMinutes(Long.MAX_VALUE, 60000L) == 660
+            && RideAverage.currentMinutes(-1L, 0L) == 0);
+    ok("DelayNotice measured delay uses the 660-capped current minutes (600+10 vs avg 590 → 20 min late)",
+        DelayNotice.measuredDelayMinutes(600 * min, 10 * min, 590) == 20
+            && DelayNotice.late(600 * min, 0L, 590) && DelayNotice.headline(600 * min, 0L, 590).equals("지연 예상")
+            && DelayNotice.line(0L, 600 * min, 600 * min, 10 * min, 590, TimeZone.getTimeZone("UTC")).contains("실측 평균 590분보다 20분 늦음"));
+    ok("ArrivalShare clamps remaining minutes to the same 660 ceiling (was 600)",
+        ArrivalShare.MAX_REMAINING_MINUTES == 660 && ArrivalShare.remainingText(660 * min).equals("약 660분 남음")
+            && ArrivalShare.remainingText(661 * min).equals("약 660분 남음")
+            && StopEstimate.MAX_REMAINING_MINUTES == 660);
+    ok("hero headline/subline: stops mode → '3정거장', minutes mode → '12분', arrived → '곧 도착'; subline '약 6분 남음'",
+        StopEstimate.heroHeadline(6 * min, 18 * min, 9).equals("3정거장")
+            && StopEstimate.heroHeadline(18 * min, 18 * min, 9).equals("9정거장")
+            && StopEstimate.heroHeadline(0L, 18 * min, 9).equals("곧 도착")
+            && StopEstimate.heroHeadline(12 * min, 12 * min, 0).equals("12분")
+            && StopEstimate.heroHeadline(0L, 12 * min, 0).equals("곧 도착")
+            && StopEstimate.heroHeadline(Long.MAX_VALUE, 12 * min, 0).equals("660분")
+            && StopEstimate.heroSubline(6 * min).equals("약 6분 남음")
+            && StopEstimate.heroSubline(30000L).equals("약 1분 남음")
+            && StopEstimate.heroSubline(0L).isEmpty()
+            && StopEstimate.heroHeadline(6 * min, 18 * min, 0).equals("6분"));
+    ok("StopEstimate hero helpers are pure Java additions (no android import) and existing labels intact",
+        !estimate.contains("import android") && estimate.contains("public static String heroHeadline(")
+            && estimate.contains("public static String heroSubline(")
+            && StopEstimate.remainingLabel(10 * min, 20 * min, 10).startsWith("시간 기준 약 5정거장"));
+
+    System.out.println("== v0.1.19 audit 5: AppUpdater — pickShaAsset skips empty URL · 64 zero-read stall guards · CREATE_NEW .part");
+    String shaJson = "{\"tag_name\":\"v0.1.19\",\"assets\":["
+        + "{\"name\":\"NextStop-0.1.19.apk.sha256\",\"size\":10},"
+        + "{\"name\":\"NextStop-0.1.19.apk\",\"browser_download_url\":\"https://x/NextStop-0.1.19.apk\",\"size\":10},"
+        + "{\"name\":\"NextStop-0.1.19.apk.sha256\",\"browser_download_url\":\"https://x/a.sha256\",\"size\":70}]}";
+    AppUpdater.ReleaseInfo relSha = AppUpdater.parseReleaseJson(shaJson);
+    ok("pickShaAsset skips an empty-URL sha256 asset and picks the later valid one",
+        relSha != null && AppUpdater.pickApkAsset(relSha, "0.1.19") != null
+            && AppUpdater.pickShaAsset(relSha, AppUpdater.pickApkAsset(relSha, "0.1.19")) != null
+            && AppUpdater.pickShaAsset(relSha, AppUpdater.pickApkAsset(relSha, "0.1.19")).url.equals("https://x/a.sha256"));
+    String shaNull = "{\"tag_name\":\"v0.1.19\",\"assets\":["
+        + "{\"name\":\"NextStop-0.1.19.apk.sha256\",\"size\":10},"
+        + "{\"name\":\"NextStop-0.1.19.apk\",\"browser_download_url\":\"https://x/NextStop-0.1.19.apk\",\"size\":10}]}";
+    AppUpdater.ReleaseInfo relNull = AppUpdater.parseReleaseJson(shaNull);
+    ok("pickShaAsset returns null (not a broken asset) when the only sha256 asset lacks a URL; alt '-sha256' name accepted",
+        relNull != null && AppUpdater.pickShaAsset(relNull, AppUpdater.pickApkAsset(relNull, "0.1.19")) == null
+            && AppUpdater.pickShaAsset(relNull, null) == null && AppUpdater.pickShaAsset(null, null) == null);
+    String shaWrong = "{\"tag_name\":\"v0.1.19\",\"assets\":["
+        + "{\"name\":\"NextStop-0.1.18.apk.sha256\",\"browser_download_url\":\"https://x/old.sha256\",\"size\":70},"
+        + "{\"name\":\"NextStop-0.1.19.apk\",\"browser_download_url\":\"https://x/NextStop-0.1.19.apk\",\"size\":10},"
+        + "{\"name\":\"NextStop-0.1.19-sha256.txt\",\"browser_download_url\":\"https://x/alt\",\"size\":70}]}";
+    AppUpdater.ReleaseInfo relWrong = AppUpdater.parseReleaseJson(shaWrong);
+    ok("pickShaAsset matches only the exact '<apk>.sha256' companion (not another version nor a '-sha256.txt' name)",
+        relWrong != null && AppUpdater.pickShaAsset(relWrong, AppUpdater.pickApkAsset(relWrong, "0.1.19")) == null);
+    ok("ZERO_READ_LIMIT = 64 matches the HTML reader limit and guards all four stream loops (IOException/null instead of spinning)",
+        AppUpdater.ZERO_READ_LIMIT == 64 && AppUpdater.ZERO_READ_LIMIT == AppUpdater.HTML_ZERO_READ_LIMIT
+            && count(updaterSrc, "> ZERO_READ_LIMIT") == 4
+            && updaterSrc.contains("throw new IOException(\"stream stalled\");")
+            && updaterSrc.contains("throw new IOException(\"download stalled\");")
+            && updaterSrc.contains("if (++zeros > ZERO_READ_LIMIT) return null;"));
+    ok("downloadVerified opens the .part file exclusively (CREATE_NEW) and fsyncs before rename; no bare FileOutputStream on .part",
+        updaterSrc.contains("StandardOpenOption.CREATE_NEW")
+            && updaterSrc.contains("out.force(true);")
+            && updaterSrc.contains("FileAlreadyExistsException")
+            && updaterSrc.contains("unsafe partial file")
+            && !updaterSrc.contains("new FileOutputStream(part)"));
+    ok("isBlankColumn treats FORMAT-only column names as blank but keeps real names",
+        AppUpdater.isBlankColumn("\u200E\u00AD\u2066\u200F") && AppUpdater.isBlankColumn("\uFEFF \u3000")
+            && !AppUpdater.isBlankColumn("\u200Ea") && !AppUpdater.isBlankColumn("name") && AppUpdater.isBlankColumn(null));
+    ok("voice/diag/updater sources stay pure Java (no android import)",
+        !diag.contains("import android") && !voice.contains("import android") && !rider.contains("import android")
+            && !arrival.contains("import android") && !updaterSrc.contains("import android"));
+  }
+
+  private static void v0119Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.19.md");
+    final String apkSha = "a69617e6a32ceb74b12f82bb01673762616779766d9063f7c1ebe7ea42c65738";
+    final String apkBytes = "613,531";
+    final String checkCount = "4289 체크";
+    final String checkNum = "4289";
+
+    System.out.println("== v0.1.19 release hygiene: versionCode 29 / 0.1.19 / same 8 permissions / pure white-black solid backgrounds");
+    ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 28)",
+        manifest.contains("android:versionCode=\"29\"") && manifest.contains("android:versionName=\"0.1.19\"")
+            && !manifest.contains("android:versionCode=\"28\""));
+    eq("AppUpdater.VERSION is 0.1.19", "0.1.19", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.19", "NextStop/0.1.19", AppUpdater.USER_AGENT);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.19 as newer than 0.1.18 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.18", "0.1.19") && AppUpdater.isNewer("0.1.18", "v0.1.19")
+            && !AppUpdater.isNewer("0.1.19", "0.1.19") && AppUpdater.compareVersions("0.1.19", "0.1.18") > 0);
+    ok("apkFileName(0.1.19) is NextStop-0.1.19.apk", "NextStop-0.1.19.apk".equals(AppUpdater.apkFileName("0.1.19")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.19 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES/BENCHMARK + v0.1.20 candidates");
+    ok("CHANGELOG has a v0.1.19 section before v0.1.18",
+        changelog.indexOf("## v0.1.19 —") >= 0 && changelog.indexOf("## v0.1.19 —") < changelog.indexOf("## v0.1.18 —"));
+    ok("CHANGELOG v0.1.19 names versionCode 29, UiSpec, LiquidGlassTabBar, LiquidGlassTabBarModel, the 9 formulas, the audit and the check count",
+        changelog.contains("versionCode 29") && changelog.contains("UiSpec") && changelog.contains("LiquidGlassTabBar")
+            && changelog.contains("LiquidGlassTabBarModel") && changelog.contains("크리스탈 유리") && changelog.contains("히어로")
+            && changelog.contains("DiagnosticLog") && changelog.contains("VoiceGuide") && changelog.contains("AppUpdater")
+            && changelog.contains("600→660") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.19.md names versionCode 29, v0.1.19, the redesign, audit fixes, 8 permissions, APK name, bytes and sha; no MiB/GiB",
+        rel.contains("versionCode 29") && rel.contains("v0.1.19") && rel.contains("UiSpec")
+            && rel.contains("LiquidGlassTabBar") && rel.contains("LiquidGlassTabBarModel")
+            && rel.contains("StopEstimate") && rel.contains("DelayNotice") && rel.contains("VoiceGuide")
+            && rel.contains("VoiceAnnouncer") && rel.contains("DiagnosticLog") && rel.contains("AppUpdater")
+            && rel.contains("ArrivalShare") && rel.contains("8개") && rel.contains("NextStop-0.1.19.apk")
+            && rel.contains(apkSha) && rel.contains(apkBytes)
+            && !rel.contains("MiB") && !rel.contains("GiB"));
+    ok("release notes state honestly: frost blur removed (서리 블러 0%), specular rim + lens highlight limited to the tab bar piece, translucent pill (not opaque inverted)",
+        rel.contains("서리 블러") && rel.contains("스펙큘러") && rel.contains("렌즈") && rel.contains("반투명"));
+    ok("release notes list 2–3 v0.1.20 candidates from 카카오지하철 · 네이버지도 · Transit",
+        rel.contains("v0.1.20") && rel.contains("카카오지하철") && rel.contains("네이버지도") && rel.contains("Transit"));
+    ok("all 6 concise READMEs link v0.1.19 release notes in the archive (ko 7 H2 · translations 3 H2)",
+        allReadmesLink("0.1.19") && readmeH2ShapeOk());
+    ok("all 6 concise READMEs keep the v0.1.18 release-notes link in the archive", allReadmesLink("0.1.18"));
+    ok("all 6 READMEs describe the v0.1.19 crystal glass tab bar + hero-first redesign in their own language", readmeV0119InEachLanguage());
+    ok("all 6 READMEs mention v0.1.19 and the new check count (4289)", allReadmesContain("0.1.19") && allReadmesContain(checkNum));
+    ok("docs/releases/v0.1.19.md carries the item tokens (versionCode 29, UiSpec, LiquidGlassTabBar, 9 formulas, audit)",
+        releaseNoteHas("0.1.19", "versionCode 29", "UiSpec", "LiquidGlassTabBar", "LiquidGlassTabBarModel", "8 · 16 · 24", "동심원"));
+    ok("docs/SOURCES.md §34 and docs/BENCHMARK.md §30 record v0.1.19 with the reference apps",
+        read("docs/SOURCES.md").contains("## 34. v0.1.19") && read("docs/SOURCES.md").contains("rn-liquid-glass-bottom-tabs")
+            && read("docs/BENCHMARK.md").contains("## 30. v0.1.19") && read("docs/BENCHMARK.md").contains("카카오지하철")
+            && read("docs/BENCHMARK.md").contains("네이버지도") && read("docs/BENCHMARK.md").contains("Transit"));
+    ok("no MiB/GiB unit anywhere in CHANGELOG v0.1.19 section, release notes or the 6 READMEs",
+        !changelog.substring(0, changelog.indexOf("## v0.1.18 —")).contains("MiB")
+            && !changelog.substring(0, changelog.indexOf("## v0.1.18 —")).contains("GiB")
+            && !rel.contains("MiB") && !rel.contains("GiB")
+            && !read("README.md").contains("MiB") && !read("README.en.md").contains("MiB"));
   }
 
   private static RideBook.Ride ride1() {

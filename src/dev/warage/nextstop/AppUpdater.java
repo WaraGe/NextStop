@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.18";
+  public static final String VERSION = "0.1.19";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -917,14 +917,18 @@ public final class AppUpdater {
     return null;
   }
 
-  /** Picks the ".apk.sha256" companion asset, if the release includes one. */
+  /**
+   * Picks the ".apk.sha256" companion asset, if the release includes one.
+   * v0.1.19 감사: pickApkAsset과 같은 규칙으로 URL이 빈 자산은 건너뛴다. 예전에는 URL이 빈 sha256 자산을
+   * 먼저 골라(다음에 유효한 자산이 있어도) 다운로드를 건너뛰고, API digest도 없는 폴백 경로에서
+   * "no usable SHA-256"으로 실패했습니다.
+   */
   public static Asset pickShaAsset(ReleaseInfo release, Asset apk) {
     if (release == null || apk == null) return null;
     String want = apk.name + ".sha256";
+    String alt = apk.name.replace(APK_SUFFIX, SHA_SUFFIX);
     for (Asset a : release.assets) {
-      if (a.name.equals(want) || a.name.equals(apk.name.replace(APK_SUFFIX, SHA_SUFFIX))) {
-        return a;
-      }
+      if ((a.name.equals(want) || a.name.equals(alt)) && !a.url.isEmpty()) return a;
     }
     return null;
   }
@@ -1256,7 +1260,10 @@ public final class AppUpdater {
     if (col == null) return true;
     for (int i = 0; i < col.length(); i++) {
       char c = col.charAt(i);
-      if (c == '\uFEFF' || c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060') continue;
+      // v0.1.19: 유니코드 FORMAT 문자(방향 표시·소프트 하이픈·BOM 등)도 빈 열 이름으로 본다.
+      if (Character.getType(c) == Character.FORMAT) continue;
+      if (c == '\uFEFF' || c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060'
+          || c == '\u00AD' || c == '\u034F' || c == '\u061C') continue;
       if (Character.isWhitespace(c) || Character.isSpaceChar(c)) continue;
       return false;
     }
@@ -2215,6 +2222,13 @@ public final class AppUpdater {
         || b == '+';
   }
 
+  /**
+   * v0.1.19 감사: {@link InputStream#read(byte[])}가 데이터 없이 0을 연달아 돌려주는 깨진 스트림에서
+   * 멈추는 횟수(64번까지 참고, 65번째 연속 0에서 중단). 다운로드·해시·JSON 읽기 루프가 무한히 돌던 것을
+   * 막는다(readHtmlTag의 HTML_ZERO_READ_LIMIT와 같은 값).
+   */
+  public static final int ZERO_READ_LIMIT = 64;
+
   /** v0.1.11: 진행률 콜백 — 작업 스레드에서 호출된다. {@code totalBytes}는 Content-Length가 없으면 -1. */
   public interface ProgressListener {
     /** 지금까지 받은 바이트 수와 전체 크기(-1 = 모름). */
@@ -2256,7 +2270,16 @@ public final class AppUpdater {
         file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
       byte[] buf = new byte[16 * 1024];
       int n;
-      while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+      int zeros = 0;
+      while ((n = in.read(buf)) >= 0) {
+        // v0.1.19 감사: 데이터 없이 0을 되돌리는 깨진 스트림에서 무한히 돌지 않는다(readHtmlTag와 같은 규칙).
+        if (n == 0) {
+          if (++zeros > ZERO_READ_LIMIT) throw new IOException("stream stalled");
+          continue;
+        }
+        zeros = 0;
+        md.update(buf, 0, n);
+      }
     }
     byte[] digest = md.digest();
     StringBuilder sb = new StringBuilder(digest.length * 2);
@@ -2312,18 +2335,45 @@ public final class AppUpdater {
       }
       long progressTotal = contentLength > 0 ? contentLength : (expectedSize > 0 ? expectedSize : -1L);
       notifyProgress(listener, 0L, progressTotal);
-      try (InputStream in = conn.getInputStream();
-          FileOutputStream out = new FileOutputStream(part)) {
-        if (isSymlink(part) || !isRegularNoFollow(part)) throw new IOException("unsafe partial file");
-        byte[] buf = new byte[16 * 1024];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-          total += n;
-          if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 20 MB");
-          out.write(buf, 0, n);
-          notifyProgress(listener, total, progressTotal);
+      try (InputStream in = conn.getInputStream()) {
+        // v0.1.19 감사: .part를 CREATE_NEW(배타 생성)로 열어, 지우기 직후 경합으로 생긴 심볼릭 링크를
+        // 따라가 다른 파일을 잘라 쓰는 TOCTOU를 막는다(FileOutputStream은 O_CREAT|O_TRUNC로 링크를 따른다).
+        java.nio.channels.FileChannel out;
+        try {
+          out = java.nio.channels.FileChannel.open(
+              part.toPath(),
+              java.nio.file.StandardOpenOption.CREATE_NEW,
+              java.nio.file.StandardOpenOption.WRITE);
+        } catch (java.nio.file.FileAlreadyExistsException exists) {
+          throw new IOException("unsafe partial file");
         }
-        out.getFD().sync();
+        if (isSymlink(part) || !isRegularNoFollow(part)) {
+          try {
+            out.close();
+          } catch (IOException ignored) {
+          }
+          throw new IOException("unsafe partial file");
+        }
+        try {
+          byte[] buf = new byte[16 * 1024];
+          int n;
+          int zeros = 0;
+          while ((n = in.read(buf)) >= 0) {
+            if (n == 0) {
+              if (++zeros > ZERO_READ_LIMIT) throw new IOException("download stalled");
+              continue;
+            }
+            zeros = 0;
+            total += n;
+            if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 20 MB");
+            java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(buf, 0, n);
+            while (bb.hasRemaining()) out.write(bb);
+            notifyProgress(listener, total, progressTotal);
+          }
+          out.force(true);
+        } finally {
+          out.close();
+        }
       }
       if (contentLength >= 0 && total != contentLength) throw new IOException("download incomplete");
       if (expectedSize > 0 && total != expectedSize) throw new IOException("APK size mismatch");
@@ -2452,7 +2502,13 @@ public final class AppUpdater {
           ByteArrayOutputStream out = new ByteArrayOutputStream();
           byte[] buf = new byte[16 * 1024];
           int n;
-          while ((n = in.read(buf)) > 0) {
+          int zeros = 0;
+          while ((n = in.read(buf)) >= 0) {
+            if (n == 0) {
+              if (++zeros > ZERO_READ_LIMIT) return null;
+              continue;
+            }
+            zeros = 0;
             out.write(buf, 0, n);
             if (out.size() > MAX_APK_BYTES) return null;
           }
@@ -2474,7 +2530,13 @@ public final class AppUpdater {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       byte[] buf = new byte[8 * 1024];
       int n;
-      while ((n = in.read(buf)) > 0) {
+      int zeros = 0;
+      while ((n = in.read(buf)) >= 0) {
+        if (n == 0) {
+          if (++zeros > ZERO_READ_LIMIT) throw new IOException("stream stalled");
+          continue;
+        }
+        zeros = 0;
         out.write(buf, 0, n);
         if (out.size() > 2 * 1024 * 1024) break;
       }

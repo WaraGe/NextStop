@@ -1,5 +1,31 @@
 # NextStop — Changelog
 
+## v0.1.19 — 2026-12-28
+
+`versionCode 29` · `versionName 0.1.19` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (29번째 릴리스: 크리스탈 유리 반투명 하단 탭 바 · `@leem0gi` 릴스 1·2탄 9대 UI/UX 공식(`UiSpec`) · 히어로 숫자 중심 전면 리디자인 · v0.1.18 코드(`StopEstimate`·`DelayNotice`·`VoiceGuide`/`VoiceAnnouncer`·`DiagnosticLog`·`AppUpdater`) 심층 감사 수정)
+
+### 필수 구현 1 — 리퀴드 글래스 하단바 + 릴스 9대 공식 (순수 Android Java, 외부 라이브러리 0)
+1. **디자인 토큰 `UiSpec`**: 여백은 **8 · 16 · 24dp만**(`GROUP_GAP=8`·`SECTION_GAP=24`·페이지 좌우 16/24dp·`PAGE_BOTTOM_PADDING=120`), **동심원 모서리 `안쪽 = 바깥 − 패딩`**(카드·다이얼로그 `24−16=8`, 캡슐 `28−4=24`, 버튼 `12−4=8`), **그림자 1~2단계**(카드 0dp + 1dp 헤어라인, 플로팅 4dp), **터치 최소 48×48dp**·인접 버튼 8dp, 히어로 타이포 40sp(36~44 범위)·−0.02em·`tnum`, 유리 등급 3단계(소프트웨어 불투명 폴백 / 하드웨어 크리스탈 / 100% 맑은 유리 — 블러 등급 없음).
+2. **하단 플로팅 캡슐 탭 바 (`LiquidGlassTabBar` · `LiquidGlassTabBarModel`)**: `Kashifstar151/rn-liquid-glass-bottom-tabs` 원리만 순수 Android Java로 구현. 드래그로 알약이 손가락을 따라오고(탭 아이콘 6% 이내 탄성 반응), 놓으면 **스프링 스냅**(강성 220·감쇠 16·질량 0.8, 2ms 반구간 오일러), **잡기 1.07× 확대**(1.06~1.08 범위) + `CLOCK_TICK`/`CONFIRM` 햅틱, 설정의 애니메이션 속도(50~200%)가 스프링·확대 시간에 적용. 좌우 16dp 여백·최대 440dp·높이 64dp.
+3. **크리스탈 유리 = 서리 블러 0% · 불투명 반전 알약 0%** (실기기 피드백 반영): `GlassDock`의 `RenderEffect` 12dp 서리 블러·스냅샷 백드롭 제거. `LiquidGlassDrawable` 전면 재작성(그라데이션 셰이더 0개) — 바깥 캡슐은 낮은 알파의 반투명 크리스탈 유리 + **1.25~1.5dp 스펙큘러 림 하이라이트(상단 46%) + 작은 렌즈 반사**(탭 바 유리 조각에만), **선택 알약도 한 단계 또렷한 반투명 유리**(라이트 `0x20000000` · 다크 `0x3AFFFFFF` + 흰빛 림 + 상단 렌즈). 선택 탭 구분은 알약 농도 차이 + **선택 아이콘·텍스트 선명한 단색**(라이트 `#111111`, 다크 `#FFFFFF`, 비선택 55% 알파).
+4. **배경·팔레트**: 순수 `#FFFFFF` / `#000000` 단색 배경 유지(그라데이션·오브 0%). 표면 단차 `#F5F6F8` / `#141414`, 헤어라인 `#E8EAED` / `#262626`. **무채색 반전 잉크 강조**(`op_primary` `#111418` / `#F5F6F8`) — 강조는 카드·구역마다 핵심 CTA 한 곳만, 선택 칩·선택 타일은 테두리 강조(`selectedButton`).
+5. **히어로 우선 전면 리디자인 (기능 100% 보존)**: 탑승 중에는 **남은 정거장 히어로 숫자 40sp**(`3정거장` / 정거장 수 미상이면 `12분` / 도착 `곧 도착`) + 도착 예정 시각·`약 6분 남음` + 4dp 진행선 + 핵심 버튼([일시정지]/[재개])·[알림 취소]; 탑승 전에는 고른 구간(`서면 → 노포`)을 히어로 자리에 크게 + 핵심 [출발] 버튼 하나. 남은 시간 시계·정체/지연 콜아웃·실측 평균 칩·환승역 칩·±1/+5분 보정 칩·일시정지 안내·미리 알림/알림 방식/보정 줄·도착 시각 복사·GPS 줄은 모두 **접이식 "자세히 보기" 아코디언**, 구간 선택 카드의 긴 예상 시간 설명은 "예상 시간 안내" 아코디언으로 접었습니다. 장황한 섹션 설명문 축소(양산선 개통일 안내만 유지). `Views.heroNumber`·`selectedButton`·`roundedStroke` 추가.
+
+### 필수 구현 2 — 버그·보안 감사 수정
+1. **`DiagnosticLog` FORMAT 문자 마스킹 우회 차단** — `isBreakOrControl`이 `Character.FORMAT`(U+200E/U+200F 양방향 표시·U+202A–202E 제어·U+2066–2069 격리·U+00AD 소프트 하이픈·U+061C·U+034F)을 접고 `BLANKS`에도 같은 범위를 넣어 `token\u200E=abc`·`token\u00AD=abc`·`token\u2066=abc`·`Bearer\u200Eabcdef`가 가려집니다(평범한 단어 보존).
+2. **`VoiceGuide`** — 화살표·가운데점 공백 비대칭(`서면→ 노포`·`서면 →노포`·`1호선 · 서면`) 정리, 완성 문구 전체를 80 코드 포인트로 자르는 `capSpeech` 추가(끝의 쉼표·가운데점·공백 정리), `clean`이 FORMAT 문자를 접음.
+3. **`VoiceAnnouncer`** — 생성자 안에서 `onInit(ERROR)`가 동기로 오는 경우(`earlyDone`)를 기억해 생성 직후 같은 초기화 처리; 초기화 중 새 문구가 오면 8초 유휴 타이머를 `removeCallbacks` + `postDelayed`로 다시 잡음.
+4. **600→660분 경계 일원화** — `RideAverage.ADJUSTED_MAX_MINUTES = 600 + 60 = 660`, `currentMinutes`가 600분 초과 보정을 유지; `ArrivalShare.MAX_REMAINING_MINUTES` 600→660 (`DelayNotice`·`StopEstimate`와 동일한 상한).
+5. **`AppUpdater`** — `pickShaAsset`이 URL이 빈 `.sha256` 자산을 건너뜀; 네 스트림 루프(`sha256Hex`·`downloadVerified`·`downloadBytes`·`readText`)에 `ZERO_READ_LIMIT = 64` 연속 0회 읽기 상한; `.part`를 `CREATE_NEW` 배타 생성(경합·심볼릭 링크 차단) + `force(true)`; `isBlankColumn`이 FORMAT 문자만 있는 열 이름을 빈 값으로.
+6. **새 기능 아님 — 히어로 문구 헬퍼** `StopEstimate.heroHeadline`/`heroSubline`(순수 Java).
+
+### 검증
+- `sh tests/run-tests.sh`: **4289 체크** 통과 (v0.1.18 4192 + v0.1.19 `v0119Ui`·`v0119Audit`·`v0119Release`).
+- `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 29, 권한 8개).
+- APK `NextStop-0.1.19.apk` (613,531 bytes · SHA-256 `a69617e6a32ceb74b12f82bb01673762616779766d9063f7c1ebe7ea42c65738`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 크리스탈 유리 탭 바 실제 렌더링·드래그/스프링/햅틱 체감, 히어로 숫자 줄바꿈, "자세히 보기" 접힘, 새 팔레트 대비, 인앱 업데이트 설치.
+- v0.1.20 후보는 [docs/releases/v0.1.19.md](docs/releases/v0.1.19.md) 참고(알림 액션 버튼 · 음성 미리 듣기 · 실시간 도착 정보).
+
 ## v0.1.18 — 2026-12-28
 
 `versionCode 28` · `versionName 0.1.18` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (28번째 릴리스: 하차 알림 음성 안내(카카오지하철 이어폰 음성 안내 벤치마크) · v0.1.17 추정정거장·지연보정 집중 심층 감사 · `DiagnosticLog` 개행/유니코드 공백/대소문자·숫자 접미 마스킹 우회 차단 · 660분 경계·넘침 포화 · 환승역 상태 오표기 · `AppUpdater` 엄격 자산 파서)

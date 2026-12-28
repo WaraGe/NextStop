@@ -40,32 +40,53 @@ public final class VoiceGuide {
   public static String preText(String label, String whenText) {
     String l = spokenLabel(label);
     String w = clean(whenText);
-    if (w.isEmpty() || "없음".equals(w)) return PRE_PREFIX + l + ".";
-    return PRE_PREFIX + l + ". " + w + ".";
+    if (w.isEmpty() || "없음".equals(w)) return capSpeech(PRE_PREFIX + l + ".");
+    return capSpeech(PRE_PREFIX + l + ". " + w + ".");
   }
 
   /** 하차 시점 음성 문구: {@code 하차할 역입니다. <구간>.} */
   public static String alightText(String label) {
-    return ALIGHT_PREFIX + spokenLabel(label) + ".";
+    return capSpeech(ALIGHT_PREFIX + spokenLabel(label) + ".");
   }
 
   /** 환승역 알림 음성 문구: {@code 곧 환승역입니다. <역>.} */
   public static String transferText(String station) {
     String s = clean(station);
     if (s.isEmpty()) s = "환승역";
-    return TRANSFER_PREFIX + s + ".";
+    return capSpeech(TRANSFER_PREFIX + s + ".");
   }
 
   /**
    * 구간 이름을 읽기 자연스럽게 바꾼다 — {@code "1호선 · 서면 → 노포"} → {@code "1호선, 서면에서 노포"}.
    * 비었으면 {@code "하차 지점"}.
+   *
+   * <p>v0.1.19 감사: 예전에는 {@code " → "}·{@code "→"}를 차례로 치환해, 화살표 한쪽에만 공백이 있는
+   * {@code "서면→ 노포"}·{@code "서면 →노포"}가 {@code "서면에서  노포"}·{@code "서면 에서 노포"}처럼
+   * 두 칸 공백이나 어색한 띄어쓰기로 읽겼다. 이제 화살표·가운데점 주변 공백을 통째로 먹고 자연스럽게 잇는다.
    */
   public static String spokenLabel(String raw) {
     String s = clean(raw);
     if (s.isEmpty()) return "하차 지점";
-    s = s.replace(" → ", "에서 ");
-    s = s.replace("→", "에서 ");
-    s = s.replace(" · ", ", ");
+    s = s.replaceAll("[ ]*→[ ]*", "에서 ");
+    s = s.replaceAll("[ ]*·[ ]*", ", ");
+    // "서면에서 " 뒤에 구두점이 오거나 끝에 남은 공백·쉼표 앞 공백을 정리한다.
+    s = s.replace(" ,", ",").replaceAll("[ ]{2,}", " ").trim();
+    if (s.endsWith(",")) s = s.substring(0, s.length() - 1).trim();
+    return s.isEmpty() ? "하차 지점" : s;
+  }
+
+  /**
+   * v0.1.19: 완성된 음성 문구 전체를 {@link #MAX_SPEECH_CHARS} 코드 포인트 안으로 자른다.
+   * 예전에는 구간 이름만 80자로 잘라, 긴 이름 + "시간 기준 약 1정거장 전"을 합치면 170자를 넘겨
+   * TTS가 한참 읽었다. 이제 문구 전체가 상한을 지키고, 잘린 끝의 쉼표·공백은 다듬는다.
+   */
+  static String capSpeech(String text) {
+    if (text == null) return "";
+    String s = text.trim();
+    if (s.codePointCount(0, s.length()) <= MAX_SPEECH_CHARS) return s;
+    int cut = s.offsetByCodePoints(0, MAX_SPEECH_CHARS);
+    s = s.substring(0, cut).trim();
+    while (s.endsWith(",") || s.endsWith("·")) s = s.substring(0, s.length() - 1).trim();
     return s;
   }
 
@@ -81,7 +102,9 @@ public final class VoiceGuide {
       int cp = raw.codePointAt(i);
       i += Character.charCount(cp);
       if (cp < 0x20 || cp == 0x7F || cp == 0x85 || cp == 0x2028 || cp == 0x2029
-          || cp == 0xFEFF || cp == 0x200B || Character.isWhitespace(cp) || Character.isSpaceChar(cp)) {
+          || cp == 0xFEFF || cp == 0x200B || cp == 0x00AD || cp == 0x034F
+          || Character.getType(cp) == Character.FORMAT
+          || Character.isWhitespace(cp) || Character.isSpaceChar(cp)) {
         if (sb.length() > 0) pendingSpace = true;
         continue;
       }

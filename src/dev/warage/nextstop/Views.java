@@ -66,14 +66,14 @@ final class Views {
 
   private static final int READABLE_WIDTH = 960;
 
-  /** Floating Liquid Glass capsule navigation bar (v1.0.0, spacing refined in v1.2) metrics, in dp. */
-  static final int NAV_BAR_HEIGHT_DP = 64;
-  static final int NAV_BAR_MARGIN_DP = 14;
+  /** Floating Liquid Glass capsule navigation bar (v0.1.19: UiSpec — 64 dp, 16 dp margins). */
+  static final int NAV_BAR_HEIGHT_DP = UiSpec.BAR_HEIGHT;
+  static final int NAV_BAR_MARGIN_DP = UiSpec.BAR_MARGIN_BOTTOM;
   /**
-   * Bottom padding of every tab page so content scrolls clear of the floating capsule bar with
-   * generous breathing room under the footer (v1.2: 108 → 136 dp).
+   * Bottom padding of every tab page so content scrolls clear of the floating capsule bar
+   * (v0.1.19: 120 dp = 5 × 24 dp — bar 64 + margin 16 + breathing room 40).
    */
-  static final int PAGE_BOTTOM_DP = 136;
+  static final int PAGE_BOTTOM_DP = UiSpec.PAGE_BOTTOM_PADDING;
 
   enum Tone {
     INFO,
@@ -105,15 +105,24 @@ final class Views {
     return d;
   }
 
+  /** Outlined variant for the selected (non-CTA) option buttons — accent outline, no fill accent. */
+  static GradientDrawable roundedStroke(
+      Context c, int fill, int stroke, int strokeDp, int radiusDp) {
+    GradientDrawable d = rounded(c, fill, radiusDp);
+    d.setStroke(dp(c, strokeDp), stroke);
+    return d;
+  }
+
   // ---- Layout ----
 
   /** A page body whose width is capped for readable line lengths on large screens. */
   static LinearLayout page(Context c) {
     LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
     l.setOrientation(LinearLayout.VERTICAL);
-    int side = wide(c) ? 28 : 16;
-    // v1.0.0: reserve the height of the floating Liquid Glass capsule navigation bar.
-    l.setPadding(dp(c, side), dp(c, 10), dp(c, side), dp(c, PAGE_BOTTOM_DP));
+    int side = wide(c) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
+    // v0.1.19: reserve the floating crystal capsule bar height (120 dp = 5 × 24 dp) and use the
+    // 8 / 16 / 24 dp spacing scale only.
+    l.setPadding(dp(c, side), dp(c, UiSpec.GROUP_GAP), dp(c, side), dp(c, PAGE_BOTTOM_DP));
     return l;
   }
 
@@ -127,10 +136,8 @@ final class Views {
   }
 
   /**
-   * ScrollView that notifies when its own display list is drawn/re-recorded (v1.2.2). The dock
-   * backdrop ({@link GlassDock}) uses this dirty signal so it only re-snapshots and blurs the page
-   * when the content behind the dock actually changed — never while the screen sits idle, and
-   * never because the backdrop itself invalidated (the hook is on the page, not the dock).
+   * ScrollView that notifies when its own display list is drawn/re-recorded (kept for the
+   * generic page hook; v0.1.19 removed the blur backdrop that used to listen to it).
    */
   static final class PageScrollView extends ScrollView {
     private Runnable onContentDraw;
@@ -190,11 +197,14 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout card = new LinearLayout(c);
     card.setOrientation(LinearLayout.VERTICAL);
-    // v1.0.0: Liquid Glass card surface (translucent tint, sheen, 1dp specular border, soft shadow).
+    // v0.1.19: flat solid surface + 1 dp hairline (0 dp shadow), 24 dp radius with 16 dp padding →
+    // nested boxes follow the concentric 8 dp inner radius (UiSpec).
     card.setBackground(LiquidGlassDrawable.card(c));
-    card.setPadding(dp(c, 20), dp(c, 18), dp(c, 20), dp(c, 20));
+    card.setPadding(
+        dp(c, UiSpec.CARD_PADDING), dp(c, UiSpec.CARD_PADDING),
+        dp(c, UiSpec.CARD_PADDING), dp(c, UiSpec.CARD_PADDING));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, 0, 0, dp(c, 18));
+    p.setMargins(0, 0, 0, dp(c, UiSpec.SECTION_GAP));
     parent.addView(card, p);
     return card;
   }
@@ -204,11 +214,31 @@ final class Views {
     View line = new View(c);
     line.setBackgroundColor(color(c, R.color.op_outline));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Math.max(1, dp(c, 1)));
-    p.setMargins(0, dp(c, 16), 0, dp(c, 12));
+    p.setMargins(0, dp(c, UiSpec.TWO), 0, dp(c, UiSpec.TWO));
     parent.addView(line, p);
   }
 
   // ---- Text ----
+
+  /**
+   * v0.1.19 첫 화면 히어로 숫자 — 40sp Bold(36~44 범위), 자간 −0.02em, tabular-nums(tnum).
+   * 예: {@code 3정거장}, {@code 12분}, {@code 곧 도착}.
+   */
+  static TextView heroNumber(LinearLayout parent, String value) {
+    Context c = parent.getContext();
+    TextView t = new TextView(c);
+    t.setText(value);
+    cappedText(t, c, UiScale.HERO_SP, UiScale.BUTTON_MAX_FONT_SCALE);
+    t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+    t.setLetterSpacing(UiSpec.HERO_LETTER_SPACING);
+    t.setFontFeatureSettings(UiSpec.TABULAR_FEATURES);
+    t.setTextColor(color(c, R.color.op_text));
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    t.setPadding(0, 0, 0, dp(c, UiSpec.GROUP_GAP));
+    parent.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    return t;
+  }
 
   private static TextView styled(
       LinearLayout parent, String value, int size, int colorRes, boolean emphasis) {
@@ -225,25 +255,25 @@ final class Views {
 
   static TextView title(LinearLayout parent, String value) {
     TextView t = styled(parent, value, TITLE, R.color.op_text, true);
-    t.setPadding(0, 0, 0, dp(parent.getContext(), 4));
+    t.setPadding(0, 0, 0, dp(parent.getContext(), UiSpec.GROUP_GAP));
     return t;
   }
 
   static TextView heading(LinearLayout parent, String value) {
     TextView t = styled(parent, value, HEADING, R.color.op_text, true);
-    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 4));
+    t.setPadding(0, 0, 0, dp(parent.getContext(), UiSpec.GROUP_GAP));
     return t;
   }
 
   static TextView body(LinearLayout parent, String value) {
     TextView t = styled(parent, value, BODY, R.color.op_text_secondary, false);
-    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 6));
+    t.setPadding(0, 0, 0, dp(parent.getContext(), UiSpec.GROUP_GAP));
     return t;
   }
 
   static TextView caption(LinearLayout parent, String value) {
     TextView t = styled(parent, value, CAPTION, R.color.op_text_muted, false);
-    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 2));
+    t.setPadding(0, 0, 0, dp(parent.getContext(), UiSpec.GROUP_GAP));
     return t;
   }
 
@@ -251,11 +281,11 @@ final class Views {
   static TextView overline(LinearLayout parent, String value) {
     TextView t = styled(parent, value, LABEL, R.color.op_primary, true);
     t.setLetterSpacing(0.08f);
-    t.setPadding(0, 0, 0, dp(parent.getContext(), 4));
+    t.setPadding(0, 0, 0, dp(parent.getContext(), UiSpec.GROUP_GAP));
     return t;
   }
 
-  /** Selectable monospace box for raw device output. */
+  /** Selectable monospace box for raw device output (concentric 8 dp radius inside a card). */
   static TextView output(LinearLayout parent, String value) {
     Context c = parent.getContext();
     TextView t = new TextView(c);
@@ -264,11 +294,11 @@ final class Views {
     t.setTypeface(Typeface.MONOSPACE);
     t.setTextColor(color(c, R.color.op_text_secondary));
     t.setTextIsSelectable(true);
-    t.setBackground(rounded(c, color(c, R.color.op_surface_high), 12));
-    t.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+    t.setBackground(rounded(c, color(c, R.color.op_surface_high), UiSpec.INNER_RADIUS));
+    t.setPadding(dp(c, UiSpec.TWO), dp(c, UiSpec.TWO), dp(c, UiSpec.TWO), dp(c, UiSpec.TWO));
     t.setLineSpacing(0, 1.15f);
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(c, 8), 0, dp(c, 4));
+    p.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, dp(c, UiSpec.GROUP_GAP));
     parent.addView(t, p);
     return t;
   }
@@ -284,12 +314,12 @@ final class Views {
     t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     if (summary != null) {
       TextView s = styled(words, summary, BODY, R.color.op_text_secondary, false);
-      s.setPadding(0, dp(c, 4), 0, 0);
+      s.setPadding(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
     }
     row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
     if (refresh != null) row.addView(iconButton(c, R.drawable.op_ic_refresh, Lang.t("a11y_refresh"), refresh));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, 0, 0, dp(c, 20));
+    p.setMargins(0, 0, 0, dp(c, UiSpec.SECTION_GAP));
     page.addView(row, p);
   }
 
@@ -299,7 +329,7 @@ final class Views {
     title(card, title);
     if (summary != null && !summary.isEmpty()) {
       TextView s = styled(card, summary, BODY, R.color.op_text_secondary, false);
-      s.setPadding(0, 0, 0, dp(card.getContext(), 4));
+      s.setPadding(0, 0, 0, dp(card.getContext(), UiSpec.GROUP_GAP));
     }
   }
 
@@ -313,20 +343,20 @@ final class Views {
     ov.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
     if (badge != null) {
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-      bp.setMargins(dp(c, 8), 0, 0, 0);
+      bp.setMargins(dp(c, UiSpec.GROUP_GAP), 0, 0, 0);
       row.addView(badge, bp);
     }
     card.addView(row, new LinearLayout.LayoutParams(-1, -2));
     title(card, title);
     if (summary != null && !summary.isEmpty()) {
       TextView s = styled(card, summary, BODY, R.color.op_text_secondary, false);
-      s.setPadding(0, 0, 0, dp(c, 4));
+      s.setPadding(0, 0, 0, dp(c, UiSpec.GROUP_GAP));
     }
   }
 
   // ---- Buttons ----
 
-  /** Tonal button for ordinary actions. */
+  /** Tonal button for ordinary actions (never the accent fill). */
   static Button button(LinearLayout l, String title, Runnable action) {
     Context c = l.getContext();
     return styledButton(
@@ -334,26 +364,50 @@ final class Views {
         title,
         action,
         color(c, R.color.op_primary_container),
-        color(c, R.color.op_on_primary_container));
+        color(c, R.color.op_on_primary_container),
+        0);
   }
 
-  /** Filled button for the one recommended action in a section. */
+  /**
+   * The one filled accent CTA of a screen/section (e.g. [하차 알림 시작] or [출발]). Selected
+   * options use {@link #selectedButton} instead so the accent colour marks one core CTA only.
+   */
   static Button primaryButton(LinearLayout l, String title, Runnable action) {
     Context c = l.getContext();
     return styledButton(
-        l, title, action, color(c, R.color.op_primary), color(c, R.color.op_on_primary));
+        l, title, action, color(c, R.color.op_primary), color(c, R.color.op_on_primary), 0);
+  }
+
+  /**
+   * v0.1.19: selected option style — tonal surface with a 2 dp accent outline and accent text
+   * instead of a filled accent, so the accent colour only marks the single core CTA.
+   */
+  static Button selectedButton(LinearLayout l, String title, Runnable action) {
+    Context c = l.getContext();
+    return styledButton(
+        l,
+        title,
+        action,
+        color(c, R.color.op_surface_high),
+        color(c, R.color.op_primary),
+        2);
   }
 
   /** Button for removal, restore-to-stock and other actions that undo work. */
   static Button dangerButton(LinearLayout l, String title, Runnable action) {
     Context c = l.getContext();
     return styledButton(
-        l, title, action, color(c, R.color.op_danger_container), color(c, R.color.op_danger));
+        l,
+        title,
+        action,
+        color(c, R.color.op_danger_container),
+        color(c, R.color.op_danger),
+        0);
   }
 
   /**
    * v0.1.0: 이미 만든 버튼의 배경·글자색만 현재 테마로 다시 칠한다(열린 다이얼로그가 야간/주간 전환을
-   * 따라갈 때 쓴다). styledButton과 같은 둥글기 16dp·리플 색을 유지한다.
+   * 따라갈 때 쓴다). styledButton과 같은 동근기 12dp·리플 색을 유지한다.
    */
   static void applyButtonPalette(Button b, Context c, int fillRes, int textRes) {
     if (b == null || c == null) return;
@@ -368,11 +422,11 @@ final class Views {
   }
 
   /**
-   * v0.1.12: compact button — 40dp tall (was 50), 14sp text capped at 1.2x font scale, 16dp side
-   * padding, 12dp corners, 8dp gap between stacked buttons (4dp top + 4dp bottom margin).
+   * v0.1.19 @leem0gi 2탄 버튼 규칙: 48dp 높이(터치 영역 ≥ 48×48dp), 14sp 상한, 16dp 좌우 패딩,
+   * 동심원 12dp 모서리(리플 안쪽 8dp = 12 − 4), 인접 버튼 사이 8dp 간격.
    */
   private static Button styledButton(
-      LinearLayout l, String title, Runnable action, int fill, int textColor) {
+      LinearLayout l, String title, Runnable action, int fill, int textColor, int strokeDp) {
     Context c = l.getContext();
     Button b = new Button(c);
     b.setText(title);
@@ -382,27 +436,33 @@ final class Views {
     b.setTextColor(textColor);
     b.setStateListAnimator(null);
     b.setBackgroundTintList(null);
+    GradientDrawable shape =
+        roundedStroke(
+            c,
+            fill,
+            strokeDp > 0 ? color(c, R.color.op_primary) : 0x00000000,
+            strokeDp > 0 ? strokeDp : 0,
+            UiSpec.BUTTON_RADIUS);
     b.setBackground(
         new RippleDrawable(
-            ColorStateList.valueOf((textColor & 0x00ffffff) | 0x33000000),
-            rounded(c, fill, 12),
-            null));
+            ColorStateList.valueOf((textColor & 0x00ffffff) | 0x33000000), shape, null));
     b.setMinHeight(dp(c, UiScale.BUTTON_HEIGHT_DP));
     b.setMinimumHeight(dp(c, UiScale.BUTTON_HEIGHT_DP));
     b.setMinWidth(dp(c, UiScale.BUTTON_MIN_WIDTH_DP));
     b.setPadding(
-        dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, 8),
-        dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, 8));
+        dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, UiSpec.GROUP_GAP),
+        dp(c, UiScale.BUTTON_SIDE_PAD_DP), dp(c, UiSpec.GROUP_GAP));
     b.setOnClickListener(v -> action.run());
     LinearLayout.LayoutParams p;
     if (l.getOrientation() == LinearLayout.HORIZONTAL) {
       p = new LinearLayout.LayoutParams(0, -2, 1);
-      p.setMargins(0, dp(c, 4), dp(c, 8), dp(c, 4));
+      // Adjacent buttons keep at least 8 dp between them (right gap only — one left start line).
+      p.setMargins(0, 0, dp(c, UiSpec.BUTTON_GAP), 0);
     } else {
       // v0.1.13: 태블릿의 세로 카드·팝업에서는 컴팩트 알약(WRAP_CONTENT)으로 — 버튼 하나가 카드 폭 전체로
       // 늘어나지 않게 한다. 폰(360dp)에서는 엄지로 누르기 좋은 전체 폭 버튼을 유지한다.
       p = new LinearLayout.LayoutParams(UiScale.verticalButtonWidthSpec(wide(c)), -2);
-      p.setMargins(0, dp(c, 4), 0, dp(c, 4));
+      p.setMargins(0, 0, 0, dp(c, UiSpec.BUTTON_GAP));
     }
     l.addView(b, p);
     return b;
@@ -425,7 +485,7 @@ final class Views {
     b.setContentDescription(description);
     b.setTooltipText(description);
     b.setOnClickListener(v -> action.run());
-    b.setLayoutParams(new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
+    b.setLayoutParams(new LinearLayout.LayoutParams(dp(c, UiSpec.ICON_BUTTON_SIZE), dp(c, UiSpec.ICON_BUTTON_SIZE)));
     return b;
   }
 
@@ -444,7 +504,7 @@ final class Views {
     LinearLayout row = new LinearLayout(c);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 48));
+    row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
     LinearLayout words = new LinearLayout(c);
     words.setOrientation(LinearLayout.VERTICAL);
     TextView name = new TextView(c);
@@ -461,22 +521,22 @@ final class Views {
       s.setTextSize(CAPTION);
       s.setTextColor(color(c, R.color.op_text_secondary));
       s.setLineSpacing(0f, 1.15f);
-      s.setPadding(0, dp(c, 3), 0, 0);
+      s.setPadding(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
       words.addView(s, new LinearLayout.LayoutParams(-1, -2));
     }
     LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
-    wp.setMargins(0, 0, dp(c, 12), 0);
+    wp.setMargins(0, 0, dp(c, UiSpec.TWO), 0);
     row.addView(words, wp);
     Switch sw = new Switch(c);
     sw.setChecked(checked);
     sw.setText("");
-    sw.setMinHeight(dp(c, 48));
-    sw.setMinimumHeight(dp(c, 48));
+    sw.setMinHeight(dp(c, UiSpec.TOUCH_MIN));
+    sw.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
     sw.setContentDescription(label);
     sw.setOnCheckedChangeListener(listener);
     row.addView(sw, new LinearLayout.LayoutParams(-2, -2));
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-    rp.setMargins(0, dp(c, 6), 0, dp(c, 4));
+    rp.setMargins(0, 0, 0, dp(c, UiSpec.GROUP_GAP));
     parent.addView(row, rp);
     return sw;
   }
@@ -506,14 +566,14 @@ final class Views {
     t.setSingleLine(true);
     t.setEllipsize(TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER_VERTICAL);
-    t.setBackground(rounded(c, bg, 999));
-    t.setPadding(dp(c, 10), dp(c, 4), dp(c, 12), dp(c, 4));
+    t.setBackground(rounded(c, bg, UiSpec.PILL_RADIUS));
+    t.setPadding(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));
     GradientDrawable dot = new GradientDrawable();
     dot.setShape(GradientDrawable.OVAL);
     dot.setColor(fg);
-    dot.setSize(dp(c, 8), dp(c, 8));
+    dot.setSize(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));
     t.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
-    t.setCompoundDrawablePadding(dp(c, 6));
+    t.setCompoundDrawablePadding(dp(c, UiSpec.GROUP_GAP));
     return t;
   }
 
@@ -522,13 +582,13 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 36));
+    row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
     TextView name = new TextView(c);
     name.setText(label);
     name.setTextSize(BODY);
     name.setTextColor(color(c, R.color.op_text));
     LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
-    np.setMargins(0, 0, dp(c, 12), 0);
+    np.setMargins(0, 0, dp(c, UiSpec.TWO), 0);
     row.addView(name, np);
     TextView state = pill(c, on, value);
     row.addView(state, new LinearLayout.LayoutParams(-2, -2));
@@ -551,13 +611,13 @@ final class Views {
         NarrowLayout.stackCheckPill(c.getResources().getConfiguration().screenWidthDp);
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 44));
-    row.setPadding(dp(c, 6), dp(c, stacked ? 6 : 0), dp(c, 4), dp(c, stacked ? 6 : 0));
+    row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+    row.setPadding(0, dp(c, stacked ? UiSpec.GROUP_GAP : 0), 0, dp(c, stacked ? UiSpec.GROUP_GAP : 0));
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             null,
-            rounded(c, 0xffffffff, 12)));
+            rounded(c, 0xffffffff, UiSpec.INNER_RADIUS)));
     row.setClickable(true);
     row.setFocusable(true);
     row.setOnClickListener(v -> onClick.run());
@@ -576,16 +636,16 @@ final class Views {
       name.setMaxLines(2);
       words.addView(name, new LinearLayout.LayoutParams(-1, -2));
       LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
-      pp.setMargins(0, dp(c, 4), 0, 0);
+      pp.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
       words.addView(statePill, pp);
       LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1);
-      wp.setMargins(0, 0, dp(c, 8), 0);
+      wp.setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
       row.addView(words, wp);
       if (checking) {
         ProgressBar pb = new ProgressBar(c, null, android.R.attr.progressBarStyleSmall);
         pb.setIndeterminateTintList(ColorStateList.valueOf(color(c, R.color.op_primary)));
-        LinearLayout.LayoutParams ppb = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));
-        ppb.setMargins(0, 0, dp(c, 8), 0);
+        LinearLayout.LayoutParams ppb = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
+        ppb.setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
         row.addView(pb, ppb);
       } else {
         row.addView(refreshCue(c));
@@ -593,29 +653,29 @@ final class Views {
     } else {
       name.setSingleLine(true);
       LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
-      np.setMargins(0, 0, dp(c, 8), 0);
+      np.setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
       row.addView(name, np);
       if (checking) {
         ProgressBar pb = new ProgressBar(c, null, android.R.attr.progressBarStyleSmall);
         pb.setIndeterminateTintList(ColorStateList.valueOf(color(c, R.color.op_primary)));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));
-        pp.setMargins(0, 0, dp(c, 8), 0);
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
+        pp.setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
         row.addView(pb, pp);
       }
       row.addView(statePill, new LinearLayout.LayoutParams(-2, -2));
       row.addView(refreshCue(c));
     }
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-    rp.setMargins(0, dp(c, 1), 0, dp(c, 1));
+    rp.setMargins(0, 0, 0, 0);
     parent.addView(row, rp);
     return row;
   }
 
-  /** Small muted refresh icon at the right of a checklist row (16 dp, 6 dp left margin). */
+  /** Small muted refresh icon at the right of a checklist row (16 dp, 8 dp left margin). */
   private static ImageView refreshCue(Context c) {
-    ImageView cue = icon(c, R.drawable.op_ic_refresh, color(c, R.color.op_text_muted), 16);
-    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
-    cp.setMargins(dp(c, 6), 0, dp(c, 2), 0);
+    ImageView cue = icon(c, R.drawable.op_ic_refresh, color(c, R.color.op_text_muted), UiSpec.ICON_HINT);
+    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(c, UiSpec.ICON_HINT), dp(c, UiSpec.ICON_HINT));
+    cp.setMargins(dp(c, UiSpec.GROUP_GAP), 0, 0, 0);
     cue.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     cue.setLayoutParams(cp);
     return cue;
@@ -631,14 +691,14 @@ final class Views {
     LinearLayout cell = new LinearLayout(c);
     cell.setOrientation(LinearLayout.VERTICAL);
     cell.setGravity(Gravity.CENTER_HORIZONTAL);
-    cell.setMinimumHeight(dp(c, 84));
-    cell.setPadding(dp(c, 2), dp(c, 8), dp(c, 2), dp(c, 8));
+    cell.setMinimumHeight(dp(c, 96));
+    cell.setPadding(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));
     // v1.2.1: an unselected choice is still clearly a button — visible soft fill + 1dp outline in
     // both themes (light mode used to leave it as invisible floating text).
     GradientDrawable bg = new GradientDrawable();
-    bg.setCornerRadius(dp(c, 16));
+    bg.setCornerRadius(dp(c, UiSpec.TWO));
     if (selected) {
-      bg.setColor(color(c, R.color.op_primary_container));
+      bg.setColor(color(c, R.color.op_surface_high));
       bg.setStroke(dp(c, 2), color(c, R.color.op_primary));
     } else {
       bg.setColor(color(c, R.color.op_choice_fill));
@@ -648,7 +708,7 @@ final class Views {
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             bg,
-            rounded(c, 0xffffffff, 16)));
+            rounded(c, 0xffffffff, UiSpec.INNER_RADIUS)));
     cell.setClickable(true);
     cell.setFocusable(true);
     cell.setOnClickListener(v -> onClick.run());
@@ -657,12 +717,12 @@ final class Views {
             ? Lang.f("a11y_icon_selected", label)
             : Lang.f("a11y_icon_unselected", label));
 
-    int px = dp(c, 48);
+    int px = dp(c, UiSpec.TOUCH_MIN);
     FrameLayout box = new FrameLayout(c);
     ImageView icon = new ImageView(c);
     icon.setImageResource(previewRes);
     icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    icon.setBackground(rounded(c, 0xffffffff, 13));
+    icon.setBackground(rounded(c, 0xffffffff, UiSpec.INNER_RADIUS));
     icon.setClipToOutline(true);
     icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     box.addView(icon, new FrameLayout.LayoutParams(px, px));
@@ -692,11 +752,11 @@ final class Views {
     name.setGravity(Gravity.CENTER);
     name.setTextColor(color(c, selected ? R.color.op_primary : R.color.op_text_secondary));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, dp(c, 6), 0, 0);
+    lp.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
     cell.addView(name, lp);
 
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -2, 1f);
-    rp.setMargins(dp(c, 2), 0, dp(c, 2), 0);
+    rp.setMargins(dp(c, UiSpec.GROUP_GAP / 2), 0, dp(c, UiSpec.GROUP_GAP / 2), 0);
     row.addView(cell, rp);
     return cell;
   }
@@ -711,14 +771,14 @@ final class Views {
     LinearLayout cell = new LinearLayout(c);
     cell.setOrientation(LinearLayout.HORIZONTAL);
     cell.setGravity(Gravity.CENTER);
-    cell.setMinimumHeight(dp(c, 40));
-    cell.setPadding(dp(c, 8), dp(c, 6), dp(c, 8), dp(c, 6));
+    cell.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+    cell.setPadding(dp(c, UiSpec.TWO), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.TWO), dp(c, UiSpec.GROUP_GAP));
     // v1.2.1: every choice cell (theme dark/light/auto, language, auto) keeps a visible fill and
     // border when unselected, so light mode's second THEME button ("라이트") never looks gone.
     GradientDrawable bg = new GradientDrawable();
-    bg.setCornerRadius(dp(c, 14));
+    bg.setCornerRadius(dp(c, UiSpec.TWO));
     if (selected) {
-      bg.setColor(color(c, R.color.op_primary_container));
+      bg.setColor(color(c, R.color.op_surface_high));
       bg.setStroke(dp(c, 2), color(c, R.color.op_primary));
     } else {
       bg.setColor(color(c, R.color.op_choice_fill));
@@ -728,7 +788,7 @@ final class Views {
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             bg,
-            rounded(c, 0xffffffff, 14)));
+            rounded(c, 0xffffffff, UiSpec.INNER_RADIUS)));
     cell.setClickable(true);
     cell.setFocusable(true);
     cell.setOnClickListener(v -> onClick.run());
@@ -742,8 +802,8 @@ final class Views {
       check.setImageTintList(ColorStateList.valueOf(color(c, R.color.op_primary)));
       check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       LinearLayout.LayoutParams cp =
-          new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
-      cp.setMargins(0, 0, dp(c, 6), 0);
+          new LinearLayout.LayoutParams(dp(c, UiSpec.ICON_HINT), dp(c, UiSpec.ICON_HINT));
+      cp.setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
       cell.addView(check, cp);
     }
     TextView name = new TextView(c);
@@ -758,7 +818,7 @@ final class Views {
     if (row.getOrientation() == LinearLayout.HORIZONTAL) {
       name.setSingleLine(true);
       lp = new LinearLayout.LayoutParams(0, -2, 1f);
-      lp.setMargins(dp(c, 3), dp(c, 3), dp(c, 3), dp(c, 3));
+      lp.setMargins(dp(c, 0), dp(c, 0), dp(c, 0), dp(c, 0));
     } else {
       // v1.1.8: a full-width cell (Auto in a narrow Views.actions row, Theme's Auto row). Thai
       // "อัตโนมัติ (ภาษาของอุปกรณ์)" is 294 dp at 15 sp and does not fit the ~254 dp left at 360 dp
@@ -766,7 +826,7 @@ final class Views {
       name.setSingleLine(false);
       name.setMaxLines(2);
       lp = new LinearLayout.LayoutParams(-1, -2);
-      lp.setMargins(0, dp(c, 6), 0, 0);
+      lp.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
     }
     row.addView(cell, lp);
     return cell;
@@ -796,8 +856,8 @@ final class Views {
     bar.setMax(max);
     bar.setProgress(progress);
     bar.setBackground(null);
-    bar.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-    bar.setMinimumHeight(dp(c, 54));
+    bar.setPadding(dp(c, UiSpec.TWO), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.TWO), dp(c, UiSpec.GROUP_GAP));
+    bar.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
     bar.setMinimumWidth(dp(c, 120));
   }
 
@@ -910,10 +970,10 @@ final class Views {
     t.setTextSize(LABEL);
     t.setTypeface(medium());
     t.setTextColor(color(c, fgRes));
-    t.setBackground(rounded(c, color(c, bgRes), 999));
-    t.setPadding(dp(c, 10), dp(c, 5), dp(c, 10), dp(c, 5));
+    t.setBackground(rounded(c, color(c, bgRes), UiSpec.PILL_RADIUS));
+    t.setPadding(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-    p.setMargins(0, dp(c, 4), dp(c, 6), 0);
+    p.setMargins(0, dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), 0);
     t.setLayoutParams(p);
     return t;
   }
@@ -946,21 +1006,21 @@ final class Views {
         glyph = R.drawable.op_ic_info;
     }
     LinearLayout box = new LinearLayout(c);
-    box.setBackground(rounded(c, color(c, bg), 14));
-    box.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-    ImageView i = icon(c, glyph, color(c, fg), 20);
-    ((LinearLayout.LayoutParams) i.getLayoutParams()).setMargins(0, dp(c, 1), dp(c, 12), 0);
+    box.setBackground(rounded(c, color(c, bg), UiSpec.INNER_RADIUS));
+    box.setPadding(dp(c, UiSpec.TWO), dp(c, UiSpec.TWO), dp(c, UiSpec.TWO), dp(c, UiSpec.TWO));
+    ImageView i = icon(c, glyph, color(c, fg), UiSpec.ICON_INLINE);
+    ((LinearLayout.LayoutParams) i.getLayoutParams()).setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
     box.addView(i);
     LinearLayout words = new LinearLayout(c);
     words.setOrientation(LinearLayout.VERTICAL);
     if (title != null) {
       TextView t = styled(words, title, BODY, fg, true);
-      t.setPadding(0, 0, 0, dp(c, 2));
+      t.setPadding(0, 0, 0, dp(c, UiSpec.GROUP_GAP));
     }
     styled(words, text, CAPTION + 1, R.color.op_text, false);
     box.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(c, 8), 0, dp(c, 8));
+    p.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, dp(c, UiSpec.GROUP_GAP));
     parent.addView(box, p);
     return box;
   }
@@ -1005,12 +1065,12 @@ final class Views {
     String pref = "open." + key;
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 44));
+    row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             null,
-            rounded(c, 0xffffffff, 12)));
+            rounded(c, 0xffffffff, UiSpec.INNER_RADIUS)));
     TextView label = new TextView(c);
     label.setText(title);
     label.setTextSize(BODY);

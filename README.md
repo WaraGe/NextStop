@@ -6,7 +6,7 @@
 
 부산·양산에서 지하철이나 버스를 탈 때 내릴 시간을 알려 주는 Android 앱입니다. 설정한 시간이 되면 재생 중인 영상을 일시정지하고 진동과 팝업으로 알려 줍니다.
 
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.18 릴리스 노트](docs/releases/v0.1.18.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.19 릴리스 노트](docs/releases/v0.1.19.md)
 
 ## 하차 알림 설정
 
@@ -24,11 +24,13 @@
 
 설정 › 하차 알림 동작의 **음성 안내**를 켜면 미리 알림·환승역·하차 알림을 기기의 TTS(TextToSpeech)로 짧게 읽어 줍니다(`VoiceGuide`). 새 권한 없이 이어폰·헤드폰으로 영상을 보거나 음악을 듣는 중에도 하차를 놓치지 않게 합니다.
 
+**v0.1.19** 첫 화면은 남은 정거장(또는 남은 분)을 40sp **히어로** 숫자로 보여 주고 진행선·핵심 버튼 하나만 두며, 나머지 상세 안내는 접이식 "자세히 보기"에 담았습니다(`UiSpec` 8·16·24dp 여백·동심원 모서리 9대 공식). 하단 탭 바는 **서리 블러 0%**의 선명한 반투명 **크리스탈 유리** 캡슐(`LiquidGlassTabBar`)로, 바깥 캡슐·선택 알약 모두 반투명 유리이고 얇은 스펙큘러 림·상단 렌즈 하이라이트는 탭 바 유리 조각에만 있습니다(드래그 선택·1.07× 확대·스프링 스냅·햅틱).
+
 ## 노선과 소요 시간
 
 노선별 평균 속도로 이동 시간을 추정합니다. 버스 시간표와 요금은 바뀔 수 있으니 탑승 전에 운영기관 안내를 확인하세요.
 
-[데이터 출처](docs/SOURCES.md) · [참고 앱](docs/BENCHMARK.md) · [v0.1.18 릴리스 노트](docs/releases/v0.1.18.md)
+[데이터 출처](docs/SOURCES.md) · [참고 앱](docs/BENCHMARK.md) · [v0.1.19 릴리스 노트](docs/releases/v0.1.19.md)
 
 ## 권한 (최소)
 
@@ -50,7 +52,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4192 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4289 체크)
 ```
 
 </div>
@@ -124,11 +126,11 @@ docs/releases/             버전별 릴리스 노트
 
 <div align="left">
 
-- **순수 무채색 단색 배경만**: 라이트 `#F5F6F8`, 다크 `#0E1014`. 그라데이션·앰비언트 오브·색조 배경 없음.
-- **Liquid Glass 프레임**: PadFont/PadCTS와 같은 플로팅 하단 독, `dock_glass_pct`·`card_glass_pct` 슬라이더(0% 불투명 → 100% 맑은 유리), 그림자는 유리 바깥에만.
+- **순수 무채색 단색 배경만**: 라이트 `#FFFFFF`, 다크 `#000000`. 그라데이션·앰비언트 오브·색조 배경 없음.
+- **Liquid Glass 프레임**: PadFont/PadCTS와 같은 플로팅 하단 독, `dock_glass_pct`·`card_glass_pct` 슬라이더(0% 불투명 → 100% 맑은 유리), 그림자는 유리 바깥에만. v0.1.19부터 서리 블러 없이 선명한 반투명 크리스탈 유리(`LiquidGlassTabBar`)이고 스펙큘러 림·렌즈 하이라이트는 탭 바 유리 조각에만 있습니다.
 - **다이얼로그는 항상 불투명**(`GlassOpacity.DIALOG_PERCENT = 0`) — 두 슬라이더와 무관.
 - 슬라이더는 플랫폼 `SeekBar`(스크롤 컨테이너 안에서 세로 스와이프를 양보하고 터치 슬롭 뒤에만 드래그) + 8 dp 얇은 트랙(`GlassSliderTrack`).
-- 명확한 섹션 머리글, 카드당 하나의 책임, 터치 대상 44~48 dp 이상, 좁은 창에서 버튼 세로 배치, 아이콘 선택 타일은 같은 크기 그리드 + 체크 배지, 라이트/다크 텍스트 대비 WCAG AA(4.5:1) 이상.
+- 명확한 섹션 머리글, 카드당 하나의 책임, 터치 대상 48×48 dp 이상, 좁은 창에서 버튼 세로 배치, 아이콘 선택 타일은 같은 크기 그리드 + 체크 배지, 라이트/다크 텍스트 대비 WCAG AA(4.5:1) 이상.
 
 </div>
 
@@ -139,7 +141,7 @@ docs/releases/             버전별 릴리스 노트
 <details>
 <summary>추가 링크</summary>
 
-[v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
+[v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
 
 </details>
 

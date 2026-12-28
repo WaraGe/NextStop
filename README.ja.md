@@ -6,7 +6,7 @@
 
 釜山・梁山での乗り過ごしを防ぎます。降車時刻が近づくと、動画を一時停止し、振動とポップアップでお知らせします。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.18 リリースノート](docs/releases/v0.1.18.md) · [v0.1.16 リリースノート](docs/releases/v0.1.16.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.19 リリースノート](docs/releases/v0.1.19.md) · [v0.1.16 リリースノート](docs/releases/v0.1.16.md)
 
 ## 使い方
 
@@ -17,6 +17,8 @@
 残りの駅数は時間比例の推定のため **`시간 기준 약 N정거장`** と表示します（`StopEstimate`）。駅数が分からないバス路線は出発前に事前通知が分単位に変わることを案内し、変更できます。遅延で時刻を補正すると**到着予定時刻の変化**（`DelayNotice`）をカードの最上部に先に表示します。
 
 設定 › 下車アラームの動作で**音声案内**をオンにすると、事前通知・乗換駅・下車通知を端末の TTS エンジンで短く読み上げます（`VoiceGuide`）。追加権限はなく、イヤホンで動画や音楽を聴いているときも乗り過ごしを防ぎます。
+
+**v0.1.19** のホーム画面は、残り駅数（または残り分）を 40sp の**ヒーロー**数字で見せ、細い進捗線と主要ボタン 1 つだけを置き、それ以外の詳細案内は折りたたみ式の「詳細」に収めました（`UiSpec`：8 · 16 · 24dp の余白・同心円の角丸など 9 つの公式）。下部のフローティングタブバー（`LiquidGlassTabBar`）は**フロストブラー 0%** の鮮明な半透明**クリスタルガラス**カプセルで、外側カプセルも選択ピルも半透明ガラス、細いスペキュラールリムと上部レンズハイライトはタブバーのガラス部分だけにあります（ドラッグ選択・1.07× 拡大・スプリングスナップ・ハプティクス）。
 
 ## 権限（最小）
 
@@ -36,7 +38,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4192 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4289 チェック）
 ```
 
 </div>
@@ -69,7 +71,7 @@ GPL-3.0-only。`LICENSE` と `THIRD_PARTY_NOTICES.md` を参照してくださ�
 <details>
 <summary>関連リンク</summary>
 
-[v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

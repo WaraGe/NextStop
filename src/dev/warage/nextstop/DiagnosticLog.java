@@ -148,11 +148,19 @@ public final class DiagnosticLog {
    * v0.1.18: C0/DEL 제어 문자, 줄 구분자(U+0085·U+2028·U+2029), 모든 유니코드 공백(NBSP·전각 공백 등
    * {@link Character#isSpaceChar(char)})과 보이지 않는 구분자(FEFF·180E·200B–200D·2060)를 줄바꿈/공백으로
    * 본다. 예전에는 NBSP·FEFF·200B가 남아 `token\u00A0=abc`가 가림을 빠져나갔다.
+   *
+   * <p>v0.1.19 감사: 유니코드 FORMAT 문자(U+200E/U+200F 방향 표시, U+202A–202E 양방향 제어,
+   * U+2066–2069 양방향 격리, U+00AD 소프트 하이픈, U+061C 아랍 문자 표시, U+034F 결합 문자 결합자)는
+   * 공백도 제어 문자도 아니어서 접히지 않았다. 그래서 `token\u200E=abc`·`token\u00AD=abc`·
+   * `token\u2066=abc`처럼 키와 '=' 사이에 끼우면 마스크를 그대로 빠져나갔다. 이제 보이지 않는
+   * 글자(FORMAT·034F)도 모두 접는다.
    */
   private static boolean isBreakOrControl(char c) {
+    if (Character.getType(c) == Character.FORMAT) return true;
     return c < 0x20 || c == 0x7F || c == '\u0085' || c == '\u2028' || c == '\u2029'
         || c == '\uFEFF' || c == '\u180E' || c == '\u200B' || c == '\u200C' || c == '\u200D'
-        || c == '\u2060' || Character.isWhitespace(c) || Character.isSpaceChar(c);
+        || c == '\u2060' || c == '\u00AD' || c == '\u034F' || c == '\u061C'
+        || Character.isWhitespace(c) || Character.isSpaceChar(c);
   }
 
   // ---------------------------------------------------------------- sanitizer
@@ -171,7 +179,8 @@ public final class DiagnosticLog {
    * U+3000 · BOM U+FEFF). 줄바꿈은 일부러 넣지 않는다 — 마스크가 줄을 넘지 않게(접기는 text()가 먼저).
    */
   private static final String BLANKS =
-      " \\t\\u00A0\\u1680\\u180E\\u2000-\\u200D\\u202F\\u205F\\u2060\\u3000\\uFEFF";
+      " \\t\\u00A0\\u00AD\\u034F\\u061C\\u1680\\u180E\\u2000-\\u200F\\u202A-\\u202E"
+          + "\\u202F\\u205F\\u2060-\\u2064\\u2066-\\u206F\\u3000\\uFEFF";
   /** v0.1.18: Bearer/Basic 뒤에도 유니코드 공백을 받는다(`Bearer\u00A0token` 우회 차단). */
   private static final Pattern AUTH_VALUE =
       Pattern.compile("(?i)\\b(bearer|basic)[" + BLANKS + "]+[A-Za-z0-9._~+/=-]{4,}");

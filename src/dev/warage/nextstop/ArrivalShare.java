@@ -33,7 +33,8 @@ public final class ArrivalShare {
   /** 노선명 최대 코드 포인트(RideBook.MAX_HISTORY_LINE과 같은 값). */
   public static final int MAX_LINE_CHARS = RideBook.MAX_HISTORY_LINE;
   /** 남은 시간 표시 상한(분, NextStopService.startTrip 600분 상한과 같은 값). */
-  public static final int MAX_REMAINING_MINUTES = RideAverage.MAX_MINUTES;
+  /** v0.1.19 감사: 상한을 예상 600분 + 정체 보정 60분 = 660분으로 맞춘다(DelayNotice·StopEstimate와 동일). */
+  public static final int MAX_REMAINING_MINUTES = RideAverage.ADJUSTED_MAX_MINUTES;
 
   /** 진행 중 도착 예정 시각 공유 한 줄(기본 — 노선명·미리 알림 없음). */
   public static String message(String tripLabel, long nowMs, long remainingMs, TimeZone tz) {
@@ -129,7 +130,7 @@ public final class ArrivalShare {
     return diff;
   }
 
-  /** 남은 시간 문구: {@code 곧 도착} / {@code 약 19분 남음}(최소 1분, 최대 600분). */
+  /** 남은 시간 문구: {@code 곧 도착} / {@code 약 19분 남음}(최소 1분, 최대 660분). */
   public static String remainingText(long remainingMs) {
     if (remainingMs <= 0L) return "곧 도착";
     long minutes = Math.round(remainingMs / 60000.0);

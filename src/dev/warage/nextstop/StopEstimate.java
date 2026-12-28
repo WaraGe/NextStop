@@ -102,6 +102,33 @@ public final class StopEstimate {
   }
 
   /**
+   * v0.1.19 첫 화면 히어로 숫자: 남은 정거장(시간 비례 추정, {@code 3정거장}) 또는 남은 분
+   * ({@code 12분}), 도착이면 {@code 곧 도착}. 헤드라인은 짧고 굵게, 자세한 "시간 기준 약" 문구는
+   * {@link #remainingLabel}·{@link #cardPreLine}이 맡는다.
+   */
+  public static String heroHeadline(long remainingMs, long totalMs, int totalStops) {
+    if (totalStops > 0) {
+      int stops = stopsFor(remainingMs, totalMs, totalStops);
+      return stops <= 0 ? "곧 도착" : stops + "정거장";
+    }
+    long rem = Math.max(0L, remainingMs);
+    if (rem <= 0L) return "곧 도착";
+    long minutes = (long) Math.ceil(rem / 60000.0);
+    if (minutes < 1L) minutes = 1L;
+    if (minutes > MAX_REMAINING_MINUTES) minutes = MAX_REMAINING_MINUTES;
+    return minutes + "분";
+  }
+
+  /** v0.1.19 히어로 아래 보조 줄: {@code 약 6분 남음} (남은 시간이 없으면 빈 문자열). */
+  public static String heroSubline(long remainingMs) {
+    if (remainingMs <= 0L) return "";
+    long minutes = Math.round(remainingMs / 60000.0);
+    if (minutes < 1L) minutes = 1L;
+    if (minutes > MAX_REMAINING_MINUTES) minutes = MAX_REMAINING_MINUTES;
+    return "약 " + minutes + "분 남음";
+  }
+
+  /**
    * 총 정거장 수를 모르는 노선(경유 정류장이 없는 버스 등)을 시작하기 전에 보여 주는 안내.
    * 미리 알림 조건이 정거장 수가 아니라 <b>분 단위</b>로 바뀜을 알리고, 시작 전에 바꿀 수 있게 한다.
    */

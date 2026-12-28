@@ -59,46 +59,70 @@ final class VoiceAnnouncer {
   private static void speak(Context app, String msg) {
     try {
       if (engine == null) {
+        // v0.1.19 감사 ①: TTS 엔진이 하나도 없는 기기에서는 TextToSpeech 생성자가
+        // initTts() 안에서 onInit(ERROR)를 **동기로** 불러 준다. 예전에는 holder[0]이 아직 null일 때
+        // 콜백이 먼저 와 그냥 return 했고, 죽은 엔진을 8초 동안 쥐고 있었습니다(그사이 문구 유실).
+        // 이제 생성자 안에서 이미 불렸는지(done) 기억했다가 생성 직후에 같은 초기화 처리를 합니다.
         final TextToSpeech[] holder = new TextToSpeech[1];
+        final boolean[] earlyDone = new boolean[1];
+        final int[] earlyStatus = new int[1];
         TextToSpeech t =
             new TextToSpeech(
                 app,
                 status -> {
                   TextToSpeech cur = holder[0];
-                  if (cur == null || cur != engine) return;
-                  if (status != TextToSpeech.SUCCESS) {
-                    release();
+                  if (cur == null) {
+                    earlyDone[0] = true;
+                    earlyStatus[0] = status;
                     return;
                   }
-                  try {
-                    int lang = cur.setLanguage(Locale.KOREAN);
-                    if (lang < TextToSpeech.LANG_AVAILABLE) {
-                      lang = cur.setLanguage(Locale.getDefault());
-                    }
-                    if (lang < TextToSpeech.LANG_AVAILABLE) {
-                      release();
-                      return;
-                    }
-                    cur.setSpeechRate(1.0f);
-                  } catch (RuntimeException ignored) {
-                  }
-                  ready = true;
-                  String queued = pending;
-                  pending = null;
-                  if (queued != null) utter(queued);
+                  if (cur != engine) return;
+                  onInit(cur, status);
                 });
         holder[0] = t;
         engine = t;
         pending = msg;
         MAIN.removeCallbacks(SHUTDOWN);
         MAIN.postDelayed(SHUTDOWN, IDLE_SHUTDOWN_MS);
+        if (earlyDone[0]) onInit(t, earlyStatus[0]);
         return;
       }
-      if (ready) utter(msg);
-      else pending = msg;
+      if (ready) {
+        utter(msg);
+      } else {
+        // v0.1.19 감사 ②: 엔진이 아직 초기화 중일 때 새 문구가 오면 대기 문구만 바꾸고
+        // 8초 유휴 타이머를 다시 잡지 않아, 초기화가 길면 문구가 사라질 수 있었습니다.
+        pending = msg;
+        MAIN.removeCallbacks(SHUTDOWN);
+        MAIN.postDelayed(SHUTDOWN, IDLE_SHUTDOWN_MS);
+      }
     } catch (RuntimeException | LinkageError e) {
       release();
     }
+  }
+
+  private static void onInit(TextToSpeech cur, int status) {
+    if (cur == null || cur != engine) return;
+    if (status != TextToSpeech.SUCCESS) {
+      release();
+      return;
+    }
+    try {
+      int lang = cur.setLanguage(Locale.KOREAN);
+      if (lang < TextToSpeech.LANG_AVAILABLE) {
+        lang = cur.setLanguage(Locale.getDefault());
+      }
+      if (lang < TextToSpeech.LANG_AVAILABLE) {
+        release();
+        return;
+      }
+      cur.setSpeechRate(1.0f);
+    } catch (RuntimeException ignored) {
+    }
+    ready = true;
+    String queued = pending;
+    pending = null;
+    if (queued != null) utter(queued);
   }
 
   private static void utter(String msg) {

@@ -68,6 +68,8 @@ public final class UiScale {
   public static final int BADGE_SP = 11;
   /** 카운트다운 시계 숫자(예전 38sp → 32sp: 360dp 폰에서 남은 정거장 줄과 겹치지 않게). */
   public static final int CLOCK_SP = 32;
+  /** v0.1.19 첫 화면 히어로 숫자(남은 정거장 · 남은 분) — 36~44sp 범위의 40sp Bold. */
+  public static final int HERO_SP = (int) UiSpec.HERO_SP;
   /** 하단 독 탭 이름. */
   public static final int TAB_LABEL_SP = 11;
   /** 설정 6묶음 접이식 머리줄 제목·요약. */
@@ -87,42 +89,47 @@ public final class UiScale {
 
   // ---------------------------------------------------------------- 높이·간격 (dp)
 
-  /** 기본 버튼 높이(예전 50dp — 너무 컸다). */
-  public static final int BUTTON_HEIGHT_DP = 40;
-  /** 보조·인라인 필 버튼 높이(예전 44dp). */
-  public static final int SMALL_BUTTON_HEIGHT_DP = 36;
-  /** 팝업 버튼 높이. */
-  public static final int DIALOG_BUTTON_HEIGHT_DP = 40;
-  /** 선택 칩 최소 높이(예전 44dp). */
-  public static final int CHIP_MIN_HEIGHT_DP = 36;
-  /** 입력칸 최소 높이(예전 48dp). */
-  public static final int FIELD_MIN_HEIGHT_DP = 44;
+  /**
+   * v0.1.19 @leem0gi 여백 5대 공식: 여백은 8·16·24dp만, 버튼·칩·입력칸 터치 영역은 최소 48×48dp,
+   * 인접 버튼 사이 8dp. (v0.1.12의 40/36/44dp 컴팩트 규칙을 48dp 터치 기준으로 올렸다 —
+   * 글자 크기는 그대로 14/13sp 상한을 지켜 팝업이 넘치지 않는다.)
+   */
+  /** 기본 버튼 높이(터치 기준 48dp = UiSpec.BUTTON_HEIGHT). */
+  public static final int BUTTON_HEIGHT_DP = UiSpec.BUTTON_HEIGHT;
+  /** 보조·인라인 필 버튼 높이(터치 기준 48dp). */
+  public static final int SMALL_BUTTON_HEIGHT_DP = UiSpec.TOUCH_MIN;
+  /** 팝업 버튼 높이(터치 기준 48dp). */
+  public static final int DIALOG_BUTTON_HEIGHT_DP = UiSpec.BUTTON_HEIGHT;
+  /** 선택 칩 최소 높이(터치 기준 48dp). */
+  public static final int CHIP_MIN_HEIGHT_DP = UiSpec.TOUCH_MIN;
+  /** 입력칸 최소 높이(터치 기준 48dp). */
+  public static final int FIELD_MIN_HEIGHT_DP = UiSpec.TOUCH_MIN;
   /** 버튼 최소 폭. */
-  public static final int BUTTON_MIN_WIDTH_DP = 48;
-  /** 버튼 사이 간격(세로로 쌓인 두 버튼 사이 = 4dp 위 + 4dp 아래 = 8dp). */
-  public static final int BUTTON_GAP_DP = 8;
-  /** 버튼 좌우 패딩(예전 20dp). */
-  public static final int BUTTON_SIDE_PAD_DP = 16;
-  /** 보조 필 버튼 좌우 패딩(예전 14dp). */
-  public static final int SMALL_BUTTON_SIDE_PAD_DP = 12;
+  public static final int BUTTON_MIN_WIDTH_DP = UiSpec.TOUCH_MIN;
+  /** 버튼 사이 간격(같은 묶음 8dp = UiSpec.BUTTON_GAP). */
+  public static final int BUTTON_GAP_DP = UiSpec.BUTTON_GAP;
+  /** 버튼 좌우 패딩. */
+  public static final int BUTTON_SIDE_PAD_DP = UiSpec.TWO;
+  /** 보조 필 버튼 좌우 패딩. */
+  public static final int SMALL_BUTTON_SIDE_PAD_DP = UiSpec.TWO;
   /** 가로 화면에서 버튼 줄의 최대 폭 — 태블릿에서 버튼이 카드 폭 전체로 늘어나지 않게 한다. */
   public static final int ACTION_ROW_MAX_DP = 420;
-  /** 팝업 상자 안쪽 여백(예전 28dp/24dp). */
-  public static final int DIALOG_PAD_DP = 20;
+  /** 팝업 상자 안쪽 여백(동심원 공식: 24 − 16 = 8dp 안쪽 모서리). */
+  public static final int DIALOG_PAD_DP = UiSpec.DIALOG_PADDING;
   /** 팝업 본문 위아래 여백(4 + 4). */
-  public static final int DIALOG_BODY_PAD_DP = 8;
-  /** 팝업 제목 줄 아래 여유. */
-  public static final int DIALOG_TITLE_PAD_DP = 2;
+  public static final int DIALOG_BODY_PAD_DP = UiSpec.GROUP_GAP;
+  /** 팝업 제목 줄 아래 여유(8dp 묶음 간격). */
+  public static final int DIALOG_TITLE_PAD_DP = UiSpec.GROUP_GAP;
   /** 팝업 버튼 줄 위 여백(Views.actions 윗 마진). */
-  public static final int DIALOG_BUTTON_GAP_DP = 8;
-  /** 설정 접이식 머리줄 최소 높이. */
-  public static final int ACCORDION_ROW_MIN_DP = 52;
+  public static final int DIALOG_BUTTON_GAP_DP = UiSpec.BUTTON_GAP;
+  /** 설정 접이식 머리줄 최소 높이(48dp 터치 + 8dp 여유 = 56dp). */
+  public static final int ACCORDION_ROW_MIN_DP = 56;
   /** 설정 접이식 머리줄 셰브론 크기. */
   public static final int ACCORDION_CHEVRON_DP = 20;
   /** 머리줄 제목과 오른쪽 요약 사이 간격. */
-  public static final int ACCORDION_GAP_DP = 8;
+  public static final int ACCORDION_GAP_DP = UiSpec.GROUP_GAP;
   /** 요약과 셰브론 사이 간격. */
-  public static final int ACCORDION_CHEVRON_GAP_DP = 4;
+  public static final int ACCORDION_CHEVRON_GAP_DP = UiSpec.GROUP_GAP;
 
   // ---------------------------------------------------------------- 글꼴 배율 상한
 
