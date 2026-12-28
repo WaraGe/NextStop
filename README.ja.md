@@ -6,7 +6,9 @@
 
 釜山・梁山での乗り過ごしを防ぎます。降車時刻が近づくと、動画を一時停止し、振動とポップアップでお知らせします。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.19 リリースノート](docs/releases/v0.1.19.md) · [v0.1.16 リリースノート](docs/releases/v0.1.16.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.19 リリースノート](docs/releases/v0.1.19.md) · [v0.1.20 リリースノート](docs/releases/v0.1.20.md)
+
+**v0.1.20** では乗車中の通知に**通知アクション**ボタン（[+5分延長] · [到着完了] · [一時停止/再開]）を、設定に音声案内の**試聴**と**イヤホン・Bluetooth 接続時のみ読み上げ**（`VoiceRoute` · `VoiceAnnouncer`）を追加しました。権限の追加はなく、v0.1.19 のクリスタルガラス製タブバーとヒーロー画面はそのままです。
 
 ## 使い方
 
@@ -38,7 +40,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4289 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4340 チェック）
 ```
 
 </div>
@@ -71,7 +73,7 @@ GPL-3.0-only。`LICENSE` と `THIRD_PARTY_NOTICES.md` を参照してくださ�
 <details>
 <summary>関連リンク</summary>
 
-[v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

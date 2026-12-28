@@ -57,6 +57,14 @@ public final class VoiceGuide {
   }
 
   /**
+   * v0.1.20: 설정의 [미리 듣기]가 읽는 대표 문구 — 실제 미리 알림 문장과 같은 규칙으로 만든다.
+   * {@code 곧 하차합니다. 1호선, 서면에서 노포. 시간 기준 약 1정거장 전.}
+   */
+  public static String previewText() {
+    return preText("1호선 · 서면 → 노포", StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10));
+  }
+
+  /**
    * 구간 이름을 읽기 자연스럽게 바꾼다 — {@code "1호선 · 서면 → 노포"} → {@code "1호선, 서면에서 노포"}.
    * 비었으면 {@code "하차 지점"}.
    *

@@ -1,5 +1,33 @@
 # NextStop — Changelog
 
+## v0.1.20 — 2026-12-29
+
+`versionCode 30` · `versionName 0.1.20` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (30번째 릴리스: 탑승 중 알림 액션 버튼([+5분 연장]·[도착 완료]·[일시정지/재개]) · 음성 안내 [미리 듣기]와 이어폰·블루투스 연결 시에만 말하기 · `reference-skills/README.md` 5종 감사 수정 · v0.1.19 크리스탈 유리 UI 유지)
+
+### 필수 구현 1 — 알림 액션 버튼 (`NextStopService`, 새 권한 0)
+1. **`[+5분 연장]` · `[도착 완료]` · `[일시정지/재개]`**: 탑승 중 상시 알림(포그라운드 서비스 알림)에 앱을 열지 않고 누르는 액션 3개를 붙였습니다. `[+5분 연장]`은 기존 `ACTION_TRIP_ADJUST`(±30분 1회·누적 ±60분 상한)를 재사용하고 `NOTIFY_EXTEND_MINUTES = 5`, 알림 버튼 800ms 중복 탭은 한 번만 반영(`NOTIFY_ADJUST_DEBOUNCE_MS`·`EXTRA_FROM_NOTIFICATION`). `[도착 완료]`는 새 `ACTION_TRIP_COMPLETE`로 하차 알림을 다시 울리지 않고 `RideBook.completeRide(…, "도착 완료")` 기록만 남긴 뒤 알림을 정리(`completeTripInternal`, `trip == null`이면 무시). 일시정지 중에는 세 번째 버튼이 `재개`로 바뀝니다.
+2. **안전한 PendingIntent**: 버튼마다 앱 전용 서비스로 가는 명시적 Intent + `PendingIntent.getForegroundService` + `FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE`, 고유 requestCode 61/62/63/64. 새 리시버·권한 없음, 서비스 `exported="false"` 유지, 알림은 `VISIBILITY_PUBLIC`.
+
+### 필수 구현 2 — 음성 안내 미리 듣기 · 이어폰 전용 모드 (`VoiceRoute`·`VoiceAnnouncer`·`AndroidMediaOutput`)
+1. **`[미리 듣기]`**: 설정 › 하차 알림 동작 › 음성 안내 아래 48dp 버튼(TalkBack 설명 포함)과 읽을 문구 `미리 듣기 문구: 곧 하차합니다. 1호선, 서면에서 노포. 시간 기준 약 1정거장 전.`(`VoiceGuide.previewText()`). `VoiceAnnouncer.preview()`는 음성 안내 토글·이어폰 전용 설정과 무관하게 항상 읽고, 토스트는 "음성 엔진이 없으면 들리지 않습니다"까지 정직하게 적습니다.
+2. **`이어폰·블루투스 연결 시에만 말하기`**(`KEY_VOICE_EARPHONE_ONLY`, 기본 꺼짐): 순수 Java `VoiceRoute`가 유선 헤드셋·헤드폰·블루투스 A2DP/BLUETOOTH·BLE 헤드셋/스피커·USB 헤드셋·보청기를 개인용으로 판정(내장 스피커·HDMI·USB 일반·라인·BLE 브로드캐스트 제외). `AndroidMediaOutput.personalAudioConnected()`는 API 33+에서 `getAudioDevicesForAttributes(USAGE_MEDIA, CONTENT_TYPE_SPEECH)`(별도 `Api33` 홀더)로 실제 라우팅을, 그 이하에서 `getDevices(GET_DEVICES_OUTPUTS)`로 연결 장치를 봅니다. 조회 실패는 `false`(말하지 않음). 새 권한 없음. 설정에는 지금 오디오 출력 한 줄을 보여 주고, 접힌 `하차 알림 동작` 묶음 요약은 음성 안내가 켜지면 `… · 음성 안내`로 바뀝니다(`SettingsGroups.alertSubtitle`).
+
+### 5종 심층 감사 (`reference-skills/README.md` — ponytail · security-audit-skill · impeccable · taste-skill · ECC)
+1. **ponytail**: `UiSpec.pillFillAlpha()`가 선택 알약의 실제 반투명 알파가 아니라 255(불투명)를 돌려주던 모순 → `pillFillAlpha(boolean dark)`로 라이트 0x20(32)·다크 0x3A(58); `LiquidGlassTabBarModel.indexAtX()`가 셀 폭 0(여백보다 좁은 막대)에서 0번 탭으로 오인하던 것 → `-1`; `TriggerServer.respond()`의 같은 가지 삼항·미사용 변수 제거(동작 동일, POST 폼·GET 본문 회귀 유지); 새 알림 버튼은 기존 서비스 액션 경로 재사용.
+2. **security-audit-skill**: 알림 PendingIntent 전부 명시적·불변·고유 requestCode 재확인(`FLAG_MUTABLE` 0), 새 리시버 0·권한 8개 유지, 종료 상태(`trip == null`)·중복 탭 방어, 이어폰 판정 실패 시 닫힘, 미리 듣기만 명시적 앱 내 탭으로 설정 우회.
+3. **impeccable · taste-skill**: 그라데이션·장식 타일·카드 중첩 0, 기존 컴포넌트만 재사용, 미리 듣기 문구를 버튼 바로 위에, 지금 오디오 출력 상태와 묶음 요약에 음성 안내 표시, 일시정지 시 라벨 `재개`·`+5분 연장` 라벨과 값 일치.
+4. **ECC**: `v0120Features`·`v0120Audit`·`v0120Release` 회귀 테스트, `docs/SOURCES.md §35`·`docs/BENCHMARK.md §31`·README 6개 언어 기록.
+
+### UI 유지
+- v0.1.19의 `40sp` 히어로 숫자 + 4dp 진행선 + `자세히 보기` 아코디언 + 전체 반투명 크리스탈 유리 탭 바(서리 블러 0% · 불투명 반전 알약 0% · 1.25/1.5dp 스펙큘러 림 · 렌즈 하이라이트 · `1.07×` 확대 · 스프링 스냅 · 햅틱)와 순수 `#FFFFFF`/`#000000` 배경을 변경 없이 유지했습니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4340 체크** 통과 (v0.1.19 4289 + v0.1.20 `v0120Features`·`v0120Audit`·`v0120Release`).
+- `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 30, versionName 0.1.20, 권한 8개).
+- APK `NextStop-0.1.20.apk` (613,531 bytes · SHA-256 `a4ce1873f2864785857df1494951ae177f84013e857d5690a762be0a7887a837`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 알림 액션 버튼 표시·잠금 화면 탭 전달·중복 탭, 이어폰·블루투스 감지(API 33+/이하), 미리 듣기 TTS 소리, 인앱 업데이트 설치.
+- v0.1.21 후보는 [docs/releases/v0.1.20.md](docs/releases/v0.1.20.md) 참고(실시간 도착·환승 안내 · 알림 종류별 액션 확장 · 음성 속도/문구 선택).
+
 ## v0.1.19 — 2026-12-28
 
 `versionCode 29` · `versionName 0.1.19` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (29번째 릴리스: 크리스탈 유리 반투명 하단 탭 바 · `@leem0gi` 릴스 1·2탄 9대 UI/UX 공식(`UiSpec`) · 히어로 숫자 중심 전면 리디자인 · v0.1.18 코드(`StopEstimate`·`DelayNotice`·`VoiceGuide`/`VoiceAnnouncer`·`DiagnosticLog`·`AppUpdater`) 심층 감사 수정)

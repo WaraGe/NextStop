@@ -94,6 +94,17 @@ public final class SettingsGroups {
     return pre.isEmpty() ? badge : badge + " · " + pre;
   }
 
+  /**
+   * v0.1.20: 음성 안내 켜짐까지 붙인 알림 묶음 요약 — {@code 소리 + 진동 · 1정거장 전 · 음성 안내}.
+   * 접힌 묶음 한 줄만 보고도 지금 말로 안내하는지 알 수 있게 한다(끄져 있으면 기존 요약 그대로).
+   */
+  public static String alertSubtitle(
+      boolean vibratePopupOn, boolean soundOn, boolean notificationsAllowed, String preLabel,
+      boolean voiceGuideOn) {
+    String base = alertSubtitle(vibratePopupOn, soundOn, notificationsAllowed, preLabel);
+    return voiceGuideOn ? base + " · 음성 안내" : base;
+  }
+
   /** GPS 묶음 요약 — 긴 상태 문장 대신 한눈에 들어오는 짧은 말. */
   public static String gpsSubtitle(GpsSupport.Status status) {
     if (status == null) return "확인 불가";

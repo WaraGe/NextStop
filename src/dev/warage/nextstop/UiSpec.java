@@ -204,9 +204,12 @@ public final class UiSpec {
     return GlassOpacity.fillAlpha(GlassOpacity.STYLE_CAPSULE, percent);
   }
 
-  /** Selected pill is never opaque inverted ink — it is one-step-clearer translucent glass. */
-  public static int pillFillAlpha() {
-    return 255;
+  /**
+   * v0.1.20 감사: 선택 알약은 절대 불투명 잉크가 아니라 한 단계 또렷한 반투명 유리다 — 그 실제 알파
+   * (라이트 0x20 = 32, 다크 0x3A = 58). 예전 헬퍼는 255(불투명)를 돌려줘 이름과 설명이 코드와 반대였다.
+   */
+  public static int pillFillAlpha(boolean dark) {
+    return ((dark ? DARK_PILL_FILL : LIGHT_PILL_FILL) >>> 24) & 0xFF;
   }
 
   /** Tab bar width in dp for a screen: screen − 2 × 16 dp margin, clamped to 240..440 dp. */

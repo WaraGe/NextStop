@@ -66,6 +66,7 @@ mkdir -p build/test-classes
   src/dev/warage/nextstop/ArrivalShare.java \
   src/dev/warage/nextstop/TransferAlert.java \
   src/dev/warage/nextstop/VoiceGuide.java \
+  src/dev/warage/nextstop/VoiceRoute.java \
   src/dev/warage/nextstop/UiSpec.java \
   src/dev/warage/nextstop/LiquidGlassTabBarModel.java \
   tests/dev/warage/nextstop/NextStopTest.java

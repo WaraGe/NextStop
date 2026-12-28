@@ -638,9 +638,8 @@ public final class TriggerServer {
       path = path.substring(0, q);
     }
     Map<String, String> params = UrlBuilder.parseQuery(query);
-    boolean isFormBody = contentType != null && contentType.contains("application/x-www-form-urlencoded");
-    Map<String, String> bodyParams =
-        (m.equals("POST") && isFormBody) ? UrlBuilder.parseQuery(body) : UrlBuilder.parseQuery(body);
+    // v0.1.20 감사(ponytail): 양쪽 가지가 똑같던 삼항 연산과 미사용 지역 변수를 제거했다(동작 동일 — 본문은 항상 파싱).
+    Map<String, String> bodyParams = UrlBuilder.parseQuery(body);
 
     if (path.equals("/ping")) {
       if (!m.equals("GET") && !m.equals("HEAD")) {

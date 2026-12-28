@@ -33,15 +33,20 @@ final class VoiceAnnouncer {
   private static boolean ready;
   private static String pending;
 
-  /** 설정(음성 안내)까지 확인하고 문구를 읽는다. 알림 흐름을 막지 않도록 메인 스레드에 올려 실행한다. */
+  /** 설정(음성 안내 · 이어폰 전용)까지 확인하고 문구를 읽는다. 알림 흐름을 막지 않도록 메인 스레드에 올려 실행한다. */
   static void announce(Context context, String text) {
     if (context == null || text == null || text.trim().isEmpty()) return;
+    final boolean voiceGuideOn;
+    final boolean earphoneOnly;
     try {
-      if (!AlightSettings.parseBool(
+      voiceGuideOn = AlightSettings.parseBool(
           AlightRunner.prefText(context, AlightSettings.KEY_VOICE_GUIDE),
-          AlightSettings.DEFAULT_VOICE_GUIDE)) {
-        return;
-      }
+          AlightSettings.DEFAULT_VOICE_GUIDE);
+      if (!voiceGuideOn) return;
+      // v0.1.20: 이어폰·블루투스 연결 시에만 말하기(설정이 꺼져 있으면 기존처럼 항상 말한다).
+      earphoneOnly = AlightSettings.parseBool(
+          AlightRunner.prefText(context, AlightSettings.KEY_VOICE_EARPHONE_ONLY),
+          AlightSettings.DEFAULT_VOICE_EARPHONE_ONLY);
     } catch (RuntimeException ignored) {
       return;
     }
@@ -51,9 +56,37 @@ final class VoiceAnnouncer {
         new Runnable() {
           @Override
           public void run() {
+            boolean personal = earphoneOnly && personalAudioConnected(app);
+            if (!VoiceRoute.announceAllowed(voiceGuideOn, earphoneOnly, personal)) return;
             speak(app, msg);
           }
         });
+  }
+
+  /**
+   * v0.1.20: 설정의 [미리 듣기] — 음성 안내 토글·이어폰 전용 설정과 상관없이 사용자가 누른 자리에서
+   * 항상 읽는다(스피커로 들어 보는 용도). TTS 엔진이 없으면 기존 안내처럼 조용히 생략한다.
+   */
+  static void preview(Context context, String text) {
+    if (context == null || text == null || text.trim().isEmpty()) return;
+    final Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    final String msg = text.trim();
+    MAIN.post(
+        new Runnable() {
+          @Override
+          public void run() {
+            speak(app, msg);
+          }
+        });
+  }
+
+  /** 지금 미디어(TTS) 출력이 이어폰·블루투스로 나갈 수 있는지. 판단 실패는 false(말하지 않음). */
+  private static boolean personalAudioConnected(Context app) {
+    try {
+      return new AndroidMediaOutput(app).personalAudioConnected();
+    } catch (RuntimeException | LinkageError e) {
+      return false;
+    }
   }
 
   private static void speak(Context app, String msg) {

@@ -3522,7 +3522,8 @@ public final class MainActivity extends Activity {
           boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP),
           boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
           AlightRunner.notificationsAllowed(this),
-          AlightSettings.preLabel(preMode(), preValue()));
+          AlightSettings.preLabel(preMode(), preValue()),
+          boolSetting(AlightSettings.KEY_VOICE_GUIDE, AlightSettings.DEFAULT_VOICE_GUIDE));
     }
     if (SettingsGroups.GPS.equals(id)) {
       return SettingsGroups.gpsSubtitle(NextStopService.computeGpsStatus(this));
@@ -4186,12 +4187,30 @@ public final class MainActivity extends Activity {
     // v0.1.18: 음성 안내 — 카카오지하철의 "이어폰 착용 시 음성 안내"에서 착안한 자체 발굴 기능.
     // 기기의 TTS 엔진을 쓰므로 새 권한이 없고, 꺼져 있으면 아무 일도 일어나지 않는다.
     Views.toggleRow(card, "음성 안내 (이어폰·헤드폰 권장)",
-        "켜면 미리 알림·환승역·하차 알림을 짧은 한국어 음성으로도 읽어 줍니다. 이어폰으로 영상·음악을 들을 때 유용합니다. 기기의 TTS(음성 합성) 엔진을 사용하며, 엔진이나 한국어 음성이 없는 기기에서는 조용히 생략합니다.",
+        "켜면 미리 알림·환승역·하차 알림을 짧은 한국어 음성으로도 읽어 줍니다. 기기의 TTS(음성 합성) 엔진을 사용하며, 엔진이나 한국어 음성이 없는 기기에서는 조용히 생략합니다.",
         boolSetting(AlightSettings.KEY_VOICE_GUIDE, AlightSettings.DEFAULT_VOICE_GUIDE),
         (buttonView, isChecked) -> {
           setBoolSetting(AlightSettings.KEY_VOICE_GUIDE, isChecked);
           render();
         });
+    // v0.1.20: [미리 듣기] — 켜기 전에도 실제로 읽히는 문장을 원탭으로 확인한다(카카오지하철·네이버지도 벤치마크).
+    Views.caption(card, "미리 듣기 문구: " + VoiceGuide.previewText());
+    LinearLayout voiceBtns = Views.actions(card);
+    Button previewVoice = smallButton("미리 듣기", true, () -> {
+      VoiceAnnouncer.preview(this, VoiceGuide.previewText());
+      toast("미리 듣기 — 기기 TTS로 재생합니다(음성 엔진이 없으면 들리지 않습니다)");
+    });
+    previewVoice.setContentDescription("음성 안내 미리 듣기 — " + VoiceGuide.previewText());
+    voiceBtns.addView(previewVoice);
+    // v0.1.20: 이어폰·블루투스 연결 시에만 말하기 — 오디오 출력 확인(새 권한 없음).
+    Views.toggleRow(card, "이어폰·블루투스 연결 시에만 말하기",
+        "켜면 이어폰·헤드폰·블루투스 출력이 연결되어 있고 실제로 그 기기로 소리가 나갈 때만 음성 안내를 읽습니다. 연결이 없거나 판단할 수 없으면 말하지 않습니다(진동·알림은 그대로). [미리 듣기]는 설정과 상관없이 항상 재생됩니다. Android 12 이하에서는 연결된 출력 장치 기준으로 판단합니다.",
+        boolSetting(AlightSettings.KEY_VOICE_EARPHONE_ONLY, AlightSettings.DEFAULT_VOICE_EARPHONE_ONLY),
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VOICE_EARPHONE_ONLY, isChecked);
+          render();
+        });
+    Views.caption(card, VoiceRoute.outputStatus(new AndroidMediaOutput(this).personalAudioConnected()));
     // v0.1.2: 위 세 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)이 합쳐진 현재 알림 방식을 한 줄로 보여 준다.
     Views.caption(card, alertModeLine());
 

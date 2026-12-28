@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -47,6 +48,8 @@ public final class NextStopService extends Service {
   public static final String ACTION_TRIP_CANCEL = "dev.warage.nextstop.action.TRIP_CANCEL";
   /** v0.0.5: 진행 중인 카운트다운을 ±1분/±2분 미세 조정(출발 지연·조기 도착 보정). */
   public static final String ACTION_TRIP_ADJUST = "dev.warage.nextstop.action.TRIP_ADJUST";
+  /** v0.1.20: 알림 [도착 완료] 버튼 — 앱을 열지 않고 탑승을 사용자가 직접 끝낸다. */
+  public static final String ACTION_TRIP_COMPLETE = "dev.warage.nextstop.action.TRIP_COMPLETE";
   public static final String ACTION_GPS_SYNC = "dev.warage.nextstop.action.GPS_SYNC";
   public static final String ACTION_SYNC = "dev.warage.nextstop.action.SYNC";
 
@@ -61,6 +64,12 @@ public final class NextStopService extends Service {
   public static final String EXTRA_PRE_VALUE = "pre_value";
   /** v0.0.5: 카운트다운 보정량(분, 양수=지연 연장 / 음수=조기 도착 단축). */
   public static final String EXTRA_ADJUST_MINUTES = "adjust_minutes";
+  /** v0.1.20: 알림 액션 버튼에서 들어온 요청 표시 — 같은 버튼 중복 탭을 한 번만 반영한다. */
+  public static final String EXTRA_FROM_NOTIFICATION = "from_notification";
+  /** v0.1.20: 알림 [+5분 연장] 버튼이 더하는 분. */
+  public static final int NOTIFY_EXTEND_MINUTES = 5;
+  /** v0.1.20: 알림 [+5분 연장] 중복 탭 무시 창(ms). */
+  private static final long NOTIFY_ADJUST_DEBOUNCE_MS = 800L;
 
   public static final String BROADCAST_STATE = "dev.warage.nextstop.STATE_CHANGED";
   public static final String BROADCAST_ALIGHT = "dev.warage.nextstop.ALIGHT";
@@ -91,6 +100,8 @@ public final class NextStopService extends Service {
   private boolean tickerScheduled;
   /** v0.0.5: 마지막 onStartCommand의 startId. stopSelf(startId)에 써서 도착 직후 새 출발을 끄지 않는다. */
   private int lastStartId = -1;
+  /** v0.1.20: 알림 [+5분 연장] 버튼이 마지막으로 반영된 단조 시각(중복 탭 방어). */
+  private long lastNotifyAdjustAt = -100000L;
   /** v0.0.7: onDestroy 뒤 서버 스레드가 늦게 부른 콜백이 파괴된 서비스에서 알림을 울리지 않게 한다. */
   private volatile boolean destroyed;
 
@@ -360,6 +371,15 @@ public final class NextStopService extends Service {
   }
 
   /**
+   * v0.1.20: 알림 [도착 완료] — 진행 중인 탑승이 있을 때만 서비스를 깨워 탑승을 끝내고 기록을 남긴다.
+   * 이미 끝난 탑승이면(알림 버튼 중복 탭·오래된 알림) 아무 일도 하지 않는다.
+   */
+  public static void completeTrip(Context c) {
+    if (trip == null) return;
+    launch(c, new Intent(ACTION_TRIP_COMPLETE));
+  }
+
+  /**
    * v0.0.5: 진행 중인 카운트다운의 남은 시간을 {@code deltaMinutes}분만큼 미세 조정한다(음수=단축).
    * 진행 중인 카운트다운이 없으면 서비스를 깨우지 않는다. 보정 범위는 서비스에서 ±30분으로 제한한다.
    */
@@ -445,10 +465,19 @@ public final class NextStopService extends Service {
       AlightRunner.clearNotifications(this);
       broadcastState();
       updateNotification();
+    } else if (ACTION_TRIP_COMPLETE.equals(action)) {
+      completeTripInternal();
     } else if (ACTION_TRIP_ADJUST.equals(action)) {
-      if (trip != null) {
+      // v0.1.20: 알림 [+5분 연장] 버튼은 800ms 안의 중복 탭을 한 번만 반영한다(종료된 탑승이면 무시).
+      boolean fromNotification = intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false);
+      long now = SystemClock.elapsedRealtime();
+      boolean duplicateTap = fromNotification && now - lastNotifyAdjustAt < NOTIFY_ADJUST_DEBOUNCE_MS;
+      if (trip != null && !duplicateTap) {
         int d = Math.max(-30, Math.min(30, intent.getIntExtra(EXTRA_ADJUST_MINUTES, 0)));
-        if (d != 0) trip.adjust(SystemClock.elapsedRealtime(), d * 60000L);
+        if (d != 0) {
+          trip.adjust(now, d * 60000L);
+          if (fromNotification) lastNotifyAdjustAt = now;
+        }
       }
       broadcastState();
       updateNotification();
@@ -506,10 +535,40 @@ public final class NextStopService extends Service {
     // v0.1.17: 정거장 모드면 '시간 기준 약 N정거장 전', 총 정거장 수를 모르면 분으로 해석됐음을 밝힌다.
     tripWhenText = StopEstimate.preAlertLabel(preMode, preValue, Math.max(0, stops));
     tripTotalMs = totalMs;
+    lastNotifyAdjustAt = -100000L;
     trip = t;
     broadcastState();
     updateNotification();
     scheduleTicker();
+  }
+
+  /**
+   * v0.1.20: 알림 [도착 완료] 처리 — 진동·음성·하차 알림을 다시 울리지 않고 탑승만 끝내고 최근 하차
+   * 기록을 남긴 뒤 남은 알림(미리 알림·환승역 알림)을 정리한다. 진행 중인 탑승이 없으면 아무 일도
+   * 하지 않는다(종료 상태 방어 — 중복 탭·오래된 알림).
+   */
+  private void completeTripInternal() {
+    if (trip == null) {
+      updateNotification();
+      return;
+    }
+    final String label = tripLabel;
+    try {
+      trip.cancel();
+    } catch (RuntimeException ignored) {
+    }
+    trip = null;
+    tripLabel = "";
+    tripWhenText = "";
+    tripTotalMs = 0L;
+    resetTransferAlert();
+    try {
+      rideBookForHistory().completeRide(System.currentTimeMillis(), label, "도착 완료");
+    } catch (RuntimeException ignored) {
+    }
+    AlightRunner.clearNotifications(this);
+    broadcastState();
+    updateNotification();
   }
 
   private void scheduleTicker() {
@@ -781,8 +840,44 @@ public final class NextStopService extends Service {
         .setOnlyAlertOnce(true)
         .setShowWhen(false)
         .setCategory(Notification.CATEGORY_SERVICE)
-        .setPriority(Notification.PRIORITY_LOW);
+        .setPriority(Notification.PRIORITY_LOW)
+        .setVisibility(Notification.VISIBILITY_PUBLIC);
+    // v0.1.20: 탑승 중 알림 액션 버튼(카카오지하철·Transit 스타일) — 앱을 열지 않고 바로 누른다.
+    // 새 권한·새 리시버 없이, 앱 전용 NextStopService(exported=false)로 가는 불변 PendingIntent만 쓴다.
+    RideCountdown t = trip;
+    if (t != null) {
+      boolean paused = !t.isRunning();
+      b.addAction(
+          tripAction(
+              "+5분 연장", 61, ACTION_TRIP_ADJUST, NOTIFY_EXTEND_MINUTES));
+      b.addAction(tripAction("도착 완료", 62, ACTION_TRIP_COMPLETE, 0));
+      b.addAction(
+          paused
+              ? tripAction("재개", 63, ACTION_TRIP_RESUME, 0)
+              : tripAction("일시정지", 64, ACTION_TRIP_PAUSE, 0));
+    }
     return b.build();
+  }
+
+  /**
+   * v0.1.20: 알림 액션 버튼의 PendingIntent — 명시적 서비스 Intent + FLAG_IMMUTABLE(다른 앱이 빈 칸을
+   * 채우지 못함) + 버튼마다 다른 requestCode(같은 버튼끼리만 최신 내용으로 갱신). 알림 탭에서
+   * 백그라운드로 서비스를 깨워도 되도록 getForegroundService를 쓰고, onStartCommand가 즉시 promote한다.
+   */
+  private Notification.Action tripAction(String label, int requestCode, String action, int adjustMinutes) {
+    Intent i = new Intent(this, NextStopService.class);
+    i.setAction(action);
+    i.putExtra(EXTRA_FROM_NOTIFICATION, true);
+    if (adjustMinutes != 0) i.putExtra(EXTRA_ADJUST_MINUTES, adjustMinutes);
+    PendingIntent pi =
+        PendingIntent.getForegroundService(
+            this,
+            requestCode,
+            i,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    return new Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_stat_nextstop), label, pi)
+        .build();
   }
 
   private void updateNotification() {

@@ -128,7 +128,8 @@ public final class LiquidGlassTabBarModel {
   public static int indexAtX(float xPx, int barWidthPx, float insetPx, int count) {
     if (count <= 0) return -1;
     float cell = cellWidth(barWidthPx, insetPx, count);
-    if (cell <= 0f) return 0;
+    // v0.1.20 감사: 폭이 여백보다 작아 셀 폭이 0이면 어느 탭 위도 아니다(예전에는 0번 탭으로 오인).
+    if (cell <= 0f) return -1;
     float rel = xPx - insetPx;
     if (rel < 0f || rel >= cell * count) return -1;
     int idx = (int) (rel / cell);
