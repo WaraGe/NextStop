@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
  */
 public final class UpdateProvider extends ContentProvider {
 
-  private static final Pattern SAFE_APK = Pattern.compile("NextStop-[0-9A-Za-z._-]+\\.apk");
+  /** v0.1.18: AppUpdater.SAFE_APK_NAME과 같은 규칙(SemVer 빌드 메타데이터 '+' 포함). */
+  private static final Pattern SAFE_APK = Pattern.compile("NextStop-[0-9A-Za-z._+-]+\\.apk");
 
   /** Directory that holds downloaded update APKs (app cache only). */
   static File updatesDir(Context c) {

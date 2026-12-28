@@ -120,8 +120,8 @@ public final class RideCountdown {
    */
   public long adjustMs() { return adjustMs; }
 
-  /** v0.1.3: 보정을 반영한 전체 예상 시간(최소 1초). 남은 시간 = 이 값 - 경과 시간. */
-  public long adjustedTotalMs() { return Math.max(1000L, totalMs + adjustMs); }
+  /** v0.1.3: 보정을 반영한 전체 예상 시간(최소 1초). 남은 시간 = 이 값 - 경과 시간. v0.1.18: 넘침 포화. */
+  public long adjustedTotalMs() { return Math.max(1000L, ClockText.addClamped(totalMs, adjustMs)); }
 
   private long elapsedMs(long now) {
     if (!started) return 0L;
@@ -134,7 +134,8 @@ public final class RideCountdown {
   public long remainingMs(long now) {
     if (cancelled || alighted) return 0L;
     if (!started) return totalMs;
-    long rem = totalMs - elapsedMs(now) + adjustMs;
+    // v0.1.18: 극단 값에서 totalMs - 경과 + 보정이 넘쳐 음수로 감싸이지 않게 포화 연산.
+    long rem = ClockText.addClamped(ClockText.subClamped(totalMs, elapsedMs(now)), adjustMs);
     return Math.max(0L, rem);
   }
 

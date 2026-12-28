@@ -42,7 +42,7 @@ public final class CountdownNote {
     if (adjustMs == 0L) return "시간 보정 없음 · 예상 " + duration(base);
     String sign = adjustMs > 0L ? "+" : "−";
     String word = adjustMs > 0L ? "늦춤" : "앞당김";
-    long after = Math.max(0L, base + adjustMs);
+    long after = Math.max(0L, ClockText.addClamped(base, adjustMs)); // v0.1.18: 넘침 포화
     return "시간 보정 " + sign + duration(adjustMs) + "(" + word + ") · 원래 예상 " + duration(base)
         + " → 지금 " + duration(after);
   }
@@ -52,9 +52,9 @@ public final class CountdownNote {
    * 늘어난다. 보정 반영 전체 시간이 0 이하(이미 지난 구간을 0까지 단축)면 남은 시간이 0일 때 1000.
    */
   public static int progressPermille(long totalMs, long adjustMs, long remainingMs) {
-    long adjusted = totalMs + adjustMs;
+    long adjusted = ClockText.addClamped(totalMs, adjustMs); // v0.1.18: 넘침 포화
     if (adjusted <= 0L) return remainingMs <= 0L ? 1000 : 0;
-    long elapsed = adjusted - remainingMs;
+    long elapsed = ClockText.subClamped(adjusted, remainingMs);
     if (elapsed <= 0L) return 0;
     if (elapsed >= adjusted) return 1000;
     return (int) Math.round(elapsed * 1000.0 / adjusted);

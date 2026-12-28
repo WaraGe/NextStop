@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.11 — 개인정보를 가린 진단 로그 한 장(순수 Java, Android 의존 없음).
+// NextStop v0.1.18 — 개인정보를 가린 진단 로그 한 장(순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.regex.Matcher;
@@ -107,45 +107,52 @@ public final class DiagnosticLog {
   }
 
   /**
-   * 보고서 한 값: 민감 정보를 가린 뒤 제어 문자·줄 구분자를 공백으로 접고(보고서 줄 위조 불가)
-   * {@link #MAX_FIELD_CHARS}자로 자른다. 빈 값은 "unknown".
+   * 보고서 한 값: 제어 문자·줄 구분자·유니코드 공백을 공백 하나로 <b>먼저</b> 접고, 그다음 민감 정보를
+   * 가려(보고서 줄 위조 불가) {@link #MAX_FIELD_CHARS}자로 자른다. 빈 값은 "unknown".
+   *
+   * <p>v0.1.18 감사: 예전에는 마스킹을 먼저 하고 접었다. 그래서 키와 '=' 사이에 줄바꿈·NBSP(U+00A0)·
+   * 전각 공백(U+3000)·폭 0 문자(U+200B)를 끼우면(`token\n=abc`, `token\u3000=abc`, `token\u00A0=abc`)
+   * 마스크 패턴이 구분자를 보지 못해 빠져나갔고, 그다음 접기가 `token =abc`로 이어 붙여 그대로
+   * 보고서에 실렸다. 이제 한 줄로 접은 뒤 가린다.
    */
   public static String text(String s) {
     if (s == null) return "unknown";
-    // v0.1.13: 민감 정보를 가리고, 짝 없는 서로게이트는 먼저 버린다.
-    s = RouteCodec.stripLoneSurrogates(redactSensitive(s));
-    StringBuilder sb = new StringBuilder();
+    // v0.1.13: 짝 없는 서로게이트는 먼저 버린다.
+    String clean = RouteCodec.stripLoneSurrogates(s);
+    // v0.1.18: 접기 먼저 — 줄바꿈·유니코드 공백이 키와 '=' 사이의 마스킹을 빠져나가지 못하게.
+    StringBuilder sb = new StringBuilder(Math.min(clean.length(), 256));
     boolean pendingSpace = false;
-    boolean cut = false;
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
+    for (int i = 0; i < clean.length(); i++) {
+      char c = clean.charAt(i);
       if (isBreakOrControl(c)) {
         if (sb.length() > 0) pendingSpace = true;
         continue;
       }
-      if (pendingSpace && sb.length() < MAX_FIELD_CHARS) sb.append(' ');
-      pendingSpace = false;
-      if (sb.length() >= MAX_FIELD_CHARS) {
-        cut = true;
-        break;
+      if (pendingSpace) {
+        sb.append(' ');
+        pendingSpace = false;
       }
       sb.append(c);
     }
-    String t = sb.toString().trim();
-    if (t.isEmpty()) return "unknown";
-    if (cut) {
-      // v0.1.13: 잘리는 자리가 이모지(서로게이트 쌍)의 앞글자면 쌍 전체를 버린다 — 짝 없는 높은 서로게이트가 남지 않게.
-      int n = Math.min(t.length(), MAX_FIELD_CHARS - 1);
-      if (n > 0 && Character.isHighSurrogate(t.charAt(n - 1))) n--;
-      t = t.substring(0, n);
-      return t + "…";
-    }
-    return t;
+    String folded = sb.toString().trim();
+    if (folded.isEmpty()) return "unknown";
+    String masked = redactSensitive(folded);
+    if (masked.length() <= MAX_FIELD_CHARS) return masked;
+    // v0.1.13: 잘리는 자리가 이모지(서로게이트 쌍)의 앞글자면 쌍 전체를 버린다 — 짝 없는 높은 서로게이트가 남지 않게.
+    int n = Math.min(masked.length(), MAX_FIELD_CHARS - 1);
+    if (n > 0 && Character.isHighSurrogate(masked.charAt(n - 1))) n--;
+    return masked.substring(0, n) + "…";
   }
 
+  /**
+   * v0.1.18: C0/DEL 제어 문자, 줄 구분자(U+0085·U+2028·U+2029), 모든 유니코드 공백(NBSP·전각 공백 등
+   * {@link Character#isSpaceChar(char)})과 보이지 않는 구분자(FEFF·180E·200B–200D·2060)를 줄바꿈/공백으로
+   * 본다. 예전에는 NBSP·FEFF·200B가 남아 `token\u00A0=abc`가 가림을 빠져나갔다.
+   */
   private static boolean isBreakOrControl(char c) {
     return c < 0x20 || c == 0x7F || c == '\u0085' || c == '\u2028' || c == '\u2029'
-        || Character.isWhitespace(c);
+        || c == '\uFEFF' || c == '\u180E' || c == '\u200B' || c == '\u200C' || c == '\u200D'
+        || c == '\u2060' || Character.isWhitespace(c) || Character.isSpaceChar(c);
   }
 
   // ---------------------------------------------------------------- sanitizer
@@ -158,8 +165,16 @@ public final class DiagnosticLog {
    * v0.1.16: Authorization 값 — "Bearer"/"Basic" 뒤의 구분자는 공백·탭만 받는다. 예전 \\s+는 줄바꿈을
    * 넘어 다음 줄의 첫 단어까지 가렸다("bearer\nnextline" → "bearer [redacted]", 줄바꿈 소실).
    */
+  /**
+   * v0.1.18: 키와 구분자 사이·Bearer/Basic 뒤에 허용하는 가로 공백 — ASCII 공백/탭과 유니코드 공백
+   * (NBSP U+00A0 · 오검 공백 U+1680 · U+180E · U+2000–U+200D · U+202F · U+205F · U+2060 · 전각 공백
+   * U+3000 · BOM U+FEFF). 줄바꿈은 일부러 넣지 않는다 — 마스크가 줄을 넘지 않게(접기는 text()가 먼저).
+   */
+  private static final String BLANKS =
+      " \\t\\u00A0\\u1680\\u180E\\u2000-\\u200D\\u202F\\u205F\\u2060\\u3000\\uFEFF";
+  /** v0.1.18: Bearer/Basic 뒤에도 유니코드 공백을 받는다(`Bearer\u00A0token` 우회 차단). */
   private static final Pattern AUTH_VALUE =
-      Pattern.compile("(?i)\\b(bearer|basic)[ \\t]+[A-Za-z0-9._~+/=-]{4,}");
+      Pattern.compile("(?i)\\b(bearer|basic)[" + BLANKS + "]+[A-Za-z0-9._~+/=-]{4,}");
   private static final Pattern TOKEN_VALUE =
       Pattern.compile(
           "\\b(?:gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{8,}"
@@ -187,10 +202,22 @@ public final class DiagnosticLog {
    */
   private static final Pattern SECRET_PAIR =
       Pattern.compile(
-          "(?i)(?<![A-Za-z0-9])((?:[a-z0-9]+[_-])*(token|api[_-]?key|apikey|password|passwd|pwd|secret"
-              + "|auth(?:orization)?|cookie|set-cookie|session(?:[_-]?id)?|sig(?:nature)?|key"
-              + "|credential|private[_-]?key))"
-              + "(\\b[\"']?[ \\t]*[:=][ \\t]*)"
+          // v0.1.18 감사(다른 앱에서 발견된 우회를 교차 적용): (1) 구분자 없는 합성 소문자 키
+          // (accesstoken · authtoken · refreshtoken · clientsecret · userpassword · sessiontoken, 대문자 포함),
+          // (2) 비밀 낱말 뒤 숫자 접미(token2 · password1 · access_token2 · apiKey2), (3) 비밀 낱말 뒤
+          // _/- 꼬리(access_token_v2 · client_secret_key · my_password_2 · x-api-key-v2), (4) 배열 키
+          // (token[]=), (5) 구분자 주변 유니코드 공백(token\u00A0= · token\u3000=)까지 키 이름 전체로 잡아 가린다.
+          "(?i)(?<![A-Za-z0-9])("
+              + "(?:[a-z0-9]+[_-])*"
+              + "(?:access|refresh|auth|oauth|id|api|session|client|user|login|account|service|app"
+              + "|device|push|fcm|csrf|xsrf|jwt|sso|bearer|sign|signing|root|admin|db|database"
+              + "|master|private|public|shared|security|personal|pass|backup|recovery|sync|local"
+              + "|remote|webhook|bot|server|token|password|secret|credential)?"
+              + "(?:token|password|passwd|pwd|secret|api[_-]?key|apikey"
+              + "|auth(?:orization)?|cookie|sig(?:nature)?|session(?:[_-]?id)?|credential"
+              + "|private[_-]?key|su[_-]?pass(?:word)?|key)"
+              + "(?:[_-][a-z0-9]+|[0-9]+)*)"
+              + "\\b((?:\\[[0-9a-z_\\-]*\\])?[\"']?[" + BLANKS + "]*[:=][" + BLANKS + "]*)"
               + "(\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|[^\\s,;&\"']+)");
   /**
    * v0.1.16: lowerCamelCase 비밀 키-값({@code accessToken=}, {@code refreshToken=}, {@code clientSecret=},
@@ -203,15 +230,20 @@ public final class DiagnosticLog {
    */
   private static final Pattern CAMEL_SECRET_PAIR =
       Pattern.compile(
-          "(?<![A-Za-z0-9_])((?:(?:[a-z][a-zA-Z0-9]*)?(?:Token|Secret|Password|Passwd|ApiKey|PrivateKey"
-              + "|Credential|Signature)|sessionId|sessionID|SessionId|apiKey))"
-              + "(\\b[\"']?[ \\t]*[:=][ \\t]*)"
+          // v0.1.18 감사: PascalCase 접두(AccessToken · RefreshToken · ClientSecret · NewPassword ·
+          // MySessionId · XApiKey · IdToken · AuthToken), SessionID/apiKey, 숫자 접미(apiKey2 ·
+          // myAccessToken2), 구분자 주변 유니코드 공백(clientSecret\u00A0=)을 받는다. 평범한 단어
+          // (mytoken · Secretary · PasswordManager · SessionIdle · tokenize)는 그대로 둔다.
+          "(?<![A-Za-z0-9])((?:(?:[A-Za-z][a-zA-Z0-9]*)?(?:Token|Secret|Password|Passwd|ApiKey|apiKey"
+              + "|PrivateKey|Credential|Signature|SessionId|SessionID)|sessionId|sessionID|SessionId"
+              + "|apiKey)(?:[0-9]+)?)"
+              + "\\b([\"']?[" + BLANKS + "]*[:=][" + BLANKS + "]*)"
               + "(\"(?:[^\"\\\\\\r\\n]|\\\\.)*\"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|[^\\s,;&\"']+)");
   private static final Pattern PIPE_SU =
-      Pattern.compile("(?i)[^\\n]*\\|\\s*(?:su|sudo)\\b[^\\n]*");
-  /** v0.1.16: 셸 명령의 인자 구분자도 공백·탭만(\\s+는 줄바꿈을 넘어 다음 줄을 통째로 가렸다). */
+      Pattern.compile("(?i)[^\\n]*\\|[" + BLANKS + "]*(?:su|sudo)\\b[^\\n]*");
+  /** v0.1.16: 셸 명령의 인자 구분자도 공백·탭만(\\s+는 줄바꿈을 넘어 다음 줄을 통째로 가렸다). v0.1.18: 유니코드 공백 포함. */
   private static final Pattern SHELL_CMD =
-      Pattern.compile("(?i)\\b(adb[ \\t]+shell|su[ \\t]+-c|sh[ \\t]+-c|sudo[ \\t]+-S)\\b[^\\n]*");
+      Pattern.compile("(?i)\\b(adb[" + BLANKS + "]+shell|su[" + BLANKS + "]+-c|sh[" + BLANKS + "]+-c|sudo[" + BLANKS + "]+-S)\\b[^\\n]*");
   private static final Pattern USER_PATH =
       Pattern.compile(
           "(?i)(?:/(?:data|storage|sdcard|home|Users|mnt|media|var|system|proc|run/user|tmp|root)/"
@@ -263,13 +295,14 @@ public final class DiagnosticLog {
     cs.appendTail(csb);
     out = csb.toString();
     // v0.1.15: 키 전체(접두사 포함)·구분자를 보존하고 값만 가린다 — 따옴표로 감싼 값은 따옴표 안에서 가린다.
+    // v0.1.18: 키 그룹(1) · 구분자 그룹(2) · 값 그룹(3) 구조.
     Matcher sm = SECRET_PAIR.matcher(out);
     StringBuffer sb = new StringBuffer(out.length() + 16);
     while (sm.find()) {
-      String val = sm.group(4);
+      String val = sm.group(3);
       char q = val.length() >= 2 ? val.charAt(0) : 0;
       boolean quoted = (q == '"' || q == '\'') && val.charAt(val.length() - 1) == q;
-      String replacement = sm.group(1) + sm.group(3) + (quoted ? q + "[redacted]" + q : "[redacted]");
+      String replacement = sm.group(1) + sm.group(2) + (quoted ? q + "[redacted]" + q : "[redacted]");
       sm.appendReplacement(sb, Matcher.quoteReplacement(replacement));
     }
     sm.appendTail(sb);

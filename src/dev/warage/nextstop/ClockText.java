@@ -27,9 +27,26 @@ public final class ClockText {
         Locale.US, "%02d:%02d", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE));
   }
 
-  /** 지금(nowEpochMs)으로부터 남은 시간(remainingMs) 뒤의 도착 예정 시각. 음수는 0으로 본다. */
+  /**
+   * v0.1.18 감사: 넘침 없는 덧셈 — 결과가 long 범위를 벗어나면 a의 부호 쪽 한계(Long.MAX_VALUE 또는
+   * Long.MIN_VALUE)로 포화한다. `Long.MAX_VALUE + 1`이 음수로 감싸 과거 시각이 되던 경계를 막는다.
+   */
+  public static long addClamped(long a, long b) {
+    long r = a + b;
+    if (((a ^ r) & (b ^ r)) < 0L) return a < 0L ? Long.MIN_VALUE : Long.MAX_VALUE;
+    return r;
+  }
+
+  /** v0.1.18 감사: 넘침 없는 뺄셈(포화). */
+  public static long subClamped(long a, long b) {
+    long r = a - b;
+    if (((a ^ b) & (a ^ r)) < 0L) return a < 0L ? Long.MIN_VALUE : Long.MAX_VALUE;
+    return r;
+  }
+
+  /** 지금(nowEpochMs)으로부터 남은 시간(remainingMs) 뒤의 도착 예정 시각. 음수는 0으로 보고 넘치면 포화한다. */
   public static long arrivalEpochMs(long nowEpochMs, long remainingMs) {
-    return nowEpochMs + Math.max(0L, remainingMs);
+    return addClamped(nowEpochMs, Math.max(0L, remainingMs));
   }
 
   /** "도착 예정 HH:MM" 한 줄. */

@@ -103,7 +103,8 @@ public final class ArrivalShare {
     long inMs = preAlertInMs(remainingMs, totalMs, mode, preValue, totalStops);
     if (inMs < 0L) return "";
     if (inMs == 0L) return "미리 알림 곧 (" + setting + ")";
-    return "미리 알림 " + ClockText.hhmm(nowMs + inMs, tz) + " (" + setting + ")";
+    // v0.1.18: nowMs + inMs 넘침 포화(자정 넘김은 ClockText가 처리).
+    return "미리 알림 " + ClockText.hhmm(ClockText.addClamped(nowMs, inMs), tz) + " (" + setting + ")";
   }
 
   /**

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.nextstop"
-    android:versionCode="27"
-    android:versionName="0.1.17">
+    android:versionCode="28"
+    android:versionName="0.1.18">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
 
   <!-- Minimal permissions only:
@@ -28,6 +28,10 @@
     <intent>
       <action android:name="android.intent.action.VIEW"/>
       <data android:mimeType="application/vnd.android.package-archive"/>
+    </intent>
+    <!-- v0.1.18: 음성 안내(TTS) 엔진 검색 — 권한이 아니라 패키지 가시성 선언(Android 11+). -->
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE"/>
     </intent>
   </queries>
 

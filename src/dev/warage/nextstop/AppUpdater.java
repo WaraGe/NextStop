@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.17";
+  public static final String VERSION = "0.1.18";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -598,11 +598,33 @@ public final class AppUpdater {
         if (!(assetNameRaw instanceof String)) continue;
         String assetName = ((String) assetNameRaw).trim();
         if (assetName.isEmpty()) continue;
+        // v0.1.18 교차 감사(PadGuard v0.1.18 엄격 JSON 타입과 같은 기준):
+        // (1) browser_download_url은 문자열이어야 한다(없던 v0.1.5 호환으로 null은 빈 URL로 두지만,
+        //     pickApkAsset은 URL이 빈 자산을 고르지 않는다 — 예전에는 없는/빈 URL 자산을 골라 "no url"로
+        //     실패했다). 배열·숫자 같은 비문자열 URL은 자산을 버린다.
+        // (2) digest는 문자열 또는 null만 — 객체·숫자·배열을 ""로 바꿔 받지 않고 자산을 버린다.
+        // (3) size는 유한한 음수 아닌 JSON 숫자(또는 기존 호환대로 ASCII 숫자 문자열)만 — 배열·불리언·
+        //     객체·음수·1e308처럼 long을 넘는 값은 자산을 버린다.
         Object urlRaw = m.get("browser_download_url");
         if (urlRaw != null && !(urlRaw instanceof String)) continue;
         String url = urlRaw == null ? "" : (String) urlRaw;
-        long size = num(m.get("size"));
-        String digest = str(m.get("digest"));
+        Object digestRaw = m.get("digest");
+        if (digestRaw != null && !(digestRaw instanceof String)) continue;
+        String digest = digestRaw == null ? "" : (String) digestRaw;
+        long size;
+        Object sizeRaw = m.get("size");
+        if (sizeRaw == null) {
+          size = 0L;
+        } else if (sizeRaw instanceof Number) {
+          double d = ((Number) sizeRaw).doubleValue();
+          if (Double.isNaN(d) || Double.isInfinite(d) || d < 0d || d > (double) Long.MAX_VALUE) continue;
+          size = (long) d;
+        } else if (sizeRaw instanceof String) {
+          size = num(sizeRaw);
+          if (size < 0L) continue;
+        } else {
+          continue;
+        }
         assets.add(new Asset(assetName, url, size, digest));
       }
     }
@@ -877,7 +899,8 @@ public final class AppUpdater {
     if (expected.isEmpty()) return null;
     Asset fallback = null;
     for (Asset a : release.assets) {
-      if (a.name.equals(expected)) return a;
+      // v0.1.18 감사: URL이 빈 자산은 고르지 않는다(예전에는 URL 누락 자산을 골라 다운로드가 "no url"로 실패).
+      if (a.name.equals(expected) && !a.url.isEmpty()) return a;
       if (fallback == null
           && a.name.startsWith(APK_PREFIX)
           && a.name.endsWith(APK_SUFFIX)
@@ -1066,7 +1089,12 @@ public final class AppUpdater {
     return actual.equalsIgnoreCase(expectedHex);
   }
 
-  private static final Pattern SAFE_APK_NAME = Pattern.compile("NextStop-[0-9A-Za-z._-]+\\.apk");
+  /**
+   * v0.1.18 감사: isVersionToken·apkFileName은 SemVer 빌드 메타데이터의 '+'를 허용하는데 이 패턴은
+   * '+'를 빼서 `apkFileName("1.0.0+build.7")`이 downloadVerified/storeVerifiedApk에서 "unsafe update
+   * file name"으로 거부되던 불일치를 맞춘다(+는 경로 구분자·공백·따옴표가 아니라 파일명에 안전).
+   */
+  private static final Pattern SAFE_APK_NAME = Pattern.compile("NextStop-[0-9A-Za-z._+-]+\\.apk");
 
   /** True for a plain "NextStop-<version>.apk" file name with no path parts (same rule as UpdateProvider). */
   public static boolean isSafeApkName(String name) {

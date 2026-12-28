@@ -177,7 +177,8 @@ public final class RideAverage {
 
   /** 지금 보정까지 반영된 전체 예상 시간의 분 값(반올림, 0~{@value #MAX_MINUTES}). */
   public static int currentMinutes(long totalMs, long adjustMs) {
-    long adjusted = Math.max(0L, totalMs + adjustMs);
+    // v0.1.18 감사: totalMs + adjustMs 넘침(Long.MAX_VALUE + 보정 → 음수 → 0분)을 포화 덧셈으로 막는다.
+    long adjusted = Math.max(0L, ClockText.addClamped(totalMs, adjustMs));
     long m = Math.round(adjusted / 60000.0);
     if (m < 0L) m = 0L;
     if (m > MAX_MINUTES) m = MAX_MINUTES;

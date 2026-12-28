@@ -14,6 +14,8 @@ public final class AlightSettings {
   public static final String KEY_VIBRATE_POPUP = "vibrate_popup";
   /** v0.0.3: 하차 알림 소리(켜면 알림 채널 소리, 끄면 진동·팝업만). */
   public static final String KEY_ALERT_SOUND = "alert_sound";
+  /** v0.1.18: 하차 알림 음성 안내(기본 꺼짐 · 기기의 TTS 엔진 사용 · 새 권한 없음). */
+  public static final String KEY_VOICE_GUIDE = "voice_guide";
   /** v0.0.4: 도착 알림 진동 패턴 id({@link VibrationChoice}). */
   public static final String KEY_VIBRATE_PATTERN = "vibrate_pattern";
   public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전
@@ -31,6 +33,7 @@ public final class AlightSettings {
   public static final boolean DEFAULT_MEDIA_PAUSE = true;
   public static final boolean DEFAULT_VIBRATE_POPUP = true;
   public static final boolean DEFAULT_ALERT_SOUND = true;
+  public static final boolean DEFAULT_VOICE_GUIDE = false;
   public static final String DEFAULT_VIBRATE_PATTERN = VibrationChoice.DEFAULT_ID;
   public static final int DEFAULT_PRE_MODE = RideCountdown.MODE_STOPS;
   public static final int DEFAULT_PRE_VALUE = 1;

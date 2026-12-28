@@ -98,8 +98,17 @@ public final class TransferAlert {
 
   /** 환승역 알림을 켰을 때의 토스트. */
   public static String setToast(String station) {
+    return setToast(station, 0);
+  }
+
+  /**
+   * v0.1.18: 바로 다음 역이 환승역({@code stopsBefore == 1})이면 울림 기준이 '그 역 도착 시점'으로
+   * 낮춰져 있으므로 토스트도 '1정거장 전'이라고 잘못 적지 않는다.
+   */
+  public static String setToast(String station, int stopsBefore) {
     String s = station == null ? "" : station.trim();
     if (s.isEmpty()) return "";
+    if (stopsBefore == 1) return "환승역 알림 설정 — " + s + " · 다음 역에 닿을 때 알려 드립니다";
     return "환승역 알림 설정 — " + s + " · 시간 기준 약 1정거장 전에 알려 드립니다";
   }
 
@@ -131,10 +140,22 @@ public final class TransferAlert {
    * 남은 정거장은 시간 비례 추정이므로 v0.1.17부터 '시간 기준 약'을 붙인다. 설정이 없으면 "".
    */
   public static String status(String station, int stopsLeft, int remainingStops, boolean fired) {
+    return status(station, stopsLeft, remainingStops, fired, 0);
+  }
+
+  /**
+   * v0.1.18 감사: 바로 다음 역이 환승역({@code stopsBefore == 1})이면 {@link #alertStopsLeft}가 울림
+   * 기준을 '그 역 도착 시점(총 정거장 − 1)'으로 낮춰 둔 탓에, 기존 식 `remainingStops - (stopsLeft - 1)`은
+   * 실제 1정거장 남은 환승역을 `2정거장 남음`으로 잘못 적었다. stopsBefore를 함께 받아 이 경우
+   * `remainingStops - stopsLeft`로 실제 거리를 적는다.
+   */
+  public static String status(String station, int stopsLeft, int remainingStops, boolean fired, int stopsBefore) {
     String s = station == null ? "" : station.trim();
     if (s.isEmpty() || stopsLeft <= 0) return "";
     if (fired) return "환승역 알림 보냄 · " + s;
-    int toTransfer = remainingStops - (stopsLeft - 1);
+    int toTransfer = stopsBefore == 1
+        ? remainingStops - stopsLeft
+        : remainingStops - (stopsLeft - 1);
     if (toTransfer <= 0) return "환승역 도착 · " + s;
     return "환승역 알림: " + s + " · 시간 기준 약 " + toTransfer + "정거장 남음";
   }

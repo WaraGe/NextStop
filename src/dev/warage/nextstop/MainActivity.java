@@ -1578,6 +1578,18 @@ public final class MainActivity extends Activity {
         final String currentStation = NextStopService.transferStation();
         final int currentLeft = NextStopService.transferStopsLeft();
         boolean noneSelected = currentLeft <= 0;
+        // v0.1.18: 고른 환승역의 stopsBefore — 바로 다음 역(1)이면 남은 정거장 표시를 실제 거리로 고친다.
+        int currentStopsBefore = 0;
+        if (!noneSelected) {
+          for (int k = 0; k < transferPicks.size(); k++) {
+            TransferAlert.Candidate cand = transferPicks.get(k);
+            if (cand.station.equals(currentStation)
+                && TransferAlert.alertStopsLeft(transferTotalStops, cand.stopsBefore) == currentLeft) {
+              currentStopsBefore = cand.stopsBefore;
+              break;
+            }
+          }
+        }
         TextView noneChip = choiceChip(TransferAlert.NONE_LABEL, noneSelected, () -> {
           NextStopService.setTransferAlert("", 0);
           toast(TransferAlert.clearToast());
@@ -1591,16 +1603,16 @@ public final class MainActivity extends Activity {
           boolean sel = !noneSelected && left == currentLeft && c.station.equals(currentStation);
           TextView chip = choiceChip(TransferAlert.chipLabel(c), sel, () -> {
             NextStopService.setTransferAlert(c.station, left);
-            toast(TransferAlert.setToast(c.station));
+            toast(TransferAlert.setToast(c.station, c.stopsBefore));
             postRender(150);
           });
           chip.setContentDescription(c.station + (c.transferText.isEmpty() ? "" : " (" + c.transferText + " 환승)")
-              + " — 시간 기준 약 1정거장 전 환승역 알림");
+              + (c.stopsBefore == 1 ? " — 다음 역에 닿을 때 환승역 알림" : " — 시간 기준 약 1정거장 전 환승역 알림"));
           transferRow.addView(chip);
         }
         card.addView(scrollRow(transferRow), new LinearLayout.LayoutParams(-1, -2));
         String transferStatus = TransferAlert.status(currentStation, currentLeft,
-            NextStopService.tripRemainingStops(), NextStopService.transferAlertFired());
+            NextStopService.tripRemainingStops(), NextStopService.transferAlertFired(), currentStopsBefore);
         if (!transferStatus.isEmpty()) Views.caption(card, transferStatus);
       }
     }
@@ -4099,6 +4111,15 @@ public final class MainActivity extends Activity {
         boolSetting(AlightSettings.KEY_ALERT_SOUND, AlightSettings.DEFAULT_ALERT_SOUND),
         (buttonView, isChecked) -> {
           setBoolSetting(AlightSettings.KEY_ALERT_SOUND, isChecked);
+          render();
+        });
+    // v0.1.18: 음성 안내 — 카카오지하철의 "이어폰 착용 시 음성 안내"에서 착안한 자체 발굴 기능.
+    // 기기의 TTS 엔진을 쓰므로 새 권한이 없고, 꺼져 있으면 아무 일도 일어나지 않는다.
+    Views.toggleRow(card, "음성 안내 (이어폰·헤드폰 권장)",
+        "켜면 미리 알림·환승역·하차 알림을 짧은 한국어 음성으로도 읽어 줍니다. 이어폰으로 영상·음악을 들을 때 유용합니다. 기기의 TTS(음성 합성) 엔진을 사용하며, 엔진이나 한국어 음성이 없는 기기에서는 조용히 생략합니다.",
+        boolSetting(AlightSettings.KEY_VOICE_GUIDE, AlightSettings.DEFAULT_VOICE_GUIDE),
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VOICE_GUIDE, isChecked);
           render();
         });
     // v0.1.2: 위 세 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)이 합쳐진 현재 알림 방식을 한 줄로 보여 준다.

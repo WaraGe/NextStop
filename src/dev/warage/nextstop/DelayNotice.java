@@ -28,6 +28,12 @@ public final class DelayNotice {
 
   /** 탑승 카드 콜아웃 제목. */
   public static final String TITLE = "도착 예정 시각 변경";
+  /**
+   * v0.1.18 감사: ETA 표시 상한 — 실제 최대 남은 시간은 예상 600분 + 정체 보정 60분 = 660분이다.
+   * 예전에는 600분에서 잘라 540분 넘는 구간에 +보정을 하면 카드의 도착 예정(HH:MM)과 이 콜아웃의
+   * 예정 시각이 서로 달랐다.
+   */
+  public static final int MAX_DISPLAY_MINUTES = StopEstimate.MAX_REMAINING_MINUTES;
 
   /** 실측 평균보다 지금 예상(원래 예상 + 보정)이 몇 분 긴지. 평균이 없거나 더 짧으면 0. */
   public static int measuredDelayMinutes(long totalMs, long adjustMs, int avgMinutes) {
@@ -73,11 +79,12 @@ public final class DelayNotice {
     if (head.isEmpty()) return "";
 
     long adj = Math.max(-RideCountdown.MAX_ADJUST_MS, Math.min(RideCountdown.MAX_ADJUST_MS, adjustMs));
-    long rem = Math.min(remainingMs, RideAverage.MAX_MINUTES * 60000L);
-    long nowEta = nowMs + rem;
+    long rem = Math.max(0L, Math.min(remainingMs, MAX_DISPLAY_MINUTES * 60000L));
+    // v0.1.18: nowMs + rem·nowEta - adj 넘침을 포화 연산으로 막는다(자정 넘김은 그대로 ClockText가 처리).
+    long nowEta = ClockText.addClamped(nowMs, rem);
 
     if (adj != 0L) {
-      long beforeEta = nowEta - adj; // 보정 전 예정 시각
+      long beforeEta = ClockText.subClamped(nowEta, adj); // 보정 전 예정 시각
       String span = (adj > 0L ? "+" : "−") + CountdownNote.duration(adj > 0L ? adj : -adj);
       StringBuilder sb = new StringBuilder();
       sb.append(head).append(" · 도착 예정 ")

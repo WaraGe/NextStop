@@ -1,5 +1,26 @@
 # NextStop — Changelog
 
+## v0.1.18 — 2026-12-28
+
+`versionCode 28` · `versionName 0.1.18` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (28번째 릴리스: 하차 알림 음성 안내(카카오지하철 이어폰 음성 안내 벤치마크) · v0.1.17 추정정거장·지연보정 집중 심층 감사 · `DiagnosticLog` 개행/유니코드 공백/대소문자·숫자 접미 마스킹 우회 차단 · 660분 경계·넘침 포화 · 환승역 상태 오표기 · `AppUpdater` 엄격 자산 파서)
+
+### 새 기능 (자체 벤치마크 발굴 — `VoiceGuide` · `VoiceAnnouncer`)
+1. **하차 알림 음성 안내**: 카카오지하철은 "이어폰으로 음악을 들으며 잠들어도 목적지를 놓치지 않도록" 하차 알림을 제공하며 "이어폰 착용 시에는 음성으로 안내됩니다"라고 안내한다(공개 소개 글, 2026-05-17). 설정 › 하차 알림 동작에 **"음성 안내 (이어폰·헤드폰 권장)"** 토글(기본 꺼짐)을 추가해, 켜면 미리 알림·환승역·하차 알림을 기기의 TTS(TextToSpeech)로 짧게 읽는다 — `곧 하차합니다. 1호선, 서면에서 노포. 시간 기준 약 1정거장 전.` / `곧 환승역입니다. 연산.` / `하차할 역입니다. 1호선, 서면에서 노포.` **새 권한 없음**(Android 11+ 패키지 가시성용 `<queries>`의 `android.intent.action.TTS_SERVICE`만 선언). 엔진/한국어 음성이 없으면 조용히 생략하고, 마지막 발화 8초 뒤 엔진을 정리한다. "→"·"·"는 "에서"·", "로 바꿔 읽기 자연스럽게 다듬고 80 코드 포인트 상한.
+
+### 감사 수정
+1. **`DiagnosticLog` 마스킹 우회 차단(교차 적용 — PadGuard v0.2.2에서 확인된 실제 결함)** — `text()`가 이제 **먼저 한 줄로 접고 그다음 가린다**(`token\n=abc`·`token\u3000=abc`·`token\u00A0=abc`·`token\u200B=abc`가 `token =abc`로 접히며 마스크를 빠져나가던 것). `isBreakOrControl`이 모든 유니코드 공백(`Character.isSpaceChar`)·FEFF·180E·200B–200D·2060을 접는다. `BLANKS`(ASCII 공백/탭 + 유니코드 공백, 줄바꿈 제외)를 `AUTH_VALUE`·`SHELL_CMD`·`PIPE_SU`·`SECRET_PAIR`·`CAMEL_SECRET_PAIR`에 적용하고, 구분자 없는 합성 키(`accesstoken`·`ACCESSTOKEN`·`authtoken`·`refreshtoken`·`clientsecret`·`userpassword`·`sessiontoken`·`idtoken`), 숫자 접미(`token2`·`password1`·`access_token2`·`apiKey2`·`myAccessToken2`), `_`/`-` 꼬리(`access_token_v2`·`client_secret_key`·`my_password_2`·`x-api-key-v2`), 배열 키(`token[]=`), PascalCase 접두(`AccessToken`·`ClientSecret`·`NewPassword`·`MySessionId`·`XApiKey`), 유니코드 공백 구분자(`clientSecret\u00A0=`)를 가린다. 평범한 단어(`mytoken=5`·`MYTOKEN=5`·`tokenize`·`Secretary`·`PasswordManager`·`SessionIdle`·`monkey=1`)는 보존.
+2. **600 ↔ 660분 경계** — `StopEstimate.MAX_REMAINING_MINUTES`·`DelayNotice.MAX_DISPLAY_MINUTES`를 600 + 보정 60 = **660분**으로 맞춰, 600분 구간 +5분 보정 시 정체 콜아웃 ETA(`도착 예정 600 → 605`)가 카드 도착 예정 시각과 어긋나던 것 수정.
+3. **넘침 포화(`ClockText.addClamped`/`subClamped`)** — `DelayNotice`(nowMs+rem·nowEta−adj), `RideAverage.currentMinutes`(`Long.MAX_VALUE + 보정`이 0분으로 감싸던 것), `CountdownNote.adjustLine`·`progressPermille`, `RideCountdown.remainingMs`·`adjustedTotalMs`, `ArrivalShare.preAlertText`.
+4. **환승역 상태 오표기** — `TransferAlert.status(station, stopsLeft, remainingStops, fired, stopsBefore)` 오버로드: 바로 다음 역이 환승역(`stopsBefore == 1`)일 때 울림 기준이 '그 역 도착 시점'으로 낮춰진 만큼 상태 줄도 실제 `1정거장 남음`으로 적는다(기존에는 `2정거장 남음`). 토스트도 `setToast(station, stopsBefore)`로 "다음 역에 닿을 때 알려 드립니다".
+5. **`AppUpdater` 엄격 자산 파서** — `pickApkAsset`이 URL이 빈 자산을 고르지 않는다(URL 누락 자산을 골라 `no url`로 실패하던 것). `digest` 비문자열·`size` 불리언/배열/객체/음수/long 초과(1e308) 자산은 버린다. `SAFE_APK_NAME`·`UpdateProvider.SAFE_APK`가 SemVer 빌드 메타데이터 `+`를 허용해 `apkFileName("1.0.0+build.7")`과 일치.
+6. **경계 회귀 고정** — 일시정지/재개 + 보정 3,000스텝 상태 기계 퍼징(미리 알림 ≤1회·하차 1회·정지 중 이벤트 0회), ±60분 보정 상한(60분에서 +1분 무시·−60분 복원), 총 정거장 0 ↔ 양수 전환(`preAlertPlan` 0/1→분·2+→정거장, 라벨·공유 미리 알림 시각), `Long.MAX_VALUE` 남은 시간·보정에서의 `DelayNotice`.
+
+### 검증
+- `sh tests/run-tests.sh`: **4192 체크** 통과 (v0.1.17 4124 + v0.1.18 `v0118Features`·`v0118Audit`·`v0118Release`).
+- `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 28, 권한 8개) · `aapt2 dump xmltree`(`TTS_SERVICE` query).
+- APK `NextStop-0.1.18.apk` (605,339 bytes · SHA-256 `d9c82dc13d68e505c1b91499c5ca69f7ba68891ac192d91d427a619df34cc0dd`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 기기 TTS 엔진의 한국어 음성·이어폰 재생 체감, 음성 안내 토글 렌더링, 660분 콜아웃 ETA·바로 다음 역 환승 상태 줄, 인앱 업데이트 설치.
+
 ## v0.1.17 — 2026-12-28
 
 `versionCode 27` · `versionName 0.1.17` · 같은 서명키(v3-only)와 같은 8개 권한. README 6개 언어(한국어 우선). (27번째 릴리스: 이슈 #1 — 시간 기준 약 N정거장 정직 표시 · 총 정거장 미상 시 분 단위 안내·수정 · 정체 시 도착 예정 시각 변경 우선 표시)

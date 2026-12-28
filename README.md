@@ -6,7 +6,7 @@
 
 부산·양산에서 지하철이나 버스를 탈 때 내릴 시간을 알려 주는 Android 앱입니다. 설정한 시간이 되면 재생 중인 영상을 일시정지하고 진동과 팝업으로 알려 줍니다.
 
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.17 릴리스 노트](docs/releases/v0.1.17.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.18 릴리스 노트](docs/releases/v0.1.18.md)
 
 ## 하차 알림 설정
 
@@ -22,11 +22,13 @@
 
 남은 정거장은 실시간 위치가 아니라 남은 시간 비례로 계산한 추정치라 **`시간 기준 약 N정거장`**으로 표시합니다(`StopEstimate`). 정거장 수를 모르는 버스 노선은 출발 전에 미리 알림이 분 단위로 바뀜을 안내하고 바꿀 수 있습니다. 정체·지연으로 시간을 보정하면 **도착 예정 시각 변경**(`DelayNotice`)을 카드 맨 위에 먼저 보여 줍니다.
 
+설정 › 하차 알림 동작의 **음성 안내**를 켜면 미리 알림·환승역·하차 알림을 기기의 TTS(TextToSpeech)로 짧게 읽어 줍니다(`VoiceGuide`). 새 권한 없이 이어폰·헤드폰으로 영상을 보거나 음악을 듣는 중에도 하차를 놓치지 않게 합니다.
+
 ## 노선과 소요 시간
 
 노선별 평균 속도로 이동 시간을 추정합니다. 버스 시간표와 요금은 바뀔 수 있으니 탑승 전에 운영기관 안내를 확인하세요.
 
-[데이터 출처](docs/SOURCES.md) · [참고 앱](docs/BENCHMARK.md) · [v0.1.17 릴리스 노트](docs/releases/v0.1.17.md)
+[데이터 출처](docs/SOURCES.md) · [참고 앱](docs/BENCHMARK.md) · [v0.1.18 릴리스 노트](docs/releases/v0.1.18.md)
 
 ## 권한 (최소)
 
@@ -48,7 +50,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4124 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4192 체크)
 ```
 
 </div>
@@ -102,6 +104,7 @@ src/dev/warage/nextstop/
   RideCountdown.java       카운트다운 상태 기계 (미리 알림 / 하차 / 정지 / 취소, 정지 중 이벤트 없음, ±min adjust v0.0.5)
   StopEstimate.java        시간 비례 추정 정거장을 `시간 기준 약 N정거장`·`… N정거장 전`으로 표기, 정거장 수 미상 분 단위 안내·카드 미리 알림 줄 — 순수 Java (v0.1.17)
   DelayNotice.java         정체·지연 시 예상 도착 시각 변경 한 줄(±분 보정 + 실측 평균, 변경 없음·일시정지 중 생략) — 순수 Java (v0.1.17)
+  VoiceGuide.java          하차 알림 음성 안내 문구(미리 알림·환승역·하차 · 읽기 정리) — 순수 Java (v0.1.18)
   TriggerServer/UrlBuilder.java  로컬 HTTP 웹훅 + URL 이스케이프 (16 연결 상한 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex · v0.1.5 U+2028/U+2029 label cleanup
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  순수 Java 코어 (단위 테스트)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  공용 Liquid Glass 프레임
@@ -136,7 +139,7 @@ docs/releases/             버전별 릴리스 노트
 <details>
 <summary>추가 링크</summary>
 
-[v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
+[v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
 
 </details>
 

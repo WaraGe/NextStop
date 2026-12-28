@@ -29,8 +29,13 @@ public final class StopEstimate {
 
   /** 시간 비례 추정임을 밝히는 접두어. */
   public static final String APPROX_PREFIX = "시간 기준 약 ";
-  /** 분으로 표시할 때의 상한(NextStopService.startTrip 600분 상한과 같은 값). */
-  public static final int MAX_REMAINING_MINUTES = 600;
+  /**
+   * 분으로 표시할 때의 상한 — 예상 600분(NextStopService.startTrip 상한) + 정체 보정 60분
+   * (RideCountdown.MAX_ADJUST_MS). v0.1.18 감사: 예전에는 600분에서 잘라 600분짜리 구간에 +분 보정을
+   * 하면 카드 시계(최대 660:00)와 남은 분 표시·정체 ETA가 60분까지 어긋났다.
+   */
+  public static final int MAX_REMAINING_MINUTES =
+      600 + (int) (RideCountdown.MAX_ADJUST_MS / 60000L);
 
   /**
    * 남은 시간 비율로 계산한 추정 정거장 수(올림, 1..totalStops).
@@ -50,7 +55,7 @@ public final class StopEstimate {
    *
    * <ul>
    *   <li>총 정거장 수 있음 → {@code 시간 기준 약 5정거장} (남은 시간 0이면 {@code 곧 도착})</li>
-   *   <li>총 정거장 수 미상(0) → {@code 남은 12분} (0이면 1분, 최대 600분)</li>
+   *   <li>총 정거장 수 미상(0) → {@code 남은 12분} (0이면 1분, 최대 660분 = 600분 예상 + 60분 정체 보정)</li>
    * </ul>
    */
   public static String remainingLabel(long remainingMs, long totalMs, int totalStops) {

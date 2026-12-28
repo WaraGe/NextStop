@@ -82,7 +82,7 @@ final class AlightRunner {
    * v0.1.1: 설정값을 getAll()로 읽는다. typed getString은 저장 타입이 어긋나면
    * ClassCastException으로 하차 알림 도중 앱을 죽일 수 있다.
    */
-  private static String prefText(Context c, String key) {
+  static String prefText(Context c, String key) {
     Object v = prefs(c).getAll().get(key);
     return AlightSettings.prefText(v);
   }
@@ -146,6 +146,9 @@ final class AlightRunner {
       postAlertNotification(ctx, "하차 알림 · " + safeLabel, safeSource.isEmpty() ? pauseText : safeSource + " · " + pauseText);
     }
 
+    // v0.1.18: 음성 안내(설정이 켜져 있을 때만) — 이어폰으로 듣는 중에도 하차를 놓치지 않게.
+    VoiceAnnouncer.announce(ctx, VoiceGuide.alightText(safeLabel));
+
     // 4) 앱 내 팝업/카드 갱신용 브로드캐스트
     Intent event = new Intent(NextStopService.BROADCAST_ALIGHT);
     event.setPackage(ctx.getPackageName());
@@ -174,18 +177,23 @@ final class AlightRunner {
     event.putExtra(NextStopService.EXTRA_LABEL, safeLabel);
     event.putExtra(NextStopService.EXTRA_MESSAGE, text);
     ctx.sendBroadcast(event);
+    // v0.1.18: 음성 안내(설정이 켜져 있을 때만).
+    VoiceAnnouncer.announce(ctx, VoiceGuide.preText(safeLabel, whenText));
   }
 
   /** v0.1.16: 환승역 알림 — 환승역 1정거장 전에 짧은 진동 + 알림 한 번(도착 알림과 별개, 새 권한 없음). */
   static void transferAlert(Context context, String station) {
     final Context ctx = context.getApplicationContext();
     ensureChannels(ctx);
-    if (!vibratePopupEnabled(ctx)) return;
-    try {
-      vibrateShort(ctx);
-      postNotification(ctx, NOTI_TRANSFER_ID, TransferAlert.title(station), TransferAlert.alertBody(station, ""));
-    } catch (RuntimeException ignored) {
+    if (vibratePopupEnabled(ctx)) {
+      try {
+        vibrateShort(ctx);
+        postNotification(ctx, NOTI_TRANSFER_ID, TransferAlert.title(station), TransferAlert.alertBody(station, ""));
+      } catch (RuntimeException ignored) {
+      }
     }
+    // v0.1.18: 음성 안내는 진동·알림 설정과 별개(자기 설정이 켜져 있을 때만).
+    VoiceAnnouncer.announce(ctx, VoiceGuide.transferText(station));
   }
 
   private static void vibrate(Context ctx) {
