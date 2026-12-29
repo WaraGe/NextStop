@@ -82,6 +82,10 @@ public final class NextStopService extends Service {
   public static final String EXTRA_NEXT_LINE = "next_line";
   public static final String EXTRA_NEXT_FROM = "next_from";
   public static final String EXTRA_NEXT_TO = "next_to";
+  /** v0.1.24: 3구간 연결 — 두 번째 구간 뒤에 이어 탈 세 번째 구간(노선 id·승차역·하차역). */
+  public static final String EXTRA_AFTER_LINE = "after_line";
+  public static final String EXTRA_AFTER_FROM = "after_from";
+  public static final String EXTRA_AFTER_TO = "after_to";
   /** v0.1.20: 알림 액션 버튼에서 들어온 요청 표시 — 같은 버튼 중복 탭을 한 번만 반영한다. */
   public static final String EXTRA_FROM_NOTIFICATION = "from_notification";
   /** v0.1.20: 알림 [+5분 연장] 버튼이 더하는 분. */
@@ -109,8 +113,16 @@ public final class NextStopService extends Service {
   private static volatile TransferLink.Segment transferWait;
   /** v0.1.23: 환승 대기 시작 시각(벽시계 ms) — 경과 시간 표시·재시작 복원에 쓴다(대기 시간은 실측 평균 제외). */
   private static volatile long transferWaitAt = 0L;
+  /** v0.1.24: 3구간 연결 — 환승 대기 뒤에 이어질 세 번째 구간(없으면 null). */
+  private static volatile TransferLink.Segment transferAfter;
+  /** v0.1.24: 지금 환승 대기가 연결의 몇 번째 구간인지(2 또는 3). */
+  private static volatile int transferOrder = 2;
   /** v0.1.22: 진행 중인 첫 구간이 끝나면 환승 대기로 넘길 다음 구간(없으면 null). */
   private static volatile TransferLink.Segment pendingNext;
+  /** v0.1.24: 진행 중인 구간 뒤에 환승 대기로 넘길 세 번째 구간(3구간 연결의 마지막, 없으면 null). */
+  private static volatile TransferLink.Segment pendingAfter;
+  /** v0.1.24: 예정된 환승 대기가 연결의 몇 번째 구간인지(2 또는 3). */
+  private static volatile int pendingOrder = 0;
   /** v0.1.22: 진행 중인 탑승의 구간(노선 id·승차역·하차역) — [다시 타기] 보정 프리셋 저장용. */
   private static volatile String tripLineId = "";
   private static volatile String tripFrom = "";
@@ -145,11 +157,16 @@ public final class NextStopService extends Service {
   public static TransferLink.Segment transferNext() { return transferWait; }
   /** v0.1.23: 환승 대기 시작 시각(벽시계 ms, 모르면 0). */
   public static long transferWaitStartedAt() { return transferWaitAt; }
+  /** v0.1.24: 환승 대기 뒤에 이어질 세 번째 구간(없으면 null). */
+  public static TransferLink.Segment transferAfterNext() { return transferAfter; }
+  /** v0.1.24: 지금 환승 대기가 연결의 몇 번째 구간인지(2 또는 3). */
+  public static int transferOrder() { return transferOrder; }
 
   /** v0.1.23: 환승 대기 상태를 설정에 저장한다 — Activity·서비스 프로세스가 재시작돼도 카드가 남는다. */
   private static void saveTransferWait(Context c, TransferLink.Segment s, long startedAtMs) {
     try {
-      String raw = TransferLink.encodeWait(s, startedAtMs);
+      // v0.1.24: 3구간 연결이면 이어질 세 번째 구간과 순번까지 함께 저장한다.
+      String raw = TransferLink.encodeWait(s, startedAtMs, transferAfter, transferOrder);
       if (raw.isEmpty()) prefs(c).edit().remove(AlightSettings.KEY_TRANSFER_WAIT).apply();
       else prefs(c).edit().putString(AlightSettings.KEY_TRANSFER_WAIT, raw).apply();
     } catch (RuntimeException ignored) {
@@ -169,7 +186,8 @@ public final class NextStopService extends Service {
    * 없고, 저장값이 유효하며, 6시간이 지나지 않은 경우에만 살린다. 깨진 값·오래된 값은 지운다.
    */
   public static void restoreTransferWait(Context c) {
-    if (c == null || transferWait != null) return;
+    // v0.1.24 감사: 이미 탑승이 진행 중이면 지난 환승 대기 저장값을 되살리지 않는다.
+    if (c == null || transferWait != null || trip != null) return;
     String raw = AlightSettings.prefText(prefs(c).getAll().get(AlightSettings.KEY_TRANSFER_WAIT));
     if (raw == null || raw.trim().isEmpty()) return;
     TransferLink.Wait w = TransferLink.decodeWait(raw);
@@ -180,6 +198,9 @@ public final class NextStopService extends Service {
     }
     transferWait = w.segment;
     transferWaitAt = w.startedAtMs;
+    // v0.1.24: 3구간 연결이면 이어질 세 번째 구간과 순번도 되살린다.
+    transferAfter = w.after;
+    transferOrder = w.order;
   }
   public static String serverError() { return serverError == null ? "" : serverError; }
   public static String tripLabel() { return tripLabel; }
@@ -425,6 +446,20 @@ public final class NextStopService extends Service {
       Context c, String label, int minutes, int stops, int preMode, int preValue,
       String segLineId, String segFrom, String segTo, int presetAdjustMinutes,
       String nextLineId, String nextFrom, String nextTo) {
+    startTrip(
+        c, label, minutes, stops, preMode, preValue, segLineId, segFrom, segTo, presetAdjustMinutes,
+        nextLineId, nextFrom, nextTo, "", "", "");
+  }
+
+  /**
+   * v0.1.24: 3구간(환승 2회) 연결까지 함께 넘기는 탑승 시작 — {@code afterLineId·afterFrom·afterTo}는
+   * 두 번째 구간이 끝난 뒤 이어 탈 세 번째 구간(없으면 빈 값).
+   */
+  public static void startTrip(
+      Context c, String label, int minutes, int stops, int preMode, int preValue,
+      String segLineId, String segFrom, String segTo, int presetAdjustMinutes,
+      String nextLineId, String nextFrom, String nextTo,
+      String afterLineId, String afterFrom, String afterTo) {
     Intent i = new Intent(ACTION_TRIP_START);
     i.putExtra(EXTRA_LABEL, label);
     i.putExtra(EXTRA_MINUTES, Math.max(1, Math.min(600, minutes)));
@@ -439,6 +474,9 @@ public final class NextStopService extends Service {
     i.putExtra(EXTRA_NEXT_LINE, nextLineId == null ? "" : nextLineId);
     i.putExtra(EXTRA_NEXT_FROM, nextFrom == null ? "" : nextFrom);
     i.putExtra(EXTRA_NEXT_TO, nextTo == null ? "" : nextTo);
+    i.putExtra(EXTRA_AFTER_LINE, afterLineId == null ? "" : afterLineId);
+    i.putExtra(EXTRA_AFTER_FROM, afterFrom == null ? "" : afterFrom);
+    i.putExtra(EXTRA_AFTER_TO, afterTo == null ? "" : afterTo);
     launch(c, i);
   }
 
@@ -554,7 +592,9 @@ public final class NextStopService extends Service {
           intent.getStringExtra(EXTRA_SEG_LINE), intent.getStringExtra(EXTRA_SEG_FROM),
           intent.getStringExtra(EXTRA_SEG_TO), intent.getIntExtra(EXTRA_ADJUST_PRESET, 0),
           intent.getStringExtra(EXTRA_NEXT_LINE), intent.getStringExtra(EXTRA_NEXT_FROM),
-          intent.getStringExtra(EXTRA_NEXT_TO));
+          intent.getStringExtra(EXTRA_NEXT_TO),
+          intent.getStringExtra(EXTRA_AFTER_LINE), intent.getStringExtra(EXTRA_AFTER_FROM),
+          intent.getStringExtra(EXTRA_AFTER_TO), 2);
     } else if (ACTION_TRIP_PAUSE.equals(action)) {
       if (trip != null) trip.pause(SystemClock.elapsedRealtime());
       broadcastState();
@@ -577,6 +617,11 @@ public final class NextStopService extends Service {
       pendingNext = null;
       transferWaitAt = 0L;
       clearTransferWaitSaved(this);
+      // v0.1.24: 3구간 연결의 남은 구간·순번도 버린다.
+      transferAfter = null;
+      pendingAfter = null;
+      transferOrder = 2;
+      pendingOrder = 0;
       resetTransferAlert();
       // v0.1.14: 알림을 취소하면 진행 중인 탑승의 시작 정보를 버린다(나중에 울린 다른 알림이 이 탑승으로 기록되지 않게).
       try {
@@ -600,6 +645,8 @@ public final class NextStopService extends Service {
       if (transferWait != null) {
         transferWait = null;
         transferWaitAt = 0L;
+        transferAfter = null;
+        transferOrder = 2;
         clearTransferWaitSaved(this);
         broadcastState();
         updateNotification();
@@ -634,6 +681,8 @@ public final class NextStopService extends Service {
     if (action != null && !ACTION_SERVER_OFF.equals(action) && !ACTION_TRIP_CANCEL.equals(action)) {
       // 서버 의사가 꺼져 있어도 트립이 끝났을 수 있으니 정리 기회를 준다.
     }
+    // v0.1.24: 재시작 뒤 되여온 환승 대기도 경과 시간 알림을 30초마다 갱신한다.
+    if (transferWait != null && trip == null) scheduleWaitTicker();
     maybeStopSelf();
     return START_NOT_STICKY;
   }
@@ -654,6 +703,11 @@ public final class NextStopService extends Service {
     clearTransferWaitSaved(this);
     resetTransferAlert();
     stopServerInternal();
+    // v0.1.24: 3구간 연결의 남은 구간·순번도 버린다.
+    transferAfter = null;
+    pendingAfter = null;
+    transferOrder = 2;
+    pendingOrder = 0;
     stopGps();
     Handler h = handler;
     if (h != null) h.removeCallbacksAndMessages(null);
@@ -672,12 +726,13 @@ public final class NextStopService extends Service {
   // ---------------------------------------------------------------- trip
 
   private void startTripInternal(String label, int minutes, int stops, int preMode, int preValue) {
-    startTripInternal(label, minutes, stops, preMode, preValue, "", "", "", 0, "", "", "");
+    startTripInternal(label, minutes, stops, preMode, preValue, "", "", "", 0, "", "", "", "", "", "", 0);
   }
 
   /**
    * v0.1.22: 탑승 시작 — 구간([segLineId·segFrom·segTo])·지연 보정 프리셋(presetAdjustMinutes)·
    * 환승 다음 구간(nextLine·nextFrom·nextTo)까지 함께 받는다.
+   * v0.1.24: 3구간 연결의 세 번째 구간(afterLine·afterFrom·afterTo)과 다음 환승 대기 순번(nextOrder)까지 받는다.
    *
    * <p>새 탑승을 시작하면 지난 환승 대기·예정된 환승은 버리고, 지난 탑승의 보정 프리셋은 이번 탑승의
    * 시작 보정으로만 적용한다(RideCountdown.adjust가 ±60분·남은 시간 안에서 다시 제한한다).
@@ -685,7 +740,8 @@ public final class NextStopService extends Service {
   private void startTripInternal(
       String label, int minutes, int stops, int preMode, int preValue,
       String segLineId, String segFrom, String segTo, int presetAdjustMinutes,
-      String nextLineId, String nextFrom, String nextTo) {
+      String nextLineId, String nextFrom, String nextTo,
+      String afterLineId, String afterFrom, String afterTo, int nextOrder) {
     if (trip != null) trip.cancel();
     resetTransferAlert();
     // v0.1.22: 새 탑승·[다시 타기]를 시작하면 지난 환승 대기와 예정된 환승은 버린다.
@@ -696,6 +752,11 @@ public final class NextStopService extends Service {
     // v0.1.23: 저장해 둔 환승 대기와 시작 시각도 함께 지운다.
     transferWaitAt = 0L;
     clearTransferWaitSaved(this);
+    // v0.1.24: 3구간 연결의 남은 구간·순번도 새 탑승과 함께 초기화한다.
+    transferAfter = null;
+    pendingAfter = null;
+    transferOrder = 2;
+    pendingOrder = 0;
     // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
     // 비정상 minutes가 그대로 카운트다운·알림 표기를 넘치게 하지 않게).
     int safeMinutes = Math.max(1, Math.min(600, minutes));
@@ -717,8 +778,17 @@ public final class NextStopService extends Service {
     int preset = RideRestart.clampPresetForTrip(presetAdjustMinutes, safeMinutes);
     if (preset != 0) t.adjust(SystemClock.elapsedRealtime(), preset * 60000L);
     // v0.1.22: 환승 두 구간 이어 타기 — 첫 구간이 끝나면 '환승 대기'로 넘길 다음 구간을 기억한다.
+    // v0.1.24 감사: 외부 Intent로 들어온 다음 구간이 지금 구간과 같으면 버린다(같은 구간 무한 이어 타기 방지).
     TransferLink.Segment next = new TransferLink.Segment(nextLineId, nextFrom, nextTo);
-    if (next.valid()) pendingNext = next;
+    boolean nextIsCurrent = next.valid() && !tripLineId.isEmpty()
+        && next.lineId.equals(tripLineId) && next.from.equals(tripFrom) && next.to.equals(tripTo);
+    if (next.valid() && !nextIsCurrent) {
+      pendingNext = next;
+      // v0.1.24: 세 번째 구간은 두 번째가 끝나는 역에서 출발하는 다른 구간일 때만 사슬로 잇는다.
+      TransferLink.Segment after = new TransferLink.Segment(afterLineId, afterFrom, afterTo);
+      pendingAfter = (after.valid() && after.from.equals(next.to) && !after.key().equals(next.key())) ? after : null;
+      pendingOrder = nextOrder == 3 ? 3 : 2;
+    }
     trip = t;
     // v0.1.21: 하차 알림 [다시 타기]가 같은 구간·설정으로 다시 시작할 수 있게 저장한다.
     // v0.1.22: 이번 탑승의 구간과 실제로 적용된 보정(프리셋 포함)도 함께 저장한다.
@@ -799,19 +869,29 @@ public final class NextStopService extends Service {
     int preset = RideRestart.normalizeAdjust(
         AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_ADJUST), 0));
     // v0.1.22: 이 구간에 저장된 환승 연결이 있으면 첫 구간이 끝난 뒤 다시 환승 대기로 넘긴다.
+    // v0.1.24: 연결 목록에서 찾고, 3구간 연결이면 세 번째 구간도 함께 넘긴다.
     String nextLine = "";
     String nextFrom = "";
     String nextTo = "";
+    String afterLine = "";
+    String afterFrom = "";
+    String afterTo = "";
     TransferLink.Link link = TransferLink.forFirst(
         AlightSettings.prefText(all.get(AlightSettings.KEY_TRANSFER_LINK)), lineId, from, to);
     if (link != null) {
       nextLine = link.second.lineId;
       nextFrom = link.second.from;
       nextTo = link.second.to;
+      if (link.third != null) {
+        afterLine = link.third.lineId;
+        afterFrom = link.third.from;
+        afterTo = link.third.to;
+      }
     }
     startTripInternal(
         label, minutes, stops, preMode, preValue, lineId == null ? "" : lineId,
-        from == null ? "" : from, to == null ? "" : to, preset, nextLine, nextFrom, nextTo);
+        from == null ? "" : from, to == null ? "" : to, preset, nextLine, nextFrom, nextTo,
+        afterLine, afterFrom, afterTo, 2);
   }
 
   /**
@@ -830,6 +910,8 @@ public final class NextStopService extends Service {
       // 이미 다른 탑승이 진행 중이면 환승 대기만 정리하고 덮어쓰지 않는다.
       transferWait = null;
       transferWaitAt = 0L;
+      transferAfter = null;
+      transferOrder = 2;
       clearTransferWaitSaved(this);
       broadcastState();
       updateNotification();
@@ -840,6 +922,8 @@ public final class NextStopService extends Service {
     if (plan == null) {
       transferWait = null;
       transferWaitAt = 0L;
+      transferAfter = null;
+      transferOrder = 2;
       clearTransferWaitSaved(this);
       broadcastState();
       updateNotification();
@@ -856,14 +940,19 @@ public final class NextStopService extends Service {
       alias = rideBookForHistory().alias(line.id, next.from, next.to);
     } catch (RuntimeException ignored) {
     }
+    // v0.1.24: 3구간 연결이면 [탑승 확인] 뒤에 이어질 세 번째 구간까지 넘겨 두 번째 구간이 끝나면 다시 환승 대기한다.
+    final TransferLink.Segment after = transferAfter;
+    final boolean hasAfter = after != null && after.valid() && after.from.equals(next.to) && !after.key().equals(next.key());
     final String label = TransferLink.boardLabel(next, alias);
     final long startedAt = System.currentTimeMillis();
+    transferAfter = null;
+    transferOrder = 2;
     transferWait = null;
     transferWaitAt = 0L;
     clearTransferWaitSaved(this);
     startTripInternal(
         label, plan.estMinutes, plan.stops, pre[0], pre[1], line.id, next.from, next.to, 0,
-        "", "", "");
+        hasAfter ? after.lineId : "", hasAfter ? after.from : "", hasAfter ? after.to : "", "", "", "", 3);
     // v0.1.22: 두 번째 구간의 하차 기록 시작 시각 = [탑승 확인] 시각(대기 시간 제외).
     try {
       rideBookForHistory().beginRide(line.id, next.from, next.to, line.shortName, label, startedAt);
@@ -874,16 +963,22 @@ public final class NextStopService extends Service {
   /**
    * v0.1.22: 진행 중인 첫 구간이 끝나면 환승 대기로 넘긴다(다음 구간이 예정된 경우).
    * 두 번째 타이머는 아직 시작하지 않는다 — 사용자가 [탑승 확인]을 눌러야 시작한다.
+   * v0.1.24: 3구간 연결이면 대기 뒤에 이어질 세 번째 구간과 순번도 함께 기억한다.
    */
   private void enterTransferWaitIfPlanned() {
     TransferLink.Segment next = pendingNext;
     pendingNext = null;
     if (next != null && next.valid()) {
       transferWait = next;
+      // v0.1.24: 3구간 연결 — 대기 뒤에 이어질 마지막 구간과 순번을 같이 기억한다.
+      transferAfter = (pendingAfter != null && pendingAfter.valid()) ? pendingAfter : null;
+      transferOrder = pendingOrder == 3 ? 3 : 2;
       // v0.1.23: 대기 시작 시각을 기록·저장한다(경과 시간 표시용, 실측 평균에는 들지 않는다).
       transferWaitAt = System.currentTimeMillis();
       saveTransferWait(this, next, transferWaitAt);
     }
+    pendingAfter = null;
+    pendingOrder = 0;
   }
 
   /** v0.1.21: [다시 타기]로 다시 시작할 마지막 탑승이 저장돼 있는지(하차 알림 버튼 표시용). */
@@ -938,6 +1033,29 @@ public final class NextStopService extends Service {
     handler.postDelayed(ticker, 500L);
   }
 
+  /** v0.1.24: 환승 대기 알림 경과 시간 갱신 간격(카드의 30초 갱신과 같은 주기). */
+  public static final long WAIT_NOTIFY_TICK_MS = 30000L;
+
+  /** v0.1.24: 환승 대기 중 상시 알림의 경과 시간을 30초마다 다시 그린다(대기가 끝나면 멈춘다). */
+  private final Runnable waitTicker =
+      new Runnable() {
+        @Override
+        public void run() {
+          if (handler == null) return;
+          if (transferWait != null && trip == null) {
+            updateNotification();
+            handler.postDelayed(this, WAIT_NOTIFY_TICK_MS);
+          }
+        }
+      };
+
+  private void scheduleWaitTicker() {
+    Handler h = handler;
+    if (h == null) return;
+    h.removeCallbacks(waitTicker);
+    if (transferWait != null && trip == null) h.postDelayed(waitTicker, WAIT_NOTIFY_TICK_MS);
+  }
+
   private final Runnable ticker =
       new Runnable() {
         @Override
@@ -984,6 +1102,8 @@ public final class NextStopService extends Service {
             resetTransferAlert();
             broadcastState();
             updateNotification();
+            // v0.1.24: 환승 대기 중에는 30초마다 상시 알림의 경과 시간을 갱신한다.
+            if (transferWait != null) scheduleWaitTicker();
             maybeStopSelf();
             return;
           } else if (t.isRunning()) {
@@ -1189,7 +1309,8 @@ public final class NextStopService extends Service {
       return "하차 카운트다운 · " + clock + " 남음 · " + tripLabel;
     }
     // v0.1.22: 첫 구간이 끝나 [탑승 확인]을 기다리는 환승 대기.
-    if (transferWait != null) return TransferLink.waitingFgText(transferWait);
+    // v0.1.24: 경과 시간을 함께 보여 주고 대기 중에는 30초마다 알림을 갱신한다.
+    if (transferWait != null) return TransferLink.waitingFgText(transferWait, transferWaitAt, System.currentTimeMillis());
     if (serverOn) return "단축어 트리거 서버 실행 중 · 포트 " + (boundPort > 0 ? boundPort : portOf(this));
     if (gpsListening) return "GPS 위치 수신 중";
     return "NextStop 준비됨";

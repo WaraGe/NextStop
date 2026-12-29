@@ -46,9 +46,15 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.23";
+  public static final String VERSION = "0.1.24";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
+  /**
+   * v0.1.24 (PadCTS v1.3.3 / PadRemote v0.1.21 cross-patch): maximum length of any update URL
+   * (check, tag Location, download and redirect hops). GitHub's real release-asset 302 Location
+   * carries a signed query of about 941 characters, so the cap must stay at 2048.
+   */
+  public static final int DOWNLOAD_URL_MAX = 2048;
   /** v0.1.23: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
   public static final int MAX_REDIRECT_HOPS = 5;
   /** Connect/read timeout for the release check. */
@@ -1076,6 +1082,17 @@ public final class AppUpdater {
     return true;
   }
 
+  /**
+   * v0.1.24 (PadCTS v1.3.2 / PadRemote v0.1.21 cross-patch): short signing-certificate fingerprint
+   * for the update card — the first 8 hex characters, an ellipsis and the last 6 hex characters of
+   * a SHA-256 (e.g. "1388fdf8…b38219"). Anything that is not a 64-hex digest returns "".
+   */
+  public static String shortFingerprint(String sha256) {
+    if (!isSha256Hex(sha256)) return "";
+    String s = sha256.toLowerCase(Locale.ROOT);
+    return s.substring(0, 8) + "\u2026" + s.substring(s.length() - 6);
+  }
+
   /** Lowercase hex SHA-256 of the given bytes. */
   public static String sha256Hex(byte[] data) {
     try {
@@ -1340,28 +1357,46 @@ public final class AppUpdater {
     return out;
   }
 
+  /** v0.1.24: collapsed one-line release-note summary length on the update card. */
+  public static final int NOTES_SUMMARY_CHARS = 220;
+  /** v0.1.24: safety cap of the expanded release notes shown on the update card. */
+  public static final int NOTES_FULL_MAX_CHARS = 4000;
+
+  /**
+   * v0.1.24 (PadCTS v1.3.2 / PadRemote v0.1.21 cross-patch): true when the cleaned release notes
+   * are longer than the collapsed summary, so the update card offers the 더 보기/접기 control.
+   * Short notes never show a toggle.
+   */
+  public static boolean notesCollapsible(String body) {
+    String full = summarizeBody(body, 0);
+    return !full.isEmpty() && full.length() > NOTES_SUMMARY_CHARS;
+  }
+
+  /**
+   * v0.1.24: the expanded release notes for the update card — the same cleaned, markdown-stripped
+   * multi-line text as the dialog, capped at {@link #NOTES_FULL_MAX_CHARS} (surrogate-safe).
+   */
+  public static String notesFull(String body) {
+    return summarizeBody(body, NOTES_FULL_MAX_CHARS);
+  }
+
   /**
    * v0.1.22 (cross-patch PadCTS v1.3.0): decimal size label using only KB/MB/GB/TB
    * (1,000 B = 1 KB, 1,000,000 B = 1 MB). Negative input returns "". Never emits binary units.
+   * v0.1.24: promote the unit when the value ROUNDS to 1000.00 (999,999 B printed "1000.00 KB"
+   * instead of "1.00 MB" before).
    */
   public static String formatBytes(long bytes) {
     if (bytes < 0L) return "";
     if (bytes < 1000L) return bytes + " B";
     double v = bytes / 1000.0;
-    String unit = "KB";
-    if (v >= 1000.0) {
+    String[] units = {"KB", "MB", "GB", "TB"};
+    int u = 0;
+    while (u < units.length - 1 && Math.round(v * 100.0) >= 100000L) {
       v /= 1000.0;
-      unit = "MB";
+      u++;
     }
-    if (v >= 1000.0) {
-      v /= 1000.0;
-      unit = "GB";
-    }
-    if (v >= 1000.0) {
-      v /= 1000.0;
-      unit = "TB";
-    }
-    return String.format(Locale.ROOT, "%.2f %s", v, unit);
+    return String.format(Locale.ROOT, "%.2f %s", v, units[u]);
   }
 
   /**
@@ -1572,7 +1607,7 @@ public final class AppUpdater {
   public static boolean isAllowedCheckUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url)) return false;
     if (!hasUrlSafeChars(u)) return false;
     try {
       URL parsed = new URL(u);
@@ -1650,7 +1685,7 @@ public final class AppUpdater {
   static boolean isAllowedTagLocation(String location) {
     if (location == null) return false;
     String l = location.trim();
-    if (l.isEmpty() || l.length() > 2048 || !l.equals(location)) return false;
+    if (l.isEmpty() || l.length() > DOWNLOAD_URL_MAX || !l.equals(location)) return false;
     if (!hasUrlSafeChars(l)) return false;
     String repoPath = "/" + REPO + "/releases/tag/";
     if (l.startsWith("/")) {
@@ -1676,16 +1711,23 @@ public final class AppUpdater {
   }
 
   /**
-   * v0.1.23 (PadGuard v0.2.6 / PadFont v1.2.8 cross-patch): update downloads and every redirect
-   * hop must be https on GitHub's release hosts only — the asset URL comes from GitHub's API JSON /
-   * the release naming rule, and GitHub redirects release downloads to objects.githubusercontent.com.
-   * A tampered redirect (other scheme, host, {@code user@host} or non-standard port) is refused
-   * before any byte is written. Loopback HTTP is kept only as the local test-server seam.
+   * v0.1.23 (PadGuard v0.2.6 / PadFont v1.2.8 cross-patch), v0.1.24 hardened (PadCTS v1.3.3 /
+   * PadRemote v0.1.21 parity): update downloads and every redirect hop must be https on GitHub's
+   * release hosts only — the asset URL comes from GitHub's API JSON / the release naming rule,
+   * and GitHub redirects release downloads to objects.githubusercontent.com or
+   * release-assets.githubusercontent.com. The old wildcard {@code *.githubusercontent.com} also
+   * admitted raw/user-images hosts, so only the two exact release-asset hosts are allowed now.
+   * github.com and api.github.com downloads must stay on THIS repository's literal paths
+   * ({@code /WaraGe/NextStop/releases/download/…}, {@code /repos/WaraGe/NextStop/…}) with no dot
+   * segment or escape; the signed githubusercontent query string is not part of the path.
+   * Every URL is capped at {@link #DOWNLOAD_URL_MAX} characters. A tampered redirect (other
+   * scheme, host, {@code user@host} or non-standard port) is refused before any byte is written.
+   * Loopback HTTP is kept only as the local test-server seam.
    */
   public static boolean isAllowedDownloadUrl(String url) {
     if (url == null) return false;
     String raw = url.trim();
-    if (raw.isEmpty() || raw.length() > 2048 || !raw.equals(url)) return false;
+    if (raw.isEmpty() || raw.length() > DOWNLOAD_URL_MAX || !raw.equals(url)) return false;
     if (!hasUrlSafeChars(raw)) return false;
     try {
       URL u = new URL(url);
@@ -1698,11 +1740,16 @@ public final class AppUpdater {
       int port = u.getPort();
       if (port != -1 && port != 443) return false;
       if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
-      return host.equals("github.com")
-          || host.equals("api.github.com")
-          || host.equals("objects.githubusercontent.com")
-          || host.equals("release-assets.githubusercontent.com")
-          || host.endsWith(".githubusercontent.com");
+      String path = u.getPath();
+      if (!hasSafePath(path)) return false;
+      if (host.equals("github.com")) {
+        return path.startsWith("/" + REPO + "/releases/download/");
+      }
+      if (host.equals("api.github.com")) {
+        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+      }
+      return host.equals("objects.githubusercontent.com")
+          || host.equals("release-assets.githubusercontent.com");
     } catch (Exception e) {
       return false;
     }

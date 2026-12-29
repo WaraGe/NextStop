@@ -6,7 +6,9 @@
 
 เมื่อใกล้ถึงจุดลงรถในปูซานหรือยางซาน NextStop จะหยุดวิดีโอชั่วคราว พร้อมสั่นและแสดงการแจ้งเตือน
 
-[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.23](docs/releases/v0.1.23.md) · [บันทึกรุ่น v0.1.22](docs/releases/v0.1.22.md) · [บันทึกรุ่น v0.1.21](docs/releases/v0.1.21.md) · [บันทึกรุ่น v0.1.20](docs/releases/v0.1.20.md)
+[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.24](docs/releases/v0.1.24.md) · [บันทึกรุ่น v0.1.23](docs/releases/v0.1.23.md) · [บันทึกรุ่น v0.1.22](docs/releases/v0.1.22.md) · [บันทึกรุ่น v0.1.21](docs/releases/v0.1.21.md) · [บันทึกรุ่น v0.1.20](docs/releases/v0.1.20.md)
+
+**v0.1.24** จัดการลิงก์เปลี่ยนเส้นทางใน**รายการลิงก์เปลี่ยนเส้นทาง** (สูงสุด 8 รายการ) และเชื่อมแต่ละรายการได้ถึง **3 ท่อน** (เปลี่ยนเส้นทาง 2 ครั้ง) (`TransferLink`) ในการ์ดรายการมี [เริ่ม] และ [ยกเลิกลิงก์] และเพิ่มท่อนที่สามได้จาก [＋ 3 ท่อน: …] การแจ้งเตือนรอเปลี่ยนเส้นทางแสดงเวลาที่ผ่านไป (`· 4 นาที` อัปเดตทุก 30 วินาที) ด้วย `AppUpdater` จำกัดโฮสต์ดาวน์โหลดให้ตรงกับ `objects.githubusercontent.com` และ `release-assets.githubusercontent.com` พร้อม `DOWNLOAD_URL_MAX = 2048` และการ์ดอัปเดตมีลายนิ้วมือคีย์ลงนามกับ [เพิ่มเติม]/[ย่อ] สำหรับบันทึกรีลีสยาว
 
 **v0.1.23** ปรับปรุงหน้าจอ "รอเปลี่ยนเส้นทาง" ให้แสดง**เวลารอที่ผ่านไป** (`환승 대기 N분째`, อัปเดตทุก 30 วินาที) และสรุปช่วงถัดไป (ชื่อเล่น ทิศทาง จำนวนสถานี นาทีโดยประมาณ แผนแจ้งเตือนล่วงหน้า) ปุ่ม `[환승 취소]` จะเปลี่ยนเป็น**ยืนยันการยกเลิก**เมื่อแตะครั้งแรก และต้องแตะอีกครั้งภายใน 4 วินาที (`TransferLink`) สถานะการรอจะถูกกู้คืนหลังรีสตาร์ต แถบแท็บคริสตัลกันการแตะพลาดในช่องเดิม นิ้วหลายนิ้ว และการปล่อยนอกแถบ พร้อมจำกัดการสั่นที่ขอบเป็น 45ms และ `AppUpdater` จำกัดการ**เปลี่ยนเส้นทาง** แท็ก และการดาวน์โหลดให้อยู่เฉพาะเส้นทางของรีโปนี้
 
@@ -46,7 +48,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4533 การตรวจสอบ)
+sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4596 การตรวจสอบ)
 ```
 
 </div>
@@ -79,7 +81,7 @@ GPL-3.0-only ดู `LICENSE` และ `THIRD_PARTY_NOTICES.md`
 <details>
 <summary>ลิงก์เพิ่มเติม</summary>
 
-[v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

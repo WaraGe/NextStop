@@ -143,7 +143,8 @@ final class AlightRunner {
     boolean vib = vibratePopupEnabled(ctx);
     if (vib) vibrate(ctx);
     if (vib) {
-      postAlertNotification(ctx, "하차 알림 · " + safeLabel, safeSource.isEmpty() ? pauseText : safeSource + " · " + pauseText);
+      String alertText = safeSource.isEmpty() ? pauseText : safeSource + " · " + pauseText;
+      postAlertNotification(ctx, "하차 알림 · " + safeLabel, withTransferWait(alertText));
     }
 
     // v0.1.18: 음성 안내(설정이 켜져 있을 때만) — 이어폰으로 듣는 중에도 하차를 놓치지 않게.
@@ -307,6 +308,18 @@ final class AlightRunner {
     int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
     if (Build.VERSION.SDK_INT >= 23) return PendingIntent.getActivity(ctx, 50, open, flags);
     return PendingIntent.getActivity(ctx, 50, open, PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  /**
+   * v0.1.24: 하차 알림 본문 뒤에 환승 대기 안내(다음 구간 + 경과 시간)를 붙인다. 예:
+   * {@code 카운트다운 도착 · 일시정지됨 · 환승 대기 · 3호선 연산 → 수영 · 방금 시작}.
+   */
+  private static String withTransferWait(String text) {
+    if (!NextStopService.transferWaiting()) return text;
+    TransferLink.Segment next = NextStopService.transferNext();
+    String wait = TransferLink.waitingFgText(next, NextStopService.transferWaitStartedAt(), System.currentTimeMillis());
+    if (wait.isEmpty()) return text;
+    return text == null || text.isEmpty() ? wait : text + " · " + wait;
   }
 
   private static void postAlertNotification(Context ctx, String title, String text) {

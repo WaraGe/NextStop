@@ -1,5 +1,48 @@
 # NextStop — Changelog
 
+## v0.1.24 — 2026-12-29
+
+`versionCode 34` · `versionName 0.1.24` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (34번째 릴리스: 환승 연결 확장 — 3구간(환승 2회) 사슬 · 연결 목록(최대 8개) · 대기 알림 경과 시간 · 다운로드 자산 호스트 정확 일치 · 업데이트 카드 지문·노트 접기 · 심층 감사)
+
+### 필수 구현 1 — 환승 연결 확장 (`TransferLink` · `NextStopService` · `MainActivity` · `AlightRunner`)
+1. **3구간(환승 2회) 사슬**: `TransferLink.Link`가 세 번째 구간(`third`)을 가질 수 있고 `MAX_SEGMENTS = 3`. 저장 형식은 2구간 6필드 그대로, 3구간은 9필드 `line1|from1|to1|line2|from2|to2|line3|from3|to3`(퍼센트 인코딩 · 줄바꿈·`MAX_ENCODED` 초과 거절). 각 구간은 앞 구간의 하차역에서 출발해야 하고 같은 구간을 되풀이할 수 없습니다(`Link.valid`). `of(first, second, third)` · `withThird` · `thirdCandidates` · `waitingAfterLine`.
+2. **연결 목록(여러 쌍 · 최대 8개)**: 설정 키 `transfer_link` 하나에 연결들을 `;`로 이어 저장합니다(`encodeList` · `decodeList` · `put` · `remove` · `forFirst` · `MAX_LINKS = 8`). 예전 6필드 한 쌍 저장값은 그대로 2구간 연결 하나로 읽히고, 같은 첫 구간을 다시 연결하면 교체됩니다. 새 `[환승 연결 목록]` 카드(`buildTransferLinksCard`)에서 저장된 연결을 한눈에 보고 `[시작]`(첫 구간부터 이어 타기) · `[연결 해제]`(그 연결만) · 즐겨찾기 구간의 `[↪ 환승 연결]` → `[＋ 3구간: …]`으로 세 번째 구간을 이어 붙입니다.
+3. **환승 대기 알림에도 경과 시간**: `waitingElapsedShort` · `waitingFgText(Segment, startedAt, now)`가 상시 알림 문구에 `· 4분째`를 붙이고, 대기 중에는 서비스 `waitTicker`가 30초(`WAIT_NOTIFY_TICK_MS = 30000`)마다 알림을 다시 그립니다. 하차 알림 본문에도 `withTransferWait`로 대기 안내를 덧붙입니다.
+4. **3구간 대기 상태**: `encodeWait`/`decodeWait`가 8필드(대기 구간 + 시작 시각 + 순번 + 이어질 세 번째 구간)와 5필드(순번 3)를 추가로 읽고, `NextStopService`가 `transferAfter`·`pendingAfter`·`transferOrder`를 저장·복원합니다. `[탑승 확인]` 토스트는 `환승 2구간`/`환승 3구간`을 밝힙니다(`boardToast(s, order)`).
+
+### 필수 구현 2 — 교차 패치 (PadCTS v1.3.3 · PadRemote v0.1.21 · PadFont v1.3.1)
+1. **다운로드 자산 호스트 정확 일치 · `DOWNLOAD_URL_MAX = 2048`**: `AppUpdater.isAllowedDownloadUrl`에서 와일드카드 `*.githubusercontent.com`을 빼고 `objects.githubusercontent.com` · `release-assets.githubusercontent.com` 정확 일치만 허용합니다. 모든 URL 검사가 `DOWNLOAD_URL_MAX` 상수를 쓰고, `github.com`은 `/WaraGe/NextStop/releases/download/…`, `api.github.com`은 `/repos/WaraGe/NextStop/…` 경로만 `hasSafePath`로 통과시킵니다. 실제 GitHub 302 `Location`(서명 쿼리 포함 947자)이 정책을 통과하는지 라이브로 검증했습니다.
+2. **`UpdateCenter.startCheck` 실패 기록 유지**: 런타임 예외(`catch (Throwable)`)에서도 실패 시각 · `last_ok=false` · 사유를 기록해 15분/24시간 재시도 규칙을 보호합니다(교차 감사로 재확인·회귀 테스트 추가).
+3. **서명 지문 요약 · 긴 릴리스 노트 접기**: `AppUpdater.shortFingerprint`(첫 8…끝 6 hex)로 설치된 앱과 받아 둔 APK의 서명 키 지문을 업데이트 카드에 보여 주고, `notesCollapsible`/`notesFull`/`NOTES_SUMMARY_CHARS = 220`/`NOTES_FULL_MAX_CHARS = 4000`으로 긴 릴리스 노트를 `[더 보기]`/`[접기]`로 펼치며 펼침 상태는 `UpdateCenter.notesOpen`(`update_notes_open`)에 저장해 다시 그리기·재시작에도 유지합니다.
+4. **포맷 함수 단일 패스 · 단위 승격**: `Lang.format`은 v0.1.5부터 단일 패스 치환이며(재치환 없음) 이번 버전에서도 확인만 했습니다. `formatBytes`는 반올림해 1000.00이 되는 값(999,999 B → `1.00 MB`)을 다음 단위로 승격합니다.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+- **ponytail**: 연결 목록·사슬 규칙을 순수 Java `TransferLink`에 모으고 기존 컴포넌트(`Views.cardHeaderBadge` · `Views.caption` · `smallButton` · `Views.actions` · `Views.button`)만 재사용, 새 다이얼로그 0개.
+- **security-audit-skill**: 다운로드 호스트·경로·길이 경계를 정확 일치·저장소 경로·`DOWNLOAD_URL_MAX`로 좁히고 실 302 Location·로컬 스텁으로 독립 재검증.
+- **impeccable · taste-skill**: 연결 목록 카드도 기존 무채색 토큰·히어로 문법과 순수 `#FFFFFF`/`#000000` 배경 유지, 그라데이션·장식 타일 없음.
+- **ECC**: `v0124Features` · `v0124Audit` · `v0124Release` 회귀 테스트 · `docs/releases/v0.1.24.md` · `docs/SOURCES.md §39` · `docs/BENCHMARK.md §35` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **이미 탑승 중인데 저장된 환승 대기가 되살아날 수 있음** → `restoreTransferWait`가 `trip != null`이면 복원하지 않습니다.
+2. **외부 Intent의 다음 구간이 지금 구간과 같으면 같은 구간을 한 번 더 이어 탈 수 있음** → `nextIsCurrent` 비교로 버립니다.
+3. **`decodeWait`/`decodeList` 변조 값** → 순번 2/3 외 거절, 이어지지 않는 세 번째 구간은 버리고 대기는 유지, 줄바꿈·상한 초과 목록 거절, 같은 첫 구간 중복은 먼저 것만.
+4. **`put` 저장 확인 누락** → 저장값을 다시 읽어 연결이 들어갔는지 확인한 뒤에만 돌려주고, 목록이 가득 차면 null.
+5. **3구간 사슬의 같은 구간 반복·역 불일치** → `Link.valid`가 세 번째 구간의 연결·중복을 검사.
+6. **`formatBytes(999999)`가 `1000.00 KB`** → 반올림 승격으로 `1.00 MB`.
+7. **업데이트 카드 릴리스 노트가 200자에서 잘림** → 220자 요약 + `[더 보기]` 전체 보기(4,000자 상한, 접힘 상태 저장).
+8. **대기 취소·새 탑승·취소·파괴 때 세 번째 구간 잔존** → `transferAfter`/`pendingAfter`/`transferOrder`를 모든 정리 경로에서 초기화.
+
+### v0.1.25 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다. 키가 없으면 지금의 시간 비례 추정을 유지합니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 환승 연결 목록 카드·3구간 연결·대기 알림 경과 시간·업데이트 카드 지문/노트 접기·인앱 업데이트 302 리다이렉트를 실기기에서 확인합니다.
+3. **환승 연결 편집 UX**: 연결 목록에서 순서 바꾸기·이름 붙이기·세 번째 구간 빼기.
+
+### 검증
+- `sh tests/run-tests.sh`: **4596 체크** 통과 (v0.1.23 4533 + v0.1.24 63체크).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 34` · `versionName 0.1.24` · 권한 8개(추가 없음).
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.24`, 실제 302 `Location`(947자) 통과.
+
 ## v0.1.23 — 2026-12-29
 
 `versionCode 33` · `versionName 0.1.23` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (33번째 릴리스: 환승 대기 경과 시간 `환승 대기 N분째`·다음 구간 요약·두 번 누르기 [환승 취소 확인]·재시작 뒤 상태 복원(`transfer_wait`) · `RideRestart` Plan 검증 · 교차 패치(PadGuard v0.2.7 · PadFont v1.3.0 · SmoothOS v0.4.1 · PayCal v0.4.6: `crossedBoundary` 45ms 경계 햅틱·`wasDragging`·`isTapWithin`·`scaleRectInside`·NaN 방어 · `AppUpdater` 저장소 경로 한정 `isAllowedCheckUrl`·`isAllowedTagLocation`·`isAllowedDownloadUrl` 5홉 · `NumericInput.draftText` trim 후 상한·`Views.NumberBox` 복원 콜백 억제) · 5종 감사)

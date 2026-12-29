@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.23 — 즐겨찾기 두 구간을 연결한 환승 이어 타기 규칙(순수 Java, Android 의존 없음).
+// NextStop v0.1.24 — 즐겨찾기 구간을 잇는 환승 이어 타기 규칙(순수 Java, Android 의존 없음).
+// v0.1.24: 연결 목록(여러 쌍, 최대 MAX_LINKS개) · 최대 3구간(환승 2회) 사슬 · 대기 알림 경과 시간.
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -13,15 +15,22 @@ import java.util.List;
  * 시각은 [탑승 확인]을 누른 순간이라, 환승 대기 시간은 두 번째 구간의 소요 시간(= 실측 평균)에 들어가지
  * 않는다. 첫 구간은 도착 알림 시점에 평소처럼 기록된다.
  *
+ * <p>v0.1.24: 한 연결은 <b>최대 3구간(환승 2회)</b>까지 이어질 수 있고({@link #MAX_SEGMENTS}), 설정에는
+ * 연결을 <b>여러 개(최대 {@link #MAX_LINKS}개)</b> 저장한다({@link #encodeList}/{@link #decodeList}/
+ * {@link #put}/{@link #remove}). 예전 6필드 한 쌍 저장값은 그대로 2구간 연결 하나로 읽힌다.
+ *
  * <ul>
  *   <li>{@link Segment} — 노선·승차역·하차역 한 구간(유효성·인덱스·제목).</li>
- *   <li>{@link Link} — 첫 구간({@code first})과 이어 탈 두 번째 구간({@code second}). 두 번째 구간의
- *       승차역은 첫 구간의 하차역과 같은 역이어야 한다.</li>
- *   <li>{@link #encode}·{@link #decode} — 설정 저장 형식 {@code line1|from1|to1|line2|from2|to2}
- *       (퍼센트 인코딩, 6필드). 깨진 값·다른 형식·역이 맞지 않는 쌍은 null(연결 없음).</li>
- *   <li>{@link #secondCandidates} — 첫 구간의 하차역에서 출발하는 ★즐겨찾기 두 번째 구간 후보.</li>
- *   <li>{@link #directionText}·{@link #waitingDetail}·{@link #waitingFgText}·{@link #waitingNote}·
- *       {@link #boardToast} — 환승 대기 화면·알림·토스트 문구.</li>
+ *   <li>{@link Link} — 첫 구간({@code first})·두 번째 구간({@code second})·있으면 세 번째({@code third}).
+ *       각 구간의 승차역은 앞 구간의 하차역과 같아야 하고 같은 구간을 되풀이할 수 없다.</li>
+ *   <li>{@link #encode}·{@link #decode} — 연결 하나의 저장 형식 {@code line1|from1|to1|line2|from2|to2}
+ *       (2구간, 6필드) 또는 {@code …|line3|from3|to3} (3구간, 9필드). 깨진 값·다른 필드 수·역이 맞지
+ *       않는 사슬은 null(연결 없음).</li>
+ *   <li>{@link #encodeList}·{@link #decodeList} — 연결 목록은 각 연결을 {@code ;}로 잇는다(퍼센트
+ *       인코딩이 {@code ;}를 바꾸므로 구분자와 값이 섞이지 않는다). 예전 한 쌍 저장값은 목록 하나로 읽힌다.</li>
+ *   <li>{@link #secondCandidates}·{@link #thirdCandidates} — 다음에 이어 붙일 ★즐겨찾기 구간 후보.</li>
+ *   <li>{@link #directionText}·{@link #waitingDetail}·{@link #waitingFgText}·{@link #waitingNote}·{@link #boardToast}
+ *       — 환승 대기 화면·알림·토스트 문구.</li>
  * </ul>
  *
  * <p>Android 의존이 없어 JVM 테스트가 인코딩 왕복·변조 거절·후보 고르기·방향/목적지 문구를 그대로 검증한다.
@@ -29,8 +38,16 @@ import java.util.List;
 public final class TransferLink {
   private TransferLink() {}
 
-  /** 설정 저장 키({@link AlightSettings#KEY_TRANSFER_LINK})의 값 최대 길이(보수적 상한). */
-  public static final int MAX_ENCODED = 512;
+  /** 한 연결의 최대 구간 수(환승 2회 = 3구간). */
+  public static final int MAX_SEGMENTS = 3;
+  /** 설정에 저장할 수 있는 환승 연결의 최대 개수. */
+  public static final int MAX_LINKS = 8;
+  /** 설정 저장 키({@link AlightSettings#KEY_TRANSFER_LINK})의 연결 하나 최대 길이(3구간 9필드 퍼센트 인코딩). */
+  public static final int MAX_ENCODED = 1024;
+  /** 연결 목록 전체 저장값의 최대 길이. */
+  public static final int MAX_LIST_ENCODED = MAX_ENCODED * MAX_LINKS;
+  /** 연결 목록에서 연결과 연결을 잇는 구분자. 필드 값은 퍼센트 인코딩되어 ';'가 값 안에 나오지 않는다. */
+  public static final String LIST_SEP = ";";
 
   /** 화면·알림 버튼 라벨. */
   public static final String BOARD_LABEL = "탑승 확인";
@@ -104,20 +121,60 @@ public final class TransferLink {
     }
   }
 
-  /** 환승 연결 한 쌍 — 첫 구간과 이어 탈 두 번째 구간. */
+  /** 환승 연결 하나 — 첫 구간, 이어 탈 두 번째 구간, 있으면 세 번째 구간(3구간 · 환승 2회). */
   public static final class Link {
     public final Segment first;
     public final Segment second;
+    /** v0.1.24: 세 번째 구간. 2구간 연결이면 null. */
+    public final Segment third;
 
     public Link(Segment first, Segment second) {
-      this.first = first;
-      this.second = second;
+      this(first, second, null);
     }
 
-    /** 두 구간이 모두 유효하고, 두 번째 구간이 첫 구간의 하차역에서 출발하며, 같은 구간이 아닌지. */
+    /** v0.1.24: 3구간 연결(세 번째가 null이면 2구간 연결과 같다). */
+    public Link(Segment first, Segment second, Segment third) {
+      this.first = first;
+      this.second = second;
+      this.third = third;
+    }
+
+    /** 구간 수(2 또는 3). 유효하지 않은 연결이면 0. */
+    public int size() {
+      if (first == null || second == null) return 0;
+      return third == null ? 2 : 3;
+    }
+
+    /** i번째 구간(0부터). 범위 밖이면 null. */
+    public Segment segment(int i) {
+      if (i == 0) return first;
+      if (i == 1) return second;
+      if (i == 2) return third;
+      return null;
+    }
+
+    /** 구간 목록(읽기 전용, 2~3개). */
+    public List<Segment> segments() {
+      List<Segment> out = new ArrayList<>(3);
+      if (first != null) out.add(first);
+      if (second != null) out.add(second);
+      if (third != null) out.add(third);
+      return Collections.unmodifiableList(out);
+    }
+
+    /**
+     * v0.1.24: 모든 구간이 유효하고, 각 구간이 앞 구간의 하차역에서 출발하며, 같은 구간을 되풀이하지
+     * 않는지. 세 번째 구간이 있다면 그 구간도 유효해야 한다(빈 세 번째 구간은 유효하지 않은 연결).
+     */
     public boolean valid() {
       if (first == null || second == null || !first.valid() || !second.valid()) return false;
-      return first.to.equals(second.from) && !first.key().equals(second.key());
+      if (!first.to.equals(second.from) || first.key().equals(second.key())) return false;
+      if (third != null) {
+        if (!third.valid()) return false;
+        if (!second.to.equals(third.from)) return false;
+        if (third.key().equals(second.key()) || third.key().equals(first.key())) return false;
+      }
+      return true;
     }
 
     public boolean isFirst(String lineId, String from, String to) {
@@ -135,15 +192,42 @@ public final class TransferLink {
     return link.valid() ? link : null;
   }
 
-  /** 저장 형식: line1|from1|to1|line2|from2|to2 (퍼센트 인코딩). 유효하지 않으면 "". */
-  public static String encode(Link link) {
-    if (link == null || !link.valid()) return "";
-    return RouteCodec.enc(link.first.lineId) + "|" + RouteCodec.enc(link.first.from) + "|"
-        + RouteCodec.enc(link.first.to) + "|" + RouteCodec.enc(link.second.lineId) + "|"
-        + RouteCodec.enc(link.second.from) + "|" + RouteCodec.enc(link.second.to);
+  /**
+   * v0.1.24: 세 구간(환승 2회) 연결을 만든다. {@code third}가 null이면 2구간 연결과 같고, 세 번째
+   * 구간이 이어지지 않거나 앞 구간과 같으면 null.
+   */
+  public static Link of(RideBook.Ride first, RideBook.Ride second, RideBook.Ride third) {
+    Link base = of(first, second);
+    if (base == null) return null;
+    if (third == null) return base;
+    if (!third.valid()) return null;
+    Link link = new Link(base.first, base.second, new Segment(third.lineId, third.from, third.to));
+    return link.valid() ? link : null;
   }
 
-  /** 저장값을 읽는다. 6필드가 아니거나 구간이 유효하지 않거나 이어 탈 수 없으면 null. */
+  /** v0.1.24: 2구간 연결에 세 번째 구간(★즐겨찾기)을 붙인 새 연결. 이어 탈 수 없으면 null. */
+  public static Link withThird(Link link, RideBook.Ride third) {
+    if (link == null || !link.valid() || link.third != null || third == null || !third.valid()) return null;
+    Link out = new Link(link.first, link.second, new Segment(third.lineId, third.from, third.to));
+    return out.valid() ? out : null;
+  }
+
+  /** 저장 형식: line1|from1|to1|line2|from2|to2 (2구간 6필드) 또는 …|line3|from3|to3 (3구간 9필드). 유효하지 않으면 "". */
+  public static String encode(Link link) {
+    if (link == null || !link.valid()) return "";
+    StringBuilder sb = new StringBuilder();
+    sb.append(RouteCodec.enc(link.first.lineId)).append('|').append(RouteCodec.enc(link.first.from)).append('|')
+        .append(RouteCodec.enc(link.first.to)).append('|').append(RouteCodec.enc(link.second.lineId)).append('|')
+        .append(RouteCodec.enc(link.second.from)).append('|').append(RouteCodec.enc(link.second.to));
+    if (link.third != null) {
+      sb.append('|').append(RouteCodec.enc(link.third.lineId)).append('|').append(RouteCodec.enc(link.third.from))
+          .append('|').append(RouteCodec.enc(link.third.to));
+    }
+    String out = sb.toString();
+    return out.length() > MAX_ENCODED ? "" : out;
+  }
+
+  /** 저장값을 읽는다. 6필드(2구간) 또는 9필드(3구간)가 아니거나 구간이 유효하지 않거나 이어 탈 수 없으면 null. */
   public static Link decode(String raw) {
     if (raw == null) return null;
     // v0.1.22 감사: 앞뒤 공백을 자르기 전에 줄 구분자를 거부한다(설정 저장값 한 줄 규칙).
@@ -151,22 +235,129 @@ public final class TransferLink {
     String s = raw.trim();
     if (s.isEmpty()) return null;
     String[] p = s.split("\\|", -1);
-    if (p.length != 6) return null;
+    if (p.length != 6 && p.length != 9) return null;
     try {
-      Link link = new Link(
-          new Segment(RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2])),
-          new Segment(RouteCodec.dec(p[3]), RouteCodec.dec(p[4]), RouteCodec.dec(p[5])));
+      Link link;
+      if (p.length == 6) {
+        link = new Link(
+            new Segment(RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2])),
+            new Segment(RouteCodec.dec(p[3]), RouteCodec.dec(p[4]), RouteCodec.dec(p[5])));
+      } else {
+        link = new Link(
+            new Segment(RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2])),
+            new Segment(RouteCodec.dec(p[3]), RouteCodec.dec(p[4]), RouteCodec.dec(p[5])),
+            new Segment(RouteCodec.dec(p[6]), RouteCodec.dec(p[7]), RouteCodec.dec(p[8])));
+      }
       return link.valid() ? link : null;
     } catch (RuntimeException ignored) {
       return null;
     }
   }
 
-  /** 저장값 중 지금 시작하려는 첫 구간에 연결된 링크만 돌려준다. 없거나 다르면 null. */
+  // ---------------------------------------------------------------- v0.1.24: 연결 목록(여러 쌍)
+
+  /**
+   * v0.1.24: 연결 목록을 저장값으로 만든다 — 유효한 연결만 순서대로, 같은 첫 구간은 먼저 것만,
+   * 최대 {@link #MAX_LINKS}개, 전체 {@link #MAX_LIST_ENCODED}자 안에서 ';'로 잇는다. 빈 목록이면 "".
+   */
+  public static String encodeList(List<Link> links) {
+    if (links == null) return "";
+    StringBuilder sb = new StringBuilder();
+    List<String> firstKeys = new ArrayList<>();
+    for (Link link : links) {
+      if (link == null || !link.valid()) continue;
+      if (firstKeys.contains(link.first.key())) continue;
+      if (firstKeys.size() >= MAX_LINKS) break;
+      String e = encode(link);
+      if (e.isEmpty()) continue;
+      if (sb.length() > 0 && sb.length() + 1 + e.length() > MAX_LIST_ENCODED) break;
+      if (sb.length() > 0) sb.append(LIST_SEP);
+      sb.append(e);
+      firstKeys.add(link.first.key());
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.24: 저장값을 연결 목록으로 읽는다. 빈 값·줄바꿈 포함·{@link #MAX_LIST_ENCODED} 초과는 빈 목록,
+   * 깨진 항목만 건너뛰며, 같은 첫 구간은 먼저 것만 최대 {@link #MAX_LINKS}개. 예전 6필드 한 쌍 저장값도
+   * 2구간 연결 하나로 읽힌다.
+   */
+  public static List<Link> decodeList(String raw) {
+    List<Link> out = new ArrayList<>();
+    if (raw == null) return out;
+    if (raw.length() > MAX_LIST_ENCODED || raw.indexOf('\n') >= 0 || raw.indexOf('\r') >= 0) return out;
+    String s = raw.trim();
+    if (s.isEmpty()) return out;
+    for (String part : s.split(LIST_SEP, -1)) {
+      if (out.size() >= MAX_LINKS) break;
+      Link l = decode(part);
+      if (l == null) continue;
+      boolean dup = false;
+      for (Link e : out) {
+        if (e.first.key().equals(l.first.key())) {
+          dup = true;
+          break;
+        }
+      }
+      if (!dup) out.add(l);
+    }
+    return out;
+  }
+
+  /**
+   * v0.1.24: 연결 목록에서 첫 구간이 {@code lineId·from·to}인 연결을 찾는다(없으면 null). 예전 한 쌍
+   * 저장값도 목록 하나로 읽으므로 두 형식 모두에서 동작한다.
+   */
   public static Link forFirst(String raw, String lineId, String from, String to) {
-    Link link = decode(raw);
-    if (link == null || lineId == null || from == null || to == null) return null;
-    return link.isFirst(lineId.trim(), from.trim(), to.trim()) ? link : null;
+    if (lineId == null || from == null || to == null) return null;
+    String l = lineId.trim();
+    String f = from.trim();
+    String t = to.trim();
+    for (Link link : decodeList(raw)) {
+      if (link.isFirst(l, f, t)) return link;
+    }
+    return null;
+  }
+
+  /**
+   * v0.1.24: 연결 목록에 연결을 넣거나(같은 첫 구간이 있으면 교체) 바꾼 새 저장값을 돌려준다.
+   * 연결이 유효하지 않거나 이미 {@link #MAX_LINKS}개가 다 차서 새로 넣을 수 없으면 null(저장하지 않음).
+   */
+  public static String put(String raw, Link link) {
+    if (link == null || !link.valid()) return null;
+    List<Link> list = decodeList(raw);
+    int at = -1;
+    for (int i = 0; i < list.size(); i++) {
+      if (list.get(i).first.key().equals(link.first.key())) {
+        at = i;
+        break;
+      }
+    }
+    if (at >= 0) list.set(at, link);
+    else {
+      if (list.size() >= MAX_LINKS) return null;
+      list.add(link);
+    }
+    String enc = encodeList(list);
+    if (enc.isEmpty() || enc.length() > MAX_LIST_ENCODED) return null;
+    if (forFirst(enc, link.first.lineId, link.first.from, link.first.to) == null) return null;
+    return enc;
+  }
+
+  /**
+   * v0.1.24: 연결 목록에서 첫 구간이 {@code lineId·from·to}인 연결을 뺀 새 저장값. 해당 연결이 없으면
+   * 정리된 목록을 그대로 돌려준다(빈 목록이면 ""). null 입력은 빈 목록으로 본다.
+   */
+  public static String remove(String raw, String lineId, String from, String to) {
+    List<Link> list = decodeList(raw);
+    if (lineId == null || from == null || to == null) return encodeList(list);
+    String key = lineId.trim() + "\u0000" + from.trim() + "\u0000" + to.trim();
+    List<Link> keep = new ArrayList<>();
+    for (Link l : list) {
+      if (!l.first.key().equals(key)) keep.add(l);
+    }
+    return encodeList(keep);
   }
 
   /**
@@ -186,10 +377,29 @@ public final class TransferLink {
     return out;
   }
 
-  /** 두 구간 설명: {@code 1호선 서면 → 연산 ↪ 3호선 연산 → 수영}. 유효하지 않으면 "". */
+  /**
+   * v0.1.24: 2구간 연결의 두 번째 구간 하차역에서 출발하는 ★즐겨찾기 세 번째 구간 후보(원래 순서 유지).
+   * 이미 3구간이거나 연결이 유효하지 않으면 빈 목록.
+   */
+  public static List<RideBook.Ride> thirdCandidates(List<RideBook.Ride> pinned, Link link) {
+    List<RideBook.Ride> out = new ArrayList<>();
+    if (pinned == null || link == null || !link.valid() || link.third != null) return out;
+    for (RideBook.Ride r : pinned) {
+      if (r == null || !r.valid() || !r.pinned) continue;
+      if (r.key().equals(link.first.key()) || r.key().equals(link.second.key())) continue;
+      if (!r.from.equals(link.second.to)) continue;
+      if (withThird(link, r) == null) continue;
+      out.add(r);
+    }
+    return out;
+  }
+
+  /** 두 구간(또는 세 구간) 설명: {@code 1호선 서면 → 연산 ↪ 3호선 연산 → 수영}. 유효하지 않으면 "". */
   public static String describe(Link link) {
     if (link == null || !link.valid()) return "";
-    return describeSegment(link.first) + " ↪ " + describeSegment(link.second);
+    String s = describeSegment(link.first) + " ↪ " + describeSegment(link.second);
+    if (link.third != null) s += " ↪ " + describeSegment(link.third);
+    return s;
   }
 
   /** 한 구간 설명: {@code 3호선 연산 → 수영}. */
@@ -256,6 +466,17 @@ public final class TransferLink {
     return "환승 대기 · " + describeSegment(s);
   }
 
+  /**
+   * v0.1.24: 환승 대기 알림 문구에 경과 시간을 붙인다 —
+   * {@code 환승 대기 · 3호선 연산 → 수영 · 4분째}. 대기 시작 시각을 모르면 기본 문구 그대로다.
+   */
+  public static String waitingFgText(Segment s, long startedAtMs, long nowMs) {
+    if (s == null || !s.valid()) return "환승 대기";
+    String base = waitingFgText(s);
+    String el = waitingElapsedShort(startedAtMs, nowMs);
+    return el.isEmpty() ? base : base + " · " + el;
+  }
+
   /** 두 번째 탑승 알림 제목: {@code 환승 대기 · 3호선 연산 → 수영}. */
   public static String waitingTitle(Segment s) {
     return waitingFgText(s);
@@ -263,8 +484,17 @@ public final class TransferLink {
 
   /** [탑승 확인]으로 두 번째 타이머를 시작했을 때의 토스트. */
   public static String boardToast(Segment s) {
+    return boardToast(s, 2);
+  }
+
+  /**
+   * v0.1.24: [탑승 확인] 토스트 — 연결의 몇 번째 구간인지(2 또는 3)를 밝힌다:
+   * {@code 환승 2구간 · 3호선 연산 → 수영 타이머를 시작했습니다}. 범위 밖 순번은 2로 본다.
+   */
+  public static String boardToast(Segment s, int order) {
+    int n = order == 3 ? 3 : 2;
     if (s == null || !s.valid()) return "두 번째 구간 타이머를 시작했습니다";
-    return "환승 2구간 · " + describeSegment(s) + " 타이머를 시작했습니다";
+    return "환승 " + n + "구간 · " + describeSegment(s) + " 타이머를 시작했습니다";
   }
 
   /** 두 번째 구간의 탑승 제목(별칭이 있으면 별칭, 없으면 {@code 연산 → 수영}). */
@@ -302,6 +532,23 @@ public final class TransferLink {
   }
 
   /**
+   * v0.1.24: 환승 대기 알림용 짧은 경과 시간 — {@code 4분째} · {@code 1시간 5분째} · {@code 1분 미만} ·
+   * {@code 24시간 이상} · {@code 방금 시작}. 대기 시작 시각을 모르면(0 이하) 빈 문자열.
+   */
+  public static String waitingElapsedShort(long startedAtMs, long nowMs) {
+    if (startedAtMs <= 0L) return "";
+    if (nowMs <= startedAtMs) return "방금 시작";
+    long minutes = (nowMs - startedAtMs) / 60000L;
+    if (minutes < 1L) return "1분 미만";
+    if (minutes >= 24L * 60L) return "24시간 이상";
+    long hours = minutes / 60L;
+    long rest = minutes % 60L;
+    if (hours <= 0L) return rest + "분째";
+    if (rest == 0L) return hours + "시간째";
+    return hours + "시간 " + rest + "분째";
+  }
+
+  /**
    * v0.1.23: 환승 대기 카드의 다음 구간 요약 — {@code 다음 구간: 연산 → 수영 · 3호선 · 수영 방면 ·
    * 정거장 4개 · 약 10분 · 미리 알림 시간 기준 약 1정거장 전}. 별칭이 있으면 구간 이름 자리에 별칭,
    * 유효하지 않으면 "". 미리 알림은 지금 설정으로 두 번째 구간에 적용될 계획({@link AlightSettings#preAlertPlan})을
@@ -317,6 +564,22 @@ public final class TransferLink {
       sb.append(" · 정거장 ").append(trip.stops).append("개 · 약 ").append(trip.estMinutes).append("분");
       int[] plan = AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode, preValue);
       sb.append(" · 미리 알림 ").append(StopEstimate.preAlertLabel(plan[0], plan[1], trip.stops));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.24: 환승 대기 카드의 그다음 구간 한 줄(3구간 연결 전용) — {@code 그다음 구간: 수영 → … · 2호선 ·
+   * … 방면 · 정거장 N개 · 약 M분}. 세 번째 구간이 없거나 유효하지 않으면 "".
+   */
+  public static String waitingAfterLine(Segment after, String alias) {
+    if (after == null || !after.valid()) return "";
+    StringBuilder sb = new StringBuilder("그다음 구간: ").append(boardLabel(after, alias));
+    sb.append(" · ").append(describeLine(after)).append(" · ").append(directionText(after));
+    MetroData.Line line = after.line();
+    MetroData.Trip trip = line == null ? null : MetroData.trip(line, after.fromIndex(), after.toIndex());
+    if (trip != null) {
+      sb.append(" · 정거장 ").append(trip.stops).append("개 · 약 ").append(trip.estMinutes).append("분");
     }
     return sb.toString();
   }
@@ -344,14 +607,25 @@ public final class TransferLink {
   /**
    * v0.1.23: 저장된 환승 대기 상태 — 다음 구간과 대기 시작 시각(벽시계 ms, 모르면 0).
    * 앱 Activity·서비스 프로세스가 재시작돼도 '환승 대기' 카드와 경과 시간이 남는다.
+   * v0.1.24: 3구간 연결이면 대기 뒤에 이어질 세 번째 구간({@code after})과 순번({@code order}, 2/3)도 담는다.
    */
   public static final class Wait {
     public final Segment segment;
     public final long startedAtMs;
+    /** v0.1.24: 대기 뒤에 이어질 세 번째 구간(없으면 null). */
+    public final Segment after;
+    /** v0.1.24: 연결에서 몇 번째 구간을 기다리는지(2 또는 3, 기본 2). */
+    public final int order;
 
     Wait(Segment segment, long startedAtMs) {
+      this(segment, startedAtMs, null, 2);
+    }
+
+    Wait(Segment segment, long startedAtMs, Segment after, int order) {
       this.segment = segment;
       this.startedAtMs = startedAtMs;
+      this.after = after;
+      this.order = order == 3 ? 3 : 2;
     }
   }
 
@@ -360,15 +634,46 @@ public final class TransferLink {
    * 시작 시각은 0 이상 정수). 유효하지 않은 구간이면 "".
    */
   public static String encodeWait(Segment s, long startedAtMs) {
-    if (s == null || !s.valid()) return "";
-    long at = Math.max(0L, startedAtMs);
-    return RouteCodec.enc(s.lineId) + "|" + RouteCodec.enc(s.from) + "|" + RouteCodec.enc(s.to)
-        + "|" + at;
+    return encodeWait(s, startedAtMs, null, 2);
+  }
+
+  /** v0.1.24: 대기 상태 + 이어질 세 번째 구간(없으면 4필드 그대로). */
+  public static String encodeWait(Segment s, long startedAtMs, Segment after) {
+    return encodeWait(s, startedAtMs, after, 2);
   }
 
   /**
-   * v0.1.23: 저장된 환승 대기 상태를 읽는다. 줄바꿈·512자 초과·4필드가 아님·구간이 유효하지 않으면
-   * null. 시작 시각이 깨졌거나 음수면 구간은 살리고 시작 시각만 0(경과 시간은 "환승 대기 중").
+   * v0.1.24: 대기 상태 저장값 — 기본 4필드 {@code line|from|to|startedAt}.
+   * <ul>
+   *   <li>세 번째 구간이 있으면(사슬이 이어지고 같은 구간이 아닐 때) 8필드
+   *       {@code line|from|to|startedAt|order|line3|from3|to3}.</li>
+   *   <li>세 번째 구간은 없고 순번이 3이면(3구간 연결의 마지막) 5필드 {@code line|from|to|startedAt|3}.</li>
+   *   <li>그 밖에는 4필드. 저장값은 {@link #MAX_WAIT_ENCODED}자를 넘지 않는다(넘으면 4필드로 줄인다).</li>
+   * </ul>
+   */
+  public static String encodeWait(Segment s, long startedAtMs, Segment after, int order) {
+    if (s == null || !s.valid()) return "";
+    long at = Math.max(0L, startedAtMs);
+    String base = RouteCodec.enc(s.lineId) + "|" + RouteCodec.enc(s.from) + "|" + RouteCodec.enc(s.to)
+        + "|" + at;
+    int ord = order == 3 ? 3 : 2;
+    boolean chain = after != null && after.valid() && after.from.equals(s.to) && !after.key().equals(s.key());
+    if (chain) {
+      String full = base + "|" + ord + "|" + RouteCodec.enc(after.lineId) + "|" + RouteCodec.enc(after.from)
+          + "|" + RouteCodec.enc(after.to);
+      if (full.length() <= MAX_WAIT_ENCODED) return full;
+    }
+    if (ord == 3) {
+      String five = base + "|3";
+      if (five.length() <= MAX_WAIT_ENCODED) return five;
+    }
+    return base;
+  }
+
+  /**
+   * v0.1.23: 저장된 환승 대기 상태를 읽는다. 줄바꿈·{@link #MAX_WAIT_ENCODED}자 초과·4/5/7/8필드가
+   * 아님·구간이 유효하지 않으면 null. 시작 시각이 깨졌거나 음수면 구간은 살리고 시작 시각만 0(경과
+   * 시간은 "환승 대기 중"). v0.1.24: 이어질 세 번째 구간이 깨졌으면 그 구간만 버린다.
    */
   public static Wait decodeWait(String raw) {
     if (raw == null) return null;
@@ -376,15 +681,41 @@ public final class TransferLink {
     String s = raw.trim();
     if (s.isEmpty()) return null;
     String[] p = s.split("\\|", -1);
-    if (p.length != 4) return null;
+    if (p.length != 4 && p.length != 5 && p.length != 7 && p.length != 8) return null;
     try {
       Segment seg = new Segment(RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2]));
       if (!seg.valid()) return null;
       long at = parseWaitTime(p[3]);
-      return new Wait(seg, at);
+      int order = 2;
+      Segment after = null;
+      if (p.length == 5) {
+        order = parseWaitOrder(p[4]);
+        if (order == 0) return null;
+      } else if (p.length == 7) {
+        after = chainAfter(seg, RouteCodec.dec(p[4]), RouteCodec.dec(p[5]), RouteCodec.dec(p[6]));
+      } else if (p.length == 8) {
+        order = parseWaitOrder(p[4]);
+        if (order == 0) return null;
+        after = chainAfter(seg, RouteCodec.dec(p[5]), RouteCodec.dec(p[6]), RouteCodec.dec(p[7]));
+      }
+      return new Wait(seg, at, after, order);
     } catch (RuntimeException ignored) {
       return null;
     }
+  }
+
+  /** v0.1.24: 대기 순번 필드 — "2"·"3"만, 그 밖은 0(거절). */
+  private static int parseWaitOrder(String raw) {
+    if ("2".equals(raw)) return 2;
+    if ("3".equals(raw)) return 3;
+    return 0;
+  }
+
+  /** v0.1.24: 대기 뒤 세 번째 구간 — 이어지는 유효한 구간일 때만, 아니면 null(대기는 유지). */
+  private static Segment chainAfter(Segment seg, String lineId, String from, String to) {
+    Segment a = new Segment(lineId, from, to);
+    if (!a.valid() || !a.from.equals(seg.to) || a.key().equals(seg.key())) return null;
+    return a;
   }
 
   /** 저장된 대기 시작 시각(ASCII 0~9, 1~13자리, 0 이상)만 읽는다. 그 밖은 0. */

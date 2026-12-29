@@ -1471,6 +1471,7 @@ public final class MainActivity extends Activity {
       buildQuickStartCard(page);
       buildIdleTripCard(page);
       buildTripHistoryCard(page);
+      buildTransferLinksCard(page);
     }
 
     section(page, "LINE", "노선 선택", "양산선 · 2호선 양산중앙은 2026-12-31 개통 예정");
@@ -1509,16 +1510,25 @@ public final class MainActivity extends Activity {
     Views.caption(card, TransferLink.waitingDetail(next));
     // v0.1.23: 다음 구간 요약(별칭·방향·정거장·예상 시간·미리 알림 계획).
     Views.caption(card, TransferLink.waitingNextSummary(next, alias, preMode(), preValue()));
+    // v0.1.24: 3구간 연결(환승 2회)이면 대기 뒤에 이어질 세 번째 구간도 한 줄로 보여 준다.
+    final TransferLink.Segment after = NextStopService.transferAfterNext();
+    if (after != null && after.valid()) {
+      final MetroData.Line afterLine = after.line();
+      final String afterAlias = afterLine == null ? "" : rideBook().alias(afterLine.id, after.from, after.to);
+      Views.caption(card, TransferLink.waitingAfterLine(after, afterAlias));
+    }
     View rule = new View(this);
     rule.setBackgroundColor(ink(R.color.op_outline));
     LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
     ruleLp.setMargins(0, dp(UiSpec.GROUP_GAP), 0, dp(UiSpec.TWO));
     card.addView(rule, ruleLp);
     LinearLayout btns = Views.actions(card);
+    // v0.1.24: 연결의 몇 번째 구간인지(2 또는 3)를 토스트로 밝힌다 — 서비스가 대기를 지우기 전에 읽는다.
+    final int boardOrder = NextStopService.transferOrder();
     Button board = Views.primaryButton(btns, TransferLink.BOARD_LABEL, () -> {
       transferCancelArmedAt = 0L;
       NextStopService.boardTransfer(this);
-      toast(TransferLink.boardToast(next));
+      toast(TransferLink.boardToast(next, boardOrder));
       postRender(250);
     });
     board.setContentDescription(
@@ -2283,6 +2293,7 @@ public final class MainActivity extends Activity {
     btns.addView(aliasBtn, alp);
 
     // v0.1.22 (이슈 #1 2차 검수): ★즐겨찾기 두 구간을 연결해 첫 구간이 끝나면 '환승 대기'로 이어 탄다.
+    // v0.1.24: 연결 목록(여러 쌍)에서 찾고, 2구간 연결에는 세 번째 구간(환승 2회)도 이어 붙인다.
     final String linkRaw = AlightSettings.prefText(settings().getAll().get(AlightSettings.KEY_TRANSFER_LINK));
     final TransferLink.Link link = pinnedNow ? TransferLink.forFirst(linkRaw, line.id, ride.from, ride.to) : null;
     if (pinnedNow) {
@@ -2290,7 +2301,7 @@ public final class MainActivity extends Activity {
       tlp.setMargins(dp(8), 0, 0, 0);
       if (link != null) {
         Button unlink = smallButton(TransferLink.DISCONNECT_LABEL, false, () -> {
-          settings().edit().remove(AlightSettings.KEY_TRANSFER_LINK).apply();
+          saveTransferLinks(TransferLink.remove(transferLinksRaw(), line.id, ride.from, ride.to));
           transferPickKey = "";
           toast("환승 연결을 해제했습니다");
           render();
@@ -2298,7 +2309,12 @@ public final class MainActivity extends Activity {
         unlink.setContentDescription(TransferLink.describe(link) + " 환승 연결 해제");
         btns.addView(unlink, tlp);
       } else {
+        final boolean listFull = TransferLink.decodeList(linkRaw).size() >= TransferLink.MAX_LINKS;
         Button connect = smallButton(TransferLink.CONNECT_LABEL, false, () -> {
+          if (listFull) {
+            toast("환승 연결은 " + TransferLink.MAX_LINKS + "개까지 저장할 수 있습니다");
+            return;
+          }
           transferPickKey = ride.key().equals(transferPickKey) ? "" : ride.key();
           render();
         });
@@ -2308,6 +2324,38 @@ public final class MainActivity extends Activity {
     }
     if (link != null) {
       Views.caption(box, "환승 연결: " + TransferLink.describe(link));
+      // v0.1.24: 2구간 연결이면 두 번째 구간의 하차역에서 출발하는 세 번째 ★즐겨찾기 구간을 이어 붙인다.
+      if (link.third == null) {
+        final List<RideBook.Ride> thirds = TransferLink.thirdCandidates(rideBook().pinned(), link);
+        if (!thirds.isEmpty()) {
+          Views.caption(box, "세 번째 구간을 이어 붙이면 환승 2회(3구간)로 이어 탑니다.");
+          LinearLayout thirdRow = new LinearLayout(this);
+          thirdRow.setOrientation(LinearLayout.HORIZONTAL);
+          thirdRow.setGravity(Gravity.CENTER_VERTICAL);
+          thirdRow.setPadding(0, dp(8), dp(8), 0);
+          box.addView(scrollRow(thirdRow), new LinearLayout.LayoutParams(-1, -2));
+          for (int k = 0; k < thirds.size(); k++) {
+            final TransferLink.Link threeLink = TransferLink.withThird(link, thirds.get(k));
+            if (threeLink == null) continue;
+            final String lbl = "＋ 3구간: " + TransferLink.describeSegment(threeLink.third);
+            Button addThird = smallButton(lbl, false, () -> {
+              String nextRaw = TransferLink.put(transferLinksRaw(), threeLink);
+              if (nextRaw == null) {
+                toast("환승 연결을 저장하지 못했습니다");
+                return;
+              }
+              saveTransferLinks(nextRaw);
+              transferPickKey = "";
+              toast(TransferLink.connectToast(threeLink));
+              render();
+            });
+            addThird.setContentDescription(lbl + " 을(를) 세 번째 구간으로 이어 붙이기");
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+            if (k > 0) clp.setMargins(dp(8), 0, 0, 0);
+            thirdRow.addView(addThird, clp);
+          }
+        }
+      }
     }
     // 후보 펼침: 이 구간의 하차역에서 출발하는 ★즐겨찾기 구간을 고른다(새 다이얼로그 없이 인라인).
     if (pinnedNow && link == null && ride.key().equals(transferPickKey)) {
@@ -2326,7 +2374,12 @@ public final class MainActivity extends Activity {
           if (candidateLink == null) continue;
           final String lbl = TransferLink.describeSegment(candidateLink.second);
           Button pick = smallButton(lbl, true, () -> {
-            settings().edit().putString(AlightSettings.KEY_TRANSFER_LINK, TransferLink.encode(candidateLink)).apply();
+            String nextRaw = TransferLink.put(transferLinksRaw(), candidateLink);
+            if (nextRaw == null) {
+              toast("환승 연결을 저장하지 못했습니다");
+              return;
+            }
+            saveTransferLinks(nextRaw);
             transferPickKey = "";
             toast(TransferLink.connectToast(candidateLink));
             render();
@@ -2338,6 +2391,79 @@ public final class MainActivity extends Activity {
         }
       }
     }
+  }
+
+  /** v0.1.24: 저장된 환승 연결 목록 저장값(연결들은 ';'로 잇는다). */
+  private String transferLinksRaw() {
+    return AlightSettings.prefText(settings().getAll().get(AlightSettings.KEY_TRANSFER_LINK));
+  }
+
+  /** v0.1.24: 환승 연결 목록을 저장한다 — 빈 목록이면 키를 지운다. */
+  private void saveTransferLinks(String raw) {
+    if (raw == null || raw.isEmpty()) settings().edit().remove(AlightSettings.KEY_TRANSFER_LINK).apply();
+    else settings().edit().putString(AlightSettings.KEY_TRANSFER_LINK, raw).apply();
+  }
+
+  /**
+   * v0.1.24: 환승 연결 목록 카드 — 저장된 연결(최대 8개, 각 2~3구간)을 한 곳에서 보고 [시작]으로 첫 구간부터
+   * 이어 타거나 [해제]로 지운다. 연결이 하나도 없으면 그리지 않는다. 다이얼로그는 새로 만들지 않는다.
+   */
+  private void buildTransferLinksCard(LinearLayout page) {
+    final List<TransferLink.Link> links = TransferLink.decodeList(transferLinksRaw());
+    if (links.isEmpty()) return;
+    LinearLayout card = Views.card(page);
+    Views.cardHeaderBadge(card, "TRANSFER LINKS",
+        tag(links.size() + "개", R.color.op_primary, R.color.op_primary_container),
+        "환승 연결 목록",
+        "저장된 환승 연결입니다. [시작]을 누르면 첫 구간부터 이어 타고, [해제]는 이 연결만 지웁니다.");
+    for (int i = 0; i < links.size(); i++) {
+      final TransferLink.Link link = links.get(i);
+      if (i > 0) Views.divider(card);
+      LinearLayout box = new LinearLayout(this);
+      box.setOrientation(LinearLayout.VERTICAL);
+      box.setPadding(0, dp(8), 0, dp(8));
+      TextView title = new TextView(this);
+      title.setText(TransferLink.describe(link));
+      title.setTextSize(Views.BODY + 1);
+      title.setTypeface(Views.medium());
+      title.setTextColor(ink(R.color.op_text));
+      // 긴 연결 이름은 세 줄까지 보여 주고 그 뒤는 말줄임 — 360dp에서도 버튼을 밀지 않는다.
+      title.setMaxLines(3);
+      title.setEllipsize(TextUtils.TruncateAt.END);
+      box.addView(title, new LinearLayout.LayoutParams(-1, -2));
+      Views.caption(box, link.size() + "구간 · 환승 " + (link.size() - 1) + "회");
+      LinearLayout btns = new LinearLayout(this);
+      btns.setOrientation(LinearLayout.HORIZONTAL);
+      btns.setGravity(Gravity.CENTER_VERTICAL);
+      btns.setPadding(0, dp(8), 0, 0);
+      box.addView(scrollRow(btns), new LinearLayout.LayoutParams(-1, -2));
+      Button startBtn = smallButton("시작", true, () -> startLinkedFirst(link));
+      startBtn.setContentDescription(TransferLink.describe(link) + " 첫 구간부터 이어 타기 시작");
+      btns.addView(startBtn);
+      Button del = smallButton(TransferLink.DISCONNECT_LABEL, false, () -> {
+        saveTransferLinks(TransferLink.remove(transferLinksRaw(), link.first.lineId, link.first.from, link.first.to));
+        toast("환승 연결을 해제했습니다");
+        render();
+      });
+      del.setContentDescription(TransferLink.describe(link) + " 환승 연결 해제");
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-2, -2);
+      dlp.setMargins(dp(8), 0, 0, 0);
+      btns.addView(del, dlp);
+      card.addView(box, new LinearLayout.LayoutParams(-1, -2));
+    }
+    Views.caption(card, "환승 연결은 " + TransferLink.MAX_LINKS + "개까지 저장합니다. 즐겨찾기 구간의 [" + TransferLink.CONNECT_LABEL
+        + "]로 잇고, 두 번째 구간의 하차역에서 출발하는 즐겨찾기 구간이 있으면 세 번째 구간(환승 2회)도 이어 붙입니다.");
+  }
+
+  /** v0.1.24: 연결 목록의 [시작] — 연결의 첫 구간을 시작하면 서비스가 나머지 구간을 환승 대기로 잇는다. */
+  private void startLinkedFirst(final TransferLink.Link link) {
+    if (link == null || !link.valid()) return;
+    final MetroData.Line line = link.first.line();
+    if (line == null) return;
+    final int from = link.first.fromIndex();
+    final int to = link.first.toIndex();
+    if (from < 0 || to < 0 || from == to) return;
+    startSubwayTrip(line, from, to);
   }
 
   /**
@@ -2429,7 +2555,10 @@ public final class MainActivity extends Activity {
         line.id, fromName, toName, preset,
         link == null ? "" : link.second.lineId,
         link == null ? "" : link.second.from,
-        link == null ? "" : link.second.to);
+        link == null ? "" : link.second.to,
+        link == null || link.third == null ? "" : link.third.lineId,
+        link == null || link.third == null ? "" : link.third.from,
+        link == null || link.third == null ? "" : link.third.to);
     rideBook().record(line.id, fromName, toName, System.currentTimeMillis());
     // v0.1.14: 하차 알림이 울리면 서비스가 최근 하차 기록을 남길 수 있게 구간·제목·시작 시각을 기억한다.
     final String rideAlias = rideBook().alias(line.id, fromName, toName);
@@ -5127,14 +5256,34 @@ public final class MainActivity extends Activity {
       else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
       // v0.1.22 (교차 패치 PadCTS v1.3.0): 새 버전이 있으면 릴리스 노트 요약과 APK 크기(십진 MB)를 보여 준다.
+      // v0.1.24 (교차 패치 PadCTS v1.3.2 · PadRemote v0.1.21): 긴 릴리스 노트는 [더 보기]/[접기]로 펼치고
+      // 펼짐 상태는 UpdateCenter.notesOpen에 저장해 다시 그리거나 앱을 다시 열어도 유지한다.
       if (UpdateCenter.available(this) && !latest.isEmpty()) {
-        String notes = AppUpdater.summarizeLine(UpdateCenter.latestBody(this), 200);
-        if (!notes.isEmpty()) Views.caption(card, "릴리스 노트 요약: " + notes);
+        final String body = UpdateCenter.latestBody(this);
+        String notes = AppUpdater.summarizeLine(body, AppUpdater.NOTES_SUMMARY_CHARS);
+        if (!notes.isEmpty()) {
+          final boolean collapsible = AppUpdater.notesCollapsible(body);
+          final boolean expanded = collapsible && UpdateCenter.notesOpen(this);
+          Views.caption(card, expanded
+              ? "릴리스 노트: " + AppUpdater.notesFull(body)
+              : "릴리스 노트 요약: " + notes);
+          if (collapsible) {
+            LinearLayout notesRow = Views.actions(card);
+            Button notesToggle = Views.button(notesRow, expanded ? "접기" : "더 보기", () -> {
+              UpdateCenter.setNotesOpen(this, !expanded);
+              render();
+            });
+            notesToggle.setContentDescription(expanded ? "릴리스 노트 접기" : "릴리스 노트 전체 더 보기");
+          }
+        }
       }
       long latestSize = UpdateCenter.latestApkSize(this);
       if (!latest.isEmpty() && latestSize > 0L) {
         Views.caption(card, "APK 크기: " + AppUpdater.formatBytes(latestSize));
       }
+      // v0.1.24: 설치된 앱의 서명 키 지문 요약(첫 8…끝 6 hex) — 앞으로 받을 업데이트가 덮어쓸 수 있는 키인지 보여 준다.
+      String installedFp = UpdateCenter.installedSignerFingerprint(this);
+      if (!installedFp.isEmpty()) Views.caption(card, "설치된 앱 서명 키 지문: " + installedFp);
     }
 
     String pending = UpdateCenter.pendingApk(this);
@@ -5147,6 +5296,9 @@ public final class MainActivity extends Activity {
       }
       String sha = UpdateCenter.pendingSha(this);
       if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
+      // v0.1.24: 받아 둔 APK의 서명 키 지문 요약 — 설치된 앱 지문과 비교할 수 있게 보여 준다.
+      String pendingFp = UpdateCenter.pendingSignerFingerprint(this, pending);
+      if (!pendingFp.isEmpty()) Views.caption(card, "대기 APK 서명 키 지문: " + pendingFp);
       int signer = UpdateCenter.signerState(this, pending);
       if (signer == UpdateCenter.SIGNER_MISMATCH) {
         Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",

@@ -49,6 +49,8 @@ final class UpdateCenter {
   static final String KEY_PENDING_SHA = "pending_sha";
   /** True while the user is in the "Install unknown apps" settings screen for the pending APK. */
   static final String KEY_WAIT_INSTALL = "waiting_install_permission";
+  /** v0.1.24: whether the long release notes on the update card are expanded (kept across renders/restarts). */
+  static final String KEY_NOTES_OPEN = "update_notes_open";
 
   /** Result of comparing the installed app's signer with a downloaded APK (v1.1.1). */
   static final int SIGNER_UNKNOWN = 0;
@@ -369,6 +371,16 @@ final class UpdateCenter {
     return safe(c).getString(KEY_PENDING_SHA, "");
   }
 
+  /** v0.1.24: whether the update card's long release notes are expanded (default collapsed). */
+  static boolean notesOpen(Context c) {
+    return safe(c).getBoolean(KEY_NOTES_OPEN, false);
+  }
+
+  /** v0.1.24: remembers the 더 보기/접기 state so a re-render or app restart keeps it. */
+  static void setNotesOpen(Context c, boolean open) {
+    prefs(c).edit().putBoolean(KEY_NOTES_OPEN, open).apply();
+  }
+
   // ---------------------------------------------------------------- check
 
   /**
@@ -681,6 +693,57 @@ final class UpdateCenter {
       out[i] = AppUpdater.sha256Hex(signers[i].toByteArray());
     }
     return out;
+  }
+
+  /**
+   * v0.1.24 (PadCTS v1.3.2 / PadRemote v0.1.21 cross-patch): short fingerprint (first 8…last 6 hex)
+   * of the installed app's signing certificate — the release key future updates must match to
+   * overwrite in place. "" when unknown.
+   */
+  static String installedSignerFingerprint(Context c) {
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageInfo(
+                  c.getPackageName(),
+                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
+              : pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      return currentSignerFingerprint(info);
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** v0.1.24: short fingerprint of a verified pending APK's signing certificate, or "". */
+  static String pendingSignerFingerprint(Context c, String fileName) {
+    if (!UpdateProvider.isSafeName(fileName)) return "";
+    File f = new File(UpdateProvider.updatesDir(c), fileName);
+    if (!f.isFile()) return "";
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(),
+                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
+              : pm.getPackageArchiveInfo(
+                  f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      return currentSignerFingerprint(info);
+    } catch (RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** The certificate that signed the APK contents (current signer), short fingerprint or "". */
+  private static String currentSignerFingerprint(PackageInfo info) {
+    if (info == null || info.signingInfo == null) return "";
+    Signature[] signers = info.signingInfo.getApkContentsSigners();
+    if (signers == null || signers.length == 0) {
+      signers = info.signingInfo.getSigningCertificateHistory();
+    }
+    if (signers == null || signers.length == 0) return "";
+    return AppUpdater.shortFingerprint(AppUpdater.sha256Hex(signers[0].toByteArray()));
   }
 
   // ---------------------------------------------------------------- install
