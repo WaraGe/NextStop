@@ -239,7 +239,7 @@ final class UpdateCenter {
   /** v0.1.22: APK asset size recorded by the last successful check, or 0 when unknown. */
   static long latestApkSize(Context c) {
     long v = safe(c).getLong(KEY_LATEST_APK_SIZE, 0L);
-    // v0.1.25 (SmoothOS v0.4.4 cross-patch): a tampered or absurd stored size (0 · 음수 · 20MB 초과) is
+    // v0.1.25 (SmoothOS v0.4.4 cross-patch): a tampered or absurd stored size (0 · 음수 · 64MB 초과) is
     // treated as unknown rather than printed on the card.
     return AppUpdater.isAllowedAssetSize(v) ? v : 0L;
   }
@@ -593,8 +593,14 @@ final class UpdateCenter {
             AppUpdater.ReleaseInfo release = null;
             boolean newer = false;
             String error = null;
+            // v0.1.30 (PadCTS v1.3.10 패리티): how long this check took (monotonic clock) — stored
+            // with the record and shown on the card line and in the diagnostics report.
+            long elapsedMs = 0L;
+            final long startNanos = System.nanoTime();
             try {
               final AppUpdater.CheckResult r = AppUpdater.fetchLatest();
+              elapsedMs =
+                  UpdateHistory.cleanElapsed((System.nanoTime() - startNanos) / 1_000_000L);
               final long now = System.currentTimeMillis();
               if (!r.ok) {
                 error = r.error;
@@ -608,7 +614,7 @@ final class UpdateCenter {
                       .putLong(KEY_LAST_CHECK, now)
                       .putBoolean(KEY_LAST_OK, false)
                       .putString(KEY_LAST_ERROR, r.error)
-                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error))
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error, elapsedMs))
                       .apply();
                 } catch (RuntimeException ignored) {
                 }
@@ -629,7 +635,7 @@ final class UpdateCenter {
                       .putBoolean(KEY_AVAILABLE, newer)
                       .putBoolean(KEY_LAST_OK, true)
                       .putString(KEY_LAST_ERROR, "")
-                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, ""))
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, "", elapsedMs))
                       .apply();
                 } catch (RuntimeException ignored) {
                 }
@@ -637,6 +643,8 @@ final class UpdateCenter {
             } catch (Throwable t) {
               // v0.1.26: the unchecked-failure path is a failed check in every respect — clear the
               // old success state, record last_ok=false, the reason and the history entry.
+              elapsedMs =
+                  UpdateHistory.cleanElapsed((System.nanoTime() - startNanos) / 1_000_000L);
               ok = false;
               release = null;
               newer = false;
@@ -651,7 +659,7 @@ final class UpdateCenter {
                     .putLong(KEY_LAST_CHECK, failedAt)
                     .putBoolean(KEY_LAST_OK, false)
                     .putString(KEY_LAST_ERROR, error)
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, failedAt, error))
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, failedAt, error, elapsedMs))
                     .apply();
               } catch (RuntimeException ignored) {
                 // v0.1.26: a failing prefs write must never leave the one-check slot busy forever.

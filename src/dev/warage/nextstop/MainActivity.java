@@ -4197,12 +4197,16 @@ public final class MainActivity extends Activity {
     r.dockSpeed = DockMotion.speedFrom(ui);
     long checked = UpdateCenter.lastCheckedMs(this);
     String latest = UpdateCenter.latestVersion(this);
+    // v0.1.30 (PadCTS v1.3.10 패리티): 최근 확인 기록을 한 번만 읽어 마지막 확인 소요 시간(ms)을
+    // 상태 줄에도 붙이고, 기록 줄마다(line)에도 같은 ms를 표시한다.
+    List<UpdateHistory.Record> histRecords = UpdateCenter.checkHistory(this);
+    String lastElapsed = histRecords.isEmpty() ? "" : UpdateHistory.elapsedText(histRecords.get(0).elapsedMs);
     if (checked <= 0L) r.updateState = "not checked";
     else r.updateState = (UpdateCenter.lastCheckOk(this) ? "check ok" : "check failed")
-        + (latest.isEmpty() ? "" : " · latest v" + latest);
-    // v0.1.27: 최근 확인 기록 3건을 진단 보고서에 싣는다(성공/실패·시각·분류한 실패 사유).
+        + (latest.isEmpty() ? "" : " · latest v" + latest)
+        + (lastElapsed.isEmpty() ? "" : " · " + lastElapsed);
     StringBuilder histText = new StringBuilder();
-    for (UpdateHistory.Record rec : UpdateCenter.checkHistory(this)) {
+    for (UpdateHistory.Record rec : histRecords) {
       if (histText.length() > 0) histText.append('\n');
       histText.append(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
     }
@@ -5818,9 +5822,14 @@ public final class MainActivity extends Activity {
     updateBusy = false;
     updateBusyText = "";
     if (!ok) {
-      updateNotice = "update_sha_failed".equals(reasonKey)
-          ? "SHA-256 검증 실패 — 설치하지 않았습니다"
-          : "다운로드 실패: " + cleanUpdateError(detail);
+      if ("update_sha_failed".equals(reasonKey)) {
+        updateNotice = "SHA-256 검증 실패 — 설치하지 않았습니다";
+      } else if (AppUpdater.isSpaceFailure(detail)) {
+        // v0.1.30: ENOSPC(저장공간 부족)는 재시도하지 않고 바로 멈춘다 — 원문 OS 오류 대신 안내.
+        updateNotice = "저장 공간이 부족해 내려받지 못했습니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요";
+      } else {
+        updateNotice = "다운로드 실패: " + cleanUpdateError(detail);
+      }
       updateNoticeError = true;
       render();
       return;

@@ -6,7 +6,9 @@
 
 在釜山或梁山乘车时，NextStop 会在下车前暂停视频，并通过振动和弹窗提醒你。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.29 发布说明](docs/releases/v0.1.29.md) · [v0.1.28 发布说明](docs/releases/v0.1.28.md) · [v0.1.27 发布说明](docs/releases/v0.1.27.md) · [v0.1.26 发布说明](docs/releases/v0.1.26.md) · [v0.1.25 发布说明](docs/releases/v0.1.25.md) · [v0.1.24 发布说明](docs/releases/v0.1.24.md) · [v0.1.23 发布说明](docs/releases/v0.1.23.md) · [v0.1.22 发布说明](docs/releases/v0.1.22.md) · [v0.1.21 发布说明](docs/releases/v0.1.21.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.30 发布说明](docs/releases/v0.1.30.md) · [v0.1.29 发布说明](docs/releases/v0.1.29.md) · [v0.1.28 发布说明](docs/releases/v0.1.28.md) · [v0.1.27 发布说明](docs/releases/v0.1.27.md) · [v0.1.26 发布说明](docs/releases/v0.1.26.md) · [v0.1.25 发布说明](docs/releases/v0.1.25.md) · [v0.1.24 发布说明](docs/releases/v0.1.24.md) · [v0.1.23 发布说明](docs/releases/v0.1.23.md) · [v0.1.22 发布说明](docs/releases/v0.1.22.md) · [v0.1.21 发布说明](docs/releases/v0.1.21.md)
+
+**v0.1.30** 为应用内更新加入**下载重试（最多 3 次，800/1,600 ms）**和 `.part` 清理——`AppUpdater.downloadWithRetries` 在失败后等待 800 ms → 1,600 ms 并用新的 `.part` 重试，声明的 `Content-Length` 超过 64 MB 时在读取前拒绝，正文短于声明长度时以 `short read` 重试（ENOSPC 立即停止并给出专门提示）。检查历史会保存**耗时（`elapsedMs`）**并显示在卡片行（`성공 · 12-29 17:40 · 1,200 ms`）与诊断报告；`.sha256` 资产改用**严格逐行解析**（`parseSha256File`——拒绝两个不同的哈希、文件名中的哈希和 65-hex），`reconcileSha` 拒绝不一致。同时修复了 `UpdateCheck` 时钟减法溢出、`openFollowingRedirects` 套接字泄漏以及 `Error` 后遗留的 `.part`。
 
 **v0.1.29** 为更新历史的筛选标签加上**数量徽章**，并用一行汇总近 3 次的成功率——标签显示 `전체 3` · `성공 2` · `실패 1`（`UpdateHistory.count` · `chipLabel`），记录下方显示 `최근 3건 중 성공 2건 (67%)`（`summaryLine`）。更新检查改由新的纯 Java `UpdateCheck` 在 **16 秒总预算**（`TOTAL_MS = 16000`——首次 5 秒 + 暂停 1 秒 + 回退 10 秒）内完成，每一跳的超时按剩余预算收缩（`hopTimeout`），防止按钮连点（`if (updateBusy || updateChecking) return;`），检查中的回调**最多 4** 个（`MAX_QUEUED_CALLBACKS`）。交叉补丁：`UpdateHistory.httpStatus` 只识别独立单词的 HTTP 状态码（拒绝 `myhttp 500`），HTTP 优先于离线和超时分类，`isHostOnlyOffline` 仅把只含 GitHub 主机名的 DNS 失败判为离线。同时修复了损坏 prefs 写入保护（`available` · `pendingApk`）、旧记录遮挡 `[下一步]` 以及 `hopTimeout` 向上取整溢出。
 
@@ -58,7 +60,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（4855 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（4911 项检查）
 ```
 
 </div>
@@ -91,7 +93,7 @@ GPL-3.0-only。见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
 <details>
 <summary>更多链接</summary>
 
-[v0.1.29](docs/releases/v0.1.29.md) · [v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.30](docs/releases/v0.1.30.md) · [v0.1.29](docs/releases/v0.1.29.md) · [v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

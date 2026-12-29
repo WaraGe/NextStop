@@ -42,10 +42,19 @@ public final class UpdateCheck {
     return startNanos > Long.MAX_VALUE - add ? Long.MAX_VALUE : startNanos + add;
   }
 
-  /** v0.1.29: {@code deadlineNanos}까지 남은 밀리초(0 이하로 내려가지 않음). */
+  /**
+   * v0.1.29: {@code deadlineNanos}까지 남은 밀리초(0 이하로 내려가지 않음).
+   * v0.1.30 audit: a subtraction that wraps (deadline positive, nowNanos negative — mono clocks may
+   * start below zero) means the budget is far from spent, not expired.
+   */
   public static long remainingMs(long deadlineNanos, long nowNanos) {
     final long left = deadlineNanos - nowNanos;
-    if (left <= 0L) return 0L;
+    if (left <= 0L) {
+      if (deadlineNanos > 0L && nowNanos < 0L && deadlineNanos > nowNanos) {
+        return Long.MAX_VALUE / 1_000_000L;
+      }
+      return 0L;
+    }
     return left / 1_000_000L;
   }
 
@@ -62,10 +71,19 @@ public final class UpdateCheck {
     if (wait <= 0) return 0;
     if (deadlineNanos == NO_DEADLINE) return wait;
     final long leftNanos = deadlineNanos - nowNanos;
-    if (leftNanos <= 0L) return 0;
-    // v0.1.29 audit: 올림 나눗셈을 몫과 나머지로 계산해 leftNanos + 999999 오버플로를 막는다
-    // (마감이 Long.MAX_VALUE에 가까우면 예전 식은 음수로 넘쳐 1ms로 잘못 축소했다).
-    final long leftMs = leftNanos / 1_000_000L + (leftNanos % 1_000_000L == 0L ? 0L : 1L);
+    long leftMs;
+    if (leftNanos <= 0L) {
+      // v0.1.30 audit: a wrapped subtraction (deadline > 0, now < 0) is still a full budget.
+      if (deadlineNanos > 0L && nowNanos < 0L && deadlineNanos > nowNanos) {
+        leftMs = Long.MAX_VALUE / 1_000_000L;
+      } else {
+        return 0;
+      }
+    } else {
+      // v0.1.29 audit: 올림 나눗셈을 몫과 나머지로 계산해 leftNanos + 999999 오버플로를 막는다
+      // (마감이 Long.MAX_VALUE에 가까우면 예전 식은 음수로 넘쳐 1ms로 잘못 축소했다).
+      leftMs = leftNanos / 1_000_000L + (leftNanos % 1_000_000L == 0L ? 0L : 1L);
+    }
     return (int) Math.max(1L, Math.min(wait, Math.min(leftMs, Integer.MAX_VALUE)));
   }
 

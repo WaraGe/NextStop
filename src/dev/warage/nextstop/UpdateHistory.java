@@ -34,6 +34,10 @@ import java.util.Map;
  *   <li>v0.1.29: {@link #count} · {@link #chipLabel(String, List)} — 필터 칩에 건수를 붙인다
  *       ({@code 전체 3} · {@code 성공 2} · {@code 실패 1}). {@link #summaryLine(List)} — 최근 3건의
  *       성공률을 한 줄로 요약한다({@code 최근 3건 중 성공 2건 (67%)}).</li>
+ *   <li>v0.1.30 (PadCTS v1.3.10 패리티): {@link #MAX_ELAPSED_MS} · {@link #cleanElapsed(long)} ·
+ *       {@link #elapsedText(long)} — 확인 소요 시간(ms)을 기록에 저장(JSON {@code "ms"}, 정상 범위
+ *       1..60,000 ms만)하고 카드 줄({@code 성공 · 12-29 17:40 · 1,200 ms})과 진단 보고서에 표시한다.
+ *       옛 기록(elapsed 0)과 손상된 {@code "ms"} 값은 시간을 생략한다.</li>
  *   <li>v0.1.29 (PadRemote v0.1.26 · PadFont v1.3.7 · SmoothOS v0.4.8 교차 패치): {@link #httpStatus(String)}은
  *       단어 경계의 {@code HTTP 400~599}만 읽고({@code myhttp 500} 거부), 실패 분류는 HTTP를
  *       오프라인·시간 초과보다 먼저 본다({@code HTTP 403 / timed out} → HTTP 403). 호스트 이름만
@@ -50,6 +54,8 @@ public final class UpdateHistory {
   public static final int MAX_ERROR_CHARS = 120;
   /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. */
   public static final int MAX_RAW_CHARS = 4096;
+  /** v0.1.30 (PadCTS v1.3.10 패리티): 확인 소요 시간으로 저장·표시할 수 있는 최대 ms(60초). */
+  public static final long MAX_ELAPSED_MS = 60000L;
 
   /** v0.1.27: 오프라인(호스트 해석·연결 실패)일 때의 한 줄 다음 행동. */
   public static final String ACTION_OFFLINE =
@@ -78,17 +84,37 @@ public final class UpdateHistory {
     public final boolean ok;
     public final long atMs;
     public final String error;
+    /** v0.1.30: 확인에 걸린 시간(ms). 0 = 기록 없음(옛 기록) 또는 손상된 값. */
+    public final long elapsedMs;
 
     Record(boolean ok, long atMs, String error) {
+      this(ok, atMs, error, 0L);
+    }
+
+    /** v0.1.30: 확인 소요 시간(ms)을 함께 담은 기록. */
+    Record(boolean ok, long atMs, String error, long elapsedMs) {
       this.ok = ok;
       this.atMs = atMs;
       this.error = error == null ? "" : error;
+      this.elapsedMs = cleanElapsed(elapsedMs);
     }
 
     /** 실패했고 사유가 있을 때만 참. */
     public boolean hasError() {
       return !ok && !error.isEmpty();
     }
+  }
+
+  /** v0.1.30: 쓸 수 있는 소요 시간 — 1 이상 {@link #MAX_ELAPSED_MS} 이하일 때만 그 값, 아니면 0. */
+  public static long cleanElapsed(long elapsedMs) {
+    return elapsedMs > 0L && elapsedMs <= MAX_ELAPSED_MS ? elapsedMs : 0L;
+  }
+
+  /** v0.1.30: 카드·진단용 소요 시간 조각 {@code 1,200 ms} — 값이 없거나 범위 밖이면 빈 문자열. */
+  public static String elapsedText(long elapsedMs) {
+    long ms = cleanElapsed(elapsedMs);
+    if (ms <= 0L) return "";
+    return String.format(Locale.ROOT, "%,d", ms) + " ms";
   }
 
   /**
@@ -214,7 +240,9 @@ public final class UpdateHistory {
   }
 
   /**
-   * 카드 한 줄: {@code 성공 · 12-29 17:40} 또는 {@code 실패 · 12-29 17:40 — HTTP 403 (한도 초과·접근 거부)}.
+   * 카드 한 줄: {@code 성공 · 12-29 17:40 · 1,200 ms} 또는
+   * {@code 실패 · 12-29 17:40 · 2,500 ms — HTTP 403 (한도 초과·접근 거부)}.
+   * v0.1.30: 소요 시간(ms)은 시각 뒤·사유 앞에 붙고, 기록에 없으면(옛 기록) 생략한다.
    * 분류되지 않는 실패 사유는 정제한 원문을 붙인다. {@code timeText}가 비면 시각을 생략한다.
    */
   public static String line(Record rec, String timeText) {
@@ -222,7 +250,9 @@ public final class UpdateHistory {
     String t = timeText == null ? "" : timeText.trim();
     StringBuilder sb = new StringBuilder();
     sb.append(rec.ok ? "성공" : "실패");
-    if (!t.isEmpty()) sb.append(" \u00b7 ").append(t);
+    if (!t.isEmpty()) sb.append(" · ").append(t);
+    String elapsed = elapsedText(rec.elapsedMs);
+    if (!elapsed.isEmpty()) sb.append(" · ").append(elapsed);
     if (rec.hasError()) {
       String why = failureReason(rec.error);
       if (why.isEmpty()) why = rec.error;
@@ -354,7 +384,13 @@ public final class UpdateHistory {
       boolean ok = (Boolean) okVal;
       Object errVal = m.get("error");
       String err = errVal instanceof String ? (String) errVal : "";
-      out.add(new Record(ok, at, ok ? "" : sanitizeError(err)));
+      // v0.1.30 (PadCTS v1.3.10 parity): the optional elapsed ms — strings, negative, fractional,
+      // exponential (Double) or over-cap values read as 0 (no elapsed shown); old records without
+      // "ms" stay valid.
+      long elapsedMs = 0L;
+      Object msVal = m.get("ms");
+      if (msVal instanceof Long) elapsedMs = cleanElapsed((Long) msVal);
+      out.add(new Record(ok, at, ok ? "" : sanitizeError(err), elapsedMs));
     }
     return out;
   }
@@ -364,12 +400,21 @@ public final class UpdateHistory {
    * {@link BackupStamp#MAX_AT_MS} 밖인 새 기록은 버리고, 이전 이력이 손상됐으면 빈 이력에서 시작한다.
    */
   public static String append(String raw, boolean ok, long atMs, String error) {
+    return append(raw, ok, atMs, error, 0L);
+  }
+
+  /**
+   * v0.1.30 (PadCTS v1.3.10 패리티): 확인 소요 시간(ms)을 함께 저장하는 append — 정상 범위
+   * (1..{@link #MAX_ELAPSED_MS})일 때만 JSON에 {@code "ms"}로 적고, 범위 밖이면 적지 않는다.
+   */
+  public static String append(String raw, boolean ok, long atMs, String error, long elapsedMs) {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
     if (atMs > 0L && atMs <= BackupStamp.MAX_AT_MS) {
-      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error)));
+      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs));
     }
     for (Record r : prev) {
+      if (r == null) continue;
       if (all.size() >= MAX_RECORDS) break;
       all.add(r);
     }
@@ -379,7 +424,9 @@ public final class UpdateHistory {
       Record r = all.get(i);
       if (i > 0) b.append(',');
       b.append("{\"ok\":").append(r.ok).append(",\"at\":").append(r.atMs)
-          .append(",\"error\":").append(quote(r.error)).append('}');
+          .append(",\"error\":").append(quote(r.error));
+      if (r.elapsedMs > 0L) b.append(",\"ms\":").append(r.elapsedMs);
+      b.append('}');
     }
     return b.append(']').toString();
   }

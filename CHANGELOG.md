@@ -1,5 +1,36 @@
 # NextStop — Changelog
 
+## v0.1.30 — 2026-12-29
+
+`versionCode 40` · `versionName 0.1.30` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (40번째 릴리스: 업데이트 다운로드 재시도(`downloadWithRetries` — 최대 3회 `DOWNLOAD_MAX_TRIES` · 800/1,600 ms `DOWNLOAD_RETRY_BASE_MS` · `.part` 안전 정리 · 선언 `Content-Length` 64 MB 사전 거부 · `short read` 재시도 · ENOSPC `isSpaceFailure` 즉시 중단) + 교차 패치(확인 소요 시간 `elapsedMs` 저장·표시 — PadCTS v1.3.10 패리티 · 엄격 `.sha256` 줄 파서 `parseSha256File` · `reconcileSha` 불일치 거부) + 5종 심층 감사(`UpdateCheck` 시계 뺄셈 오버플로 · `openFollowingRedirects` 소켓 누수 · `Error` 뒤 `.part` 잔존 · 16슬롯 503 테스트 경합) · 회귀 테스트 4911체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 다운로드 재시도(최대 3회, 800/1,600 ms) + `.part` 정리 (`AppUpdater` · `UpdateCenter` · `MainActivity`)
+1. **재시도 코어**: `AppUpdater.downloadWithRetries(...)` — 최대 `DOWNLOAD_MAX_TRIES`(3)회, 실패 뒤 `downloadRetryPauseMs`(1회 실패 → 800 ms, 2회 실패 → 1,600 ms, 60초 상한), 시도마다 새 `.part`, 재시도 때 진행률 `(0, -1)` 초기화. `downloadVerified(...)` 공개 API는 그대로 이 코어를 호출합니다.
+2. **즉시 중단/재시도 분류**: `isSpaceFailure`(ENOSPC)는 첫 실패에서 즉시 중단. `isRetryableDownloadError`는 5xx·408·429·네트워크 오류·`short read`·`download stalled`만 재시도하고 4xx·정책 거부·64 MB 초과·`SHA-256 mismatch`·`APK size mismatch`·`integrity`·`rename failed`는 최종 실패로 봅니다.
+3. **선언 길이 사전 거부 · short read**: `MAX_APK_BYTES`(64 MB)를 넘는 선언 `Content-Length`는 읽기 전에 거부하고, 본문이 선언 길이보다 짧으면 `short read N/M`으로 실패합니다. 실패한 `.part`는 `finally`에서 지우고, 성공 후 `.part`는 남지 않습니다. ENOSPC는 카드에서 `저장 공간이 부족해 내려받지 못했습니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요`로 안내합니다.
+
+### 필수 구현 2 — 교차 패치 (PadCTS v1.3.10 · PadFont v1.3.8 · SmoothOS v0.4.5)
+1. **확인 소요 시간(ms)**: `UpdateHistory.Record.elapsedMs` · `MAX_ELAPSED_MS = 60000L` · `cleanElapsed` · `elapsedText`(`1,200 ms`) · `append(raw, ok, at, error, elapsedMs)`(1..60,000 ms만 JSON `"ms"` 저장) · `parse`는 손상된 `"ms"`를 0으로. `UpdateCenter.startCheck`가 `System.nanoTime()`로 재어 성공·실패·`Throwable` 경로 모두 기록하고, 카드 줄(`성공 · 12-29 17:40 · 1,200 ms`)과 진단 보고서 상태 줄·기록 줄에 표시합니다.
+2. **엄격 `.sha256` 줄 파서**: `parseSha256File`이 각 비어 있지 않은 줄이 64-hex로 시작하고 끝·공백·탭·`*`이 뒤따르는 형식만 받습니다. 다른 해시 2개·파일명에 박힌 해시·65-hex·`sha256:` 접두 줄은 파일 전체 거부(null).
+3. **`reconcileSha` 불일치 거부** · **실제 GitHub 302 `Location`(약 947자) 통과 라이브 검증** 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)에서 재현·수정한 결함
+1. **`UpdateCheck.remainingMs`/`hopTimeout` 시계 뺄셈 오버플로**: 마감이 `Long.MAX_VALUE` 근처이고 `nowNanos`가 음수이면 뺄셈이 넘쳐 만료로 잘못 처리 → 넘침이면 예산 충분으로 처리.
+2. **`openFollowingRedirects` 소켓 누수**: 상태·헤더 읽기 예외 때 `disconnect()` 없이 빠져나감 → `finally { if (!handedOff) conn.disconnect(); }`.
+3. **`Error` 뒤 `.part` 잔존**: `Error`가 나면 `.part`가 남음 → `stored` 플래그 + `finally { if (!stored) deletePart(part); }`.
+4. **16슬롯 503 테스트 경합**: 고정 250 ms 뒤 17번째 연결을 보내 타이밍에 따라 2체크가 실패 → 503이 관찰될 때까지 프로브하는 결정적 루프.
+
+### v0.1.31 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 다운로드 재시도 진행률·ENOSPC 안내·확인 기록 소요 ms·엄격 `.sha256` 자산 업데이트를 확인합니다.
+3. **다운로드 재시도 진행 안내 + 취소**: `다시 시도 1/2` 표시와 취소로 작업 끊기.
+
+### 검증
+- `sh tests/run-tests.sh`: **4911 체크** 통과 (v0.1.29 4855 + v0.1.30 56체크: `v0130Features` · `v0130Audit` · `v0130Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 40` · `versionName 0.1.30` · 권한 8개(추가 없음) · 리시버 0개.
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.30`, 실제 302 `Location` 통과 · `NextStop-0.1.30.apk` 658,587 bytes · SHA-256 `3c69110969799da5e3566b57485c2e706350e4ada3750180556cff6a5d2e2d12`.
+
 ## v0.1.29 — 2026-12-29
 
 `versionCode 39` · `versionName 0.1.29` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (39번째 릴리스: 확인 기록 필터 칩 건수 배지(`UpdateHistory.count`·`chipLabel` — 전체 3 · 성공 2 · 실패 1) · 최근 성공률 한 줄(`summaryLine` — 최근 3건 중 성공 2건 (67%)) + 업데이트 확인 총 시간 예산 16초(`UpdateCheck.TOTAL_MS = 16000`·홉별 남은 예산 축소·버튼 연타 가드·콜백 큐 상한 4 `MAX_QUEUED_CALLBACKS`) + 교차 패치(`httpStatus` 단어 경계·HTTP 우선 분류·`isHostOnlyOffline`·API digest/.sha256 불일치 거부 확인) + 5종 심층 감사(손상 prefs 쓰기 가드·묵은 기록 뒤 `[다음 행동]` 누락·`hopTimeout` 올림 오버플로) · 회귀 테스트 4855체크 PASS·문서 6개 언어 갱신)

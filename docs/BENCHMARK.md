@@ -379,3 +379,12 @@
 - **감사 수정**: 손상 prefs 쓰기 가드(`available`·`pendingApk`·토글/스누즈/펼침 setter) · 묵은 기록 뒤 `[다음 행동]` 누락 · `hopTimeout` 올림 오버플로 · `myhttp 500`·`HTTP 403 / timed out` 오분류.
 - **v0.1.30 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 업데이트 다운로드 재시도(최대 3회, 800/1600 ms) + `.part` 정리.
 - **검증**: `sh tests/run-tests.sh` 4855 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 39, versionName 0.1.29, 권한 8개). APK `NextStop-0.1.29.apk` (654,491 bytes · SHA-256 `448c6845ae5318dcc5d5e33e6edbcc6c9a7d2e26834c84987dddc6e06150119c`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.28과 같은 한계).
+
+## 41. v0.1.30 다운로드 재시도·소요 ms·엄격 .sha256·교차 패치·심층 감사 (2026-12-29)
+
+- **벤치마크**: ① v0.1.29 후보 ③(업데이트 다운로드 재시도 최대 3회, 800/1,600 ms + `.part` 정리) — 한 번 끊기면 사용자가 `[다시 시도]`를 눌러야 했던 다운로드에 작은 재시도 경계를 둠. ② PadFont v1.3.8 `downloadWithRetries` — 3회 시도 · 800/1,600 ms 백오프 · ENOSPC 즉시 중단 · 선언 `Content-Length` 64 MB 사전 거부 · `short read` 재시도 · 엄격 `.sha256` 줄 파서. ③ PadCTS v1.3.10 — 확인 기록 소요 시간(ms) 저장·카드 줄·진단 보고서 표시. ④ SmoothOS v0.4.5 — 실패 시 `.part` 정리.
+- **반영 1 — 다운로드 재시도 (`AppUpdater` · `UpdateCenter` · `MainActivity`)**: `downloadWithRetries` · `downloadAttempt` · `DOWNLOAD_MAX_TRIES = 3` · `DOWNLOAD_RETRY_BASE_MS = 800L` · `MAX_APK_BYTES = 64 MB` · `downloadRetryPauseMs` · `isSpaceFailure` · `isRetryableDownloadError` · `short read N/M` · `deletePart` · 재시도 진행률 `(0, -1)` · ENOSPC 전용 안내.
+- **반영 2 — 교차 패치 (`UpdateHistory` · `UpdateCenter` · `MainActivity` · `AppUpdater`)**: `elapsedMs` · `MAX_ELAPSED_MS = 60000L` · `cleanElapsed` · `elapsedText` · `append(..., elapsedMs)` · `line()` ms · 진단 상태 줄 ms · `parseSha256File` 엄격 줄 파서 · `reconcileSha` 불일치 거부.
+- **감사 수정**: `UpdateCheck` 시계 뺄셈 오버플로 · `openFollowingRedirects` 소켓 누수 · `Error` 뒤 `.part` 잔존 · 16슬롯 503 테스트 경합.
+- **v0.1.31 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 다운로드 재시도 진행 안내 + 취소.
+- **검증**: `sh tests/run-tests.sh` 4911 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 40, versionName 0.1.30, 권한 8개, 리시버 0개). APK `NextStop-0.1.30.apk` (658,587 bytes · SHA-256 `3c69110969799da5e3566b57485c2e706350e4ada3750180556cff6a5d2e2d12`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.29와 같은 한계).
