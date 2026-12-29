@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.29 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건)·실패별 다음 행동 안내·전체/성공/실패 필터·건수 배지·최근 성공률 — 순수 Java(Android 의존 없음).
+// NextStop v0.1.31 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 5건)·토큰 마스킹·(16초 예산) 시간 초과 라벨·실패별 다음 행동 안내·전체/성공/실패 필터·건수 배지·최근 성공률 — 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -7,6 +7,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * v0.1.26 (교차 패치 PayCal v0.4.9 · SmoothOS v0.4.5 · PadGuard v0.2.10): 업데이트 카드에 보여 줄
@@ -38,6 +40,14 @@ import java.util.Map;
  *       {@link #elapsedText(long)} — 확인 소요 시간(ms)을 기록에 저장(JSON {@code "ms"}, 정상 범위
  *       1..60,000 ms만)하고 카드 줄({@code 성공 · 12-29 17:40 · 1,200 ms})과 진단 보고서에 표시한다.
  *       옛 기록(elapsed 0)과 손상된 {@code "ms"} 값은 시간을 생략한다.</li>
+ *   <li>v0.1.31 (PadCTS v1.3.11 · SmoothOS v0.5.0 교차 패치): {@link #MAX_RECORDS}를 5건으로 늘리고
+ *       (저장 문자열 상한 {@link #MAX_RAW_CHARS} = 8,192자) 5건이 모두 왕복한다.
+ *       {@link #maskTokens(String)} — 실패 사유에 섞여 들어온 GitHub 토큰·Authorization/X-Api-Key
+ *       헤더 값·Bearer 토큰·URL 자격 증명·비밀스러운 쿼리 파라미터 값을 {@code ***}로 가린다
+ *       (멱등: 두 번 가려도 같은 문자열). {@link #sanitizeError(String)}가 정제 직후 마스킹하므로
+ *       카드·진단·저장 기록 어디에도 자격 증명이 남지 않는다.
+ *       {@link #timeoutBudgetLabel()} — 시간 초과 사유는 확인 전체 예산을 붙인
+ *       {@code 시간 초과 (16초 예산)}으로 분류한다({@link UpdateCheck#TOTAL_MS}).</li>
  *   <li>v0.1.29 (PadRemote v0.1.26 · PadFont v1.3.7 · SmoothOS v0.4.8 교차 패치): {@link #httpStatus(String)}은
  *       단어 경계의 {@code HTTP 400~599}만 읽고({@code myhttp 500} 거부), 실패 분류는 HTTP를
  *       오프라인·시간 초과보다 먼저 본다({@code HTTP 403 / timed out} → HTTP 403). 호스트 이름만
@@ -48,12 +58,12 @@ import java.util.Map;
 public final class UpdateHistory {
   private UpdateHistory() {}
 
-  /** 카드에 남기는 최대 기록 수(3줄). */
-  public static final int MAX_RECORDS = 3;
+  /** 카드에 남기는 최대 기록 수(v0.1.31: 5줄 — PadCTS v1.3.11 · SmoothOS v0.5.0 교차 패치). */
+  public static final int MAX_RECORDS = 5;
   /** 실패 사유 한 줄의 최대 글자 수(서로게이트 안전, 자르면 말줄임 …). */
   public static final int MAX_ERROR_CHARS = 120;
-  /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. */
-  public static final int MAX_RAW_CHARS = 4096;
+  /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. v0.1.31: 5건이 왕복하도록 8,192자. */
+  public static final int MAX_RAW_CHARS = 8192;
   /** v0.1.30 (PadCTS v1.3.10 패리티): 확인 소요 시간으로 저장·표시할 수 있는 최대 ms(60초). */
   public static final long MAX_ELAPSED_MS = 60000L;
 
@@ -119,20 +129,114 @@ public final class UpdateHistory {
 
   /**
    * 실패 사유를 카드에 한 줄로 보여 줄 안전한 글자로 정리한다: ANSI/제어·양방향/제로폭 문자 제거,
-   * 공백 접기, 짝 없는 서로게이트 제거, {@link #MAX_ERROR_CHARS} 상한(…).
+   * 공백 접기, 짝 없는 서로게이트 제거, 토큰·서명 마스킹({@link #maskTokens(String)}),
+   * {@link #MAX_ERROR_CHARS} 상한(…).
    */
   public static String sanitizeError(String raw) {
     if (raw == null) return "";
     String bounded = raw.length() > 4096 ? raw.substring(0, 4096) : raw;
     String clean = DiagnosticLog.clean(bounded);
     if (clean.isEmpty()) return "";
-    String s = RouteCodec.stripLoneSurrogates(clean);
+    String s = maskTokens(RouteCodec.stripLoneSurrogates(clean));
     if (s.length() > MAX_ERROR_CHARS) {
       int end = MAX_ERROR_CHARS - 1;
       if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
       s = s.substring(0, end).trim() + "\u2026";
     }
     return s;
+  }
+
+  // ---- v0.1.31 (PadCTS v1.3.11 교차 패치): 실패 사유 토큰 마스킹
+
+  /** GitHub 토큰(ghp_/gho_/ghu_/ghs_/ghr_/github_pat_) — 접두 뒤 토큰 전체를 가린다. */
+  private static final Pattern GITHUB_TOKEN =
+      Pattern.compile("(?i)\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}");
+  /** "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" 헤더 값. */
+  private static final Pattern AUTH_HEADER =
+      Pattern.compile(
+          "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
+              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{4,}|\\*{3})");
+  /** 문장 어딘가의 "Bearer <token>"(이미 가린 "Bearer ***"는 그대로). */
+  private static final Pattern BEARER =
+      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
+  /** URL 안의 자격 증명: https://user:pass@host → https://***@host. */
+  private static final Pattern URL_USERINFO =
+      Pattern.compile("(?i)\\b(https?://)[^/\\s:@]+:[^/\\s@]+@");
+  /** 쿼리·폼 파라미터 name=value 쌍 — 비밀스러운 이름일 때만 값을 가린다. */
+  private static final Pattern QUERY_PARAM =
+      Pattern.compile("(?i)(([?&;,\\s]|^)([A-Za-z0-9_.-]+))=([^&#\\s\"'<>]+)");
+
+  /** v0.1.31: 비밀을 담는 파라미터 이름인가(token · signature · key · credential…). */
+  static boolean sensitiveParamName(String name) {
+    if (name == null) return false;
+    String n = name.toLowerCase(Locale.ROOT);
+    if (n.equals("key") || n.equals("sig") || n.equals("pwd") || n.equals("sas") || n.equals("sid")) {
+      return true;
+    }
+    return n.contains("token")
+        || n.contains("secret")
+        || n.contains("signature")
+        || n.contains("credential")
+        || n.contains("password")
+        || n.contains("passwd")
+        || n.contains("auth")
+        || n.contains("apikey")
+        || n.contains("api_key")
+        || n.endsWith("_key")
+        || n.endsWith("_sig");
+  }
+
+  /**
+   * v0.1.31 (PadCTS v1.3.11 교차 패치): 이미 정제한 실패 사유 안의 자격 증명을 가린다 — GitHub 토큰,
+   * Authorization / X-Api-Key 헤더 값, 단독 Bearer 토큰, URL user:pass 자격 증명, 비밀스러운
+   * 쿼리·폼 파라미터 값(token·access_token·sig·signature·X-Amz-Signature·X-Amz-Credential·key·
+   * api_key·password…). 비밀이 아닌 파라미터(sp·sv·se·sr…)는 그대로 둔다. 멱등이고 null을 내지 않는다.
+   */
+  public static String maskTokens(String raw) {
+    if (raw == null || raw.isEmpty()) return "";
+    String s = raw;
+    s = GITHUB_TOKEN.matcher(s).replaceAll("$1***");
+    s = replaceAuthHeader(s);
+    s = BEARER.matcher(s).replaceAll("$1 ***");
+    s = URL_USERINFO.matcher(s).replaceAll("$1***@");
+    s = maskQueryParams(s);
+    return s;
+  }
+
+  private static String replaceAuthHeader(String s) {
+    Matcher m = AUTH_HEADER.matcher(s);
+    StringBuffer sb = new StringBuffer();
+    while (m.find()) {
+      String scheme = m.group(2);
+      String masked = m.group(1) + (scheme == null ? "" : scheme + " ") + "***";
+      m.appendReplacement(sb, Matcher.quoteReplacement(masked));
+    }
+    m.appendTail(sb);
+    return sb.toString();
+  }
+
+  private static String maskQueryParams(String s) {
+    Matcher m = QUERY_PARAM.matcher(s);
+    StringBuffer sb = new StringBuffer();
+    boolean changed = false;
+    while (m.find()) {
+      String name = m.group(3);
+      if (sensitiveParamName(name)) {
+        m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + "=***"));
+        changed = true;
+      }
+    }
+    if (!changed) return s;
+    m.appendTail(sb);
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.31: 시간 초과 사유에 붙는 확인 전체 시간 예산 라벨 — {@code 시간 초과 (16초 예산)}
+   * ({@link UpdateCheck#TOTAL_MS} = 16,000 ms).
+   */
+  public static String timeoutBudgetLabel() {
+    return "시간 초과 (" + (UpdateCheck.TOTAL_MS / 1000) + "초 예산)";
   }
 
   /**
@@ -157,7 +261,7 @@ public final class UpdateHistory {
         || isHostOnlyOffline(lower)) {
       return "오프라인";
     }
-    if (containsAny(lower, "timed out", "timeout", "time out")) return "시간 초과";
+    if (containsAny(lower, "timed out", "timeout", "time out")) return timeoutBudgetLabel();
     if (containsAny(lower, "ssl", "handshake", "certificate", "trust anchor")) return "보안 연결 실패";
     if (containsAny(lower, "invalid release json", "bad release tag", "not found in page",
         "invalid json", "draft release", "prerelease release")) {
@@ -269,7 +373,7 @@ public final class UpdateHistory {
     String reason = failureReason(rawError);
     if ("오프라인".equals(reason)) return ACTION_OFFLINE;
     if (reason.startsWith("HTTP 403")) return ACTION_FORBIDDEN;
-    if ("시간 초과".equals(reason)) return ACTION_TIMEOUT;
+    if (reason.startsWith("시간 초과")) return ACTION_TIMEOUT;
     return "";
   }
 

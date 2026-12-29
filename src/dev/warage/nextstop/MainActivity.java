@@ -5370,6 +5370,13 @@ public final class MainActivity extends Activity {
           ? UpdateCenter.downloadProgressText()
           : (updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
       addBusyRow(card, busyStart);
+      // v0.1.31: 내려받는 중에는 [다운로드 취소]를 보여 준다 — 재시도 대기(Thread.sleep)는 즉시, 본문
+      // 읽기는 다음 청크에서 인터럽트를 확인해 멈추고, 실패한 시도의 .part만 지우며 대기 APK는 보존한다.
+      if (updateBusy && UpdateCenter.isDownloadInFlight()) {
+        LinearLayout cancelRow = Views.actions(card);
+        Button cancelBtn = Views.button(cancelRow, "다운로드 취소", this::onUpdateCancelClick);
+        cancelBtn.setContentDescription("업데이트 다운로드 취소");
+      }
     }
     if (updateNotice != null && !updateNotice.isEmpty()) {
       Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
@@ -5817,6 +5824,14 @@ public final class MainActivity extends Activity {
     UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult);
   }
 
+  /**
+   * v0.1.31: [다운로드 취소] — 내려받기 작업 스레드를 인터럽트한다. 결과는 평소처럼
+   * {@link #handleUpdateDownloadResult}로 메인 스레드에 돌아오며, 취소는 실패가 아니라 중립 안내로 보여 준다.
+   */
+  private void onUpdateCancelClick() {
+    UpdateCenter.cancelDownload();
+  }
+
   private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
     if (!alive()) return;
     updateBusy = false;
@@ -5824,13 +5839,20 @@ public final class MainActivity extends Activity {
     if (!ok) {
       if ("update_sha_failed".equals(reasonKey)) {
         updateNotice = "SHA-256 검증 실패 — 설치하지 않았습니다";
+        updateNoticeError = true;
+      } else if ("interrupted".equals(detail)) {
+        // v0.1.31: 사용자가 [다운로드 취소]로 끊은 경우 — 실패 경고·[다시 시도]가 아니라 중립 안내로
+        // 보여 준다. 실패한 시도의 .part는 지워졌고 실패한 검사는 없으므로 대기 APK는 그대로 남는다.
+        updateNotice = "다운로드를 취소했습니다 — 받아 둔 업데이트는 그대로입니다";
+        updateNoticeError = false;
       } else if (AppUpdater.isSpaceFailure(detail)) {
         // v0.1.30: ENOSPC(저장공간 부족)는 재시도하지 않고 바로 멈춘다 — 원문 OS 오류 대신 안내.
         updateNotice = "저장 공간이 부족해 내려받지 못했습니다 — 불필요한 파일을 정리한 뒤 다시 시도하세요";
+        updateNoticeError = true;
       } else {
         updateNotice = "다운로드 실패: " + cleanUpdateError(detail);
+        updateNoticeError = true;
       }
-      updateNoticeError = true;
       render();
       return;
     }

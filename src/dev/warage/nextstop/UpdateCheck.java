@@ -44,18 +44,33 @@ public final class UpdateCheck {
 
   /**
    * v0.1.29: {@code deadlineNanos}까지 남은 밀리초(0 이하로 내려가지 않음).
-   * v0.1.30 audit: a subtraction that wraps (deadline positive, nowNanos negative — mono clocks may
-   * start below zero) means the budget is far from spent, not expired.
+   * v0.1.30 audit: a subtraction that wraps (deadline > now — mono clocks may start below zero)
+   * means the budget is far from spent, not expired.
+   * v0.1.31 (PayCal v0.5.6 cross-patch): the overflow guard is simply {@code deadline > now}.
    */
   public static long remainingMs(long deadlineNanos, long nowNanos) {
+    if (deadlineNanos == NO_DEADLINE) return Long.MAX_VALUE / 1_000_000L;
     final long left = deadlineNanos - nowNanos;
     if (left <= 0L) {
-      if (deadlineNanos > 0L && nowNanos < 0L && deadlineNanos > nowNanos) {
-        return Long.MAX_VALUE / 1_000_000L;
-      }
+      if (deadlineNanos > nowNanos) return Long.MAX_VALUE / 1_000_000L;
       return 0L;
     }
     return left / 1_000_000L;
+  }
+
+  /**
+   * v0.1.31 (PayCal v0.5.6 cross-patch): whether {@code deadlineNanos} has passed at exact
+   * nanosecond precision — 1 ns before the deadline is still inside the budget, the deadline
+   * itself is expired. Subtraction overflow ({@code deadline > now} but a negative difference)
+   * means budget remains, never expired; {@link #NO_DEADLINE} never expires.
+   */
+  public static boolean expired(long deadlineNanos, long nowNanos) {
+    if (deadlineNanos == NO_DEADLINE) return false;
+    final long left = deadlineNanos - nowNanos;
+    if (left > 0L) return false;
+    if (left == 0L) return true;
+    // left < 0: genuinely past, or subtraction overflow (deadline > now = budget still left).
+    return !(deadlineNanos > nowNanos);
   }
 
   /** v0.1.29: 쉼(1초)을 지나고도 예산이 남아야 폴백 시도를 시작한다. */
@@ -73,8 +88,8 @@ public final class UpdateCheck {
     final long leftNanos = deadlineNanos - nowNanos;
     long leftMs;
     if (leftNanos <= 0L) {
-      // v0.1.30 audit: a wrapped subtraction (deadline > 0, now < 0) is still a full budget.
-      if (deadlineNanos > 0L && nowNanos < 0L && deadlineNanos > nowNanos) {
+      // v0.1.30 audit / v0.1.31: a wrapped subtraction (deadline > now) is still a full budget.
+      if (deadlineNanos > nowNanos) {
         leftMs = Long.MAX_VALUE / 1_000_000L;
       } else {
         return 0;

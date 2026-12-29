@@ -66,4 +66,24 @@ public final class UpdateProgress {
   public static String unknown(long done) {
     return megabytes(done) + " MB 수신 · 전체 크기 확인 중";
   }
+
+  /**
+   * v0.1.31: 재시도 중 진행 줄에 붙는 라벨 — {@code "다시 시도 1/2"}. 재시도 번호가 범위 밖
+   * (1..maxRetries 밖)이거나 maxRetries가 0 이하이면 빈 문자열(재시도가 아니다).
+   */
+  public static String retryLabel(int retryNumber, int maxRetries) {
+    if (maxRetries <= 0 || retryNumber <= 0 || retryNumber > maxRetries) return "";
+    return "다시 시도 " + retryNumber + "/" + maxRetries;
+  }
+
+  /**
+   * v0.1.31: 재시도 라벨을 진행 문구 앞에 붙인다 — {@code "다시 시도 1/2 · 내려받는 중…"}.
+   * 재시도 중이 아니면 원래 문구를 그대로 돌려준다(null은 빈 문자열).
+   */
+  public static String withRetry(int retryNumber, int maxRetries, String text) {
+    String label = retryLabel(retryNumber, maxRetries);
+    String body = text == null ? "" : text;
+    if (label.isEmpty()) return body;
+    return label + " · " + body;
+  }
 }

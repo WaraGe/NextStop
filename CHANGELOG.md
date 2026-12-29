@@ -1,5 +1,40 @@
 # NextStop — Changelog
 
+## v0.1.31 — 2026-12-29
+
+`versionCode 41` · `versionName 0.1.31` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (41번째 릴리스: 업데이트 다운로드 재시도 진행 안내(`다시 시도 1/2` — `ProgressListener.onRetry` · `UpdateProgress.retryLabel`/`withRetry` · `dlRetry`/`dlRetryMax`) + 사용자 취소(`[다운로드 취소]` → `UpdateCenter.cancelDownload` 작업 스레드 인터럽트 · `downloadCancelRequested` 선취소 기억 · `interrupted` 재시도 없음 · `.part` 정리 · 대기 APK 보존) + 교차 패치(PadCTS v1.3.11 · PayCal v0.5.6 · SmoothOS v0.5.0: 확인 기록 5건 `MAX_RECORDS = 5` · `MAX_RAW_CHARS = 8192` · 토큰 마스킹 `maskTokens` 멱등 · `시간 초과 (16초 예산)` 라벨 · 다운로드 전체 3분 예산 `DOWNLOAD_TOTAL_MS = 180000` · `downloadDeadline` · 나노초 정확 `UpdateCheck.expired` · `hopTimeout` 읽기/연결 축소 · `startCheck` 조용한 자동 확인 보호 · `execute()`/`MAIN.post` 거절 시 `CHECK`/`DOWNLOAD` `SingleFlight` 리셋) + 5종 심층 감사(취소한 워커의 인터럽트 플래그가 단일 스레드 `NET` 실행기를 오염 · 워커 시작 전 취소 유실 · 실패 직후 취소가 네트워크 오류로 덮임 · 리스너 `onRetry` 예외 · `sanitizeError` 마스킹 순서) · 회귀 테스트 4962체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 재시도 진행 안내(`다시 시도 1/2`) + 사용자 취소 (`AppUpdater` · `UpdateProgress` · `UpdateCenter` · `MainActivity`)
+1. **재시도 알림**: `AppUpdater.ProgressListener.onRetry(retryNumber, maxRetries)`(기본 메서드, 첫 재시도 `(1, 2)`), `notifyRetry`가 리스너 예외를 삼킴. `downloadWithRetries`가 재시도 시도 직전(`attempt > 1`) `notifyRetry(listener, attempt - 1, tries - 1)` 후 `notifyProgress(listener, 0, -1)`로 진행률을 초기화합니다.
+2. **진행 문구**: `UpdateProgress.retryLabel(1, 2) = "다시 시도 1/2"` · `withRetry(retry, max, text)` → `"다시 시도 1/2 · 내려받는 중 42% · 0.9 / 2.1 MB"`(재시도 중에만). `UpdateCenter`가 `dlRetryMax`→`dlRetry` 순으로 기록하고 `downloadProgressText()`가 `withRetry(...)`로 감쌉니다(`downloadRetry()`·`downloadRetryMax()` 노출).
+3. **취소 경계**: `UpdateCenter.cancelDownload()` — `DOWNLOAD.isBusy()`일 때 `downloadCancelRequested = true`, `downloadWorker.interrupt()`. 워커는 시작 시 `downloadCancelRequested`면 자기 인터럽트. `AppUpdater.downloadWithRetries`는 시도 전·시도 사이·`Sleeper.sleep` 중·실패 직후 어디서든 인터럽트면 `"interrupted"`(`DownloadResult.isCancelled()`, `isRetryableDownloadError("interrupted") = false` — 재시도 없음), 스트림 루프는 매 청크마다 인터럽트를 확인해 `IOException("interrupted")`, `finally`가 `.part`만 지우고 기존 대기 APK는 보존합니다. 워커 종료 시 `Thread.interrupted()`로 플래그를 지워 `NET` 풀 스레드를 오염시키지 않습니다.
+4. **UI**: 내려받는 동안 기존 `Views.button` 한 줄에 **[다운로드 취소]**(TalkBack `업데이트 다운로드 취소`), `handleUpdateDownloadResult`는 `"interrupted"`이면 중립 안내 `다운로드를 취소했습니다 — 받아 둔 업데이트는 그대로입니다`(실패 경고·[다시 시도] 없음).
+
+### 필수 구현 2 — 교차 패치: 확인 기록 5건 · 토큰 마스킹 · 16초 예산 라벨 · 3분 예산 · `startCheck` 보호 (`UpdateHistory` · `UpdateCheck` · `AppUpdater` · `UpdateCenter`)
+1. **확인 기록 5건**: `UpdateHistory.MAX_RECORDS = 5`, `MAX_RAW_CHARS = 8192`(최악 5건 왕복). 카드 `확인 기록 (최근 N건)`·칩 `전체 5`·`summaryLine` `최근 5건 중 성공 3건 (60%)`·`DiagnosticLog` 기록 줄 모두 5건 상한.
+2. **토큰 마스킹**: `UpdateHistory.maskTokens(String)` — GitHub 토큰(`ghp_` 등 → `ghp_***`), `Authorization`/`Proxy-Authorization`/`X-Api-Key`/`X-Auth-Token` 헤더 값, 단독 `Bearer` 토큰, URL `user:pass@`, 비밀스러운 쿼리·폼 파라미터(`token`·`sig`·`signature`·`X-Amz-*`·`key`·`api_key`·`password`·`secret`·`auth`·`_key`·`_sig`·`pwd`·`sas`·`sid` → `name=***`, `sp`/`sv`/`se`/`sr` 유지). 멱등·null 안전. `sanitizeError`가 정제 → 마스킹 → 120자 자르기 순으로 적용.
+3. **`(16초 예산)` 타임아웃 라벨**: `timeoutBudgetLabel()` = `시간 초과 (16초 예산)`(`UpdateCheck.TOTAL_MS / 1000`). `failureReason`의 시간 초과 분류가 이 라벨을 쓰고 `nextAction`은 `startsWith("시간 초과")`.
+4. **3분 다운로드 예산**: `AppUpdater.DOWNLOAD_TOTAL_MS = 180_000`, `downloadDeadline(startNanos)`(넘침 클램프). `UpdateCheck.expired(deadline, now)` 나노초 정확(1 ns 전은 예산 안, 마감 순간 만료, `deadline > now` 넘침은 예산 남음, `NO_DEADLINE`은 만료 없음). `downloadWithRetries(..., deadlineNanos)`와 읽기 루프가 `expired`를 확인하고, `openFollowingRedirects(url, deadlineNanos)`가 홉마다 `hopTimeout(DOWNLOAD_TIMEOUT_MS, deadlineNanos, now)`로 connect/read 타임아웃을 남은 예산으로 줄입니다. `remainingMs`·`hopTimeout`의 뺄셈 넘침 가드를 `deadline > now`로 단순화.
+5. **`startCheck` 보호**: 수동 확인이 도는 중 조용한 자동 확인(`adoptable=false`)은 `CHECK.adopt` 없이 건너뜁니다(수동 콜백 가로채기·중복 다이얼로그 방지). 조용한 확인이 도는 중일 때 다른 조용한 호출자만 `UpdateCheck.enqueue`(상한 4). `CHECK_NET.execute` 거절 → `CHECK.reset()`·`checkAdoptable=false`·`checkQueue=null` + `cb.onChecked(false, null, false, err)`, `MAIN.post` 거절 → `CHECK.reset()`. 다운로드의 `NET.execute`·`deliver`의 `MAIN.post` 거절도 `DOWNLOAD.reset()` 후 실패 전달.
+
+### 5종 심층 감사 (`reference-skills/README.md`)에서 재현·수정한 결함
+1. **취소한 워커의 인터럽트 플래그가 단일 스레드 `NET` 실행기를 오염**: 플래그가 남으면 같은 풀 스레드의 다음 다운로드가 첫 시도도 못 하고 `interrupted`로 실패 → `downloadWorker = null`·`downloadCancelRequested = false`·`Thread.interrupted()` 뒤 `deliver()`.
+2. **워커 시작 전 취소 유실**: `downloadWorker`가 채워지기 전 `[다운로드 취소]`가 눌리면 무시됨 → `downloadCancelRequested`를 기억하고 워커 시작 시 자기 인터럽트.
+3. **실패한 시도 직후 취소가 네트워크 오류로 덮임**: catch 직후 `isInterrupted()`면 `interrupted`로 끝내 사용자 의도 우선.
+4. **리스너 `onRetry` 예외**: `notifyRetry`가 `RuntimeException`을 삼켜 재시도가 중단되지 않음(테스트: 던지는 리스너로도 시도 2회 성공).
+5. **`maskTokens` 순서**: 정제 → 마스킹 → 자르기(끝에 걸친 토큰이 잘린 채 남지 않음).
+
+### v0.1.32 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: `다시 시도 1/2` 진행 줄·`[다운로드 취소]`·`시간 초과 (16초 예산)` 기록 줄·5건 기록·가린 실패 사유를 실기기에서 확인합니다.
+3. **확인 기록 실패 상세 보기 + 접기**: 5건 기록을 최신 1건만 남기고 접기 + 토큰을 가린 원문 사유(최대 400자, 기존 공용 다이얼로그) 보기.
+
+### 검증
+- `sh tests/run-tests.sh`: **4962 체크** 통과 (v0.1.30 4911 + v0.1.31 51체크: `v0131Features` · `v0131Audit` · `v0131Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 41` · `versionName 0.1.31` · 권한 8개(추가 없음) · 리시버 0개.
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.31`, 실제 302 `Location` 통과 · `NextStop-0.1.31.apk` 658,587 bytes · SHA-256 `b23e5911c19cafaba276bbb96d51f00a07152400fd6a56c8805e468e5448787d`.
+
 ## v0.1.30 — 2026-12-29
 
 `versionCode 40` · `versionName 0.1.30` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (40번째 릴리스: 업데이트 다운로드 재시도(`downloadWithRetries` — 최대 3회 `DOWNLOAD_MAX_TRIES` · 800/1,600 ms `DOWNLOAD_RETRY_BASE_MS` · `.part` 안전 정리 · 선언 `Content-Length` 64 MB 사전 거부 · `short read` 재시도 · ENOSPC `isSpaceFailure` 즉시 중단) + 교차 패치(확인 소요 시간 `elapsedMs` 저장·표시 — PadCTS v1.3.10 패리티 · 엄격 `.sha256` 줄 파서 `parseSha256File` · `reconcileSha` 불일치 거부) + 5종 심층 감사(`UpdateCheck` 시계 뺄셈 오버플로 · `openFollowingRedirects` 소켓 누수 · `Error` 뒤 `.part` 잔존 · 16슬롯 503 테스트 경합) · 회귀 테스트 4911체크 PASS·문서 6개 언어 갱신)

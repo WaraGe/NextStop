@@ -144,6 +144,19 @@ final class UpdateCenter {
   private static volatile long dlDone;
   private static volatile long dlTotal = -1L;
   private static volatile boolean dlVerifying;
+  /**
+   * v0.1.31: retry progress of the in-flight download — the retry about to start ("다시 시도 1/2")
+   * and how many retries exist (tries - 1). 0 / 0 when not retrying.
+   */
+  private static volatile int dlRetry;
+  private static volatile int dlRetryMax;
+  /** v0.1.31: the worker thread of the in-flight download, so [다운로드 취소] can interrupt it. */
+  private static volatile Thread downloadWorker;
+  /**
+   * v0.1.31 audit: a cancel that arrives before the worker thread has even started (or between
+   * tries) is remembered here and applied as a self-interrupt when the worker wakes up.
+   */
+  private static volatile boolean downloadCancelRequested;
 
   static long downloadDone() {
     return dlDone;
@@ -159,16 +172,40 @@ final class UpdateCenter {
     return dlVerifying;
   }
 
-  /** 내려받기 진행 문구: "내려받는 중 42% · 0.9 / 2.1 MB" 또는 미정이면 "내려받는 중 0.9 MB 수신 · 전체 크기 확인 중". */
+  /** v0.1.31: 지금 재시도 중인 번호(1..2), 재시도가 아니면 0. */
+  static int downloadRetry() {
+    return dlRetry;
+  }
+
+  /** v0.1.31: 재시도 최대 횟수(첫 시도를 뺀 2). */
+  static int downloadRetryMax() {
+    return dlRetryMax;
+  }
+
+  /**
+   * v0.1.31: [다운로드 취소] — 내려받기 작업 스레드를 인터럽트한다. 재시도 대기({\@code Thread.sleep})는
+   * 즉시, 본문 읽기는 다음 청크마다 인터럽트를 확인해 거기서 끝난다. 실패한 시도의 {@code .part}는
+   * 지워지고 기존 대기 APK는 그대로 남는다. 진행 중인 내려받기가 없으면 false.
+   */
+  static boolean cancelDownload() {
+    if (!DOWNLOAD.isBusy()) return false;
+    downloadCancelRequested = true;
+    Thread worker = downloadWorker;
+    if (worker != null) worker.interrupt();
+    return true;
+  }
+
+  /** 내려받기 진행 문구: "내려받는 중 42% · 0.9 / 2.1 MB" 또는 미정이면 "내려받는 중 0.9 MB 수신 · 전체 크기 확인 중".
+   * v0.1.31: 재시도 중이면 앞에 "다시 시도 1/2 · "을 붙인다. */
   static String downloadProgressText() {
     if (dlVerifying) return "SHA-256 · APK 검증 중…";
     long done = dlDone;
     long total = dlTotal;
     if (UpdateProgress.isDeterminate(total)) {
-      return "내려받는 중 " + UpdateProgress.format(done, total);
+      return UpdateProgress.withRetry(dlRetry, dlRetryMax, "내려받는 중 " + UpdateProgress.format(done, total));
     }
-    if (done <= 0L) return "내려받는 중…";
-    return "내려받는 중 " + UpdateProgress.unknown(done);
+    if (done <= 0L) return UpdateProgress.withRetry(dlRetry, dlRetryMax, "내려받는 중…");
+    return UpdateProgress.withRetry(dlRetry, dlRetryMax, "내려받는 중 " + UpdateProgress.unknown(done));
   }
 
   /**
@@ -455,7 +492,7 @@ final class UpdateCenter {
     }
   }
 
-  /** v0.1.26: 최근 업데이트 확인 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
+  /** v0.1.26: 최근 업데이트 확인 결과 이력(최신 순, 최대 5건 — v0.1.31). 손상된 값은 빈 목록. */
   static List<UpdateHistory.Record> checkHistory(Context c) {
     return UpdateHistory.parse(safe(c).getString(KEY_CHECK_HISTORY, ""));
   }
@@ -569,9 +606,12 @@ final class UpdateCenter {
           // screen wins; repeated taps never start a second fetch or queue duplicate dialogs).
           CHECK.adopt(cb);
           checkAdoptable = true;
-        } else {
-          // v0.1.29 (SmoothOS v0.4.8 방식): other callers wait in a bounded queue (max 4, oldest
-          // dropped) — repeated callers can never build an unbounded callback chain.
+        } else if (!checkAdoptable) {
+          // v0.1.31 cross-patch (PadCTS v1.3.11 · PayCal v0.5.5): a quiet automatic check arriving
+          // while a manual check runs must never take the manual callback over (the screen would stay
+          // "확인 중…" forever) nor queue a duplicate dialog behind it — it just skips. Only when a
+          // quiet check is already running do other quiet callers wait in the bounded queue below
+          // (v0.1.29 SmoothOS v0.4.8 방식: max 4, oldest dropped).
           final CheckCallback queued = cb;
           checkQueue = UpdateCheck.enqueue(checkQueue, new Runnable() {
             @Override
@@ -585,6 +625,7 @@ final class UpdateCenter {
       }
       checkAdoptable = adoptable;
     }
+    try {
     CHECK_NET.execute(
         new Runnable() {
           @Override
@@ -672,35 +713,71 @@ final class UpdateCenter {
             final AppUpdater.ReleaseInfo fRelease = release;
             final boolean fNewer = newer;
             final String fError = error;
-            MAIN.post(
-                new Runnable() {
-                  @Override
-                  public void run() {
-                    final CheckCallback target;
-                    final Runnable[] queued;
-                    synchronized (CHECK_LOCK) {
-                      target = CHECK.take();
-                      checkAdoptable = false;
-                      queued = checkQueue;
-                      checkQueue = null;
+            try {
+              MAIN.post(
+                  new Runnable() {
+                    @Override
+                    public void run() {
+                      final CheckCallback target;
+                      final Runnable[] queued;
+                      synchronized (CHECK_LOCK) {
+                        target = CHECK.take();
+                        checkAdoptable = false;
+                        queued = checkQueue;
+                        checkQueue = null;
+                      }
+                      final CheckOutcome out = new CheckOutcome(fOk, fRelease, fNewer, fError);
+                      lastOutcome = out;
+                      Runnable primary = null;
+                      if (target != null) {
+                        primary = new Runnable() {
+                          @Override
+                          public void run() {
+                            out.send(target);
+                          }
+                        };
+                      }
+                      // v0.1.29: iterative runner isolates each callback in its own try/catch.
+                      UpdateCheck.runAll(primary, queued);
                     }
-                    final CheckOutcome out = new CheckOutcome(fOk, fRelease, fNewer, fError);
-                    lastOutcome = out;
-                    Runnable primary = null;
-                    if (target != null) {
-                      primary = new Runnable() {
-                        @Override
-                        public void run() {
-                          out.send(target);
-                        }
-                      };
-                    }
-                    // v0.1.29: iterative runner isolates each callback in its own try/catch.
-                    UpdateCheck.runAll(primary, queued);
-                  }
-                });
+                  });
+            } catch (RuntimeException e) {
+              // v0.1.31 audit (PadCTS v1.3.11 · PayCal v0.5.5 parity): a rejected main-thread post
+              // used to leave CHECK DELIVERING forever (no take() would ever run). Release the slot.
+              synchronized (CHECK_LOCK) {
+                CHECK.reset();
+                checkAdoptable = false;
+                checkQueue = null;
+              }
+            }
           }
         });
+    } catch (RuntimeException e) {
+      // v0.1.31 audit (PadCTS v1.3.11 · PadFont v1.3.8 · PayCal v0.5.5 parity): a rejected
+      // execute() (shutdown or exhausted queue) used to leave CHECK RUNNING and every screen stuck
+      // in "확인 중…". Release the slot and report a failed check.
+      synchronized (CHECK_LOCK) {
+        CHECK.reset();
+        checkAdoptable = false;
+        checkQueue = null;
+      }
+      final String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      Runnable fail =
+          new Runnable() {
+            @Override
+            public void run() {
+              try {
+                cb.onChecked(false, null, false, err);
+              } catch (RuntimeException ignored) {
+              }
+            }
+          };
+      try {
+        if (Looper.myLooper() == Looper.getMainLooper()) fail.run();
+        else MAIN.post(fail);
+      } catch (RuntimeException ignored) {
+      }
+    }
   }
 
   // ---------------------------------------------------------------- download + verify
@@ -721,10 +798,15 @@ final class UpdateCenter {
       DOWNLOAD.adopt(cb);
       return;
     }
+    downloadCancelRequested = false;
+    try {
     NET.execute(
         new Runnable() {
           @Override
           public void run() {
+            downloadWorker = Thread.currentThread();
+            // v0.1.31 audit: a cancel tapped before this runnable started arrives as a self-interrupt.
+            if (downloadCancelRequested) Thread.currentThread().interrupt();
             // v1.1.6: the whole task is wrapped so EVERY exit path — including an unchecked
             // failure in asset selection, the SHA downloads or the store step — goes through
             // deliver() once. Before, a Throwable outside the inner try never called back and
@@ -735,10 +817,12 @@ final class UpdateCenter {
             String sha = null;
             String reasonKey = null;
             String detail = null;
-            // v0.1.11: 새 내려받기마다 진행 상황을 0으로 되돌린다.
+            // v0.1.11: 새 내려받기마다 진행 상황을 0으로 되돌린다. v0.1.31: 재시도 표시도 되돌린다.
             dlDone = 0L;
             dlTotal = -1L;
             dlVerifying = false;
+            dlRetry = 0;
+            dlRetryMax = 0;
             try {
               final AppUpdater.Asset apk = AppUpdater.pickApkAsset(release, version);
               if (apk == null || apk.url.isEmpty()) {
@@ -786,6 +870,14 @@ final class UpdateCenter {
                         public void onVerifying() {
                           dlVerifying = true;
                         }
+
+                        @Override
+                        public void onRetry(int retryNumber, int maxRetries) {
+                          // v0.1.31: "다시 시도 1/2" — 진행 줄이 "다시 시도 1/2 · 내려받는 중…"로 바뀐다.
+                          // max를 먼저 써서 화면이 중간 상태(1/0)를 읽지 않게 한다.
+                          dlRetryMax = maxRetries;
+                          dlRetry = retryNumber;
+                        }
                       });
                   prefs(app)
                       .edit()
@@ -808,9 +900,25 @@ final class UpdateCenter {
               detail = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
             }
             dlVerifying = false;
+            dlRetry = 0;
+            dlRetryMax = 0;
+            // v0.1.31 audit: clear the interrupt flag a cancel left on this pooled single-thread
+            // executor — otherwise the next download on the same thread would see it at once.
+            downloadWorker = null;
+            downloadCancelRequested = false;
+            Thread.interrupted();
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
         });
+    } catch (RuntimeException e) {
+      // v0.1.31 audit (PadCTS v1.3.11 · PadFont v1.3.8 · PayCal v0.5.5 parity): a rejected download
+      // queue must not leave DOWNLOAD busy forever (every later tap ignored) — reset and report it.
+      DOWNLOAD.reset();
+      downloadWorker = null;
+      downloadCancelRequested = false;
+      final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      deliver(cb, false, null, null, "update_download_failed", msg);
+    }
   }
 
   private static void deliver(
@@ -824,15 +932,21 @@ final class UpdateCenter {
     // main-thread delivery runs, so a screen recreated in that window can still adopt it and
     // the result reaches the current screen instead of the destroyed activity's callback.
     DOWNLOAD.complete();
-    MAIN.post(
-        new Runnable() {
-          @Override
-          public void run() {
-            DownloadCallback target = DOWNLOAD.take();
-            if (target == null) target = cb;
-            if (target != null) target.onDownloaded(ok, fileName, sha, reasonKey, detail);
-          }
-        });
+    try {
+      MAIN.post(
+          new Runnable() {
+            @Override
+            public void run() {
+              DownloadCallback target = DOWNLOAD.take();
+              if (target == null) target = cb;
+              if (target != null) target.onDownloaded(ok, fileName, sha, reasonKey, detail);
+            }
+          });
+    } catch (RuntimeException e) {
+      // v0.1.31 audit (PadCTS v1.3.11 · PayCal v0.5.5 parity): a rejected main-thread post clears
+      // the slot so a later download is not refused as still in flight.
+      DOWNLOAD.reset();
+    }
   }
 
   // ---------------------------------------------------------------- signer compatibility

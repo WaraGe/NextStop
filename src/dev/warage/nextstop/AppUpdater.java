@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.30";
+  public static final String VERSION = "0.1.31";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -71,6 +71,12 @@ public final class AppUpdater {
    * failure, 1,600 ms after the second (PadFont v1.3.8 / SmoothOS UpdateFeed.downloadWithRetries).
    */
   public static final long DOWNLOAD_RETRY_BASE_MS = 800L;
+  /**
+   * v0.1.31 (PayCal v0.5.6 cross-patch): whole-download time budget (3 minutes) for one update
+   * APK — every attempt, retry pause, redirect hop and read shares this one monotonic deadline
+   * ({@link #downloadDeadline(long)}, {@link UpdateCheck#expired(long, long)}).
+   */
+  public static final int DOWNLOAD_TOTAL_MS = 180_000;
   /** Automatic check interval: once a day after a successful check. */
   public static final long CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L;
   /** After a failed check (offline / 403), try again quietly this much sooner than a full day. */
@@ -2904,6 +2910,13 @@ public final class AppUpdater {
 
     /** 본문을 다 받고 크기 확인을 마친 뒤, SHA-256·APK 검증을 시작하기 직전에 불린다. */
     default void onVerifying() {}
+
+    /**
+     * v0.1.31: a failed try is about to be retried — {@code retryNumber} is 1 for the first retry
+     * ("다시 시도 1/2") and {@code maxRetries} is {@code tries - 1}. Called on the worker thread
+     * right before the retry starts (after the pause).
+     */
+    default void onRetry(int retryNumber, int maxRetries) {}
   }
 
   /**
@@ -2983,6 +2996,11 @@ public final class AppUpdater {
     public boolean isSpace() {
       return !ok && isSpaceFailure(error);
     }
+
+    /** v0.1.31: true when the user cancelled the download (thread interrupt) — not a network failure. */
+    public boolean isCancelled() {
+      return !ok && "interrupted".equals(error);
+    }
   }
 
   /** v0.1.30: the pause between download tries (tests record the pauses). */
@@ -3020,6 +3038,16 @@ public final class AppUpdater {
     return pause > 60_000L ? 60_000L : pause;
   }
 
+  /**
+   * v0.1.31 (PayCal v0.5.6 cross-patch): the monotonic deadline of a download that started at
+   * {@code startNanos} — {@link #DOWNLOAD_TOTAL_MS} (3 minutes) later, clamped at Long.MAX_VALUE so
+   * the addition can never wrap into the past.
+   */
+  public static long downloadDeadline(long startNanos) {
+    final long add = DOWNLOAD_TOTAL_MS * 1_000_000L;
+    return startNanos > Long.MAX_VALUE - add ? Long.MAX_VALUE : startNanos + add;
+  }
+
   /** v0.1.30: true for a full cache volume (ENOSPC / "No space left on device"). */
   public static boolean isSpaceFailure(String error) {
     if (error == null) return false;
@@ -3053,7 +3081,9 @@ public final class AppUpdater {
         || lower.contains("rename failed")
         || lower.contains("old file")
         || lower.contains("mkdirs failed")
-        || lower.contains("no url")) {
+        || lower.contains("no url")
+        || lower.contains("interrupted")) {
+      // v0.1.31: a user cancel (thread interrupt) is final — never retried.
       return false;
     }
     if (lower.startsWith("http ")) {
@@ -3089,28 +3119,73 @@ public final class AppUpdater {
   static DownloadResult downloadWithRetries(
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener) {
+    // v0.1.31: a call without an explicit deadline still gets the 3-minute whole-download budget.
+    return downloadWithRetries(url, dir, fileName, expectedSha256, expectedSize, listener, maxTries,
+        sleeper, opener, downloadDeadline(System.nanoTime()));
+  }
+
+  /**
+   * v0.1.31 (PayCal v0.5.6 cross-patch): the retry core with the whole-download deadline
+   * ({@link #downloadDeadline(long)}). The deadline bounds every attempt, every retry pause and
+   * every read ({@link UpdateCheck#expired(long, long)} — exact at nanosecond precision); when the
+   * budget is spent no further attempt starts. A thread interrupt (user cancel) stops at once with
+   * {@code interrupted}, is never retried, and the thread's interrupt flag is restored for the
+   * caller. Before each retry starts the listener's {@link ProgressListener#onRetry(int, int)}
+   * fires ("다시 시도 1/2") and the progress resets to (0, -1).
+   */
+  static DownloadResult downloadWithRetries(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener,
+      long deadlineNanos) {
     final int tries = Math.max(1, maxTries);
     String lastError = "";
     for (int attempt = 1; attempt <= tries; attempt++) {
-      // v0.1.30: a retry starts from zero — the progress row must not keep the previous try's bytes.
-      if (attempt > 1) notifyProgress(listener, 0L, -1L);
+      // v0.1.31: a cancel that arrived between tries (or before the first one) stops here.
+      if (Thread.currentThread().isInterrupted()) {
+        return new DownloadResult(false, 0L, attempt - 1, "interrupted");
+      }
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+        return new DownloadResult(false, 0L, attempt - 1,
+            lastError.isEmpty() ? "download timeout" : lastError);
+      }
+      if (attempt > 1) {
+        // v0.1.31: tell the UI which retry is starting ("다시 시도 1/2") and zero the progress row.
+        notifyRetry(listener, attempt - 1, tries - 1);
+        notifyProgress(listener, 0L, -1L);
+      }
       try {
         long bytes =
-            downloadAttempt(url, dir, fileName, expectedSha256, expectedSize, listener, opener);
+            downloadAttempt(url, dir, fileName, expectedSha256, expectedSize, listener, opener,
+                deadlineNanos);
         return new DownloadResult(true, bytes, attempt, "");
       } catch (IOException e) {
         lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       } catch (RuntimeException e) {
         lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       }
+      // v0.1.31 audit: a cancel that landed while this try was failing wins over the failure —
+      // the user asked to stop, so report interrupted instead of a network error or another retry.
+      if (Thread.currentThread().isInterrupted()) {
+        return new DownloadResult(false, 0L, attempt, "interrupted");
+      }
       if (isSpaceFailure(lastError) || !isRetryableDownloadError(lastError) || attempt >= tries) {
         return new DownloadResult(false, 0L, attempt, lastError);
       }
+      final long pause = downloadRetryPauseMs(attempt);
+      // v0.1.31: a pause the remaining budget cannot cover means no next try.
+      if (UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()) <= pause) {
+        return new DownloadResult(false, 0L, attempt,
+            lastError.isEmpty() ? "download timeout" : lastError);
+      }
       try {
-        if (sleeper != null) sleeper.sleep(downloadRetryPauseMs(attempt));
+        if (sleeper != null) sleeper.sleep(pause);
       } catch (InterruptedException ie) {
         Thread.currentThread().interrupt();
         return new DownloadResult(false, 0L, attempt, "interrupted");
+      }
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+        return new DownloadResult(false, 0L, attempt,
+            lastError.isEmpty() ? "download timeout" : lastError);
       }
     }
     return new DownloadResult(false, 0L, tries, lastError);
@@ -3133,7 +3208,8 @@ public final class AppUpdater {
     DownloadResult r =
         downloadWithRetries(
             url, dir, fileName, expectedSha256, expectedSize, listener,
-            DOWNLOAD_MAX_TRIES, THREAD_SLEEPER, CREATENEW_PART_OPENER);
+            DOWNLOAD_MAX_TRIES, THREAD_SLEEPER, CREATENEW_PART_OPENER,
+            downloadDeadline(System.nanoTime()));
     if (r.ok) return r.bytes;
     throw new IOException(r.error);
   }
@@ -3148,8 +3224,11 @@ public final class AppUpdater {
    */
   static long downloadAttempt(
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
-      ProgressListener listener, PartOpener opener) throws IOException {
+      ProgressListener listener, PartOpener opener, long deadlineNanos) throws IOException {
     if (url == null || url.trim().isEmpty()) throw new IOException("no url");
+    // v0.1.31: a cancel or spent budget before the first byte is final for this try.
+    if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
+    if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("download timeout");
     if (dir == null || !isSafeApkName(fileName)) throw new IOException("unsafe update file name");
     if (isSymlink(dir)) throw new IOException("cache dir");
     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
@@ -3173,7 +3252,7 @@ public final class AppUpdater {
     long total = 0L;
     boolean stored = false;
     try {
-      conn = openFollowingRedirects(url);
+      conn = openFollowingRedirects(url, deadlineNanos);
       int code = conn.getResponseCode();
       if (code != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + code);
       long contentLength = parseContentLength(conn.getHeaderField("Content-Length"));
@@ -3205,6 +3284,12 @@ public final class AppUpdater {
           int n;
           int zeros = 0;
           while ((n = in.read(buf)) >= 0) {
+            // v0.1.31: a user cancel (thread interrupt) ends the transfer; the .part is removed in
+            // finally and the existing pending APK is left untouched.
+            if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
+            if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+              throw new IOException("download timeout");
+            }
             if (n == 0) {
               if (++zeros > ZERO_READ_LIMIT) throw new IOException("download stalled");
               continue;
@@ -3268,18 +3353,25 @@ public final class AppUpdater {
    * v0.1.23 감사: 첫 URL과 모든 홉을 {@link #isAllowedDownloadUrl}로 검증한다(예전에는 GitHub 자산
    * 주소에서 다른 호스트로 튀는 302를 그대로 따라갔다).
    */
-  private static HttpURLConnection openFollowingRedirects(String url) throws IOException {
+  private static HttpURLConnection openFollowingRedirects(String url, long deadlineNanos)
+      throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
       if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
+      // v0.1.31: the whole-download budget caps every hop's connect/read wait as well.
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+        throw new IOException("download timeout");
+      }
+      final int readWait = UpdateCheck.hopTimeout(DOWNLOAD_TIMEOUT_MS, deadlineNanos, System.nanoTime());
+      if (readWait <= 0) throw new IOException("download timeout");
       URL u = new URL(target);
       HttpURLConnection conn = (HttpURLConnection) u.openConnection();
       // v0.1.30 audit: disconnect in every non-return path (including an exception thrown while
       // reading the status/headers) — the retry loop would otherwise leak one socket per try.
       boolean handedOff = false;
       try {
-        conn.setConnectTimeout(TIMEOUT_MS);
-        conn.setReadTimeout(DOWNLOAD_TIMEOUT_MS);
+        conn.setConnectTimeout(Math.min(TIMEOUT_MS, readWait));
+        conn.setReadTimeout(readWait);
         conn.setRequestMethod("GET");
         conn.setRequestProperty("User-Agent", USER_AGENT);
         conn.setRequestProperty("Cache-Control", "no-cache");
@@ -3323,6 +3415,15 @@ public final class AppUpdater {
     if (listener == null) return;
     try {
       listener.onVerifying();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.31: tells the listener a retry is starting ("다시 시도 1/2"). Listener exceptions are ignored. */
+  private static void notifyRetry(ProgressListener listener, int retryNumber, int maxRetries) {
+    if (listener == null) return;
+    try {
+      listener.onRetry(retryNumber, maxRetries);
     } catch (RuntimeException ignored) {
     }
   }

@@ -388,3 +388,12 @@
 - **감사 수정**: `UpdateCheck` 시계 뺄셈 오버플로 · `openFollowingRedirects` 소켓 누수 · `Error` 뒤 `.part` 잔존 · 16슬롯 503 테스트 경합.
 - **v0.1.31 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 다운로드 재시도 진행 안내 + 취소.
 - **검증**: `sh tests/run-tests.sh` 4911 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 40, versionName 0.1.30, 권한 8개, 리시버 0개). APK `NextStop-0.1.30.apk` (658,587 bytes · SHA-256 `3c69110969799da5e3566b57485c2e706350e4ada3750180556cff6a5d2e2d12`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.29와 같은 한계).
+
+## 42. v0.1.31 재시도 진행 안내·다운로드 취소·기록 5건·토큰 마스킹·3분 예산·교차 패치·심층 감사 (2026-12-29)
+
+- **벤치마크**: ① v0.1.30 후보 ③(다운로드 재시도 진행 안내 + 취소) — 재시도 중에는 몇 번째 재시도인지 보이지 않고 느린 전송을 사용자가 끊을 수 없었음. ② PadCTS v1.3.11 — 확인 기록 5건(`MAX_RECORDS = 5`), `maskTokens`(멱등), `시간 초과 (16초 예산)` 라벨, `execute()`/`MAIN.post` 슬롯 리셋과 조용한 자동 확인 보호. ③ PayCal v0.5.6 — `DOWNLOAD_TOTAL_MS = 180000`(3분 예산), 나노초 정확 `expired`, 홉 타임아웃 축소. ④ SmoothOS v0.5.0 — 확인 기록 5건. ⑤ Material/Cupertino 취소 버튼 관례 — 진행 줄 바로 아래 보조 버튼.
+- **반영 1 — 재시도 진행 안내 + 취소 (`AppUpdater` · `UpdateProgress` · `UpdateCenter` · `MainActivity`)**: `ProgressListener.onRetry` · `retryLabel`(`다시 시도 1/2`) · `withRetry` · `dlRetry`/`dlRetryMax` · `cancelDownload()` · `downloadCancelRequested` · `DownloadResult.isCancelled()` · 스트림 루프 인터럽트 확인 · `.part` 정리 · 대기 APK 보존 · `[다운로드 취소]` 버튼 · `다운로드를 취소했습니다 — 받아 둔 업데이트는 그대로입니다`.
+- **반영 2 — 교차 패치 (`UpdateHistory` · `UpdateCheck` · `AppUpdater` · `UpdateCenter`)**: `MAX_RECORDS = 5` · `MAX_RAW_CHARS = 8192` · `maskTokens` · `timeoutBudgetLabel()`(`시간 초과 (16초 예산)`) · `DOWNLOAD_TOTAL_MS = 180000` · `downloadDeadline` · `UpdateCheck.expired` · `hopTimeout` 읽기/연결 축소 · `startCheck` 조용한 확인 건너뛰기 · `SingleFlight.reset()`.
+- **감사 수정**: 취소한 워커의 인터럽트 플래그가 `NET` 실행기 오염 · 워커 시작 전 취소 유실 · 실패 직후 취소가 네트워크 오류로 덮임 · `notifyRetry` 리스너 예외 · `sanitizeError` 마스킹 순서.
+- **v0.1.32 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 확인 기록 실패 상세 보기 + 접기.
+- **검증**: `sh tests/run-tests.sh` 4962 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 41, versionName 0.1.31, 권한 8개, 리시버 0개). APK `NextStop-0.1.31.apk` (658,587 bytes · SHA-256 `b23e5911c19cafaba276bbb96d51f00a07152400fd6a56c8805e468e5448787d`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.30과 같은 한계).
