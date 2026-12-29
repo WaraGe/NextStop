@@ -359,3 +359,13 @@
 - **감사에서 재현·수정한 결함**: (1) 정제하지 않은 오류 문구 → `cleanUpdateError`; (2) 실패 뒤 묵은 "최신 버전입니다" → `lastCheckOk` 우선; (3) `fallbackRelease` 다운로드 규칙 불일치 태그 → `releaseTagVersion` 검사; (4) `api.github.com` 다운로드 경로 과다 허용 → releases 한정; (5) 자산 대체 이름·다른 버전 선택 허용 → 정확한 이름·릴리스 버전 바인딩; (6) 손상 prefs `getAll()` 예외 → try/catch.
 - **v0.1.28 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 확인 기록 실패만 보기 필터 + 진단 로그 공유(ACTION_SEND).
 - **검증**: `sh tests/run-tests.sh` 4746 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 37, versionName 0.1.27, 권한 8개). APK `NextStop-0.1.27.apk` (650,395 bytes · SHA-256 `5f841c69195be83c975c316d290d2dd29b6bb1a504f8c550b3ebca377ef56be1`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location`(약 949자) 통과. 실기기 미검증(v0.1.19~v0.1.26과 같은 한계).
+
+## 39. v0.1.28 확인 기록 필터·진단 로그 [진단 공유]·교차 패치·심층 감사 (2026-12-29)
+
+- **벤치마크**: ① v0.1.27 후보 ③(확인 기록 실패만 보기 필터 + 진단 로그 `[공유]`) — 3줄 기록이 모두 실패면 구분이 안 되고, 진단 보고서는 복사만 가능해 공유가 번거로움. ② SmoothOS v0.4.7 · PadFont v1.3.6 · PadCTS v1.3.8 교차 패치 — `digest` 알고리즘 엄격 검증(sha256만), JSON 중첩 깊이 상한 64, `startCheck` 실패 경로 prefs 쓰기 가드. ③ Material/Cupertino 필터 칩 관례 — 선택 상태를 칩 테두리로 표시하고 0건이면 칩 자체를 숨김.
+- **반영 1 — 확인 기록 필터 (`UpdateHistory` · `MainActivity`)**: `FILTER_ALL`·`FILTER_SUCCESS`·`FILTER_FAILURE` · `normalizeFilter` · `filterLabel` · `filter(List, String)` · `emptyFilterText` · UPDATE 카드 `choiceChip` 필터 칩(`scrollRow`) + `shownHistory` 줄 · `historyFilter` 인스턴스 상태 저장/복원 · `[기록 비우기]` 시 전체 초기화.
+- **반영 2 — [진단 공유] (`MainActivity.shareDiagnosticLog`)**: 가린 진단 보고서를 `ACTION_SEND` text/plain으로 공유, 새 권한 0개, 공유 창 실패 시 `copyWithToast` 클립보드 폴백.
+- **반영 3 — 교차 패치 (`AppUpdater` · `UpdateCenter`)**: `parseDigestSha256` · `parseReleaseJson`/`expectedSha`의 SHA-256 전용 검증 · `MAX_DEPTH = 64` 회귀 고정 · `startCheck` 분기별 prefs 쓰기 `try/catch`.
+- **감사 수정**: `startCheck` 실패 경로 오류 덮어쓰기·성공 뒤집힘 · 손상 prefs `getAll()` 예외로 화면 렌더·진단 보고서 중단 · 비-SHA-256 digest 보관.
+- **v0.1.29 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 필터 칩 건수 표시 + 최근 3건 성공률 한 줄.
+- **검증**: `sh tests/run-tests.sh` 4797 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 38, versionName 0.1.28, 권한 8개). APK `NextStop-0.1.28.apk` (650,395 bytes · SHA-256 `db4d29f0e39fcace2adee5713459341aeabbcfbd3c6726659ea5cb4a394bc33a`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.27과 같은 한계).

@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.27";
+  public static final String VERSION = "0.1.28";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -623,7 +623,12 @@ public final class AppUpdater {
         String url = urlRaw == null ? "" : (String) urlRaw;
         Object digestRaw = m.get("digest");
         if (digestRaw != null && !(digestRaw instanceof String)) continue;
-        String digest = digestRaw == null ? "" : (String) digestRaw;
+        // v0.1.28 (SmoothOS v0.4.7 · PadFont v1.3.6 · PadCTS v1.3.8 cross-patch): only a SHA-256
+        // digest is kept — "sha256:<64 hex>" or a bare 64-hex value. Another algorithm
+        // ("sha512:…", "md5:…") or a malformed value is refused (empty digest → the release's
+        // .sha256 asset remains the only source).
+        String digest = parseDigestSha256(digestRaw == null ? null : (String) digestRaw);
+        if (digest == null) digest = "";
         long size;
         Object sizeRaw = m.get("size");
         if (sizeRaw == null) {
@@ -1000,15 +1005,35 @@ public final class AppUpdater {
   }
 
   /**
-   * Resolves the expected SHA-256 hex digest: the API {@code digest} field ("sha256:…") when
-   * present, otherwise the digest from the downloaded {@code .sha256} file
-   * ({@link #parseSha256File(String)}: first line, first token only).
+   * v0.1.28 (SmoothOS v0.4.7 · PadFont v1.3.6 · PadCTS v1.3.8 cross-patch): strict SHA-256 digest
+   * parsing. Only "sha256:<64 hex>" (case-insensitive prefix) or a bare 64-hex value is accepted
+   * and returned lower-cased; another algorithm ("sha512:<128 hex>", "md5:<32 hex>") or anything
+   * malformed returns null. Before, the algorithm name was not checked at parse time and a
+   * non-SHA-256 digest string was kept on the asset verbatim.
+   */
+  public static String parseDigestSha256(String digest) {
+    if (digest == null) return null;
+    String d = digest.trim();
+    if (d.isEmpty() || d.length() > 71) return null;
+    int colon = d.indexOf(':');
+    if (colon >= 0) {
+      if (!"sha256".equals(d.substring(0, colon).trim().toLowerCase(Locale.ROOT))) return null;
+      d = d.substring(colon + 1).trim();
+    }
+    if (!isSha256Hex(d)) return null;
+    return d.toLowerCase(Locale.ROOT);
+  }
+
+  /**
+   * Resolves the expected SHA-256 hex digest: the API {@code digest} field ("sha256:…" or a bare
+   * 64-hex value, via the strict {@link #parseDigestSha256(String)}) when present, otherwise the
+   * digest from the downloaded {@code .sha256} file ({@link #parseSha256File(String)}: first line,
+   * first token only).
    */
   public static String expectedSha(Asset apk, String shaFileText) {
-    if (apk != null && apk.digest != null) {
-      String d = apk.digest.trim();
-      if (d.toLowerCase(Locale.ROOT).startsWith("sha256:")) d = d.substring(7).trim();
-      if (isSha256Hex(d)) return d.toLowerCase(Locale.ROOT);
+    if (apk != null) {
+      String d = parseDigestSha256(apk.digest);
+      if (d != null) return d;
     }
     return parseSha256File(shaFileText);
   }

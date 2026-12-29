@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.27 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건)과 실패별 다음 행동 안내 — 순수 Java(Android 의존 없음).
+// NextStop v0.1.28 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건)·실패별 다음 행동 안내·전체/성공/실패 필터 — 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +27,10 @@ import java.util.Map;
  *       {@code 실패 · 12-29 17:40 — 오프라인}.</li>
  *   <li>v0.1.27: {@link #nextAction(String)} / {@link #nextAction(Record)} — 마지막 확인이 실패했을 때
  *       원인(오프라인 · HTTP 403 · 시간 초과)에 맞는 한 줄 다음 행동을 돌려준다(그 밖은 빈 문자열).</li>
+ *   <li>v0.1.28: {@link #FILTER_ALL} · {@link #FILTER_SUCCESS} · {@link #FILTER_FAILURE} 와
+ *       {@link #normalizeFilter} · {@link #filterLabel} · {@link #filter(List, String)} ·
+ *       {@link #emptyFilterText} — 확인 기록 카드의 전체/성공/실패 필터 칩(기록이 0건이면 칩 자체를
+ *       그리지 않고, 비우면 전체로 되돌린다).</li>
  * </ul>
  */
 public final class UpdateHistory {
@@ -47,6 +52,13 @@ public final class UpdateHistory {
   /** v0.1.27: 시간 초과일 때의 한 줄 다음 행동. */
   public static final String ACTION_TIMEOUT =
       "네트워크가 느립니다. 연결을 확인한 뒤 [업데이트 확인]을 다시 누르세요.";
+
+  /** v0.1.28: 확인 기록 필터 칩 — 전체. 알 수 없는 값도 전체로 본다. */
+  public static final String FILTER_ALL = "all";
+  /** v0.1.28: 확인 기록 필터 칩 — 성공한 확인만. */
+  public static final String FILTER_SUCCESS = "success";
+  /** v0.1.28: 확인 기록 필터 칩 — 실패한 확인만. */
+  public static final String FILTER_FAILURE = "failure";
 
   /** 확인 결과 한 건. */
   public static final class Record {
@@ -178,6 +190,46 @@ public final class UpdateHistory {
   public static String nextAction(Record rec) {
     if (rec == null || rec.ok) return "";
     return nextAction(rec.error);
+  }
+
+  /** v0.1.28: 알 수 없는 필터 값(null 포함)은 전체로 본다. */
+  public static String normalizeFilter(String filter) {
+    if (FILTER_SUCCESS.equals(filter)) return FILTER_SUCCESS;
+    if (FILTER_FAILURE.equals(filter)) return FILTER_FAILURE;
+    return FILTER_ALL;
+  }
+
+  /** v0.1.28: 필터 칩 이름 — 전체 · 성공 · 실패. */
+  public static String filterLabel(String filter) {
+    String f = normalizeFilter(filter);
+    if (FILTER_SUCCESS.equals(f)) return "성공";
+    if (FILTER_FAILURE.equals(f)) return "실패";
+    return "전체";
+  }
+
+  /**
+   * v0.1.28: 필터(전체/성공/실패)에 맞는 기록만 원래 순서(최신 순)대로 돌려준다. null 목록·null 기록은
+   * 건너뛰고, 알 수 없는 필터는 전체로 본다.
+   */
+  public static List<Record> filter(List<Record> source, String filter) {
+    List<Record> out = new ArrayList<>();
+    if (source == null) return Collections.unmodifiableList(out);
+    String f = normalizeFilter(filter);
+    for (Record r : source) {
+      if (r == null) continue;
+      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
+      if (FILTER_FAILURE.equals(f) && r.ok) continue;
+      out.add(r);
+    }
+    return Collections.unmodifiableList(out);
+  }
+
+  /** v0.1.28: 필터에 맞는 기록이 없을 때 카드에 보여 줄 한 줄(전체는 빈 문자열 — 카드가 따로 문구를 만들지 않는다). */
+  public static String emptyFilterText(String filter) {
+    String f = normalizeFilter(filter);
+    if (FILTER_SUCCESS.equals(f)) return "성공 기록이 없습니다.";
+    if (FILTER_FAILURE.equals(f)) return "실패 기록이 없습니다.";
+    return "";
   }
 
   /** 저장된 이력 문자열을 최신 순 목록으로 읽는다. 손상된 값은 빈 목록. */

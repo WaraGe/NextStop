@@ -176,6 +176,11 @@ public final class MainActivity extends Activity {
   private boolean updateNoticeError;
   /** v0.1.11: 마지막 업데이트 동작("check" / "install") — 실패 뒤 [다시 시도]가 이 동작을 다시 실행한다. */
   private String lastUpdateAction = "check";
+  /**
+   * v0.1.28: 확인 기록 필터 칩 상태(전체/성공/실패). 회전·테마 전환으로 화면이 재생성돼도 유지되고,
+   * [기록 비우기]를 누르면 전체로 되돌린다. 기록이 0건이면 칩 자체를 그리지 않는다.
+   */
+  private String historyFilter = UpdateHistory.FILTER_ALL;
   /** v0.1.11: 내려받기 진행률을 200ms마다 갱신할 진행 줄·막대(업데이트 카드가 열려 있을 때만). */
   private TextView updateBusyView;
   private ProgressBar updateBusySpinner;
@@ -302,6 +307,7 @@ public final class MainActivity extends Activity {
       tokenVisible = state.getBoolean("tokenVisible", false);
       historyExpanded = state.getBoolean("historyExpanded", false);
       lastUpdateAction = state.getString("lastUpdateAction", "check");
+      historyFilter = UpdateHistory.normalizeFilter(state.getString("historyFilter", UpdateHistory.FILTER_ALL));
       // v0.1.22: 입력 중이던 숫자 초안 복원 — 재생성 뒤에도 입력 글자·오류가 그대로 보인다.
       portDraft = draftFromState(state.getString("portDraft"), AlightSettings.MIN_PORT, AlightSettings.MAX_PORT, "");
       preStopsDraft = draftFromState(state.getString("preStopsDraft"), 1, 2, "정거장 전");
@@ -365,6 +371,7 @@ public final class MainActivity extends Activity {
     out.putString("copiedShortcutLine", copiedShortcutLine);
     out.putString("quickQuery", quickQuery);
     out.putString("quickScope", quickScope);
+    out.putString("historyFilter", historyFilter);
     out.putString("savedQuery", savedQuery);
     out.putInt("scrollY", currentScrollY());
     out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
@@ -517,7 +524,14 @@ public final class MainActivity extends Activity {
   }
 
   private boolean boolSetting(String key, boolean fallback) {
-    Object v = settings().getAll().get(key);
+    Object v;
+    try {
+      // v0.1.28 감사: 손상된 설정 prefs에서 getAll() 자체가 RuntimeException을 던져도 화면 렌더·
+      // 진단 보고서가 죽지 않도록 기본값으로 흡수한다(UpdateCenter.safe와 같은 기준).
+      v = settings().getAll().get(key);
+    } catch (RuntimeException e) {
+      return fallback;
+    }
     return AlightSettings.parseBool(v == null ? null : String.valueOf(v), fallback);
   }
 
@@ -4153,7 +4167,12 @@ public final class MainActivity extends Activity {
     r.pinned = rideBook().pinned().size();
     r.recent = rideBook().recent().size();
     r.aliases = rideBook().aliasCount();
-    r.backupRecorded = settings().getAll().get(BackupStamp.KEY) != null;
+    r.backupRecorded = false;
+    try {
+      // v0.1.28 감사: 진단 보고서는 어떤 설정 상태에서도 만들어져야 한다 — 손상 prefs의 getAll() 예외를 흡수한다.
+      r.backupRecorded = settings().getAll().get(BackupStamp.KEY) != null;
+    } catch (RuntimeException ignored) {
+    }
     r.backupSchema = BackupCodec.SCHEMA_VERSION;
     r.serverWanted = NextStopService.serverWanted(this);
     r.serverOn = NextStopService.isServerOn();
@@ -5386,7 +5405,26 @@ public final class MainActivity extends Activity {
       String historyAction = "";
       if (!history.isEmpty()) {
         Views.caption(card, "확인 기록 (최근 " + history.size() + "건)");
-        for (UpdateHistory.Record rec : history) {
+        // v0.1.28: 확인 기록 필터 칩(전체/성공/실패) — 기록이 0건이면 이 블록을 그리지 않아 칩도 숨는다.
+        // 선택한 필터는 회전·재생성에도 유지되고 [기록 비우기] 때 전체로 돌아간다.
+        LinearLayout filterRow = chipRow();
+        String[] historyFilters = {UpdateHistory.FILTER_ALL, UpdateHistory.FILTER_SUCCESS, UpdateHistory.FILTER_FAILURE};
+        final String currentFilter = UpdateHistory.normalizeFilter(historyFilter);
+        for (String hf : historyFilters) {
+          filterRow.addView(choiceChip(UpdateHistory.filterLabel(hf), hf.equals(currentFilter), () -> {
+            if (hf.equals(UpdateHistory.normalizeFilter(historyFilter))) return;
+            historyFilter = hf;
+            render();
+          }));
+        }
+        LinearLayout.LayoutParams hflp = new LinearLayout.LayoutParams(-1, -2);
+        hflp.setMargins(0, dp(8), 0, dp(8));
+        card.addView(scrollRow(filterRow), hflp);
+        List<UpdateHistory.Record> shownHistory = UpdateHistory.filter(history, currentFilter);
+        if (shownHistory.isEmpty()) {
+          Views.caption(card, UpdateHistory.emptyFilterText(currentFilter));
+        }
+        for (UpdateHistory.Record rec : shownHistory) {
           Views.caption(card, "• " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
         }
         historyAction = UpdateHistory.nextAction(history.get(0));
@@ -5403,6 +5441,10 @@ public final class MainActivity extends Activity {
         // v0.1.27: 최근 확인 기록이 담긴 진단 로그를 카드에서 바로 복사한다(복사 성공/실패 토스트 구분).
         Button copyDiag = Views.button(histRow, "진단 복사", this::copyDiagnosticLog);
         copyDiag.setContentDescription("최근 확인 기록이 담긴 진단 로그 복사");
+        // v0.1.28: [진단 공유] — ACTION_SEND(text/plain)로 가린 진단 보고서를 공유한다(새 권한 0개).
+        // 공유 창을 열지 못하면 같은 보고서를 클립보드에 복사하고 토스트로 알린다.
+        Button shareDiag = Views.button(histRow, "진단 공유", this::shareDiagnosticLog);
+        shareDiag.setContentDescription("최근 확인 기록이 담긴 진단 로그 공유");
       }
       // v0.1.22 (교차 패치 PadCTS v1.3.0): 새 버전이 있으면 릴리스 노트 요약과 APK 크기(십진 MB)를 보여 준다.
       // v0.1.24 (교차 패치 PadCTS v1.3.2 · PadRemote v0.1.21): 긴 릴리스 노트는 [더 보기]/[접기]로 펼치고
@@ -5563,6 +5605,25 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.28: [진단 공유] — 최근 확인 기록이 담긴 진단 로그(토큰·URL·경로 가림)를 ACTION_SEND
+   * text/plain으로 공유한다. 새 권한은 없고, 공유 창을 열지 못하면(RuntimeException) 같은 보고서를
+   * 클립보드에 복사하고 토스트로 알린다.
+   */
+  private void shareDiagnosticLog() {
+    final String log = buildDiagnosticLog();
+    try {
+      Intent send = new Intent(Intent.ACTION_SEND);
+      send.setType("text/plain");
+      send.putExtra(Intent.EXTRA_TEXT, log);
+      startActivity(Intent.createChooser(send, "진단 로그 공유"));
+    } catch (RuntimeException e) {
+      copyWithToast(log,
+          "공유 창을 열지 못해 진단 로그를 복사했습니다",
+          "진단 로그를 공유하지도 복사하지도 못했습니다");
+    }
+  }
+
+  /**
    * v0.1.27 감사: 원격·예외에서 온 업데이트 오류 문구를 화면·TalkBack·토스트에 보여 주기 전에
    * 정제한다(ANSI/제어·양방향 문자 제거, 공백 접기, 120자 서로게이트 안전 상한). 빈 값이면
    * "알 수 없는 오류".
@@ -5582,6 +5643,8 @@ public final class MainActivity extends Activity {
         "최근 업데이트 확인 기록 " + count + "건을 지웁니다. 마지막 확인 결과와 받아 둔 업데이트는 그대로 남습니다.",
         "비우기", "취소", () -> {
           UpdateCenter.clearCheckHistory(this);
+          // v0.1.28: 기록을 비우면 필터도 전체로 돌아간다(실패/성공 필터가 남아 빈 목록을 가리지 않게).
+          historyFilter = UpdateHistory.FILTER_ALL;
           toast("업데이트 확인 기록을 비웠습니다");
           render();
         }, null, false);

@@ -1,5 +1,41 @@
 # NextStop — Changelog
 
+## v0.1.28 — 2026-12-29
+
+`versionCode 38` · `versionName 0.1.28` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (38번째 릴리스: 확인 기록 전체/성공/실패 필터 칩(`UpdateHistory.FILTER_ALL`·`FILTER_SUCCESS`·`FILTER_FAILURE`) · 진단 로그 `[진단 공유]`(`shareDiagnosticLog` — `ACTION_SEND` text/plain, 새 권한 0개, 실패 시 클립보드 폴백) + 교차 패치(`parseDigestSha256` digest 알고리즘 엄격 검증 · `MAX_DEPTH = 64` JSON 중첩 깊이 상한 · `startCheck` prefs 쓰기 `RuntimeException` 가드) + 5종 심층 감사(`startCheck` 실패 경로 오류 덮어쓰기 방지 · 손상 prefs의 `getAll()` 예외 가드) · 회귀 테스트 4797체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 확인 기록 필터 칩 + 진단 로그 [진단 공유] (`UpdateHistory` · `MainActivity`)
+1. **확인 기록 필터 칩(전체/성공/실패)**: `UpdateHistory.FILTER_ALL`("all") · `FILTER_SUCCESS`("success") · `FILTER_FAILURE`("failure") 와 `normalizeFilter` · `filterLabel`("전체" · "성공" · "실패") · `filter(List, String)`(원래 순서 유지, 읽기 전용 목록, null 기록 건너뜀) · `emptyFilterText`("성공 기록이 없습니다." · "실패 기록이 없습니다." · 전체는 빈 문자열). UPDATE 카드의 `확인 기록 (최근 N건)` 아래에 `choiceChip`으로 `[전체][성공][실패]` 칩을 그리며, 칩과 기록 줄 전체가 `if (!history.isEmpty())` 블록 안에 있어 **기록이 0건이면 칩이 보이지 않습니다**. 선택한 필터는 `historyFilter`로 `onSaveInstanceState`에 저장·복원되고 **`[기록 비우기]` 확인 뒤 전체로 초기화**합니다. `[다음 행동]` 콜아웃은 필터와 무관하게 최신 기록(`history.get(0)`) 기준을 유지합니다.
+2. **`[진단 공유]` 버튼**: `[기록 비우기]`·`[진단 복사]` 옆에 `[진단 공유]`(TalkBack `최근 확인 기록이 담긴 진단 로그 공유`)를 더하고, `shareDiagnosticLog()`가 `buildDiagnosticLog()`의 가린 보고서를 `Intent.ACTION_SEND` `text/plain`(`EXTRA_TEXT`)으로 공유합니다. **새 권한 0개**(URI 권한·`FileProvider`·`EXTRA_STREAM` 없음), 공유 창을 열지 못하면(`RuntimeException`) 같은 보고서를 `copyWithToast`로 클립보드에 복사하며 성공/실패 토스트를 구분합니다(`공유 창을 열지 못해 진단 로그를 복사했습니다` / `진단 로그를 공유하지도 복사하지도 못했습니다`).
+
+### 필수 구현 2 — 교차 패치 (SmoothOS v0.4.7 · PadFont v1.3.6 · PadCTS v1.3.8)
+1. **`digest` 알고리즘 엄격 검증 `parseDigestSha256(digest)`**: `sha256:<64 hex>` 또는 64-hex 값만 소문자로 돌려주고, `sha512:`·`md5:` 등 다른 알고리즘이나 63/65-hex·공백·비hex·빈 값은 null로 거부합니다. `parseReleaseJson`은 자산의 `digest`를 이 함수로 검증해 SHA-256이 아니면 빈 문자열로 두고, `expectedSha`도 실수로 `startsWith("sha256:")` 부분 문자열을 읽지 않고 같은 함수를 씁니다(`sha512:` digest는 `.sha256` 파일로 폴백).
+2. **JSON 파서 중첩 깊이 상한 `MAX_DEPTH = 64`**: `AppUpdater.JsonParser`의 object/array 깊이 제한을 유지하고(63개 중첩 배열은 허용, 64개는 거부) `parseReleaseJson`·`parseJsonValue`·`UpdateHistory.parse`가 5000중첩 입력에서 `StackOverflowError` 없이 null/빈 목록을 돌려줌을 회귀 테스트로 고정합니다.
+3. **`startCheck` prefs 쓰기 `RuntimeException` 가드**: `UpdateCenter.startCheck`의 실패 응답 경로(`!r.ok`)와 성공 경로 prefs 쓰기를 각각 `try/catch(RuntimeException)`로 감싸, 쓰기가 던져도 `CHECK.complete()`를 건너뛰어 확인 슬롯이 잠기지 않고 실제 오류 문구·성공 결과가 prefs 예외 문구로 덮이지 않게 합니다(예외 경로의 기존 가드와 같은 기준).
+4. **실제 GitHub 302 `Location` 통과 라이브 검증** 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+- **ponytail**: 필터 규칙을 순수 Java `UpdateHistory`에 모으고 `choiceChip`·`scrollRow`·`Views.button`·`copyWithToast`만 재사용(새 다이얼로그 0개, 다이얼로그 계약 4/4/4/1/4/4 유지). 공유는 기존 `shareReleasePage`와 같은 try/catch+클립보드 폴백 패턴.
+- **security-audit-skill**: `digest` 알고리즘을 파싱 시점에 화이트리스트(`sha256`만)로 검증하고, 공유는 가린 진단 보고서 `text/plain`만(URI 권한·`FileProvider`·`EXTRA_STREAM` 없음, 새 권한 0개). 손상 prefs에서 진단 보고서·불리언 설정 읽기를 가드.
+- **impeccable · taste-skill**: 새 색·그라데이션·장식 타일 없이 기존 칩·캡션·버튼만 사용, 필터 칩은 기록 바로 위에, 결과 없음 안내는 목록 자리에. 360dp·1.15×·600dp 폭 예산 통과.
+- **ECC**: `v0128Features` · `v0128Audit` · `v0128Release` 회귀 테스트 · `docs/releases/v0.1.28.md` · `docs/SOURCES.md §43` · `docs/BENCHMARK.md §39` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **`startCheck` 실패 경로 prefs 쓰기 예외가 실제 오류·성공 결과를 덮음** (`UpdateCenter.startCheck`): `!r.ok` 분기의 prefs 쓰기가 `RuntimeException`을 던지면 바깥 `catch (Throwable)`가 그 예외 문구를 `error`로 덮어 오프라인·HTTP 403 대신 prefs 오류가 기록·표시됐고, 성공 분기에서는 쓰기 예외가 성공 확인을 `확인 실패`로 뒤집었습니다 → 분기별 prefs 쓰기를 각각 `try/catch`로 가드해 실제 오류·성공 결과를 보존하고 `CHECK.complete()`까지 반드시 도달합니다.
+2. **손상된 설정 prefs에서 `getAll()` 예외가 화면 렌더·진단 보고서를 죽임** (`MainActivity.boolSetting` · `buildDiagnosticLog`): v0.1.27에서 `UpdateCenter.safe()`만 guarded `getAll()`을 적용해, `boolSetting`(알림 배지 등 매 렌더)과 진단 보고서의 `settings().getAll()`은 손상 prefs에서 `RuntimeException`을 그대로 던졌습니다 → 같은 기준의 `try/catch`(기본값·false)로 흡수합니다.
+3. **교차 패치 — `parseReleaseJson`이 SHA-256이 아닌 `digest` 문자열을 그대로 보관** (`AppUpdater.parseReleaseJson` · `expectedSha`): `sha512:<128 hex>`·`md5:<32 hex>`도 자산 `digest`에 남았고 `expectedSha`는 접두사만 보고 부분 문자열을 읽었습니다 → `parseDigestSha256`으로 파싱 시점·검증 시점 모두 `sha256:` 또는 64-hex만 인정합니다.
+
+### v0.1.29 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다. 키가 없으면 지금의 시간 비례 추정을 유지합니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 필터 칩·`[진단 공유]`·`[다음 행동]`·`[진단 복사]`·`[기록 비우기]`·자산 바인딩 인앱 업데이트 다운로드를 실기기에서 확인합니다.
+3. **필터 칩 건수 표시 + 최근 3건 성공률 한 줄**: `전체 3 · 성공 2 · 실패 1` 건수 배지와 `최근 3건 중 성공 2건(67%)` 요약을 카드 캡션에 더합니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4797 체크** 통과 (v0.1.27 4746 + v0.1.28 51체크: `v0128Features` · `v0128Audit` · `v0128Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 38` · `versionName 0.1.28` · 권한 8개(추가 없음).
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.28`, 실제 302 `Location` 통과 · `NextStop-0.1.28.apk` 650,395 bytes · SHA-256 `db4d29f0e39fcace2adee5713459341aeabbcfbd3c6726659ea5cb4a394bc33a`.
+
 ## v0.1.27 — 2026-12-29
 
 `versionCode 37` · `versionName 0.1.27` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (37번째 릴리스: 확인 기록 3건 진단 로그 연동(`DiagnosticLog.updateHistory`) · 실패별 다음 행동 안내(`UpdateHistory.nextAction`) · `[진단 복사]` 버튼 + 교차 패치(`api.github.com` 다운로드 `releases` 한정 `isAllowedReleasesApiPath` · 자기 버전 자산만 바인딩 `pickApkAsset`/`pickShaAsset` · `SafePrefs`·guarded `getAll()` 타입 안전 pref) + 5종 심층 감사(정제 안 한 오류 문구 `cleanUpdateError` · 실패 뒤 묵은 "최신 버전입니다" · `fallbackRelease` 다운로드 규칙 불일치) · 회귀 테스트 4746체크 PASS·문서 6개 언어 갱신)

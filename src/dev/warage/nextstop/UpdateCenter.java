@@ -533,31 +533,41 @@ final class UpdateCenter {
               final long now = System.currentTimeMillis();
               if (!r.ok) {
                 error = r.error;
-                prefs(app)
-                    .edit()
-                    .putLong(KEY_LAST_CHECK, now)
-                    .putBoolean(KEY_LAST_OK, false)
-                    .putString(KEY_LAST_ERROR, r.error)
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error))
-                    .apply();
+                // v0.1.28 cross-patch (SmoothOS v0.4.7 · PadFont v1.3.6 · PadCTS v1.3.8): every prefs
+                // write in this worker is guarded — a throwing SharedPreferences edit must never skip
+                // CHECK.complete() below (which would lock the one-check-at-a-time slot until the
+                // process dies) and must not overwrite the real network error with the prefs error.
+                try {
+                  prefs(app)
+                      .edit()
+                      .putLong(KEY_LAST_CHECK, now)
+                      .putBoolean(KEY_LAST_OK, false)
+                      .putString(KEY_LAST_ERROR, r.error)
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error))
+                      .apply();
+                } catch (RuntimeException ignored) {
+                }
               } else {
                 final String current = currentVersion(app);
                 newer = AppUpdater.isNewer(current, r.release.version);
                 ok = true;
                 release = r.release;
-                prefs(app)
-                    .edit()
-                    .putLong(KEY_LAST_CHECK, now)
-                    .putString(KEY_LATEST_VERSION, r.release.version)
-                    .putString(KEY_LATEST_NAME, r.release.name)
-                    .putString(KEY_LATEST_BODY, r.release.body)
-                    .putString(KEY_LATEST_URL, r.release.htmlUrl)
-                    .putLong(KEY_LATEST_APK_SIZE, AppUpdater.apkAssetSize(r.release, r.release.version))
-                    .putBoolean(KEY_AVAILABLE, newer)
-                    .putBoolean(KEY_LAST_OK, true)
-                    .putString(KEY_LAST_ERROR, "")
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, ""))
-                    .apply();
+                try {
+                  prefs(app)
+                      .edit()
+                      .putLong(KEY_LAST_CHECK, now)
+                      .putString(KEY_LATEST_VERSION, r.release.version)
+                      .putString(KEY_LATEST_NAME, r.release.name)
+                      .putString(KEY_LATEST_BODY, r.release.body)
+                      .putString(KEY_LATEST_URL, r.release.htmlUrl)
+                      .putLong(KEY_LATEST_APK_SIZE, AppUpdater.apkAssetSize(r.release, r.release.version))
+                      .putBoolean(KEY_AVAILABLE, newer)
+                      .putBoolean(KEY_LAST_OK, true)
+                      .putString(KEY_LAST_ERROR, "")
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, ""))
+                      .apply();
+                } catch (RuntimeException ignored) {
+                }
               }
             } catch (Throwable t) {
               // v0.1.26: the unchecked-failure path is a failed check in every respect — clear the

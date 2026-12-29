@@ -6,7 +6,9 @@
 
 釜山・梁山での乗り過ごしを防ぎます。降車時刻が近づくと、動画を一時停止し、振動とポップアップでお知らせします。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.27 リリースノート](docs/releases/v0.1.27.md) · [v0.1.26 リリースノート](docs/releases/v0.1.26.md) · [v0.1.25 リリースノート](docs/releases/v0.1.25.md) · [v0.1.24 リリースノート](docs/releases/v0.1.24.md) · [v0.1.23 リリースノート](docs/releases/v0.1.23.md) · [v0.1.22 リリースノート](docs/releases/v0.1.22.md) · [v0.1.21 リリースノート](docs/releases/v0.1.21.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.28 リリースノート](docs/releases/v0.1.28.md) · [v0.1.27 リリースノート](docs/releases/v0.1.27.md) · [v0.1.26 リリースノート](docs/releases/v0.1.26.md) · [v0.1.25 リリースノート](docs/releases/v0.1.25.md) · [v0.1.24 リリースノート](docs/releases/v0.1.24.md) · [v0.1.23 リリースノート](docs/releases/v0.1.23.md) · [v0.1.22 リリースノート](docs/releases/v0.1.22.md) · [v0.1.21 リリースノート](docs/releases/v0.1.21.md)
+
+**v0.1.28** は更新カードの確認履歴に **すべて/成功/失敗 フィルターチップ**を追加し、**[診断を共有]** ボタンを加えました——記録が 0 件ならチップは隠れ、選んだフィルターは回転後も保持され、履歴を消去するとすべてに戻ります（`UpdateHistory.FILTER_ALL` · `FILTER_SUCCESS` · `FILTER_FAILURE` · `filterLabel` · `filter` · `emptyFilterText`）。[診断を共有] はマスク済みの診断レポートを `ACTION_SEND` text/plain で送り（新しい権限なし）、共有画面を開けないときはクリップボードにコピーします。`AppUpdater` は `parseDigestSha256` で `sha256:` または 64 桁 hex のみを認め（`sha512:`/`md5:` を拒否）、JSON の入れ子上限 `MAX_DEPTH = 64` を維持し、`UpdateCenter.startCheck` は失敗・成功経路の prefs 書き込みまで `RuntimeException` ガードで囲みます。
 
 **v0.1.27** は更新カードの確認履歴を**診断ログ**につなぎ、**失敗ごとの次の行動**を提案します — 直近 3 回の確認結果が `DiagnosticLog` レポート（`update history`）に入り、カードの[診断をコピー]ボタンからそのままコピーできます（成功/失敗のトーストを分離）。最新の確認が失敗したときは[次の行動]コールアウトが理由に合った 1 行を表示します（`UpdateHistory.nextAction` — オフライン → インターネット接続を確認 · HTTP 403 → 15 分後に再試行するか[リリースページを開く] · タイムアウト → 接続を確認して再試行）。`AppUpdater` は `api.github.com` のダウンロード経路をこのリポジトリの `releases` 配下に限定し（`isAllowedReleasesApiPath`）、アセット選択をリリース自身のバージョンの正確な `NextStop-<ver>.apk` · `.apk.sha256` に結び付け（`pickApkAsset` · `pickShaAsset`）、エラー文言の整形（`cleanUpdateError`）、失敗後に残る「最新バージョンです」の除去、`fallbackRelease` とダウンロード規則のタグ一致を修正しました。
 
@@ -54,7 +56,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4746 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4797 チェック）
 ```
 
 </div>
@@ -87,7 +89,7 @@ GPL-3.0-only。`LICENSE` と `THIRD_PARTY_NOTICES.md` を参照してくださ�
 <details>
 <summary>関連リンク</summary>
 
-[v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 
