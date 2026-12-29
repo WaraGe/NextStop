@@ -43,7 +43,7 @@
 - `sh tests/run-tests.sh`: **4651 체크** 통과 (v0.1.24 4596 + v0.1.25 55체크: `v0125Features` 23 · `v0125Audit` 11 · `v0125Release` 21).
 - `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
 - `aapt dump badging`: `versionCode 35` · `versionName 0.1.25` · 권한 8개(추가 없음).
-- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.25`, 실제 302 `Location`(약 948자) 통과.
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.25`, 실제 302 `Location`(약 955자) 통과.
 
 ## v0.1.24 — 2026-12-29
 
