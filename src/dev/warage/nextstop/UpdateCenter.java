@@ -262,12 +262,20 @@ final class UpdateCenter {
    * v0.1.33 audit (PadCTS v1.3.14 패리티): 검증까지 끝나 결과를 화면에 넘기는 중(DELIVERING)이면
    * 더 이상 멈출 수 없으므로 false를 돌려준다 — 예전에는 true를 돌려놓고 성공 결과가 그대로 와
    * 설치 화면을 열어 버렸다.
+   * v0.1.34 audit (SmoothOS v0.5.4 패리티): 검사와 플래그 쓰기를 진행 스냅샷·{@link #deliver}와
+   * 같은 {@code DL_LOCK} 안에서 한다. 예전에는 워커가 결과 전에 마지막으로 확인한 뒤 플래그를
+   * 지우고 완료(complete)를 세우는 사이에 취소가 끼어들면 true를 돌려놓고 묵는 채로 설치 화면이
+   * 열렸다 — 이제 그 창은 워커가 플래그를 보고(cancelTooLate: 자동 설치 중단) 아니면 이쪽이
+   * 이미 DELIVERING을 보고 false를 돌려준다.
    */
   static boolean cancelDownload() {
-    if (!DOWNLOAD.isBusy()) return false;
-    if (DOWNLOAD.isDelivering()) return false;
-    downloadCancelRequested = true;
-    Thread worker = downloadWorker;
+    Thread worker;
+    synchronized (DL_LOCK) {
+      if (!DOWNLOAD.isBusy()) return false;
+      if (DOWNLOAD.isDelivering()) return false;
+      downloadCancelRequested = true;
+      worker = downloadWorker;
+    }
     if (worker != null) worker.interrupt();
     return true;
   }
@@ -292,6 +300,17 @@ final class UpdateCenter {
   /** v0.1.33: 지금 스냅샷으로 만든 진행 문구(이전 호출부 호환). */
   static String downloadProgressText() {
     return downloadProgressText(downloadProgressSnapshot());
+  }
+
+  /**
+   * v0.1.34: 진행 줄 contentDescription을 다시 바꿀지 정하는 키 — 낭독 구간(10% · 1 MB)에 취소·검증·
+   * 재시도 단계를 합친다({@link UpdateProgress#announceKey}, {@link UpdateProgress#announceBucket}).
+   * 진행 줄은 polite live region이라 이 키가 바뀔 때만 설명을 고쳐, TalkBack이 64 KB 단계마다 읽지 않고
+   * 최대 11번 안팎만 읽는다.
+   */
+  static String downloadAnnounceKey(DownloadProgress p) {
+    if (p == null) return "";
+    return UpdateProgress.announceKey(p.canceling, p.verifying, p.retry, p.done, p.total);
   }
 
   /**
@@ -602,7 +621,9 @@ final class UpdateCenter {
    */
   static void clearDownloadHistory(Context c) {
     try {
-      prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).remove(KEY_DOWNLOAD_FILTER).apply();
+      synchronized (DOWNLOAD_HISTORY_LOCK) {
+        prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).remove(KEY_DOWNLOAD_FILTER).apply();
+      }
     } catch (RuntimeException ignored) {
     }
   }
@@ -625,20 +646,26 @@ final class UpdateCenter {
     }
   }
 
+  /** v0.1.34: 다운로드 이력 저장소의 read-modify-write 잠금 — 작업 스레드의 append와 화면의 비우기가
+   * 섞이면 비우기 직후 이전 읽기의 옛 기록 + 새 기록이 되살아날 수 있다. */
+  private static final Object DOWNLOAD_HISTORY_LOCK = new Object();
   /**
    * v0.1.33: 다운로드 결과 한 건을 받기 이력에 기록한다. 손상된 prefs가 edit()에서 던져도 이미
-   * 끝난 다운로드의 결과 전달을 막지 않는다(자체 try/catch).
+   * 끝난 다운로드의 결과 전달을 막지 않는다(자체 try/catch). v0.1.34: 읽기-고치기-쓰기를
+   * {@link #DOWNLOAD_HISTORY_LOCK}으로 묶어 [받기 이력 비우기]와의 경합을 막는다.
    */
   private static void appendDownloadRecord(
       Context c, boolean ok, String reasonKey, String detail, String file, int attempts,
       long elapsedMs, long atMs) {
     try {
-      String result = DownloadHistory.resultFor(ok, reasonKey, detail);
-      String raw = safe(c).getString(KEY_DOWNLOAD_HISTORY, "");
-      String updated = DownloadHistory.append(
-          raw, result, atMs, ok ? file : "", detail == null ? "" : detail, attempts, elapsedMs);
-      if (!updated.isEmpty()) {
-        prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, updated).apply();
+      synchronized (DOWNLOAD_HISTORY_LOCK) {
+        String result = DownloadHistory.resultFor(ok, reasonKey, detail);
+        String raw = safe(c).getString(KEY_DOWNLOAD_HISTORY, "");
+        String updated = DownloadHistory.append(
+            raw, result, atMs, ok ? file : "", detail == null ? "" : detail, attempts, elapsedMs);
+        if (!updated.isEmpty()) {
+          prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, updated).apply();
+        }
       }
     } catch (RuntimeException ignored) {
     }
@@ -937,19 +964,26 @@ final class UpdateCenter {
       DOWNLOAD.adopt(cb);
       return;
     }
-    downloadCancelRequested = false;
-    downloadCancelTooLate = false;
+    synchronized (DL_LOCK) {
+      downloadCancelRequested = false;
+      downloadCancelTooLate = false;
+    }
     try {
     NET.execute(
         new Runnable() {
           @Override
           public void run() {
-            downloadWorker = Thread.currentThread();
+            // v0.1.34: 워커 등록도 DL_LOCK 안에서 — cancelDownload()가 같은 잠금으로 읽는다.
+            synchronized (DL_LOCK) {
+              downloadWorker = Thread.currentThread();
+            }
             // v0.1.31 audit: a cancel tapped before this runnable started arrives as a self-interrupt.
             final boolean preCanceled = downloadCancelRequested;
             if (preCanceled) Thread.currentThread().interrupt();
             // v0.1.33: 다운로드 결과를 받기 이력에 남길 시작 시각·시도 횟수(재시도 포함).
-            final long startedAt = System.currentTimeMillis();
+            // v0.1.34 (PadCTS v1.3.15 패리티): 소요 ms는 시각이 아닌 단조 시계(System.nanoTime)로
+            // 잰다 — 기기 시각이 바뀌어도 음수·거대한 값이 되지 않는다.
+            final long startNanos = System.nanoTime();
             final int[] attempts = {preCanceled ? 0 : 1};
             // v1.1.6: the whole task is wrapped so EVERY exit path — including an unchecked
             // failure in asset selection, the SHA downloads or the store step — goes through
@@ -1063,11 +1097,11 @@ final class UpdateCenter {
             }
             // v0.1.33: 다운로드 결과(성공·취소·실패 · 시도 횟수 · 경과 ms · 실패 분류)를 받기 이력에
             // 남긴다. 결과를 화면에 넘기기 전에 기록해 콜백이 다시 그릴 때 이력이 이미 보인다.
-            // v0.1.33 audit: cancel tapped after the verification already finished — keep the
-            // verified success but tell the screen not to pop the install screen on its own.
-            if (ok && downloadCancelRequested) downloadCancelTooLate = true;
+            // v0.1.34 audit: 한 번의 종료 시각(endedAt)을 시각·기록에 같이 쓰고, 소요 ms는 단조
+            // 시계(startNanos → 지금)로만 잰다. 늦은 취소(cancelTooLate) 판정은 아래 deliver의
+            // DL_LOCK 안에서 한다 — 워커의 마지막 확인 뒤에 도착한 취소도 묵지 않는다.
             final long endedAt = System.currentTimeMillis();
-            final long elapsedMs = endedAt - startedAt;
+            final long elapsedMs = UpdateProgress.elapsedMs(startNanos, System.nanoTime());
             synchronized (DL_LOCK) {
               dlVerifying = false;
               dlRetry = 0;
@@ -1077,8 +1111,6 @@ final class UpdateCenter {
             appendDownloadRecord(app, ok, reasonKey, detail, outFile, attempts[0], elapsedMs, endedAt);
             // v0.1.31 audit: clear the interrupt flag a cancel left on this pooled single-thread
             // executor — otherwise the next download on the same thread would see it at once.
-            downloadWorker = null;
-            downloadCancelRequested = false;
             Thread.interrupted();
             deliver(cb, ok, outFile, sha, reasonKey, detail);
           }
@@ -1086,9 +1118,11 @@ final class UpdateCenter {
     } catch (RuntimeException e) {
       // v0.1.31 audit (PadCTS v1.3.11 · PadFont v1.3.8 · PayCal v0.5.5 parity): a rejected download
       // queue must not leave DOWNLOAD busy forever (every later tap ignored) — reset and report it.
-      DOWNLOAD.reset();
-      downloadWorker = null;
-      downloadCancelRequested = false;
+      synchronized (DL_LOCK) {
+        DOWNLOAD.reset();
+        downloadWorker = null;
+        downloadCancelRequested = false;
+      }
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       appendDownloadRecord(app, false, "update_download_failed", msg, null, 0, 0L, System.currentTimeMillis());
       deliver(cb, false, null, null, "update_download_failed", msg);
@@ -1105,7 +1139,20 @@ final class UpdateCenter {
     // v1.1.7: the background work is done but the flight stays busy (DELIVERING) until the
     // main-thread delivery runs, so a screen recreated in that window can still adopt it and
     // the result reaches the current screen instead of the destroyed activity's callback.
-    DOWNLOAD.complete();
+    //
+    // v0.1.34 audit (SmoothOS v0.5.4 패리티): 늦은 취소 판정 · 워커 정리 · DOWNLOAD.complete()를
+    // [다운로드 취소]가 쓰는 것과 같은 DL_LOCK 안에서 한 번에 한다. 취소가 워커의 마지막 확인과
+    // 결과 전달 사이에 도착하면 여기서 downloadCancelRequested를 보아 cancelTooLate를 세우거나
+    // (자동 설치 중단), cancelDownload()가 이미 DELIVERING을 보고 false를 돌려준다. 오래된 워커는
+    // 자기가 아직 downloadWorker일 때만 정리한다 — 새 다운로드의 취소를 지우지 않는다.
+    synchronized (DL_LOCK) {
+      if (ok && downloadCancelRequested) downloadCancelTooLate = true;
+      if (downloadWorker == Thread.currentThread()) {
+        downloadWorker = null;
+        downloadCancelRequested = false;
+      }
+      DOWNLOAD.complete();
+    }
     try {
       MAIN.post(
           new Runnable() {

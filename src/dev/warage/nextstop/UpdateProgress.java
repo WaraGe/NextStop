@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.33 — 앱 내 업데이트 내려받기 진행률 표기·진행 막대 상태(순수 Java, Android 의존 없음).
+// NextStop v0.1.34 — 앱 내 업데이트 내려받기 진행률 표기·진행 막대 상태·TalkBack 낭독 구간(순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.Locale;
@@ -15,6 +15,9 @@ import java.util.Locale;
  *       미정 progress bar와 받은 용량({@link #unknown(long)})만 보여 준다.</li>
  *   <li>v0.1.33: {@link #barState(boolean, boolean, long, long)} — 가로 진행 막대 상태
  *       ({@link #BAR_HIDDEN} = -2 숨김, {@link #BAR_INDETERMINATE} = -1 미정 흐름, 0..100 퍼센트).</li>
+ *   <li>v0.1.34: {@link #announceBucket(long, long)} · {@link #announceKey(boolean, boolean, int,
+ *       long, long)} — TalkBack polite live region이 진행 줄을 읽는 구간(전체 크기를 알면 10%마다,
+ *       모르면 십진 1 MB마다)과 단조 시계 경과 시간 {@link #elapsedMs(long, long)}.</li>
  * </ul>
  */
 public final class UpdateProgress {
@@ -116,5 +119,48 @@ public final class UpdateProgress {
     String body = text == null ? "" : text;
     if (label.isEmpty()) return body;
     return label + " · " + body;
+  }
+
+  // ---- v0.1.34: monotonic download elapsed ms + TalkBack announcement bucket
+
+  /**
+   * v0.1.34 (PadCTS v1.3.15 패리티): 두 {@link System#nanoTime()} 값 사이의 경과 시간(ms) — 단조
+   * 시계라 기기 시각이 바뀌어도 음수나 거대한 값이 되지 않는다. 0 이하의 차이는 0, 1 ms 미만의
+   * 차이는 올림해서 1 ms, 결과는 {@link DownloadHistory#MAX_ELAPSED_MS}(600,000 ms) 상한으로
+   * 자른다. 나노초 래프어라운드(wrap-around)를 지난 뺄셈도 그대로 맞다.
+   */
+  public static long elapsedMs(long startNanos, long endNanos) {
+    long delta = endNanos - startNanos;
+    if (delta <= 0L) return 0L;
+    long ms = delta / 1_000_000L;
+    if (ms <= 0L) ms = 1L;
+    return Math.min(ms, DownloadHistory.MAX_ELAPSED_MS);
+  }
+
+  /**
+   * v0.1.34: TalkBack 낭독 구간 — 진행 줄이 64 KB 단계마다 읽히지 않게 한다. 전체 크기를 알면
+   * 10%마다 새 구간(0..10, 100% = 10), 모르면 십진 1 MB마다(0..64, APK 64 MB 상한). 음수는 0으로
+   * 본다. 화면은 이 값(또는 {@link #announceKey})이 바뀔 때만 contentDescription을 바꾼다.
+   */
+  public static int announceBucket(long done, long total) {
+    long d = Math.max(0L, done);
+    if (isDeterminate(total)) {
+      int p = percent(d, total);
+      if (p < 0) p = 0;
+      return Math.min(10, p / 10);
+    }
+    long mb = d / 1_000_000L;
+    return (int) Math.max(0L, Math.min(64L, mb));
+  }
+
+  /**
+   * v0.1.34: 진행 줄을 다시 낭독할지 정하는 키 — 취소 중({@code cancel}) · 검증 중({@code verify})
+   * · 재시도 번호({@code r<n>})와 낭독 구간({@code b<bucket>})을 합친다. 재시도 시작·취소·검증 전환은
+   * 언제나 새 키가 되고, 평소에는 {@link #announceBucket}이 바뀔 때만(10% · 1 MB) 새 키가 된다.
+   */
+  public static String announceKey(boolean canceling, boolean verifying, int retry, long done, long total) {
+    if (canceling) return "cancel";
+    if (verifying) return "verify";
+    return "r" + Math.max(0, retry) + "b" + announceBucket(done, total);
   }
 }

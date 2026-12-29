@@ -197,6 +197,12 @@ public final class MainActivity extends Activity {
   /** v0.1.11: 내려받기 진행률을 200ms마다 갱신할 진행 줄·막대(업데이트 카드가 열려 있을 때만). */
   private TextView updateBusyView;
   private ProgressBar updateBusySpinner;
+  /**
+   * v0.1.34: 진행 줄(polite live region)의 마지막 TalkBack 낭독 키 — 낭독 구간(10% · 1 MB)이나
+   * 단계(취소 중 · 검증 중 · 재시도 번호)가 바뀔 때만 contentDescription을 고쳐, 200ms 틱마다
+   * 같은 문구를 다시 읽지 않는다. 전체 렌더마다 빈 문자열로 돌아간다.
+   */
+  private String updateAnnounceKey = "";
 
   // v0.0.7: iPhone 단축어 URL 도우미 — 미리 알림 선택지 인덱스(UrlBuilder.PRE_OPTION_*).
   private int shortcutPreOption;
@@ -1324,6 +1330,7 @@ public final class MainActivity extends Activity {
     savedRoutesBox = null;
     updateBusyView = null;
     updateBusySpinner = null;
+    updateAnnounceKey = "";
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
@@ -5432,7 +5439,11 @@ public final class MainActivity extends Activity {
       }
     }
     if (updateNotice != null && !updateNotice.isEmpty()) {
-      Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
+      LinearLayout noticeBox = Views.callout(card, updateNoticeError ? Views.Tone.WARNING : Views.Tone.SUCCESS, updateNoticeError ? "문제" : "완료", updateNotice);
+      // v0.1.34: 결과 콜아웃을 polite live region으로 두어, 진행 줄이 사라질 때 TalkBack이 받기 결과
+      // (성공·취소·실패 안내)를 한 번 읽는다.
+      TextView noticeBody = Views.calloutBody(noticeBox);
+      if (noticeBody != null) noticeBody.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     }
     // v0.1.11: 확인·내려받기가 실패하면 기존 APK는 그대로 남고, [다시 시도]로 같은 동작을 바로 다시 돌린다.
     if (updateNoticeError && !updateBusy && !updateChecking) {
@@ -5619,7 +5630,17 @@ public final class MainActivity extends Activity {
       if (shownDownloads.isEmpty()) Views.caption(card, DownloadHistory.emptyFilterText(currentDlFilter));
       for (DownloadHistory.Record rec : shownDownloads) {
         if (rec == null) continue;
-        Views.caption(card, "• " + DownloadHistory.line(rec, formatHistoryTime(rec.atMs)));
+        final String dlTime = formatHistoryTime(rec.atMs);
+        final String dlLine = "• " + DownloadHistory.line(rec, dlTime);
+        if (DownloadHistory.isFailure(rec)) {
+          // v0.1.34 (PadCTS v1.3.15 · SmoothOS v0.5.4 패리티): 실패한 받기 줄을 탭하면(48dp · TalkBack)
+          // 토큰 가린 전체 사유(최대 200자)·소요 ms·시각·다음 행동을 다이얼로그로 보여 주고 [다시 받기]를 붙인다.
+          final DownloadHistory.Record dlRec = rec;
+          Views.tapCaption(card, dlLine, DownloadHistory.detailA11y(rec, dlTime),
+              () -> showDownloadHistoryDetail(dlRec, dlTime));
+        } else {
+          Views.caption(card, dlLine);
+        }
       }
       LinearLayout dlRow = Views.actions(card);
       Button clearDownloads = Views.button(dlRow, "받기 이력 비우기", this::confirmClearDownloadHistory);
@@ -5943,6 +5964,49 @@ public final class MainActivity extends Activity {
       launchPendingInstall();
       return;
     }
+    // v0.1.34: 재확인·내려받기 경로는 [다시 받기]와 공유한다(checkThenDownload).
+    checkThenDownload();
+  }
+
+  /**
+   * v0.1.34 (PadCTS v1.3.15 · SmoothOS v0.5.4 패리티): 실패한 받기 이력 줄의 상세 다이얼로그 —
+   * 시각 · 소요 ms, 결과와 분류, 토큰을 가린 전체 사유(최대 200자), 다음 행동을 기존 공용 다이얼로그로
+   * 보여 준다. 다시 받을 수 있는 실패이고 새 버전이 아직 남아 있으며 받기·확인이 진행 중이 아니면
+   * [다시 받기]/[닫기](세로 버튼 줄)를, 아니면 확인 기록 상세처럼 [복사]/[닫기]를 둔다(새 다이얼로그 0개).
+   */
+  private void showDownloadHistoryDetail(final DownloadHistory.Record rec, final String timeText) {
+    if (!alive() || rec == null || !DownloadHistory.isFailure(rec)) return;
+    final String title = DownloadHistory.detailTitle(rec);
+    final String message = DownloadHistory.detailMessage(rec, timeText);
+    if (message.isEmpty()) return;
+    final boolean canRetry = DownloadHistory.retryable(rec) && UpdateCenter.available(this)
+        && !updateBusy && !updateChecking;
+    if (canRetry) {
+      showGlassDialog(title, message, "다시 받기", "닫기", this::startRedownload, null, true);
+    } else {
+      showGlassDialog(title, message, "복사", "닫기", () -> {
+        if (copyToClipboard(message)) toast("받기 실패 상세를 복사했습니다");
+        else toast("받기 실패 상세를 복사하지 못했습니다");
+      }, null, false);
+    }
+  }
+
+  /**
+   * v0.1.34: [다시 받기] — 실패한 받기 이력 상세 다이얼로그에서 같은 릴리스를 다시 확인해 내려받는다.
+   * [업데이트 설치]와 같은 재확인 경로를 쓰되 대기 APK 바로가기는 건너뛰어, 실패한 시도를 실제로
+   * 다시 받는다. 확인·내려받기가 이미 진행 중이면 아무 일도 하지 않는다.
+   */
+  private void startRedownload() {
+    if (!alive() || updateBusy || updateChecking) return;
+    lastUpdateAction = "install";
+    checkThenDownload();
+  }
+
+  /**
+   * v0.1.34: 최신 릴리스를 다시 확인하고 새 버전이면 내려받기를 시작한다([업데이트 설치] · [다시 받기]
+   * 공용). 확인에 실패하면 [다시 시도]로 이 동작을 다시 실행할 수 있게 lastUpdateAction은 호출부가 정한다.
+   */
+  private void checkThenDownload() {
     updateChecking = true;
     updateBusy = true;
     updateBusyText = "업데이트 확인 중…";
@@ -6176,6 +6240,9 @@ public final class MainActivity extends Activity {
     bt.setTextColor(ink(R.color.op_primary));
     // v0.1.26 TalkBack: 상태 문구를 덮어쓰지 않도록 실제 진행 문구까지 함께 읽는다.
     bt.setContentDescription("업데이트 진행 상태 · " + text);
+    // v0.1.34: 진행 줄은 polite live region — 내용 설명이 바뀔 때만 TalkBack이 읽는다. 설명은 틱에서
+    // 낭독 구간(10% · 1 MB)과 단계가 바뀔 때만 고쳐지므로 64 KB 단계마다 읽지 않는다.
+    bt.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     busyRow.addView(bt, new LinearLayout.LayoutParams(-1, -2));
     // v0.1.11: 전체 크기를 알면 채워지는 막대, 모르면 미정(흐르는) 막대로 보여 준다.
     // v0.1.33: 막대 상태는 UpdateProgress.barState(활성·총량 있음=퍼센트, 총량 미정=-1, 비활성·취소
@@ -6187,8 +6254,12 @@ public final class MainActivity extends Activity {
     pb.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
     pb.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
     int barState = UpdateProgress.BAR_INDETERMINATE;
+    updateAnnounceKey = "";
     if (UpdateCenter.isDownloadInFlight()) {
-      barState = UpdateCenter.downloadProgressSnapshot().barState();
+      UpdateCenter.DownloadProgress first = UpdateCenter.downloadProgressSnapshot();
+      barState = first.barState();
+      // v0.1.34: 첫 설명은 이미 오늘 진행 문구를 담고 있으니 첫 낭독은 다음 구간(10% · 1 MB)부터.
+      updateAnnounceKey = UpdateCenter.downloadAnnounceKey(first);
     }
     // v0.1.33: 진행 막대는 장식용 보조 표시 — TalkBack은 바로 위 진행 줄(contentDescription)만 읽는다.
     pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -6238,15 +6309,28 @@ public final class MainActivity extends Activity {
         // 100% / 0% 표시 방지). 막대 상태는 UpdateProgress.barState 하나로 정한다.
         UpdateCenter.DownloadProgress p = UpdateCenter.downloadProgressSnapshot();
         if (p.active) {
-          updateBusyView.setText(UpdateCenter.downloadProgressText(p));
+          final String text = UpdateCenter.downloadProgressText(p);
+          // v0.1.34: 진행 줄은 polite live region이라 같은 글자를 다시 setText하지 않는다(낭독 중복 방지).
+          if (!text.contentEquals(updateBusyView.getText())) updateBusyView.setText(text);
+          // v0.1.34: contentDescription은 낭독 구간(10% · 1 MB)이나 단계(취소 중 · 검증 중 · 재시도 번호)가
+          // 바뀔 때만 고친다. 보이는 글자는 매 틱 갱신된다.
+          final String key = UpdateCenter.downloadAnnounceKey(p);
+          if (!key.equals(updateAnnounceKey)) {
+            updateAnnounceKey = key;
+            updateBusyView.setContentDescription("업데이트 진행 상태 · " + text);
+          }
           if (updateBusySpinner != null) applyUpdateProgressBar(updateBusySpinner, p.barState());
         } else {
-          updateBusyView.setText(updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
+          final String text = updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText;
+          if (!text.contentEquals(updateBusyView.getText())) {
+            updateBusyView.setText(text);
+            updateAnnounceKey = "";
+            updateBusyView.setContentDescription("업데이트 진행 상태 · " + text);
+          }
           if (updateBusySpinner != null) {
             applyUpdateProgressBar(updateBusySpinner, UpdateProgress.BAR_INDETERMINATE);
           }
         }
-        updateBusyView.setContentDescription("업데이트 진행 상태 · " + updateBusyView.getText());
       }
       main.postDelayed(this, 200L);
     }

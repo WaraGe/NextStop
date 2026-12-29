@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.33 — last three update-download outcomes (result · time · attempts · elapsed ms · reason), pure Java.
+// NextStop v0.1.33 → v0.1.34 — last three update-download outcomes (result · time · attempts ·
+// elapsed ms · reason) with a failed-row detail dialog and [다시 받기] shortcut, pure Java.
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -31,6 +32,12 @@ import java.util.Map;
  * 성공/실패 필터({@link #FILTER_ALL} · {@link #FILTER_SUCCESS} · {@link #FILTER_FAILURE})와
  * 건수 배지({@link #chipLabel}) · 요약({@link #summaryLine}) · 빈 필터 문구({@link #emptyFilterText})를
  * 제공한다. 실패 분류는 {@link UpdateHistory#failureReason(String)}를 그대로 재사용한다.
+ *
+ * <p>v0.1.34 (PadCTS v1.3.15 · SmoothOS v0.5.4 패리티): 실패 기록({@code space} · {@code sha} ·
+ * {@code failed})은 상세 다이얼로그를 연다 — {@link #detailTitle(Record)}, {@link
+ * #detailMessage(Record, String)}, {@link #detailA11y(Record, String)} — 토큰을 가린 전체 사유(최대
+ * {@link #MAX_DETAIL_CHARS} = 200자), 소요 ms, 시각, 다음 행동({@link #nextAction(Record)})을 보여
+ * 주고 {@link #retryable(Record)}이 참이면 {@code [다시 받기]} 바로가기를 붙인다.
  */
 public final class DownloadHistory {
   private DownloadHistory() {}
@@ -62,6 +69,29 @@ public final class DownloadHistory {
   public static final String RESULT_SHA = "sha";
   /** 그 밖의 다운로드 실패. */
   public static final String RESULT_FAILED = "failed";
+
+  /** v0.1.34: 저장 공간 부족일 때의 다음 행동 — 공간을 비우기 전에는 [다시 받기]가 없어 그 버튼을 언급하지 않는다. */
+  public static final String ACTION_SPACE = "저장 공간을 확보한 뒤 [업데이트 설치]를 다시 눌러 받으세요.";
+  /** v0.1.34: SHA-256 검증 실패일 때의 다음 행동. */
+  public static final String ACTION_SHA = "같은 릴리스를 [다시 받기]로 다시 내려받아 SHA-256을 다시 확인하세요.";
+  /** v0.1.34: 오프라인일 때의 다음 행동. */
+  public static final String ACTION_OFFLINE = "인터넷 연결을 확인한 뒤 [다시 받기]를 누르세요.";
+  /** v0.1.34: HTTP 403(요청 한도·접근 거부)일 때의 다음 행동. */
+  public static final String ACTION_FORBIDDEN =
+      "GitHub 요청 한도일 수 있습니다. 15분 뒤 다시 시도하거나 [릴리스 페이지 열기]를 누르세요.";
+  /** v0.1.34: HTTP 5xx·408·429(일시적 서버 오류·요청 과다)일 때의 다음 행동. */
+  public static final String ACTION_HTTP_RETRY = "GitHub 서버가 잠시 바빴습니다. 잠시 뒤 [다시 받기]를 누르세요.";
+  /** v0.1.34: 그 밖의 HTTP 4xx(주소·요청 거부)일 때의 다음 행동. */
+  public static final String ACTION_HTTP_REFUSED = "요청이 거절되었습니다. [릴리스 페이지 열기]에서 직접 받아 보세요.";
+  /** v0.1.34: 시간 초과일 때의 다음 행동. */
+  public static final String ACTION_TIMEOUT = "네트워크가 느립니다. 연결을 확인한 뒤 [다시 받기]를 누르세요.";
+  /** v0.1.34: 보안 연결 실패일 때의 다음 행동. */
+  public static final String ACTION_TLS = "기기의 날짜·시간을 확인한 뒤 [다시 받기]를 누르세요.";
+  /** v0.1.34: 리다이렉트 차단·응답 형식 오류일 때의 다음 행동. */
+  public static final String ACTION_BAD_RESPONSE =
+      "받기 주소가 차단되었거나 응답 형식이 올바르지 않습니다. 잠시 뒤 [업데이트 확인]을 다시 누르세요.";
+  /** v0.1.34: 분류되지 않는 실패일 때의 다음 행동. */
+  public static final String ACTION_GENERIC = "잠시 뒤 [다시 받기]를 누르세요.";
 
   /** 받기 이력 필터 칩 — 전체(알 수 없는 값도 전체로 본다). */
   public static final String FILTER_ALL = "all";
@@ -283,6 +313,103 @@ public final class DownloadHistory {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     return "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
+  }
+
+  // ---------------------------------------------------------------- v0.1.34 실패 상세 · [다시 받기]
+
+  /** v0.1.34: 실패한 받기 기록(space · sha · failed)인지 — 성공·취소 기록은 상세 창을 열지 않는다. */
+  public static boolean isFailure(Record rec) {
+    if (rec == null) return false;
+    return RESULT_SPACE.equals(rec.result) || RESULT_SHA.equals(rec.result) || RESULT_FAILED.equals(rec.result);
+  }
+
+  /**
+   * v0.1.34: 실패한 받기 기록의 한 줄 다음 행동. 저장 공간 부족·SHA 실패는 전용 문장을 쓰고,
+   * 오프라인·HTTP·시간 초과·보안 연결·리다이렉트 차단은 실패 분류({@link #reason(Record)})에
+   * 맞춰 안내한다. 성공·취소·null 기록은 빈 문자열.
+   */
+  public static String nextAction(Record rec) {
+    if (!isFailure(rec)) return "";
+    if (RESULT_SPACE.equals(rec.result)) return ACTION_SPACE;
+    if (RESULT_SHA.equals(rec.result)) return ACTION_SHA;
+    String why = UpdateHistory.failureReason(rec.detail);
+    if ("오프라인".equals(why)) return ACTION_OFFLINE;
+    if (why.startsWith("HTTP 403")) return ACTION_FORBIDDEN;
+    if (why.startsWith("HTTP ")) {
+      int code = UpdateHistory.httpStatus(rec.detail);
+      return code >= 500 || code == 408 || code == 429 ? ACTION_HTTP_RETRY : ACTION_HTTP_REFUSED;
+    }
+    if (UpdateHistory.timeoutBudgetLabel().equals(why)) return ACTION_TIMEOUT;
+    if ("보안 연결 실패".equals(why)) return ACTION_TLS;
+    if ("리다이렉트 차단".equals(why) || "응답 형식 오류".equals(why)) return ACTION_BAD_RESPONSE;
+    return ACTION_GENERIC;
+  }
+
+  /**
+   * v0.1.34: 실패 상세 다이얼로그에 {@code [다시 받기]} 바로가기를 붙여도 되는지 — SHA 실패, 또는
+   * 같은 릴리스를 다시 받으면 성공할 수 있는 실패(오프라인 · 시간 초과 · HTTP 5xx/408/429 · 기타).
+   * 저장 공간 부족은 공간을 비우기 전에는, HTTP 403·그 밖의 4xx·리다이렉트 차단·응답 형식 오류는
+   * 곧바로 다시 받아도 나아지지 않으므로 거짓이다. 성공·취소 기록도 거짓.
+   */
+  public static boolean retryable(Record rec) {
+    if (!isFailure(rec)) return false;
+    if (RESULT_SHA.equals(rec.result)) return true;
+    if (RESULT_SPACE.equals(rec.result)) return false;
+    String why = UpdateHistory.failureReason(rec.detail);
+    if (why.startsWith("HTTP 403")) return false;
+    if ("리다이렉트 차단".equals(why) || "응답 형식 오류".equals(why)) return false;
+    if (why.startsWith("HTTP ")) {
+      int code = UpdateHistory.httpStatus(rec.detail);
+      return code >= 500 || code == 408 || code == 429;
+    }
+    return true;
+  }
+
+  /**
+   * v0.1.34: 실패한 받기 기록의 상세 다이얼로그 제목 — 분류된 사유만 붙인다({@link #reason(Record)}
+   * 대신 분류된 라벨만 쓴다 — 분류되지 않는 200자 원문이 제목을 여러 줄로늘리지 않게).
+   * {@code 받기 실패 상세 · HTTP 503} / {@code 받기 실패 상세 · 저장 공간 부족} / 분류가 없으면
+   * {@code 받기 실패 상세}. null·성공·취소 기록도 기본 제목.
+   */
+  public static String detailTitle(Record rec) {
+    if (!isFailure(rec)) return "받기 실패 상세";
+    String why;
+    if (RESULT_SPACE.equals(rec.result)) why = "저장 공간 부족";
+    else if (RESULT_SHA.equals(rec.result)) why = "SHA-256 검증 실패";
+    else why = UpdateHistory.failureReason(rec.detail);
+    return why.isEmpty() ? "받기 실패 상세" : "받기 실패 상세 · " + why;
+  }
+
+  /**
+   * v0.1.34: 실패한 받기 기록의 상세 다이얼로그 본문 — 시각(과 소요 ms), 결과와 분류, 토큰을
+   * 가린 전체 사유(기록의 {@link #MAX_DETAIL_CHARS} = 200자)와 다음 행동. 성공·취소·null 기록은
+   * 빈 문자열(다이얼로그를 열지 않는다).
+   */
+  public static String detailMessage(Record rec, String timeText) {
+    if (!isFailure(rec)) return "";
+    String t = timeText == null ? "" : timeText.trim();
+    StringBuilder sb = new StringBuilder();
+    sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
+    String elapsed = elapsedText(rec.elapsedMs);
+    if (!elapsed.isEmpty()) sb.append(" · ").append(elapsed);
+    sb.append('\n').append("결과 · 실패");
+    String why = reason(rec);
+    if (!why.isEmpty()) sb.append(" — ").append(why);
+    sb.append("\n\n").append("오류 사유").append('\n')
+        .append(rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail);
+    String next = nextAction(rec);
+    if (!next.isEmpty()) sb.append("\n\n").append("다음 행동").append('\n').append(next);
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.34: 실패한 받기 줄의 TalkBack 설명 — 보이는 줄 그대로에 "탭하여 받기 실패 사유와 다음 행동을
+   * 자세히 봅니다"를 붙인다. 성공·취소 줄은 줄 그대로.
+   */
+  public static String detailA11y(Record rec, String timeText) {
+    String line = line(rec, timeText);
+    if (!isFailure(rec)) return line;
+    return line + ". 탭하여 받기 실패 사유와 다음 행동을 자세히 봅니다";
   }
 
   // ---------------------------------------------------------------- v0.1.33 저장 · 읽기

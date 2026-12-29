@@ -1,5 +1,49 @@
 # NextStop — Changelog
 
+## v0.1.34 — 2026-12-29
+
+`versionCode 44` · `versionName 0.1.34` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (44번째 릴리스: 받기 이력 실패 상세 다이얼로그 + `[다시 받기]`(신규 `DownloadHistory.isFailure` · `detailTitle` · `detailMessage` · `detailA11y` · `nextAction` · `retryable` — 실패한 받기 줄을 48dp `Views.tapCaption` · TalkBack으로 탭하면 토큰을 가린 전체 사유(최대 200자) · 시각 · 소요 ms · 분류 · 다음 행동을 기존 공용 다이얼로그로 보여 주고, 다시 받을 수 있는 실패에 새 버전이 남아 있으면 `[다시 받기]`/`[닫기]` 세로 버튼 줄로 같은 릴리스를 다시 확인 · 내려받기(`startRedownload` → `checkThenDownload`, `[업데이트 설치]`와 공유)) + 진행 줄 TalkBack polite live region(`UpdateProgress.announceBucket` 10% / 1 MB · `announceKey` · `UpdateCenter.downloadAnnounceKey` · `updateAnnounceKey` — contentDescription을 낭독 구간과 단계가 바뀔 때만 고쳐 64 KB 단계마다 읽지 않음 · 결과 콜아웃도 live region) + 교차 패치(PadCTS v1.3.15 · SmoothOS v0.5.4 · PadGuard v0.3.7: 단조 시계 경과 ms `UpdateProgress.elapsedMs` · 늦은 취소 판정 · 워커 정리 · `DOWNLOAD.complete()`를 `DL_LOCK` 한 곳에서 · `cancelDownload` 잠금 · `downloadWorker == Thread.currentThread()`일 때만 정리 · `DOWNLOAD_HISTORY_LOCK` read-modify-write · 단일 `endedAt` · `Views.disclosure` · `settingsGroupRow` 헤더 전체 탭 유지) + 5종 심층 감사(늦은 취소 창 경합 · 벽시계 경과 ms · 다운로드 이력 비우기와 append 경합 · 분류 없는 200자 사유가 제목을 여러 줄로 늘리던 것 · 200ms 틱의 같은 문구 · 설명 재낭독 · `[다시 받기]` 연타와 빈 다이얼로그 가드) · 회귀 테스트 5224체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 받기 이력 실패 상세 다이얼로그 + `[다시 받기]` (`DownloadHistory` · `MainActivity`)
+
+1. **`DownloadHistory` 순수 Java 추가** — `isFailure(rec)`(결과 코드 `space` · `sha` · `failed`만 실패 — `ok` · `canceled` · null은 아니다), `detailTitle(rec)`(분류된 사유만 붙인 `받기 실패 상세 · HTTP 503` · `… · 저장 공간 부족` · `… · SHA-256 검증 실패`, 분류가 없으면 `받기 실패 상세`), `nextAction(rec)`(저장 공간 부족 `ACTION_SPACE` · SHA `ACTION_SHA` · 오프라인 `ACTION_OFFLINE` · HTTP 403 `ACTION_FORBIDDEN` · HTTP 5xx/408/429 `ACTION_HTTP_RETRY` · 그 밖의 4xx `ACTION_HTTP_REFUSED` · 시간 초과 `ACTION_TIMEOUT` · 보안 연결 `ACTION_TLS` · 리다이렉트 차단/응답 형식 오류 `ACTION_BAD_RESPONSE` · 기타 `ACTION_GENERIC`), `detailMessage(rec, timeText)`(`시각 · 12-29 22:40 · 2,400 ms` / `결과 · 실패 — HTTP 503` / `오류 사유` + 기록의 토큰 가린 전체 사유(최대 200자, 없으면 `기록된 사유가 없습니다`) / `다음 행동` + 다음 행동, 성공 · 취소 · null 기록은 빈 문자열), `detailA11y(rec, timeText)`(실패 줄 + `. 탭하여 받기 실패 사유와 다음 행동을 자세히 봅니다`), `retryable(rec)`(SHA 실패 · 오프라인 · 시간 초과 · HTTP 5xx/408/429 · 기타 실패는 참, 저장 공간 부족 · HTTP 403 · 그 밖의 4xx · 리다이렉트 차단 · 응답 형식 오류 · 성공 · 취소는 거짓).
+2. **`MainActivity` 카드** — 실패한 받기 이력 줄은 `Views.tapCaption`(48dp 최소 터치 · 리플 · 포커스 · TalkBack `detailA11y`)으로 탭하고, 성공 · 취소 줄은 기존 `Views.caption` 그대로입니다. `showDownloadHistoryDetail`이 기존 공용 `showGlassDialog`로 상세를 보여 주며, `retryable(rec) && UpdateCenter.available(this) && !updateBusy && !updateChecking`이면 `[다시 받기]`/`[닫기]`(세로 버튼 줄 `alwaysColumn=true` — 360dp·1.15×에서 라벨이 줄바꿈되지 않음), 아니면 확인 기록 상세와 같은 `[복사]`/`[닫기]`를 둡니다(새 다이얼로그 0개, 다이얼로그 계약 4/4/4/1/4/4).
+3. **`[다시 받기]`** — `startRedownload()`가 `lastUpdateAction = "install"` 뒤 `checkThenDownload()`로 최신 릴리스를 다시 확인해 새 버전이면 내려받습니다. `onUpdateInstallClick()`도 같은 `checkThenDownload()`를 쓰도록 분리했으며, `[업데이트 설치]`의 대기 APK 바로가기는 그대로입니다(다시 받기는 그 바로가기를 건너뛰어 실패한 시도를 실제로 다시 받음).
+
+### 필수 구현 2 — 진행 줄 TalkBack polite live region · `announceBucket` 스로틀 (`UpdateProgress` · `UpdateCenter` · `MainActivity`)
+
+1. **`UpdateProgress.announceBucket(done, total)`** — 전체 크기를 알면 10%마다 새 구간(0..10, 100% = 10), 모르면 십진 1 MB마다(0..64, APK 64 MB 상한), 음수는 0. `announceKey(canceling, verifying, retry, done, total)`은 `cancel` · `verify` · `r<재시도> b<구간>`을 합친 키로, 재시도 시작 · 취소 · 검증 전환은 언제나 새 키가 되고 평소에는 구간이 바뀔 때만 새 키가 됩니다.
+2. **`UpdateCenter.downloadAnnounceKey(DownloadProgress)`** — 스냅샷에서 바로 `announceKey`를 만듭니다.
+3. **`MainActivity`** — 진행 줄(`updateBusyView`)에 `setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)`을 붙이고, 200ms 틱은 `updateAnnounceKey`가 바뀔 때만 `contentDescription`을 고칩니다(같은 글자는 다시 `setText`하지 않음). 첫 렌더의 설명은 이미 진행 문구를 담으므로 첫 낭독은 다음 구간부터이고, 받기 결과 콜아웃 본문(`Views.calloutBody`)도 polite live region이어서 진행 줄이 사라질 때 결과를 한 번 읽습니다.
+
+### 교차 패치 (`PadCTS v1.3.15` · `SmoothOS v0.5.4` · `PadGuard v0.3.7`)
+
+1. **단조 시계 경과 ms** — `UpdateProgress.elapsedMs(startNanos, endNanos)`(0 이하 → 0, 1 ms 미만 올림 → 1, `DownloadHistory.MAX_ELAPSED_MS` 600,000 ms 상한, `nanoTime` 래프어라운드 안전). `UpdateCenter`의 워커는 `System.currentTimeMillis()` 뺄셈(`endedAt - startedAt`) 대신 `startNanos` → `System.nanoTime()`으로 소요 ms를 재고, 시각(`atMs`)과 기록은 한 번의 `endedAt`을 씁니다.
+2. **늦은 취소 경합 · 워커 정리 · `DOWNLOAD_HISTORY_LOCK`** — `cancelDownload()`의 검사와 플래그 쓰기, `deliver()`의 `cancelTooLate` 판정 · 워커 정리(`downloadWorker == Thread.currentThread()`일 때만) · `DOWNLOAD.complete()`를 모두 같은 `DL_LOCK` 안에서 합니다. 워커 등록과 시작 시 플래그 초기화도 `DL_LOCK` 안입니다. 받기 이력의 read-modify-write(`appendDownloadRecord`)와 `clearDownloadHistory`는 `DOWNLOAD_HISTORY_LOCK`으로 묶었습니다.
+3. **`Views.disclosure` · `settingsGroupRow` 헤더 전체 48/56dp 터치 + TalkBack 단일 낭독 유지**, 실제 GitHub 302 `Location`(~951자 서명 쿼리) 통과 라이브 검증 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)에서 재현 · 수정한 결함
+
+1. **늦은 취소가 묵히는 창** (`UpdateCenter.cancelDownload` · `deliver`): 워커가 결과 전 `downloadCancelRequested`를 한 번 보고 지운 뒤 `DOWNLOAD.complete()`를 세우기 전까지의 틈에 `[다운로드 취소]`가 들어오면 `cancelDownload()`는 `true`를 돌려주고(안내 없음) 결과는 성공이라 설치 화면이 열렸습니다 → 판정 · 정리 · `complete()`를 `DL_LOCK` 한 곳에서 하고 `cancelDownload()`도 같은 잠금으로 검사 · 기록. 테스트: 소스 계약 + `shouldOpenInstallAfterResult` 진리표.
+2. **벽시계 경과 ms** (`UpdateCenter` 워커): `endedAt - startedAt`은 기기 시각이 뒤로 가면 음수(→ 0 ms로 사라짐), 앞으로 가면 600,000 ms 초과로 기록에서 버려졌습니다 → 단조 `UpdateProgress.elapsedMs`. 테스트: 0/음수/1 ms 미만/상한/래프어라운드.
+3. **다운로드 이력 비우기와 append 경합** (`UpdateCenter`): `[받기 이력 비우기]`가 지운 직후 작업 스레드의 옛 읽기가 옛 기록을 되살릴 수 있었습니다 → `DOWNLOAD_HISTORY_LOCK`.
+4. **분류 없는 200자 사유가 다이얼로그 제목을 여러 줄로 늘리던 것** (`DownloadHistory.detailTitle`): `reason(rec)`의 원문 폴백을 쓰면 제목이 200자가 됩니다 → 제목은 분류된 라벨만(`UpdateHistory.failureReason` · 공간 부족 · SHA), 아니면 기본 제목.
+5. **같은 진행 문구를 200ms마다 다시 쓰던 것** (`MainActivity` 틱): polite live region에서 같은 글자 · 같은 설명을 반복해 낭독이 중복될 수 있었습니다 → 같은 글자는 `setText` 생략, `contentDescription`은 낭독 키가 바뀔 때만.
+6. **`[다시 받기]` 가드 · 빈 다이얼로그** (`MainActivity.startRedownload` · `showDownloadHistoryDetail`): 확인 · 받기 진행 중이면 무시, null · 성공 · 취소 기록과 빈 본문은 다이얼로그를 열지 않습니다.
+7. **공간 부족 다음 행동 문구** (`DownloadHistory.ACTION_SPACE`): 공간 부족은 `[다시 받기]` 버튼이 없는데 문구가 그 버튼을 가리키던 것을 `[업데이트 설치]`로 고쳤습니다.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5224 체크** 통과 (v0.1.33 5141 + v0.1.34 83체크: `v0134Features` · `v0134Audit` · `v0134Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 44` · `versionName 0.1.34` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.34.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.34.md` 검증 절에 기록.
+
+### v0.1.35 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 받기 실패 상세 다이얼로그 · `[다시 받기]` · 진행 줄 TalkBack 낭독 구간(10% · 1 MB) · 결과 콜아웃 live region을 실기기에서 확인합니다.
+3. **받기 상세 실패 줄 롱프레스 복사 + 다운로드 소요 시간 강조**: 실패 줄을 길게 누르면 상세와 같은 가린 본문을 복사하고(SmoothOS v0.5.4 파리티), 받기 이력 요약에 성공 · 실패 평균 소요 ms를 한 줄로 붙입니다.
+
 ## v0.1.33 — 2026-12-29
 
 `versionCode 43` · `versionName 0.1.33` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (43번째 릴리스: 받기 이력(신규 `DownloadHistory` — 최근 3건 구조화 기록: 성공·취소·실패·저장 공간 부족·SHA · 시도 횟수 `attempts` · 경과 ms · 실패 분류 · 전체/성공/실패 필터 칩 `전체 3`/`성공 1`/`실패 2` · 요약 `최근 3건 중 성공 1건 (33%)` · `[받기 이력 비우기]` 확인 창 · `download_filter` prefs(빈 기록 렌더에서 덮어쓰지 않음) · `DiagnosticLog` `download history` 블록) + 가로 진행 막대(`UpdateProgress.barState` — 단색 `Views.SliderTrack`, 0% 그라데이션 · `BAR_HIDDEN`/`BAR_INDETERMINATE` · TalkBack 제외) + 십진 KB/MB 진행률(`UpdateProgress.size`/`format`, `1024²` MB 제거) + 불변 `DownloadProgress` 스냅샷(`DL_LOCK`) + 교차 패치(PadCTS v1.3.14 · PadFont v1.3.11 · PayCal v0.5.8 · SmoothOS v0.5.3: `maskTokens` `Authorization: Bearer ghp_…` 이중 마스킹 `Bearer ******` → `Bearer ***` 정규화·멱등 · `AUTH_HEADER` 1글자 헤더 값 가림 · 쿼리 규칙이 인증 헤더 이름 제외(`authorization=token xyz` → `authorization=token ***`) · 빈 기록 렌더 필터 보존) + 사용자 UI 지시(헤더 행 전체 탭 — `Views.disclosure`·`settingsGroupRow` 셰브런 `clickable=false`·`focusable=false`·`IMPORTANT_FOR_ACCESSIBILITY_NO`·`MATCH_PARENT` 로 행 전체(48/56dp) 토글, 자식 글자 TalkBack 제외; NextStop에 `?` 도움말 토글 없음 → 교체 대상 없음 근거 기록) + 5종 심층 감사(`startUpdateDownload` 다운로드 시작 전 `render()` 순서 → 취소 버튼·막대 첫 렌더 누락 · `cancelDownload` `isDelivering()` 거부 + `downloadCancelTooLate`/`shouldOpenInstallAfterResult` 늦은 취소 · 진행 스냅샷 찢김 · 십진 위반 · `maskTokens` 이중 마스킹/짧은 값 누수 · 설정 묶음 제목·요약 TalkBack 중복) · 회귀 테스트 5141체크 PASS·문서 6개 언어 갱신)
