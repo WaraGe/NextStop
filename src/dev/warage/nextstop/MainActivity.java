@@ -182,6 +182,12 @@ public final class MainActivity extends Activity {
    */
   private String historyFilter = UpdateHistory.FILTER_ALL;
   /**
+   * v0.1.33: 받기 이력 필터 칩 상태(전체/성공/실패). update prefs {@code download_filter}에 저장해
+   * 회전·재시작에도 유지하고, [받기 이력 비우기]를 누를 때만 전체로 되돌린다. 기록이 0건인
+   * 렌더에서는 저장된 필터를 전체로 덮어쓰지 않는다.
+   */
+  private String downloadFilter = DownloadHistory.FILTER_ALL;
+  /**
    * v0.1.32: 확인 기록 접이식의 펼침 상태 키 — 공유 "ui" 저장소의 {@code open.update_history}
    * (AccordionPrefs 허용 목록 안). 회전·재시작에도 유지되고, 기록이 3건 미만이거나
    * [기록 비우기] 뒤에는 지운다.
@@ -318,11 +324,17 @@ public final class MainActivity extends Activity {
       historyExpanded = state.getBoolean("historyExpanded", false);
       lastUpdateAction = state.getString("lastUpdateAction", "check");
       historyFilter = UpdateHistory.normalizeFilter(state.getString("historyFilter", UpdateHistory.FILTER_ALL));
+      // v0.1.33: 받기 이력 필터도 재생성 전 상태에서 복원한다(없으면 저장된 prefs).
+      downloadFilter = DownloadHistory.normalizeFilter(
+          state.getString("downloadFilter", UpdateCenter.downloadFilter(this)));
       // v0.1.22: 입력 중이던 숫자 초안 복원 — 재생성 뒤에도 입력 글자·오류가 그대로 보인다.
       portDraft = draftFromState(state.getString("portDraft"), AlightSettings.MIN_PORT, AlightSettings.MAX_PORT, "");
       preStopsDraft = draftFromState(state.getString("preStopsDraft"), 1, 2, "정거장 전");
       preMinutesDraft = draftFromState(state.getString("preMinutesDraft"), 1, 30, "분");
       busPreDraft = draftFromState(state.getString("busPreDraft"), 1, 30, "분");
+    } else {
+      // v0.1.33: 첫 생성에서는 저장해 둔 받기 이력 필터를 읽는다(빈 기록이어도 지우지 않는다).
+      downloadFilter = UpdateCenter.downloadFilter(this);
     }
     lastDark = ThemePreference.dark(this);
     lastFontScale = getResources().getConfiguration().fontScale;
@@ -382,6 +394,7 @@ public final class MainActivity extends Activity {
     out.putString("quickQuery", quickQuery);
     out.putString("quickScope", quickScope);
     out.putString("historyFilter", historyFilter);
+    out.putString("downloadFilter", DownloadHistory.normalizeFilter(downloadFilter));
     out.putString("savedQuery", savedQuery);
     out.putInt("scrollY", currentScrollY());
     out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
@@ -4008,11 +4021,14 @@ public final class MainActivity extends Activity {
     tv.setSingleLine(false);
     tv.setMaxLines(2);
     tv.setEllipsize(TextUtils.TruncateAt.END);
+    // v0.1.33: TalkBack은 행 하나(제목 · 요약 · 펼침/접힘 설명)만 읽도록 자식 글자는 건너뛴다.
+    tv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, -2, 1f);
     tlp.setMargins(0, 0, dp(UiScale.ACCORDION_GAP_DP), 0);
     row.addView(tv, tlp);
     TextView sub = new TextView(this);
     sub.setText(subtitle);
+    sub.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     Views.cappedText(sub, this, UiScale.ACCORDION_SUBTITLE_SP, UiScale.BUTTON_MAX_FONT_SCALE);
     sub.setTextColor(ink(R.color.op_text_secondary));
     sub.setSingleLine(true);
@@ -4024,7 +4040,12 @@ public final class MainActivity extends Activity {
     chev.setImageTintList(ColorStateList.valueOf(ink(R.color.op_text_secondary)));
     chev.setRotation(expanded ? 180 : 0);
     chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(UiScale.ACCORDION_CHEVRON_DP), dp(UiScale.ACCORDION_CHEVRON_DP));
+    // v0.1.33 (사용자 지시 — 헤더 전체 탭): 셰브런은 자기 클릭·포커스를 갖지 않고 행 높이 전체를
+    // 채운다 — 화살표·화살표 아래 여백·제목·빈 공간 어디를 눌러도 행의 클릭 리스너가 토글한다.
+    chev.setClickable(false);
+    chev.setFocusable(false);
+    chev.setScaleType(ImageView.ScaleType.CENTER);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(UiScale.ACCORDION_CHEVRON_DP), LinearLayout.LayoutParams.MATCH_PARENT);
     clp.setMargins(dp(UiScale.ACCORDION_CHEVRON_GAP_DP), 0, 0, 0);
     row.addView(chev, clp);
     row.setContentDescription(title + " · " + subtitle + " · " + Lang.f(expanded ? "a11y_expanded" : "a11y_collapsed", title));
@@ -4234,6 +4255,15 @@ public final class MainActivity extends Activity {
       histText.append(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
     }
     r.updateHistory = histText.toString();
+    // v0.1.33: 최근 받기 기록 3건 — 다운로드 결과·시도 횟수·경과 ms·실패 분류를 진단 보고서 블록에 담는다.
+    List<DownloadHistory.Record> dlRecords = UpdateCenter.downloadHistory(this);
+    StringBuilder dlText = new StringBuilder();
+    for (DownloadHistory.Record rec : dlRecords) {
+      if (rec == null) continue;
+      if (dlText.length() > 0) dlText.append('\n');
+      dlText.append(DownloadHistory.line(rec, formatHistoryTime(rec.atMs)));
+    }
+    r.downloadHistory = dlText.toString();
     return DiagnosticLog.build(r);
   }
 
@@ -5563,6 +5593,39 @@ public final class MainActivity extends Activity {
       if (!installedFp.isEmpty()) Views.caption(card, "설치된 앱 서명 키 지문: " + installedFp);
     }
 
+    // v0.1.33: 받기 이력 (최근 3건) — 다운로드 결과(성공·취소·실패 · 시도 횟수 · 경과 ms · 실패 분류).
+    // 필터는 update prefs(download_filter)에 저장하고, 기록이 0건인 렌더에서는 저장된 필터를 덮어쓰지
+    // 않는다(비우기만 전체로 초기화). 기록이 있을 때만 칩·줄·[받기 이력 비우기]를 그린다.
+    final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
+    if (!dlHistory.isEmpty()) {
+      Views.caption(card, "받기 이력 (최근 " + dlHistory.size() + "건)");
+      String dlSummary = DownloadHistory.summaryLine(dlHistory);
+      if (!dlSummary.isEmpty()) Views.caption(card, dlSummary);
+      final String currentDlFilter = DownloadHistory.normalizeFilter(downloadFilter);
+      LinearLayout dlFilterRow = chipRow();
+      String[] dlFilters = {DownloadHistory.FILTER_ALL, DownloadHistory.FILTER_SUCCESS, DownloadHistory.FILTER_FAILURE};
+      for (String df : dlFilters) {
+        dlFilterRow.addView(choiceChip(DownloadHistory.chipLabel(df, dlHistory), df.equals(currentDlFilter), () -> {
+          if (df.equals(DownloadHistory.normalizeFilter(downloadFilter))) return;
+          downloadFilter = df;
+          UpdateCenter.setDownloadFilter(this, df);
+          render();
+        }));
+      }
+      LinearLayout.LayoutParams dflp = new LinearLayout.LayoutParams(-1, -2);
+      dflp.setMargins(0, dp(8), 0, dp(8));
+      card.addView(scrollRow(dlFilterRow), dflp);
+      List<DownloadHistory.Record> shownDownloads = DownloadHistory.filter(dlHistory, currentDlFilter);
+      if (shownDownloads.isEmpty()) Views.caption(card, DownloadHistory.emptyFilterText(currentDlFilter));
+      for (DownloadHistory.Record rec : shownDownloads) {
+        if (rec == null) continue;
+        Views.caption(card, "• " + DownloadHistory.line(rec, formatHistoryTime(rec.atMs)));
+      }
+      LinearLayout dlRow = Views.actions(card);
+      Button clearDownloads = Views.button(dlRow, "받기 이력 비우기", this::confirmClearDownloadHistory);
+      clearDownloads.setContentDescription("업데이트 받기 이력 " + dlHistory.size() + "건 비우기");
+    }
+
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
       // v0.1.22: 대기 APK의 버전·버전 코드·minSdk·크기를 함께 보여 준다(못 읽은 값은 ?).
@@ -5786,6 +5849,23 @@ public final class MainActivity extends Activity {
         }, null, false);
   }
 
+  /**
+   * v0.1.33: [받기 이력 비우기] — 저장된 다운로드 기록과 필터만 지우는 확인 창(기존 공용 다이얼로그,
+   * 새 다이얼로그 0개). 받아 둔 업데이트와 확인 기록은 그대로 남는다.
+   */
+  private void confirmClearDownloadHistory() {
+    final int count = UpdateCenter.downloadHistory(this).size();
+    if (count <= 0) return;
+    showGlassDialog("받기 이력을 비울까요?",
+        "최근 다운로드 기록 " + count + "건을 지웁니다. 받아 둔 업데이트는 그대로 남습니다.",
+        "비우기", "취소", () -> {
+          UpdateCenter.clearDownloadHistory(this);
+          downloadFilter = DownloadHistory.FILTER_ALL;
+          toast("받기 이력을 비웠습니다");
+          render();
+        }, null, false);
+  }
+
   /** v0.1.26: 확인 기록 3줄용 짧은 시각(MM-dd HH:mm) — 360dp·1.15×에서 줄을 길게 늘리지 않는다. */
   private String formatHistoryTime(long ms) {
     try {
@@ -5938,8 +6018,11 @@ public final class MainActivity extends Activity {
     updateBusyText = "업데이트 내려받는 중…";
     updateNotice = null;
     updateNoticeError = false;
-    render();
+    // v0.1.33 audit (PadCTS v1.3.14 패리티): 내려받기 비행을 먼저 시작하고 그다음에 그린다 —
+    // render()를 먼저 부르면 첫 렌더 시점에 isDownloadInFlight()가 아직 false라 [다운로드 취소]와
+    // 진행 막대가 다음 재렌더 전까지 보이지 않았다.
     UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult);
+    render();
   }
 
   /**
@@ -5947,13 +6030,29 @@ public final class MainActivity extends Activity {
    * {@link #handleUpdateDownloadResult}로 메인 스레드에 돌아오며, 취소는 실패가 아니라 중립 안내로 보여 준다.
    */
   private void onUpdateCancelClick() {
-    UpdateCenter.cancelDownload();
+    // v0.1.33 audit: 검증까지 끝나 결과를 넘기는 중이면 취소할 수 없다 — false를 받으면 이미 끝난
+    // 다운로드를 취소한 척하지 않고 안내만 보여 준다(성공 결과가 오면 설치 화면은 평소대로 열린다).
+    if (!UpdateCenter.cancelDownload()) {
+      updateNotice = "다운로드가 이미 끝나 취소하지 못했습니다 — 받아 둔 업데이트는 [업데이트 설치]에서 설치할 수 있습니다";
+      updateNoticeError = false;
+      render();
+    }
   }
 
   private void handleUpdateDownloadResult(boolean ok, String fileName, String sha, String reasonKey, String detail) {
     if (!alive()) return;
+    main.removeCallbacks(updateProgressTick);
     updateBusy = false;
     updateBusyText = "";
+    // v0.1.33 audit (PadCTS v1.3.14 패리티): 취소를 눌렀지만 이미 검증까지 끝난 성공이면 설치
+    // 화면을 자동으로 열지 않고 안내만 보여 준다(받아 둔 APK는 [업데이트 설치]로 남는다).
+    final boolean cancelTooLate = UpdateCenter.consumeCancelTooLate();
+    if (ok && !UpdateProgress.shouldOpenInstallAfterResult(true, cancelTooLate)) {
+      updateNotice = "다운로드가 이미 끝나 취소하지 못했습니다 — 받아 둔 업데이트는 [업데이트 설치]에서 설치할 수 있습니다";
+      updateNoticeError = false;
+      render();
+      return;
+    }
     if (!ok) {
       if ("update_sha_failed".equals(reasonKey)) {
         updateNotice = "SHA-256 검증 실패 — 설치하지 않았습니다";
@@ -6079,18 +6178,49 @@ public final class MainActivity extends Activity {
     bt.setContentDescription("업데이트 진행 상태 · " + text);
     busyRow.addView(bt, new LinearLayout.LayoutParams(-1, -2));
     // v0.1.11: 전체 크기를 알면 채워지는 막대, 모르면 미정(흐르는) 막대로 보여 준다.
+    // v0.1.33: 막대 상태는 UpdateProgress.barState(활성·총량 있음=퍼센트, 총량 미정=-1, 비활성·취소
+    // 중=-2)로 정하고, 결정적 막대는 Views.SliderTrack(단색 트랙 + 단색 채움, 그라데이션 0%)을 쓴다.
     ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     pb.setMax(100);
     pb.setIndeterminate(true);
     pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
     pb.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
     pb.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
+    int barState = UpdateProgress.BAR_INDETERMINATE;
+    if (UpdateCenter.isDownloadInFlight()) {
+      barState = UpdateCenter.downloadProgressSnapshot().barState();
+    }
+    // v0.1.33: 진행 막대는 장식용 보조 표시 — TalkBack은 바로 위 진행 줄(contentDescription)만 읽는다.
+    pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, dp(8));
     plp.setMargins(0, dp(8), 0, 0);
     busyRow.addView(pb, plp);
+    applyUpdateProgressBar(pb, barState);
     parent.addView(busyRow, new LinearLayout.LayoutParams(-1, -2));
     updateBusyView = bt;
     updateBusySpinner = pb;
+  }
+
+  /**
+   * v0.1.33: 진행 막대 한 개에 {@link UpdateProgress#barState} 값을 적용한다 — -2 숨김, -1 미정 흐름,
+   * 0..100 결정적 퍼센트(단색 SliderTrack, 그라데이션 0%). 전체 렌더 없이 200ms 틱에서 호출한다.
+   */
+  private void applyUpdateProgressBar(ProgressBar pb, int state) {
+    if (pb == null) return;
+    if (state == UpdateProgress.BAR_HIDDEN) {
+      pb.setVisibility(View.GONE);
+      return;
+    }
+    pb.setVisibility(View.VISIBLE);
+    if (state == UpdateProgress.BAR_INDETERMINATE) {
+      pb.setIndeterminate(true);
+      return;
+    }
+    pb.setIndeterminate(false);
+    if (!(pb.getProgressDrawable() instanceof Views.SliderTrack)) {
+      pb.setProgressDrawable(new Views.SliderTrack(this));
+    }
+    pb.setProgress(Math.max(0, Math.min(100, state)));
   }
 
   /** v0.1.11: 업데이트 확인·내려받기 중에는 200ms마다 진행 줄·막대만 가볍게 바꾼다(전체 render 없음). */
@@ -6104,18 +6234,17 @@ public final class MainActivity extends Activity {
     public void run() {
       if (!resumed || !alive() || !updateBusy) return;
       if (updateBusyView != null) {
-        if (UpdateCenter.isDownloadInFlight()) {
-          long total = UpdateCenter.downloadTotal();
-          boolean known = UpdateProgress.isDeterminate(total);
-          updateBusyView.setText(UpdateCenter.downloadProgressText());
-          if (updateBusySpinner != null) {
-            updateBusySpinner.setIndeterminate(!known);
-            if (known) updateBusySpinner.setProgress(UpdateProgress.percent(UpdateCenter.downloadDone(), total));
-            else updateBusySpinner.setIndeterminate(true);
-          }
+        // v0.1.33: 진행 상황을 한 번에 읽은 불변 스냅샷으로 문구·막대를 함께 갱신한다(찢어진
+        // 100% / 0% 표시 방지). 막대 상태는 UpdateProgress.barState 하나로 정한다.
+        UpdateCenter.DownloadProgress p = UpdateCenter.downloadProgressSnapshot();
+        if (p.active) {
+          updateBusyView.setText(UpdateCenter.downloadProgressText(p));
+          if (updateBusySpinner != null) applyUpdateProgressBar(updateBusySpinner, p.barState());
         } else {
           updateBusyView.setText(updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
-          if (updateBusySpinner != null) updateBusySpinner.setIndeterminate(true);
+          if (updateBusySpinner != null) {
+            applyUpdateProgressBar(updateBusySpinner, UpdateProgress.BAR_INDETERMINATE);
+          }
         }
         updateBusyView.setContentDescription("업데이트 진행 상태 · " + updateBusyView.getText());
       }

@@ -193,14 +193,24 @@ public final class UpdateHistory {
   /** GitHub 토큰(ghp_/gho_/ghu_/ghs_/ghr_/github_pat_) — 접두 뒤 토큰 전체를 가린다. */
   private static final Pattern GITHUB_TOKEN =
       Pattern.compile("(?i)\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}");
-  /** "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" 헤더 값. */
+  /**
+   * "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" 헤더 값.
+   * v0.1.33 (PadCTS v1.3.14 · PadFont v1.3.11 · PayCal v0.5.8 교차 패치): 값 전체를 한 값으로 소비한다 —
+   * 1글자 값({@code X-Api-Key: ab})도 가리고, GitHub 토큰 규칙이 먼저 만든 마스킹 꼬리
+   * ({@code ghp_***})나 이전 버전이 남긴 별표 뭉치({@code ******})를 통째로 소비해
+   * {@code Authorization: Bearer ghp_…}가 {@code Authorization: Bearer ***}가 된다(이전엔
+   * {@code Bearer ******}).
+   */
   private static final Pattern AUTH_HEADER =
       Pattern.compile(
           "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
-              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{4,}|\\*{3})");
-  /** 문장 어딘가의 "Bearer <token>"(이미 가린 "Bearer ***"는 그대로). */
+              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]+\\*{0,3}|\\*{3,})");
+  /**
+   * 문장 어딘가의 "Bearer <token>"(이미 가린 "Bearer ***"·마스킹 꼬리 "ghp_***"·옛 별표 뭉치
+   * "******"도 한 값으로 소비해 "Bearer ***"로 정규화한다).
+   */
   private static final Pattern BEARER =
-      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
+      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}\\*{0,3}|[A-Za-z0-9._~+/=-]*\\*{3,})");
   /** URL 안의 자격 증명: https://user:pass@host → https://***@host. */
   private static final Pattern URL_USERINFO =
       Pattern.compile("(?i)\\b(https?://)[^/\\s:@]+:[^/\\s@]+@");
@@ -257,13 +267,25 @@ public final class UpdateHistory {
     return sb.toString();
   }
 
+  /** 인증 헤더 이름 — AUTH_HEADER가 이미 값 전체(스킴 포함)를 가리므로 쿼리 규칙이 다시 가리지 않는다. */
+  private static boolean isAuthHeaderName(String name) {
+    if (name == null) return false;
+    String n = name.toLowerCase(Locale.ROOT);
+    return n.equals("authorization")
+        || n.equals("proxy-authorization")
+        || n.equals("x-api-key")
+        || n.equals("x-auth-token");
+  }
+
   private static String maskQueryParams(String s) {
     Matcher m = QUERY_PARAM.matcher(s);
     StringBuffer sb = new StringBuffer();
     boolean changed = false;
     while (m.find()) {
       String name = m.group(3);
-      if (sensitiveParamName(name)) {
+      // v0.1.33: authorization=token xyz처럼 AUTH_HEADER가 이미 "authorization=token ***"로 가린
+      // 값을 쿼리 규칙이 또 가리면 "authorization=*** ***"가 되던 것을 막는다(인증 헤더 이름 제외).
+      if (sensitiveParamName(name) && !isAuthHeaderName(name)) {
         m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + "=***"));
         changed = true;
       }

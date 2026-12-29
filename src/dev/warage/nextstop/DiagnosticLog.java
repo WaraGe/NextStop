@@ -55,6 +55,11 @@ public final class DiagnosticLog {
      * 넣지 않는다. 각 줄은 {@link #build}가 한 줄로 접고 민감 정보를 가린 뒤 최대 3줄까지만 적는다.
      */
     public String updateHistory = "";
+    /**
+     * v0.1.33: 최근 다운로드(받기) 기록(최신 3건)을 한 줄씩 개행으로 이은 글자. 빈 값이면 보고서에
+     * 넣지 않는다. 각 줄은 {@link #build}가 한 줄로 접고 민감 정보를 가린 뒤 최대 3줄까지만 적는다.
+     */
+    public String downloadHistory = "";
   }
 
   public static String build(Report r) {
@@ -99,6 +104,12 @@ public final class DiagnosticLog {
       sb.append("update history: ").append(history.size()).append(" entries\n");
       for (String line : history) sb.append("  - ").append(line).append('\n');
     }
+    // v0.1.33: 최근 받기 기록 3건 — 확인 기록과 같은 규칙(한 줄 접기·민감 정보 가림·최대 3줄).
+    List<String> downloads = downloadHistoryLines(x.downloadHistory);
+    if (!downloads.isEmpty()) {
+      sb.append("download history: ").append(downloads.size()).append(" entries\n");
+      for (String line : downloads) sb.append("  - ").append(line).append('\n');
+    }
     return sb.toString();
   }
 
@@ -110,6 +121,22 @@ public final class DiagnosticLog {
     String[] lines = raw.split("\n", -1);
     for (String ln : lines) {
       if (out.size() >= UpdateHistory.MAX_RECORDS) break;
+      if (ln == null) continue;
+      String cleaned = clean(ln);
+      if (cleaned.isEmpty()) continue;
+      out.add(text(cleaned));
+    }
+    return out;
+  }
+
+  /** v0.1.33: 진단 보고서에 넣을 받기 기록 줄 — 빈 줄을 건너뛰고 앞의 3줄만, 각 줄은 clean()으로
+   * ANSI/제어·FORMAT 문자를 걷어 낸 뒤 text()로 한 줄·마스킹·상한을 적용한다. */
+  static List<String> downloadHistoryLines(String raw) {
+    List<String> out = new ArrayList<>();
+    if (raw == null || raw.trim().isEmpty()) return out;
+    String[] lines = raw.split("\n", -1);
+    for (String ln : lines) {
+      if (out.size() >= DownloadHistory.MAX_RECORDS) break;
       if (ln == null) continue;
       String cleaned = clean(ln);
       if (cleaned.isEmpty()) continue;

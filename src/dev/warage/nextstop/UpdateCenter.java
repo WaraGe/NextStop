@@ -42,8 +42,12 @@ final class UpdateCenter {
   static final String KEY_LATEST_APK_SIZE = "latest_apk_size";
   static final String KEY_AVAILABLE = "available";
   static final String KEY_LAST_ERROR = "last_error";
-  /** v0.1.26: 최근 확인 결과 이력(최신 3건) — UpdateHistory가 만든 JSON 배열 문자열. */
+  /** v0.1.26: 최근 확인 결과 이력(최신 5건 — v0.1.31) — UpdateHistory가 만든 JSON 배열 문자열. */
   static final String KEY_CHECK_HISTORY = "check_history";
+  /** v0.1.33: 최근 다운로드 결과 이력(최신 3건) — DownloadHistory가 만든 JSON 배열 문자열. */
+  static final String KEY_DOWNLOAD_HISTORY = "download_history";
+  /** v0.1.33: 받기 이력 필터 칩(전체/성공/실패) — 기록이 0건인 렌더에서는 덮어쓰지 않는다. */
+  static final String KEY_DOWNLOAD_FILTER = "download_filter";
   /** Whether the last check succeeded: a failed check retries after FAILED_RETRY_MS, not a day. */
   static final String KEY_LAST_OK = "last_ok";
   /** [나중에] snoozes the automatic prompt for the same version for SNOOZE_MS (not forever). */
@@ -147,9 +151,12 @@ final class UpdateCenter {
   /**
    * v0.1.31: retry progress of the in-flight download — the retry about to start ("다시 시도 1/2")
    * and how many retries exist (tries - 1). 0 / 0 when not retrying.
+   * v0.1.33: {@link #dlAttempts} records how many tries the current download has made so far
+   * (1 + completed retries) for the download history record.
    */
   private static volatile int dlRetry;
   private static volatile int dlRetryMax;
+  private static volatile int dlAttempts;
   /** v0.1.31: the worker thread of the in-flight download, so [다운로드 취소] can interrupt it. */
   private static volatile Thread downloadWorker;
   /**
@@ -157,55 +164,134 @@ final class UpdateCenter {
    * tries) is remembered here and applied as a self-interrupt when the worker wakes up.
    */
   private static volatile boolean downloadCancelRequested;
+  /**
+   * v0.1.33 audit: [다운로드 취소]가 눌린 뒤에야 검증이 끝난 성공 결과가 도착한 경우 — 결과는
+   * 성공(받아 둔 APK 유지)이지만 화면은 설치 화면을 자동으로 열지 않고 "이미 끝나 취소하지
+   * 못했습니다" 안내를 보여 준다(한 번 읽고 지운다).
+   */
+  private static volatile boolean downloadCancelTooLate;
+  /**
+   * v0.1.33 audit: writers change the progress fields together and the UI reads them as one
+   * tuple — without this lock a 200ms tick could see the new done with the old total (or a cleared
+   * retry number with the new one) and paint a torn 100% / 0% bar.
+   */
+  private static final Object DL_LOCK = new Object();
+
+  /**
+   * v0.1.33: immutable snapshot of the in-flight download for one UI read (PadGuard v0.3.6 ·
+   * PadCTS v1.3.14 패리티). Every field is final — the screen never combines two reads.
+   */
+  static final class DownloadProgress {
+    final boolean active;
+    final boolean canceling;
+    final boolean verifying;
+    final long done;
+    final long total;
+    final int retry;
+    final int retryMax;
+    final int attempts;
+
+    DownloadProgress(
+        boolean active, boolean canceling, boolean verifying, long done, long total,
+        int retry, int retryMax, int attempts) {
+      this.active = active;
+      this.canceling = canceling;
+      this.verifying = verifying;
+      this.done = done;
+      this.total = total;
+      this.retry = retry;
+      this.retryMax = retryMax;
+      this.attempts = attempts;
+    }
+
+    /** 가로 진행 막대 상태 — {@link UpdateProgress#barState}. */
+    int barState() {
+      return UpdateProgress.barState(active, canceling, done, total);
+    }
+  }
+
+  /** v0.1.33: 지금 내려받기 진행 상황을 한 번에 읽은 불변 스냅샷. */
+  static DownloadProgress downloadProgressSnapshot() {
+    synchronized (DL_LOCK) {
+      return new DownloadProgress(
+          DOWNLOAD.isBusy(), downloadCancelRequested, dlVerifying, dlDone, dlTotal,
+          dlRetry, dlRetryMax, dlAttempts);
+    }
+  }
 
   static long downloadDone() {
-    return dlDone;
+    return downloadProgressSnapshot().done;
   }
 
   /** 전체 크기(바이트). 모르면 -1 — 화면은 퍼센트를 지어내지 않고 미정 막대로 보여 준다. */
   static long downloadTotal() {
-    return dlTotal;
+    return downloadProgressSnapshot().total;
   }
 
   /** 본문을 다 받고 .part의 크기·SHA-256·APK 검증 단계인지. */
   static boolean downloadVerifying() {
-    return dlVerifying;
+    return downloadProgressSnapshot().verifying;
   }
 
   /** v0.1.31: 지금 재시도 중인 번호(1..2), 재시도가 아니면 0. */
   static int downloadRetry() {
-    return dlRetry;
+    return downloadProgressSnapshot().retry;
   }
 
   /** v0.1.31: 재시도 최대 횟수(첫 시도를 뺀 2). */
   static int downloadRetryMax() {
-    return dlRetryMax;
+    return downloadProgressSnapshot().retryMax;
+  }
+
+  /** v0.1.33: [다운로드 취소]가 눌려 아직 내려받기가 진행 중인지(진행 막대·문구를 숨긴다). */
+  static boolean isDownloadCanceling() {
+    return DOWNLOAD.isBusy() && downloadCancelRequested;
+  }
+
+  /** v0.1.33: 취소를 눌렀지만 이미 검증까지 끝나 취소하지 못한 결과인지 — 한 번 읽고 지운다. */
+  static boolean consumeCancelTooLate() {
+    boolean v = downloadCancelTooLate;
+    downloadCancelTooLate = false;
+    return v;
   }
 
   /**
    * v0.1.31: [다운로드 취소] — 내려받기 작업 스레드를 인터럽트한다. 재시도 대기({\@code Thread.sleep})는
    * 즉시, 본문 읽기는 다음 청크마다 인터럽트를 확인해 거기서 끝난다. 실패한 시도의 {@code .part}는
    * 지워지고 기존 대기 APK는 그대로 남는다. 진행 중인 내려받기가 없으면 false.
+   * v0.1.33 audit (PadCTS v1.3.14 패리티): 검증까지 끝나 결과를 화면에 넘기는 중(DELIVERING)이면
+   * 더 이상 멈출 수 없으므로 false를 돌려준다 — 예전에는 true를 돌려놓고 성공 결과가 그대로 와
+   * 설치 화면을 열어 버렸다.
    */
   static boolean cancelDownload() {
     if (!DOWNLOAD.isBusy()) return false;
+    if (DOWNLOAD.isDelivering()) return false;
     downloadCancelRequested = true;
     Thread worker = downloadWorker;
     if (worker != null) worker.interrupt();
     return true;
   }
 
-  /** 내려받기 진행 문구: "내려받는 중 42% · 0.9 / 2.1 MB" 또는 미정이면 "내려받는 중 0.9 MB 수신 · 전체 크기 확인 중".
-   * v0.1.31: 재시도 중이면 앞에 "다시 시도 1/2 · "을 붙인다. */
-  static String downloadProgressText() {
-    if (dlVerifying) return "SHA-256 · APK 검증 중…";
-    long done = dlDone;
-    long total = dlTotal;
-    if (UpdateProgress.isDeterminate(total)) {
-      return UpdateProgress.withRetry(dlRetry, dlRetryMax, "내려받는 중 " + UpdateProgress.format(done, total));
+  /**
+   * 내려받기 진행 문구: {@code "내려받는 중 42% · 66.27 KB / 139.90 KB"}(십진 KB/MB) 또는 미정이면
+   * {@code "내려받는 중 662.68 KB 수신 · 전체 크기 확인 중"}. v0.1.31: 재시도 중이면 앞에
+   * {@code "다시 시도 1/2 · "}을 붙인다. v0.1.33: 취소 중이면 {@code "다운로드를 취소하는 중…"}을
+   * 먼저 보여 주고, 모든 판단은 한 번에 읽은 불변 스냅샷으로 한다.
+   */
+  static String downloadProgressText(DownloadProgress p) {
+    if (p == null) return "";
+    if (p.canceling) return "다운로드를 취소하는 중…";
+    if (p.verifying) return "SHA-256 · APK 검증 중…";
+    if (UpdateProgress.isDeterminate(p.total)) {
+      return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중 " + UpdateProgress.format(p.done, p.total));
     }
-    if (done <= 0L) return UpdateProgress.withRetry(dlRetry, dlRetryMax, "내려받는 중…");
-    return UpdateProgress.withRetry(dlRetry, dlRetryMax, "내려받는 중 " + UpdateProgress.unknown(done));
+    if (p.done <= 0L) return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중…");
+    return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중 " + UpdateProgress.unknown(p.done));
+  }
+
+  /** v0.1.33: 지금 스냅샷으로 만든 진행 문구(이전 호출부 호환). */
+  static String downloadProgressText() {
+    return downloadProgressText(downloadProgressSnapshot());
   }
 
   /**
@@ -505,6 +591,59 @@ final class UpdateCenter {
     }
   }
 
+  /** v0.1.33: 최근 다운로드 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
+  static List<DownloadHistory.Record> downloadHistory(Context c) {
+    return DownloadHistory.parse(safe(c).getString(KEY_DOWNLOAD_HISTORY, ""));
+  }
+
+  /**
+   * v0.1.33: [받기 이력 비우기] — 저장된 다운로드 기록과 그 필터만 지운다(받아 둔 업데이트·확인
+   * 기록은 그대로). 필터 키도 함께 지워 다음 기록이 전체 칩으로 시작하게 한다.
+   */
+  static void clearDownloadHistory(Context c) {
+    try {
+      prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).remove(KEY_DOWNLOAD_FILTER).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.33: 저장된 받기 이력 필터(전체/성공/실패) — 손상·타입 불일치는 전체. */
+  static String downloadFilter(Context c) {
+    try {
+      return DownloadHistory.normalizeFilter(
+          safe(c).getString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL));
+    } catch (RuntimeException e) {
+      return DownloadHistory.FILTER_ALL;
+    }
+  }
+
+  /** v0.1.33: 받기 이력 필터를 저장한다(회전·재시작에도 유지). 손상 prefs 예외는 무시. */
+  static void setDownloadFilter(Context c, String filter) {
+    try {
+      prefs(c).edit().putString(KEY_DOWNLOAD_FILTER, DownloadHistory.normalizeFilter(filter)).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.1.33: 다운로드 결과 한 건을 받기 이력에 기록한다. 손상된 prefs가 edit()에서 던져도 이미
+   * 끝난 다운로드의 결과 전달을 막지 않는다(자체 try/catch).
+   */
+  private static void appendDownloadRecord(
+      Context c, boolean ok, String reasonKey, String detail, String file, int attempts,
+      long elapsedMs, long atMs) {
+    try {
+      String result = DownloadHistory.resultFor(ok, reasonKey, detail);
+      String raw = safe(c).getString(KEY_DOWNLOAD_HISTORY, "");
+      String updated = DownloadHistory.append(
+          raw, result, atMs, ok ? file : "", detail == null ? "" : detail, attempts, elapsedMs);
+      if (!updated.isEmpty()) {
+        prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, updated).apply();
+      }
+    } catch (RuntimeException ignored) {
+    }
+  }
+
   /**
    * v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 / SmoothOS v0.4.5 cross-patch): update_notes_open /
    * update_sha_open 위생 — 새 버전이 없거나 바뀌면 지난 릴리스 노트 펼침 상태를, 대기 APK/SHA가
@@ -799,6 +938,7 @@ final class UpdateCenter {
       return;
     }
     downloadCancelRequested = false;
+    downloadCancelTooLate = false;
     try {
     NET.execute(
         new Runnable() {
@@ -806,7 +946,11 @@ final class UpdateCenter {
           public void run() {
             downloadWorker = Thread.currentThread();
             // v0.1.31 audit: a cancel tapped before this runnable started arrives as a self-interrupt.
-            if (downloadCancelRequested) Thread.currentThread().interrupt();
+            final boolean preCanceled = downloadCancelRequested;
+            if (preCanceled) Thread.currentThread().interrupt();
+            // v0.1.33: 다운로드 결과를 받기 이력에 남길 시작 시각·시도 횟수(재시도 포함).
+            final long startedAt = System.currentTimeMillis();
+            final int[] attempts = {preCanceled ? 0 : 1};
             // v1.1.6: the whole task is wrapped so EVERY exit path — including an unchecked
             // failure in asset selection, the SHA downloads or the store step — goes through
             // deliver() once. Before, a Throwable outside the inner try never called back and
@@ -818,11 +962,15 @@ final class UpdateCenter {
             String reasonKey = null;
             String detail = null;
             // v0.1.11: 새 내려받기마다 진행 상황을 0으로 되돌린다. v0.1.31: 재시도 표시도 되돌린다.
-            dlDone = 0L;
-            dlTotal = -1L;
-            dlVerifying = false;
-            dlRetry = 0;
-            dlRetryMax = 0;
+            // v0.1.33: 진행 필드는 DL_LOCK 안에서 함께 바꿔 화면이 한 번에 읽은 스냅샷이 찢어지지 않게 한다.
+            synchronized (DL_LOCK) {
+              dlDone = 0L;
+              dlTotal = -1L;
+              dlVerifying = false;
+              dlRetry = 0;
+              dlRetryMax = 0;
+              dlAttempts = preCanceled ? 0 : 1;
+            }
             try {
               final AppUpdater.Asset apk = AppUpdater.pickApkAsset(release, version);
               if (apk == null || apk.url.isEmpty()) {
@@ -862,21 +1010,30 @@ final class UpdateCenter {
                       new AppUpdater.ProgressListener() {
                         @Override
                         public void onProgress(long bytesRead, long total) {
-                          dlDone = bytesRead;
-                          dlTotal = total;
+                          synchronized (DL_LOCK) {
+                            dlDone = bytesRead;
+                            dlTotal = total;
+                          }
                         }
 
                         @Override
                         public void onVerifying() {
-                          dlVerifying = true;
+                          synchronized (DL_LOCK) {
+                            dlVerifying = true;
+                          }
                         }
 
                         @Override
                         public void onRetry(int retryNumber, int maxRetries) {
                           // v0.1.31: "다시 시도 1/2" — 진행 줄이 "다시 시도 1/2 · 내려받는 중…"로 바뀐다.
                           // max를 먼저 써서 화면이 중간 상태(1/0)를 읽지 않게 한다.
-                          dlRetryMax = maxRetries;
-                          dlRetry = retryNumber;
+                          // v0.1.33: 시도 횟수 = 이번 재시도 번호 + 1(받기 이력 기록용).
+                          synchronized (DL_LOCK) {
+                            dlRetryMax = maxRetries;
+                            dlRetry = retryNumber;
+                            dlAttempts = retryNumber + 1;
+                          }
+                          attempts[0] = retryNumber + 1;
                         }
                       });
                   // v0.1.32 audit (PadCTS v1.3.12 parity): a damaged prefs file throwing on edit()
@@ -904,9 +1061,20 @@ final class UpdateCenter {
                       : "update_download_failed";
               detail = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
             }
-            dlVerifying = false;
-            dlRetry = 0;
-            dlRetryMax = 0;
+            // v0.1.33: 다운로드 결과(성공·취소·실패 · 시도 횟수 · 경과 ms · 실패 분류)를 받기 이력에
+            // 남긴다. 결과를 화면에 넘기기 전에 기록해 콜백이 다시 그릴 때 이력이 이미 보인다.
+            // v0.1.33 audit: cancel tapped after the verification already finished — keep the
+            // verified success but tell the screen not to pop the install screen on its own.
+            if (ok && downloadCancelRequested) downloadCancelTooLate = true;
+            final long endedAt = System.currentTimeMillis();
+            final long elapsedMs = endedAt - startedAt;
+            synchronized (DL_LOCK) {
+              dlVerifying = false;
+              dlRetry = 0;
+              dlRetryMax = 0;
+              dlAttempts = 0;
+            }
+            appendDownloadRecord(app, ok, reasonKey, detail, outFile, attempts[0], elapsedMs, endedAt);
             // v0.1.31 audit: clear the interrupt flag a cancel left on this pooled single-thread
             // executor — otherwise the next download on the same thread would see it at once.
             downloadWorker = null;
@@ -922,6 +1090,7 @@ final class UpdateCenter {
       downloadWorker = null;
       downloadCancelRequested = false;
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      appendDownloadRecord(app, false, "update_download_failed", msg, null, 0, 0L, System.currentTimeMillis());
       deliver(cb, false, null, null, "update_download_failed", msg);
     }
   }

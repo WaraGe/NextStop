@@ -1120,7 +1120,12 @@ final class Views {
     String pref = "open." + key;
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
+    // v0.1.33 (사용자 지시 — 헤더 전체 탭): 헤더 행 전체가 하나의 터치 대상이다(최소 48dp,
+    // clickable·focusable, 리플, 펼침/접힘 TalkBack 설명). 제목·빈 공간·셰브런·셰브런 아래 여백
+    // 어디를 눌러도 펼쳐지고 접힌다.
     row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+    row.setClickable(true);
+    row.setFocusable(true);
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
@@ -1135,9 +1140,17 @@ final class Views {
     label.setSingleLine(false);
     label.setMaxLines(3);
     label.setEllipsize(TextUtils.TruncateAt.END);
+    // v0.1.33: TalkBack은 행 하나만 읽는다(제목과 행 설명 중복 낭독 방지).
+    label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
     ImageView chevron = icon(c, R.drawable.op_ic_expand_more, color(c, R.color.op_primary), 24);
-    row.addView(chevron);
+    // v0.1.33: 셰브런은 자기 클릭·포커스를 갖지 않는다 — 행 높이 전체(48dp)를 채워 화살표와 그
+    // 아래 여백도 같은 행 클릭으로 토글된다. 셰브런만 따로 도움말을 여는 경우는 없다.
+    chevron.setClickable(false);
+    chevron.setFocusable(false);
+    chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    chevron.setScaleType(ImageView.ScaleType.CENTER);
+    row.addView(chevron, new LinearLayout.LayoutParams(dp(c, 24), LinearLayout.LayoutParams.MATCH_PARENT));
     LinearLayout content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
     // v0.1.3: getAll() 스냅샷 + SafePrefs — 저장 타입이 어긋나도 ClassCastException 없이 기본값.

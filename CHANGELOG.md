@@ -1,5 +1,49 @@
 # NextStop — Changelog
 
+## v0.1.33 — 2026-12-29
+
+`versionCode 43` · `versionName 0.1.33` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (43번째 릴리스: 받기 이력(신규 `DownloadHistory` — 최근 3건 구조화 기록: 성공·취소·실패·저장 공간 부족·SHA · 시도 횟수 `attempts` · 경과 ms · 실패 분류 · 전체/성공/실패 필터 칩 `전체 3`/`성공 1`/`실패 2` · 요약 `최근 3건 중 성공 1건 (33%)` · `[받기 이력 비우기]` 확인 창 · `download_filter` prefs(빈 기록 렌더에서 덮어쓰지 않음) · `DiagnosticLog` `download history` 블록) + 가로 진행 막대(`UpdateProgress.barState` — 단색 `Views.SliderTrack`, 0% 그라데이션 · `BAR_HIDDEN`/`BAR_INDETERMINATE` · TalkBack 제외) + 십진 KB/MB 진행률(`UpdateProgress.size`/`format`, `1024²` MB 제거) + 불변 `DownloadProgress` 스냅샷(`DL_LOCK`) + 교차 패치(PadCTS v1.3.14 · PadFont v1.3.11 · PayCal v0.5.8 · SmoothOS v0.5.3: `maskTokens` `Authorization: Bearer ghp_…` 이중 마스킹 `Bearer ******` → `Bearer ***` 정규화·멱등 · `AUTH_HEADER` 1글자 헤더 값 가림 · 쿼리 규칙이 인증 헤더 이름 제외(`authorization=token xyz` → `authorization=token ***`) · 빈 기록 렌더 필터 보존) + 사용자 UI 지시(헤더 행 전체 탭 — `Views.disclosure`·`settingsGroupRow` 셰브런 `clickable=false`·`focusable=false`·`IMPORTANT_FOR_ACCESSIBILITY_NO`·`MATCH_PARENT` 로 행 전체(48/56dp) 토글, 자식 글자 TalkBack 제외; NextStop에 `?` 도움말 토글 없음 → 교체 대상 없음 근거 기록) + 5종 심층 감사(`startUpdateDownload` 다운로드 시작 전 `render()` 순서 → 취소 버튼·막대 첫 렌더 누락 · `cancelDownload` `isDelivering()` 거부 + `downloadCancelTooLate`/`shouldOpenInstallAfterResult` 늦은 취소 · 진행 스냅샷 찢김 · 십진 위반 · `maskTokens` 이중 마스킹/짧은 값 누수 · 설정 묶음 제목·요약 TalkBack 중복) · 회귀 테스트 5141체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 받기 이력 (`DownloadHistory` 신규 순수 Java · `UpdateCenter` · `DiagnosticLog` · `MainActivity`)
+1. **`DownloadHistory`**: `MAX_RECORDS = 3` · `MAX_RAW_CHARS = 6144` · `MAX_FILE_CHARS = 80` · `MAX_DETAIL_CHARS = 200` · `MAX_ATTEMPTS = 10` · `MAX_ELAPSED_MS = 600000L`, 결과 코드 `ok`/`canceled`/`space`/`sha`/`failed`, `resultFor(ok, reasonKey, detail)` · `resultLabel` · `reason`(HTTP 503 · 오프라인 · 시간 초과 · 저장 공간 부족 · SHA-256 검증 실패) · `cleanFile`/`cleanDetail`(ANSI/제어 제거 · 토큰 마스킹 · 서로게이트 안전 상한) · `cleanAttempts`/`cleanElapsed`/`elapsedText` · `line(rec, timeText)`(`성공 · 12-29 22:40 · 시도 1회 · 376 ms · NextStop-0.1.33.apk` / `취소 · … · 시도 1회 · 120 ms` / `실패 · … · 시도 3회 · 2,400 ms — HTTP 503`).
+2. **필터·요약·저장**: `FILTER_ALL`/`FILTER_SUCCESS`/`FILTER_FAILURE` · `normalizeFilter` · `filterLabel` · `filter` · `count` · `chipLabel`(`전체 3` · `성공 1` · `실패 2`) · `summaryLine` · `emptyFilterText` · `append`(최신 우선 3건 compact JSON, 잘못된 코드/시각 무시) · `parse`(비배열·상한 초과·타입 불일치·소수/음수 attempts·ms 거부, 옛 기록 허용, 최악 3건 왕복).
+3. **`UpdateCenter`**: `KEY_DOWNLOAD_HISTORY = "download_history"` · `KEY_DOWNLOAD_FILTER = "download_filter"` · `downloadHistory` · `clearDownloadHistory`(기록+필터) · `downloadFilter`/`setDownloadFilter`(SafePrefs·가드) · `appendDownloadRecord`(워커 정상·`Throwable`·거절 경로 모두, `deliver` 전에 기록, 시도 횟수는 `onRetry`의 `retryNumber + 1`).
+4. **`DiagnosticLog`·`MainActivity`**: `Report.downloadHistory` · `downloadHistoryLines`(최대 3줄 · `text()` 접기·마스킹·80자) → `download history: N entries` 블록. 카드 `받기 이력 (최근 N건)` · 요약 · 전체/성공/실패 칩 · `• …` 줄 · `[받기 이력 비우기]`(공용 `showGlassDialog` 확인 창 `받기 이력을 비울까요?`) · `downloadFilter` 인스턴스 상태+prefs 저장(빈 기록 렌더에서 `전체`로 덮어쓰지 않음).
+
+### 필수 구현 2 — 진행 막대 `barState` · 십진 KB/MB · 불변 스냅샷 · 늦은 취소 (`UpdateProgress` · `UpdateCenter` · `MainActivity`)
+1. **`UpdateProgress.barState(active, canceling, done, total)`** — 활성·총량 있음 → `percent()`(0..100), 총량 미정 → `BAR_INDETERMINATE = -1`, 비활성·취소 중 → `BAR_HIDDEN = -2`. `MainActivity.applyUpdateProgressBar`가 `GONE`/미정/결정적으로 적용하고 결정적 막대는 기존 `Views.SliderTrack`(단색 트랙·채움, 0% 그라데이션), 막대는 `IMPORTANT_FOR_ACCESSIBILITY_NO`.
+2. **십진 표기** — `UpdateProgress.size(bytes)`(`999 B` · `662.68 KB` · `1.40 MB` · `1.00 GB`), `format(done, total)` = `47% · 662.68 KB / 1.40 MB`, `unknown(done)` = `662.68 KB 수신 · 전체 크기 확인 중`; 이전 `1024 × 1024` 기반 `megabytes()` 삭제.
+3. **불변 스냅샷** — `UpdateCenter.DownloadProgress`(`active`·`canceling`·`verifying`·`done`·`total`·`retry`·`retryMax`·`attempts`, 모두 `final`, `barState()`) · `downloadProgressSnapshot()`(`DL_LOCK` 동기화) · 워커 진행/검증/재시도 기록도 같은 잠금 안 · `downloadProgressText(snapshot)`(취소 중이면 `다운로드를 취소하는 중…`).
+4. **늦은 취소·첫 렌더** — `cancelDownload()`가 `DOWNLOAD.isDelivering()`이면 `false`, `downloadCancelTooLate`·`consumeCancelTooLate()`·`UpdateProgress.shouldOpenInstallAfterResult(ok, cancelTooLate)`로 화면은 자동 설치를 멈추고 `다운로드가 이미 끝나 취소하지 못했습니다 — 받아 둔 업데이트는 [업데이트 설치]에서 설치할 수 있습니다` 안내; `startUpdateDownload`는 `downloadAndVerify`를 `render()`보다 먼저 호출; `handleUpdateDownloadResult`는 200ms 틱 중지.
+
+### 필수 구현 3 — 사용자 UI 지시: 헤더 행 전체 탭 · `?` 도움말 토글 없음 근거
+1. **헤더 행 전체 탭**: `Views.disclosure`·`settingsGroupRow` 헤더 행 `clickable`·`focusable`(48/56dp) 단일 `OnClickListener`; 셰브런 `op_ic_expand_more` `setClickable(false)`·`setFocusable(false)`·`IMPORTANT_FOR_ACCESSIBILITY_NO`·`MATCH_PARENT` 로 행 높이 전체를 채워 화살표·아래 여백·제목·빈 공간 어디를 눌러도 토글; 제목·요약 자식 글자는 TalkBack 제외.
+2. **`?` 도움말 토글 없음**: `MainActivity`·`Views`에 `setText("?")`·`op_ic_help.xml` 없음(v0.1.21 CHANGELOG에도 해당 없음 확인) → 맨 글자 `?` 교체 대상 없음, 정보 표시는 기존 선형 원형 `op_ic_info` 유지.
+
+### 교차 패치 (`PadCTS v1.3.14` · `PadFont v1.3.11` · `PayCal v0.5.8` · `SmoothOS v0.5.3`)
+1. **`UpdateHistory.maskTokens`**: `AUTH_HEADER`가 마스킹 꼬리(`ghp_***`)·별표 뭉치(`******`)를 한 값으로 소비 → `Authorization: Bearer ghp_…` = **`Authorization: Bearer ***`**(이전 `Bearer ******`, 멱등), 값 최소 1자 → `X-Api-Key: ab` = `X-Api-Key: ***`, `BEARER`도 `Bearer ghp_***`·`Bearer ******` 정규화, `isAuthHeaderName`으로 쿼리 규칙 중복 가림 방지(`authorization=token xyz` → `authorization=token ***`).
+2. **빈 기록 렌더 필터 보존**: 받기 이력 필터를 prefs에서 읽고, 기록이 0건인 렌더는 저장된 필터를 덮어쓰지 않음(비우기만 초기화).
+
+### 5종 심층 감사 (`reference-skills/README.md`)에서 재현·수정한 결함
+1. **다운로드 시작 직후 취소 버튼·막대 누락** (`startUpdateDownload` `render()` 순서) → `downloadAndVerify` 뒤 `render()`.
+2. **검증 뒤 취소가 설치 화면을 열음** (`cancelDownload`/`isDelivering`/`downloadCancelTooLate`/`shouldOpenInstallAfterResult`) → 자동 설치 중단·안내.
+3. **진행 스냅샷 찢김** → `DL_LOCK` + 불변 `DownloadProgress`.
+4. **십진 규칙 위반 진행률** (`1024²` MB) → 십진 `size`/`format`.
+5. **`maskTokens` 이중 마스킹·짧은 헤더 값 누수** → 정규화·1자·쿼리 제외.
+6. **TalkBack 중복 낭독**(설정 묶음 제목·요약·셰브런) → 자식 접근성 제외.
+
+### 검증
+- `sh tests/run-tests.sh`: **5141 체크** 통과 (v0.1.32 5046 + v0.1.33 95체크: `v0133Features` · `v0133Audit` · `v0133Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 43` · `versionName 0.1.33` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.33.apk` 670,875 bytes (670.88 KB · 0.67 MB) · SHA-256 `d64f20b044763d25dd518864a3e4af3db4bb1aa045878a31a3eed1f5840ecdad`.
+- 라이브 `AppUpdater.fetchLatest()`·실제 302 `Location` 통과·`downloadVerified` 실다운로드 결과는 `docs/releases/v0.1.33.md` 검증 절에 기록.
+
+### v0.1.34 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 받기 이력 칩·`[받기 이력 비우기]`·진행 막대·설정 아코디언 헤더 전체 탭을 실기기에서 확인합니다.
+3. **받기 이력 상세 보기 + 다음 행동**: 실패 줄을 누르면 토큰 가린 전체 사유와 경과 시간을 다이얼로그로 보여 주고 `[다시 받기]`를 붙입니다.
+
 ## v0.1.32 — 2026-12-29
 
 `versionCode 42` · `versionName 0.1.32` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (42번째 릴리스: 확인 기록 접기/펼치기(`MIN_COLLAPSE_RECORDS = 3` · `collapsible` · `visibleRecords` · `toggleLabel` `자세히 보기`/`접기` · `toggleA11y`, 접힘 = 최신 1건) + 실패 줄 탭 상세 다이얼로그(`Record.detail` 최대 `MAX_DETAIL_CHARS = 400` · `sanitizeDetail` · `detailTitle` · `detailMessage` · `detailA11y` · 기존 `showGlassDialog` + `[복사]`) + `AccordionPrefs`(ui prefs `open.update_history` 허용 목록 · `staleKeys` · `bool`, `onCreate` 고아 정리, 3건 미만·기록 비우기 시 삭제) + 교차 패치(PadCTS v1.3.12 · PayCal v0.5.7 · SmoothOS v0.5.2: `[진단 공유]` `EXTRA_SUBJECT` `NextStop v0.1.32 진단` · `diagShareBody` 머리말 `필터 선택: … · 요약: …` · `filterStateLine` · `shareFallbackMessage` `공유 앱이 없어 복사했습니다` · `storeVerifiedApk`/`.part` 캐시 디렉터리 심링크 거부 · 일반 파일만 `deletePart` · `cleanupAfterVerified` 공유로 무관한 `*.part` 보존 · `Error` 시에도 `.part` 미잔존 · 검증된 다운로드 뒤 pending prefs 쓰기 `try/catch (RuntimeException)` 분리) + 5종 심층 감사(손상 prefs `getAll()` 무가드 6곳 · `isSymlink` fail-open · pending prefs 예외로 성공 다운로드가 실패로 뒤집힘 · `storeVerifiedApk` 맨 `tmp.delete()`와 중복 정리 루프 · 지역 변수 `historyExpanded` 필드 가림) · 회귀 테스트 5046체크 PASS·문서 6개 언어 갱신)
