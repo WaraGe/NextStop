@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.21";
+  public static final String VERSION = "0.1.22";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -1311,6 +1311,77 @@ public final class AppUpdater {
       out = out.substring(0, cut).trim() + "…";
     }
     return out;
+  }
+
+  /**
+   * v0.1.22 (cross-patch PadCTS v1.3.0): compact one-line form of {@link #summarizeBody} for the
+   * update card — the cleaned lines are joined with " · " and the result is capped at
+   * {@code maxChars} (surrogate-safe, never a doubled ellipsis). Empty input returns "".
+   */
+  public static String summarizeLine(String body, int maxChars) {
+    String s = summarizeBody(body, maxChars);
+    if (s.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder();
+    for (String raw : s.split("\n")) {
+      String line = raw.trim();
+      if (line.isEmpty()) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(line);
+    }
+    String out = sb.toString();
+    if (maxChars > 0 && out.length() > maxChars) {
+      int end = Math.max(0, maxChars - 1);
+      if (end > 0 && Character.isHighSurrogate(out.charAt(end - 1))) end--;
+      out = out.substring(0, end).trim();
+      if (!out.endsWith("\u2026")) out = out + "\u2026";
+    }
+    return out;
+  }
+
+  /**
+   * v0.1.22 (cross-patch PadCTS v1.3.0): decimal size label using only KB/MB/GB/TB
+   * (1,000 B = 1 KB, 1,000,000 B = 1 MB). Negative input returns "". Never emits binary units.
+   */
+  public static String formatBytes(long bytes) {
+    if (bytes < 0L) return "";
+    if (bytes < 1000L) return bytes + " B";
+    double v = bytes / 1000.0;
+    String unit = "KB";
+    if (v >= 1000.0) {
+      v /= 1000.0;
+      unit = "MB";
+    }
+    if (v >= 1000.0) {
+      v /= 1000.0;
+      unit = "GB";
+    }
+    if (v >= 1000.0) {
+      v /= 1000.0;
+      unit = "TB";
+    }
+    return String.format(Locale.ROOT, "%.2f %s", v, unit);
+  }
+
+  /**
+   * v0.1.22: APK asset size (bytes) of a release — the exact NextStop-<version>.apk asset first,
+   * otherwise 0 when no valid APK asset with a positive size exists.
+   */
+  public static long apkAssetSize(ReleaseInfo release, String version) {
+    Asset apk = pickApkAsset(release, version);
+    if (apk == null || apk.size <= 0L) return 0L;
+    return apk.size;
+  }
+
+  /**
+   * v0.1.22 (cross-patch PadCTS v1.3.0): pending APK metadata line for the update card —
+   * {@code 대기 APK: v0.1.22 · 버전 코드 32 · minSdk 28 · 0.63 MB}. Unknown fields show {@code ?}.
+   */
+  public static String pendingMetaLine(String versionName, long versionCode, int minSdk, long sizeBytes) {
+    String v = versionName == null || versionName.trim().isEmpty() ? "?" : "v" + versionName.trim();
+    String code = versionCode > 0L ? String.valueOf(versionCode) : "?";
+    String sdk = minSdk > 0 ? String.valueOf(minSdk) : "?";
+    String size = sizeBytes > 0L ? formatBytes(sizeBytes) : "?";
+    return "대기 APK: " + v + " · 버전 코드 " + code + " · minSdk " + sdk + " · " + size;
   }
 
   /** v0.1.12: '---' · '***' · '___' · '|---|---|' 처럼 마크다운 가로줄·표 구분선만 있는 줄인지. */

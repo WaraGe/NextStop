@@ -6,7 +6,9 @@
 
 釜山・梁山での乗り過ごしを防ぎます。降車時刻が近づくと、動画を一時停止し、振動とポップアップでお知らせします。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.21 リリースノート](docs/releases/v0.1.21.md) · [v0.1.20 リリースノート](docs/releases/v0.1.20.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.22 リリースノート](docs/releases/v0.1.22.md) · [v0.1.21 リリースノート](docs/releases/v0.1.21.md) · [v0.1.20 リリースノート](docs/releases/v0.1.20.md)
+
+**v0.1.22** は、下車通知の [再乗車] と最近の下車履歴の [再乗車] が前回の ±分補正をプリセットとして引き継ぎ、★お気に入り2区間を連結して1区間目が終わると「乗換待ち」で次の路線・方面・目的地を大きく表示し、[乗車確認] を押してから2つ目のタイマーを開始します（待ち時間は実測平均に含めません · `TransferLink` · `RideRestart`）。数値入力欄の下書きは再描画・再生成後も文字とエラーを保持し（`NumericInput.Draft`）、更新カードにリリースノート要約・APKサイズ（MB）・待機APKのメタ情報を表示します。
 
 **v0.1.21** は事前通知・乗換駅・下車通知すべてに乗車中の通知アクション（[+5分延長] · [到着完了] · [一時停止/再開]、下車通知には [確認] · [再乗車]）を付け、未確認時の追加バイブ1回（既定オフ · 10/20/30秒）、音声案内の速度（0.8×/1.0×/1.3×）・短く読む・通知種類別トグルを追加しました。すべての数値入力欄をホイールピッカー選択・−/+ 1ステップ・数字キーパッド直接入力に統一し、範囲外の入力は `잘못된 값입니다 (허용 범위: …)` で即座に拒否します（`Views.numberBox` · `NumericInput` · `AlertFollowUp`）。
 
@@ -42,7 +44,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4404 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4469 チェック）
 ```
 
 </div>
@@ -75,7 +77,7 @@ GPL-3.0-only。`LICENSE` と `THIRD_PARTY_NOTICES.md` を参照してくださ�
 <details>
 <summary>関連リンク</summary>
 
-[v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

@@ -1,5 +1,43 @@
 # NextStop — Changelog
 
+## v0.1.22 — 2026-12-29
+
+`versionCode 32` · `versionName 0.1.22` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (32번째 릴리스: [다시 타기] 지연 보정 프리셋 + 최근 하차 기록에서 [다시 타기] · 환승 두 구간 이어 타기('환승 대기' + [탑승 확인], 대기 시간은 실측 평균에 미포함) · 교차 패치(PadCTS v1.3.0 · PayCal v0.4.5: `NumericInput.Draft` 입력 초안 보존 · 업데이트 카드의 릴리스 노트 요약·APK 크기(MB)·대기 APK 메타) · 5종 감사)
+
+### 필수 구현 1 — [다시 타기] 지연 보정 프리셋 + 최근 하차 기록에서 다시 타기 (`RideRestart` · `NextStopService` · `MainActivity`)
+1. **지난 탑승의 ±분 보정값을 이어 시작**: 탑승을 시작할 때마다 마지막 탑승의 구간(`last_trip_line_id`·`last_trip_from`·`last_trip_to`)과 보정값(`last_trip_adjust_min`)을 저장하고, 탑승 중 보정(`±분` 칩 · 알림 `[+5분 연장]`)이 적용될 때마다 `updateLastTripAdjust()`가 누적 보정을 갱신합니다. 하차 알림 `[다시 타기]`는 저장된 보정값을 프리셋으로 적용해 시작합니다(`RideRestart.normalizeAdjust` ±60 · `adjustMinutesFromMs` · `clampPresetForTrip` — 음수 프리셋은 남는 시간이 최소 1분 이상).
+2. **최근 하차 기록 카드의 `[다시 타기]`**: 지하철 구간 기록(`RideRestart.restarteable`)마다 `[다시 타기]` 버튼을 두고, `RideRestart.fromHistory`가 같은 구간·지금 미리 알림 설정으로 시작 계획을 만듭니다. 보정 프리셋은 **저장된 마지막 탑승과 같은 구간일 때만** 이어 쓰고, 다른 구간이면 보정 없이 시작합니다(`RideRestart.presetFor` · `sameSegment`). 시작 토스트는 `다시 타기 — 지난 보정 +5분을 이어서 시작` / `다시 타기 — 보정 없이 시작`입니다.
+
+### 필수 구현 2 — 환승 두 구간 이어 타기 (`TransferLink`, 이슈 #1 2차 검수)
+1. **즐겨찾기 두 구간 연결**: ★즐겨찾기 행에 `↪ 환승 연결`을 두고(새 다이얼로그 없이 인라인 후보), 첫 구간의 하차역에서 출발하는 다른 ★즐겨찾기 구간을 고르면 `transfer_link`에 6필드(`line1|from1|to1|line2|from2|to2` 퍼센트 인코딩)로 저장합니다(`TransferLink.encode`·`decode`·`of`·`secondCandidates`·`forFirst`). 두 번째 구간의 승차역은 첫 구간의 하차역과 같아야 하며, 깨진 값·줄바꿈·512자 초과·없는 역은 거절합니다.
+2. **'환승 대기' 상태와 `[탑승 확인]`**: 첫 구간이 끝나면(`ALIGHT` 또는 `[도착 완료]`) 서비스는 두 번째 타이머를 시작하지 않고 `transferWait`에 다음 구간을 담아 둡니다. 화면 히어로 카드가 다음 **노선 · 방향(종착역 방면) · 목적지**를 40sp로 크게 보여 주고(`TransferLink.waitingOverline`·`waitingHero`·`waitingDetail`·`directionText`), `[탑승 확인]`을 누를 때에만 `boardTransferInternal()`이 두 번째 타이머를 시작합니다. 상시 알림과 하차 알림에도 `[탑승 확인]`(`ACTION_TRANSFER_BOARD`, requestCode 67) · `[환승 취소]`(`ACTION_TRANSFER_CANCEL`, 68) 액션을 불변 PendingIntent로 붙입니다.
+3. **대기 시간은 실측 평균에 미포함**: 두 번째 탑승의 `beginRide` 시작 시각은 `[탑승 확인]`을 누른 순간(`startedAt = System.currentTimeMillis()`)이라, 첫 구간 이후 기다린 시간은 두 번째 구간의 소요 시간·실측 평균에 들어가지 않습니다. 환승역 알림(1정거장 전)만 울린 시점에는 두 번째 타이머가 시작되지 않고, 첫 구간의 알림도 재발하지 않습니다.
+
+### 필수 구현 3 — 교차 패치 (PadCTS v1.3.0 · PayCal v0.4.5)
+1. **`NumericInput.Draft` 입력 초안 보존**: 숫자 칸에 입력 중인 글자(빈 칸·범위 밖 값 포함)와 인라인 오류를 초안으로 보관해 `onPause` · 다시 그리기(`render`) · 재생성(`recreate`, 테마 전환) · `onSaveInstanceState`/`onCreate` 뒤에도 그대로 복원합니다(`NumericInput.Draft.of`·`dirty`·`canonical`·`draftText` · `Views.NumberBox` 초안 생성자·`setOnDraftChanged`·`draft()`·`applyDraft`). `MainActivity`의 숫자 입력 4곳(미리 알림 정거장 수 · N분 전 · 정거장 수 미상 노선의 미리 알림 분 · 서버 포트)이 초안을 보관하고, 유효한 값으로 저장하면 지웁니다.
+2. **업데이트 카드 — 릴리스 노트 요약 · APK 크기(MB) · 대기 APK 메타**: `AppUpdater.summarizeLine`(정제한 줄을 ` · `로 합친 200자 요약) · `AppUpdater.formatBytes`(십진 `1,000 B = 1 KB`, `1,000,000 B = 1 MB`, KB/MB/GB/TB만) · `AppUpdater.apkAssetSize` · `AppUpdater.pendingMetaLine`을 추가하고, 확인 성공 시 `latest_apk_size`를 저장해 `릴리스 노트 요약: …` · `APK 크기: 634.01 KB`를 표시합니다. 받아 둔 APK는 `getPackageArchiveInfo`로 읽은 `대기 APK: v0.1.22 · 버전 코드 32 · minSdk 28 · 0.63 MB` 형식으로 보여 줍니다(못 읽은 값은 `?`).
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+1. **ponytail**: 공유 규칙을 순수 Java `RideRestart` · `TransferLink` · `NumericInput.Draft`에 모으고 기존 컴포넌트(`Views.heroNumber`·`primaryButton`·`dangerButton`·`NumberBox`·`showGlassDialog`)만 재사용했습니다(새 다이얼로그 0).
+2. **security-audit-skill**: 새 리시버·권한 0, 알림 액션은 모두 명시적 앱 전용 서비스 Intent + `FLAG_IMMUTABLE`(requestCode 67·68), 오래된 알림의 늦은 탭은 `trip != null`·`transferWait == null`로 무시. `TransferLink.decode`가 줄바꿈을 자르기 전에 거부하고 512자 상한을 둡니다.
+3. **impeccable · taste-skill**: 환승 대기는 기존 히어로 카드 문법(오버라인 → 40sp 제목 → 구분선 → 핵심 버튼 하나 + 취소) 그대로, 그라데이션·장식 타일 없음.
+4. **ECC**: `v0122Features`·`v0122Audit`·`v0122Release` 회귀 테스트 · `docs/SOURCES.md §37` · `docs/BENCHMARK.md §33` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **음수 보정 프리셋이 새 탑승을 즉시 도착으로 만들 수 있음** — `startTripInternal`이 프리셋을 그대로 적용하면 짧은 구간에서 남는 시간이 0이 되어 첫 틱에 `ALIGHT`가 났습니다 → `RideRestart.clampPresetForTrip`(남는 시간 ≥ 1분) 적용.
+2. **정거장 수 상한 누락** — `startTrip`의 `Math.max(0, stops)`는 상한이 없고 `startTripInternal`도 Intent 값을 그대로 받았으며 `restartLastTripInternal`은 저장값(최대 2,147,483,647)을 그대로 썼습니다 → `startTrip`·`startTripInternal` 0~600, 재시작도 0~600으로 제한.
+3. **저장된 마지막 탑승 라벨 무정제** — `restartLastTripInternal`이 `settings`의 문자열을 그대로 탑승 제목·알림에 썼습니다 → `RideBook.sanitizeHistoryText(rawLabel, 60)`.
+4. **`TransferLink.decode`의 앞뒤 줄바꿈 허용** — `trim()`이 끝 줄바꿈을 지워 한 줄 규칙을 우회할 수 있었습니다 → 자르기 전에 `\n`/`\r` 거부 + 512자 상한.
+5. **입력 초안 원문 무정제** — 제어 문자·과도한 길이가 그대로 EditText에 들어갈 수 있었습니다 → `NumericInput.draftText`(제어 문자 제거 · 18자 상한).
+6. **환승 대기 중 서비스 종료** — `shouldStay()`에 `transferWait != null`이 빠지면 대기 중 서비스가 내려가 상태가 사라집니다 → 포함. 대기 중 새 탑승·취소·`onDestroy`마다 `transferWait`·`pendingNext`를 비웁니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4469 체크** 통과 (v0.1.21 4404 + v0.1.22 `v0122Features`·`v0122Audit`·`v0122Release`).
+- `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 32, versionName 0.1.22, 권한 8개).
+- APK `NextStop-0.1.22.apk` (634,011 bytes = 0.63 MB · SHA-256 `1ce640c91cc25fdf6540e1e4ded88f0c3822428e59b293d1d2c99da61d8c9bf7`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 환승 대기 카드·알림 `[탑승 확인]` 탭 전달, [다시 타기] 프리셋 재시작, 입력 초안 복원, 업데이트 카드 표시, 대기 APK 메타 읽기, 인앱 업데이트 설치.
+- v0.1.23 후보는 [docs/releases/v0.1.22.md](docs/releases/v0.1.22.md) 참고(실시간 열차 도착 API · 실기기 검증 · 환승 연결 여러 쌍·3구간·대기 시간 표시).
+
 ## v0.1.21 — 2026-12-29
 
 `versionCode 31` · `versionName 0.1.21` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (31번째 릴리스: 알림 종류별 액션 확장([+5분 연장]·[도착 완료]·[일시정지/재개], 하차 알림 [확인]·[다시 타기]) · 미확인 시 한 번 더 진동(기본 꺼짐·10/20/30초·1회) · 음성 안내 세부(속도 0.8×/1.0×/1.3×·짧게 읽기·알림 종류별 토글) · 모든 숫자 입력칸 통일(`Views.numberBox`: −/+ 1단위 스텝 · 숫자 직접 입력 · 휠 피커 · "잘못된 값입니다 (허용 범위: …)" 즉시 오류, 조용한 클램프 없음) · 교차 감사(AppUpdater 리다이렉트·html_url 검증·릴리스 본문 정제 · 크리스탈 유리 alpha 배율 · 가로모드 상단 바 정렬 · 큰 글꼴 줄바꿈))

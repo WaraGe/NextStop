@@ -326,9 +326,14 @@ final class AlightRunner {
         .setPriority(Notification.PRIORITY_HIGH)
         .setVisibility(Notification.VISIBILITY_PUBLIC);
     // v0.1.21: 하차 알림에서 바로 [확인](한 번 더 진동 취소) · [다시 타기](마지막 구간 재시작).
+    // v0.1.22: 첫 구간이 끝나 환승 대기로 넘어간 경우에는 [탑승 확인]으로 두 번째 타이머를 시작한다.
     // 새 권한·새 리시버 없이 앱 전용 서비스로 가는 불변 PendingIntent만 쓴다.
     b.addAction(NextStopService.tripActionFor(ctx, "확인", 65, NextStopService.ACTION_ALERT_ACK, 0));
-    if (NextStopService.hasLastTrip(ctx)) {
+    if (NextStopService.transferWaiting()) {
+      b.addAction(
+          NextStopService.tripActionFor(
+              ctx, TransferLink.BOARD_LABEL, 67, NextStopService.ACTION_TRANSFER_BOARD, 0));
+    } else if (NextStopService.hasLastTrip(ctx)) {
       b.addAction(NextStopService.tripActionFor(ctx, "다시 타기", 66, NextStopService.ACTION_TRIP_AGAIN, 0));
     }
     if (Build.VERSION.SDK_INT < 26) b.setDefaults(sound ? Notification.DEFAULT_SOUND : 0);

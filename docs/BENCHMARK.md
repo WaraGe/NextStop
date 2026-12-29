@@ -306,3 +306,11 @@
 - **반영 4 — 모든 숫자 입력칸 통일 (`NumericInput` · `Views.numberBox`)**: 미리 알림 정거장 수(1~2) · N분 전(1~30분, 2곳) · 버스 예상 소요 시간(1~600분) · 서버 포트(1024~65535) 5곳을 ① [선택] 휠 피커 ② [−]/[+] 1단위 스텝 ③ 숫자 직접 입력(키패드, 편집 차단 없음)으로 통일하고, 범위 밖·비숫자·빈 칸은 `잘못된 값입니다 (허용 범위: …)` 인라인 오류 + 토스트로 적용을 거절한다(조용한 클램프 없음). Android NumberPicker 내부 EditText는 조용한 클램프 때문에 포커스만 차단.
 - **교차 패치 감사**: AppUpdater `isAllowedCheckUrl`/`isAllowedTagLocation`/수동 5홉 리다이렉트/`html_url` 검증/`summarizeBody`의 `DiagnosticLog.clean` 정제, `UiSpec.scaleAlpha`(LiquidGlassDrawable alpha 배율 유지), `DiagnosticLog.clean`, `NarrowLayout.contentLeftDp` + `Views.clamped` 가로모드 topBar 정렬, 큰 글꼴 3줄 줄바꿈.
 - **v0.1.22 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터 키 입력 시) ② 환승 두 구간 이어 타기(이슈 #1 2차 검수) ③ [다시 타기]에 지연 보정 프리셋·최근 하차 기록에서 다시 타기.
+
+## 33. v0.1.22 [다시 타기] 지연 보정 프리셋·최근 기록 재시작·환승 두 구간 이어 타기(환승 대기)·입력 초안·업데이트 카드 메타 (2026-12-29)
+
+- **반영 1 — [다시 타기] 지연 보정 프리셋 + 최근 하차 기록 재시작 (`RideRestart` · `NextStopService` · `MainActivity`)**: 마지막 탑승의 구간·±분 보정을 저장해 하차 알림 [다시 타기]와 최근 하차 기록 카드의 [다시 타기]가 같은 구간일 때 지난 보정값을 프리셋으로 이어 시작한다(`+5분`·`−2분`, 음수 프리셋은 남는 시간 ≥ 1분). 다른 구간이면 보정 없이 시작한다. 벤치마크: Walker(뚜벅이)·Transit의 "I'm on board/get off" 보정 UX, v0.1.21 후보 ③.
+- **반영 2 — 환승 두 구간 이어 타기 (`TransferLink`, 이슈 #1 2차 검수)**: ★즐겨찾기 두 구간을 연결(첫 구간의 하차역 = 두 번째 구간의 승차역)해, 첫 구간이 끝나면 '환승 대기' 히어로 카드로 다음 노선·방향(종착역 방면)·목적지를 크게 보여 주고 사용자가 [탑승 확인]을 눌러야 두 번째 타이머를 시작한다. 대기 시간은 두 번째 구간의 시작 시각([탑승 확인] 순간)에 들어가지 않아 실측 평균에 섞이지 않는다. 상시·하차 알림에 [탑승 확인](67)·[환승 취소](68)를 붙인다. 벤치마크: Moovit Live Directions 단계별 안내("advance to the next step by pressing done"), Transit GO("GO is not supported on multimodal trips" — 승차·하차·대기 상태는 구분하지만 환승 여정은 단계별 진행 미지원).
+- **반영 3 — 교차 패치 (PadCTS v1.3.0 · PayCal v0.4.5)**: 숫자 입력 초안(`NumericInput.Draft` — onPause·다시 그리기·재생성·언어 전환 뒤 글자와 인라인 오류 복원) 4곳, 업데이트 카드의 릴리스 노트 요약(`summarizeLine`)·APK 크기(십진 MB, `formatBytes`)·대기 APK 메타(`pendingMeta`/`pendingMetaLine`) 표시.
+- **5종 감사**: 부정 프리셋 즉시 도착 · 정거장 수/라벨 상한 누락 · `TransferLink.decode` 줄바꿈 우회 · 초안 무정제 · `shouldStay` 환승 대기 누락을 수정했다.
+- **v0.1.23 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터 키) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 환승 연결 여러 쌍·3구간·대기 경과 시간 표시.

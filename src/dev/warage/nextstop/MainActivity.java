@@ -116,6 +116,14 @@ public final class MainActivity extends Activity {
   private EditText triggerLabelEdit;
   private EditText preMinutesEdit;
   private String triggerLabel = "하차 지점";
+  // v0.1.22 (교차 패치 PadCTS v1.3.0): 숫자 입력 초안 — onPause · 재생성(recreate) · 다시 그리기 뒤에도
+  // 입력 중 글자와 인라인 오류를 복원한다. 유효한 값으로 저장하면 지운다.
+  private NumericInput.Draft portDraft;
+  private NumericInput.Draft preStopsDraft;
+  private NumericInput.Draft preMinutesDraft;
+  private NumericInput.Draft busPreDraft;
+  /** v0.1.22: 환승 연결 후보를 펼쳐 둔 ★즐겨찾기 구간 키(빈 값이면 닫힘). */
+  private String transferPickKey = "";
   /**
    * v0.1.11: 설정 탭에서 지금 펼쳐 둔 묶음 id(빈 값 = 모두 접힘). render·테마 전환·회전에도 유지된다.
    */
@@ -291,6 +299,11 @@ public final class MainActivity extends Activity {
       tokenVisible = state.getBoolean("tokenVisible", false);
       historyExpanded = state.getBoolean("historyExpanded", false);
       lastUpdateAction = state.getString("lastUpdateAction", "check");
+      // v0.1.22: 입력 중이던 숫자 초안 복원 — 재생성 뒤에도 입력 글자·오류가 그대로 보인다.
+      portDraft = draftFromState(state.getString("portDraft"), AlightSettings.MIN_PORT, AlightSettings.MAX_PORT, "");
+      preStopsDraft = draftFromState(state.getString("preStopsDraft"), 1, 2, "정거장 전");
+      preMinutesDraft = draftFromState(state.getString("preMinutesDraft"), 1, 30, "분");
+      busPreDraft = draftFromState(state.getString("busPreDraft"), 1, 30, "분");
     }
     lastDark = ThemePreference.dark(this);
     lastFontScale = getResources().getConfiguration().fontScale;
@@ -351,6 +364,17 @@ public final class MainActivity extends Activity {
     out.putBoolean("tokenVisible", tokenVisible);
     out.putBoolean("historyExpanded", historyExpanded);
     out.putString("lastUpdateAction", lastUpdateAction == null ? "check" : lastUpdateAction);
+    // v0.1.22: 입력 중인 숫자 초안(원문 글자)을 저장해 재생성 뒤에도 그대로 복원한다.
+    out.putString("portDraft", portDraft == null ? null : portDraft.raw);
+    out.putString("preStopsDraft", preStopsDraft == null ? null : preStopsDraft.raw);
+    out.putString("preMinutesDraft", preMinutesDraft == null ? null : preMinutesDraft.raw);
+    out.putString("busPreDraft", busPreDraft == null ? null : busPreDraft.raw);
+  }
+
+  /** v0.1.22: 저장된 입력 초안 글자로부터 초안을 만든다(상태에 없으면 null). */
+  private static NumericInput.Draft draftFromState(String raw, int min, int max, String unit) {
+    if (raw == null) return null;
+    return NumericInput.Draft.of(raw, min, max, unit);
   }
 
   /**
@@ -1423,12 +1447,20 @@ public final class MainActivity extends Activity {
     Views.header(page, "지하철", "부산·양산 도시철도", null);
 
     boolean active = NextStopService.tripActive();
-    section(page, "RIDE", active ? "하차 카운트다운" : "탑승 준비", null);
+    // v0.1.22: 첫 구간이 끝나 [탑승 확인]을 기다리는 환승 대기 상태.
+    final TransferLink.Segment waitingNext = active ? null : NextStopService.transferNext();
+    boolean waiting = waitingNext != null && waitingNext.valid();
+    section(page, "RIDE", active ? "하차 카운트다운" : (waiting ? "환승 대기" : "탑승 준비"), null);
     if (active) {
       buildActiveTripCard(page);
     } else {
-      // v0.1.19: 첫 화면 히어로 — 고른 구간을 크게 보여 주고 핵심 [출발] 버튼 하나만 둔다.
-      buildIdleHeroCard(page);
+      if (waiting) {
+        // v0.1.22: 환승 대기 — 다음 노선·방향·목적지를 크게 보여 주고 [탑승 확인]을 기다린다.
+        buildTransferWaitCard(page, waitingNext);
+      } else {
+        // v0.1.19: 첫 화면 히어로 — 고른 구간을 크게 보여 주고 핵심 [출발] 버튼 하나만 둔다.
+        buildIdleHeroCard(page);
+      }
       // v0.0.2: 최근 탑승 · 즐겨찾기(고정) · 추천 프리셋을 RIDE 맨 위에 둔다(1탭 시작).
       // v0.1.14: 출퇴근/귀가 원탭 바로가기 한 줄을 맨 위에 두고, 최근 하차 알림 기록 카드를 아래에 둔다.
       buildCommuteBar(page);
@@ -1449,6 +1481,41 @@ public final class MainActivity extends Activity {
     section(page, "STATION", "역 선택 · " + line.shortName, null);
     buildSelectionCard(page, line);
     buildStationListCard(page, line);
+  }
+
+  /**
+   * v0.1.22 (이슈 #1 2차 검수): 환승 대기 카드 — 첫 구간이 끝난 뒤 다음 노선·방향·목적지를 큰 글씨로
+   * 보여 주고, 사용자가 [탑승 확인]을 누를 때에만 두 번째 타이머를 시작한다(대기 시간은 실측 평균에 들지 않는다).
+   */
+  private void buildTransferWaitCard(LinearLayout page, final TransferLink.Segment next) {
+    LinearLayout card = Views.card(page);
+    final MetroData.Line line = next.line();
+    final String alias = line == null ? "" : rideBook().alias(line.id, next.from, next.to);
+    Views.overline(card, TransferLink.waitingOverline(next));
+    TextView hero = Views.heroNumber(card, TransferLink.waitingHero(next, alias));
+    hero.setSingleLine(false);
+    hero.setMaxLines(2);
+    hero.setContentDescription("환승 대기 · " + TransferLink.describeSegment(next));
+    Views.caption(card, TransferLink.waitingDetail(next));
+    View rule = new View(this);
+    rule.setBackgroundColor(ink(R.color.op_outline));
+    LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
+    ruleLp.setMargins(0, dp(UiSpec.GROUP_GAP), 0, dp(UiSpec.TWO));
+    card.addView(rule, ruleLp);
+    LinearLayout btns = Views.actions(card);
+    Button board = Views.primaryButton(btns, TransferLink.BOARD_LABEL, () -> {
+      NextStopService.boardTransfer(this);
+      toast(TransferLink.boardToast(next));
+      postRender(250);
+    });
+    board.setContentDescription(
+        TransferLink.waitingFgText(next) + " · " + TransferLink.BOARD_LABEL + " · 두 번째 타이머 시작");
+    Views.dangerButton(btns, TransferLink.CANCEL_LABEL, () -> {
+      NextStopService.cancelTransfer(this);
+      toast("환승 대기를 취소했습니다");
+      postRender(200);
+    });
+    Views.caption(card, TransferLink.waitingNote());
   }
 
   /**
@@ -2009,6 +2076,14 @@ public final class MainActivity extends Activity {
     metaRow.setGravity(Gravity.CENTER_VERTICAL);
     TextView meta = Views.caption(metaRow, HistoryText.line(e, now, tz));
     meta.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+    // v0.1.22: 지하철 구간 기록은 같은 구간으로 바로 다시 탈 수 있다(지난 탑승과 같은 구간이면 보정 프리셋도 이어서).
+    if (RideRestart.restarteable(e)) {
+      Button again = smallButton("다시 타기", true, () -> restartFromHistory(e));
+      again.setContentDescription(e.label + " 구간으로 다시 타기");
+      LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
+      alp.setMargins(dp(8), 0, 0, 0);
+      metaRow.addView(again, alp);
+    }
     Button del = smallButton("삭제", false, () -> {
       if (rideBook().removeHistoryAt(index)) {
         toast("기록을 지웠습니다");
@@ -2022,6 +2097,26 @@ public final class MainActivity extends Activity {
     box.addView(metaRow, new LinearLayout.LayoutParams(-1, -2));
     if (!badge.isEmpty()) Views.caption(box, badge);
     card.addView(box, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  /**
+   * v0.1.22: 최근 하차 기록 한 건을 같은 구간으로 [다시 타기]. 저장된 마지막 탑승과 같은 구간이면 지난 탑승의
+   * ±분 보정값을 프리셋으로 이어 쓰고, 아니면 보정 없이 시작한다(다른 구간의 보정을 섞지 않는다).
+   */
+  private void restartFromHistory(final RideBook.HistoryEntry e) {
+    if (!RideRestart.restarteable(e)) return;
+    MetroData.Line line = MetroData.line(e.lineId);
+    if (line == null) return;
+    final int from = line.indexOf(e.from);
+    final int to = line.indexOf(e.to);
+    final Map<String, ?> all = settings().getAll();
+    final int preset = RideRestart.presetFor(
+        line.id, e.from, e.to,
+        AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_ADJUST), 0),
+        AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_LINE)),
+        AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_FROM)),
+        AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_TO)));
+    startSubwayTrip(line, from, to, preset, RideRestart.restartNote(preset));
   }
 
   /** v0.1.14: 최근 하차 기록 전체 지우기 확인(기존 유리 다이얼로그, 새 다이얼로그 없음). */
@@ -2129,6 +2224,63 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
     alp.setMargins(dp(8), 0, 0, 0);
     btns.addView(aliasBtn, alp);
+
+    // v0.1.22 (이슈 #1 2차 검수): ★즐겨찾기 두 구간을 연결해 첫 구간이 끝나면 '환승 대기'로 이어 탄다.
+    final String linkRaw = AlightSettings.prefText(settings().getAll().get(AlightSettings.KEY_TRANSFER_LINK));
+    final TransferLink.Link link = pinnedNow ? TransferLink.forFirst(linkRaw, line.id, ride.from, ride.to) : null;
+    if (pinnedNow) {
+      LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-2, -2);
+      tlp.setMargins(dp(8), 0, 0, 0);
+      if (link != null) {
+        Button unlink = smallButton(TransferLink.DISCONNECT_LABEL, false, () -> {
+          settings().edit().remove(AlightSettings.KEY_TRANSFER_LINK).apply();
+          transferPickKey = "";
+          toast("환승 연결을 해제했습니다");
+          render();
+        });
+        unlink.setContentDescription(TransferLink.describe(link) + " 환승 연결 해제");
+        btns.addView(unlink, tlp);
+      } else {
+        Button connect = smallButton(TransferLink.CONNECT_LABEL, false, () -> {
+          transferPickKey = ride.key().equals(transferPickKey) ? "" : ride.key();
+          render();
+        });
+        connect.setContentDescription(ride.title() + " 에 이어 탈 ★즐겨찾기 구간 연결");
+        btns.addView(connect, tlp);
+      }
+    }
+    if (link != null) {
+      Views.caption(box, "환승 연결: " + TransferLink.describe(link));
+    }
+    // 후보 펼침: 이 구간의 하차역에서 출발하는 ★즐겨찾기 구간을 고른다(새 다이얼로그 없이 인라인).
+    if (pinnedNow && link == null && ride.key().equals(transferPickKey)) {
+      List<RideBook.Ride> cands = TransferLink.secondCandidates(rideBook().pinned(), ride);
+      if (cands.isEmpty()) {
+        Views.caption(box, ride.to + "역에서 출발하는 다른 ★즐겨찾기 구간이 없습니다. 두 번째 구간을 먼저 ☆ 고정해 주세요.");
+      } else {
+        Views.caption(box, "이어 탈 두 번째 ★즐겨찾기 구간을 고르세요.");
+        LinearLayout candRow = new LinearLayout(this);
+        candRow.setOrientation(LinearLayout.HORIZONTAL);
+        candRow.setGravity(Gravity.CENTER_VERTICAL);
+        candRow.setPadding(0, dp(8), dp(8), 0);
+        box.addView(scrollRow(candRow), new LinearLayout.LayoutParams(-1, -2));
+        for (int k = 0; k < cands.size(); k++) {
+          final TransferLink.Link candidateLink = TransferLink.of(ride, cands.get(k));
+          if (candidateLink == null) continue;
+          final String lbl = TransferLink.describeSegment(candidateLink.second);
+          Button pick = smallButton(lbl, true, () -> {
+            settings().edit().putString(AlightSettings.KEY_TRANSFER_LINK, TransferLink.encode(candidateLink)).apply();
+            transferPickKey = "";
+            toast(TransferLink.connectToast(candidateLink));
+            render();
+          });
+          pick.setContentDescription(lbl + " 을(를) 두 번째 구간으로 연결");
+          LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+          if (k > 0) clp.setMargins(dp(8), 0, 0, 0);
+          candRow.addView(pick, clp);
+        }
+      }
+    }
   }
 
   /**
@@ -2190,6 +2342,14 @@ public final class MainActivity extends Activity {
 
   /** 구간을 선택한 상태로 만들고 하차 카운트다운을 시작한다. 최근 탑승에도 기록한다. */
   private void startSubwayTrip(MetroData.Line line, int from, int to) {
+    startSubwayTrip(line, from, to, 0, "하차 카운트다운을 시작했습니다");
+  }
+
+  /**
+   * v0.1.22: 지연 보정 프리셋(±분)과 저장된 환승 연결을 함께 적용하는 지하철 탑승 시작.
+   * 이 구간이 저장된 환승 연결의 첫 구간이면 첫 구간이 끝난 뒤 '환승 대기'로 이어 탄다.
+   */
+  private void startSubwayTrip(MetroData.Line line, int from, int to, int presetAdjustMinutes, String startToast) {
     if (line == null) return;
     MetroData.Trip trip = MetroData.trip(line, from, to);
     if (trip == null || from < 0 || to < 0 || from >= line.stations.length || to >= line.stations.length) return;
@@ -2201,16 +2361,25 @@ public final class MainActivity extends Activity {
     // "1정거장 전"이 출발 0.5초 뒤 첫 틱에 바로 울리고, 2정거장 구간에 "2정거장 전"을 고르면
     // 마찬가지로 출발하자마자 미리 알림이 울렸다.
     int[] plan = AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode(), preValue());
-    NextStopService.startTrip(this, trip.label, trip.estMinutes, trip.stops, plan[0], plan[1]);
-    rideBook().record(line.id, line.stations[from].name, line.stations[to].name, System.currentTimeMillis());
+    final String fromName = line.stations[from].name;
+    final String toName = line.stations[to].name;
+    // v0.1.22: 저장된 환승 연결(즐겨찾기 두 구간)이 이 구간에서 시작하면 첫 구간이 끝날 때 '환승 대기'로 넘긴다.
+    final String linkRaw = AlightSettings.prefText(settings().getAll().get(AlightSettings.KEY_TRANSFER_LINK));
+    final TransferLink.Link link = TransferLink.forFirst(linkRaw, line.id, fromName, toName);
+    final int preset = RideRestart.normalizeAdjust(presetAdjustMinutes);
+    NextStopService.startTrip(
+        this, trip.label, trip.estMinutes, trip.stops, plan[0], plan[1],
+        line.id, fromName, toName, preset,
+        link == null ? "" : link.second.lineId,
+        link == null ? "" : link.second.from,
+        link == null ? "" : link.second.to);
+    rideBook().record(line.id, fromName, toName, System.currentTimeMillis());
     // v0.1.14: 하차 알림이 울리면 서비스가 최근 하차 기록을 남길 수 있게 구간·제목·시작 시각을 기억한다.
-    final String rideAlias = rideBook().alias(line.id, line.stations[from].name, line.stations[to].name);
-    final String rideLabel = rideAlias.isEmpty()
-        ? line.stations[from].name + " → " + line.stations[to].name : rideAlias;
-    rideBook().beginRide(
-        line.id, line.stations[from].name, line.stations[to].name, line.shortName, rideLabel, System.currentTimeMillis());
+    final String rideAlias = rideBook().alias(line.id, fromName, toName);
+    final String rideLabel = rideAlias.isEmpty() ? fromName + " → " + toName : rideAlias;
+    rideBook().beginRide(line.id, fromName, toName, line.shortName, rideLabel, System.currentTimeMillis());
     requestNotifPermissionIfNeeded();
-    toast("하차 카운트다운을 시작했습니다");
+    toast(startToast);
     postRender(250);
   }
 
@@ -3178,7 +3347,8 @@ public final class MainActivity extends Activity {
     row.setPadding(0, dp(8), 0, dp(8));
     // v0.1.21: 숫자 입력칸 통일 — [−] [직접 입력] [+] [선택(휠 피커)] + 즉시 범위 오류.
     final Views.NumberBox minutesBox =
-        Views.numberBox(this, "미리 알림 분", "분", 1, 30, minutes > 0 ? minutes : 2);
+        Views.numberBox(this, "미리 알림 분", "분", 1, 30, minutes > 0 ? minutes : 2, busPreDraft);
+    minutesBox.setOnDraftChanged(() -> busPreDraft = minutesBox.draft());
     final EditText minutesEdit = minutesBox.edit();
     minutesEdit.setContentDescription("정거장 수 미상 노선의 미리 알림 분");
     row.addView(minutesBox.view(), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -3189,6 +3359,7 @@ public final class MainActivity extends Activity {
         toast(res.message.isEmpty() ? "잘못된 값입니다 (허용 범위: 1~30분)" : res.message);
         return;
       }
+      busPreDraft = null;
       setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
     });
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -3803,7 +3974,8 @@ public final class MainActivity extends Activity {
     portRow.setGravity(Gravity.CENTER_VERTICAL);
     // v0.1.21: 포트 입력칸도 통일된 숫자 입력칸([−] [직접 입력] [+] [선택]) — 1024~65535.
     portBox = Views.numberBox(this, "서버 포트", "", AlightSettings.MIN_PORT, AlightSettings.MAX_PORT,
-        NextStopService.portOf(this));
+        NextStopService.portOf(this), portDraft);
+    portBox.setOnDraftChanged(() -> portDraft = portBox.draft());
     portEdit = portBox.edit();
     portRow.addView(portBox.view(), new LinearLayout.LayoutParams(0, -2, 1f));
     Button savePort = smallButton("포트 저장", true, () -> onSavePort());
@@ -3841,11 +4013,13 @@ public final class MainActivity extends Activity {
     // v0.1.11: 같은 포트를 다시 저장했을 때 서버를 괜한 재시작 없이 그대로 둔다.
     if (wasOn && p.intValue() == NextStopService.portOf(this)) {
       settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
+      portDraft = null;
       toast("이미 포트 " + p + "로 실행 중입니다");
       render();
       return;
     }
     settings().edit().putInt(AlightSettings.KEY_PORT, p).apply();
+    portDraft = null;
     if (wasOn) {
       // v0.0.2: 중지 후 300ms 뒤 다시 시작하는 대신, 서비스가 한 번에 옛 소켓을 닫고 새 포트로 다시 바인딩한다.
       NextStopService.restartServer(this);
@@ -4357,7 +4531,9 @@ public final class MainActivity extends Activity {
     // ① 정거장 전 수(1~2). 예전의 1·2정거장 전 칩을 1단위 스텝·직접 입력·휠 피커가 있는 칸으로 바꿨다.
     final Views.NumberBox stopsBox =
         Views.numberBox(this, "미리 알림 정거장 수", "정거장 전", 1, 2,
-            mode == RideCountdown.MODE_STOPS ? value : 1);
+            mode == RideCountdown.MODE_STOPS ? value : 1, preStopsDraft);
+    // v0.1.22: 입력 중 글자를 초안으로 보관해 onPause·다시 그리기·재생성 뒤에도 그대로 보인다.
+    stopsBox.setOnDraftChanged(() -> preStopsDraft = stopsBox.draft());
     stopsBox.edit().setContentDescription("미리 알림 정거장 수 (1~2정거장 전)");
     LinearLayout stopsRow = new LinearLayout(this);
     stopsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -4371,6 +4547,7 @@ public final class MainActivity extends Activity {
         toast(res.message);
         return;
       }
+      preStopsDraft = null;
       setPreAlert(RideCountdown.MODE_STOPS, res.value);
     });
     LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
@@ -4380,7 +4557,8 @@ public final class MainActivity extends Activity {
     // ② N분 전(1~30분).
     final Views.NumberBox minutesBox =
         Views.numberBox(this, "N분 전 미리 알림", "분", 1, 30,
-            mode == RideCountdown.MODE_MINUTES ? value : 3);
+            mode == RideCountdown.MODE_MINUTES ? value : 3, preMinutesDraft);
+    minutesBox.setOnDraftChanged(() -> preMinutesDraft = minutesBox.draft());
     preMinutesEdit = minutesBox.edit();
     preMinutesEdit.setContentDescription("N분 전 미리 알림 (1~30분)");
     LinearLayout minEditRow = new LinearLayout(this);
@@ -4400,6 +4578,7 @@ public final class MainActivity extends Activity {
         toast(res.message.isEmpty() ? "잘못된 값입니다 (허용 범위: 1~30분)" : res.message);
         return;
       }
+      preMinutesDraft = null;
       setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
     });
     LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
@@ -4890,11 +5069,25 @@ public final class MainActivity extends Activity {
       else if (!latest.isEmpty()) Views.body(card, "최신 버전입니다 (" + cur + ")");
       else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
+      // v0.1.22 (교차 패치 PadCTS v1.3.0): 새 버전이 있으면 릴리스 노트 요약과 APK 크기(십진 MB)를 보여 준다.
+      if (UpdateCenter.available(this) && !latest.isEmpty()) {
+        String notes = AppUpdater.summarizeLine(UpdateCenter.latestBody(this), 200);
+        if (!notes.isEmpty()) Views.caption(card, "릴리스 노트 요약: " + notes);
+      }
+      long latestSize = UpdateCenter.latestApkSize(this);
+      if (!latest.isEmpty() && latestSize > 0L) {
+        Views.caption(card, "APK 크기: " + AppUpdater.formatBytes(latestSize));
+      }
     }
 
     String pending = UpdateCenter.pendingApk(this);
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
+      // v0.1.22: 대기 APK의 버전·버전 코드·minSdk·크기를 함께 보여 준다(못 읽은 값은 ?).
+      UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
+      if (meta != null) {
+        Views.caption(card, AppUpdater.pendingMetaLine(meta.versionName, meta.versionCode, meta.minSdk, meta.sizeBytes));
+      }
       String sha = UpdateCenter.pendingSha(this);
       if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
       int signer = UpdateCenter.signerState(this, pending);

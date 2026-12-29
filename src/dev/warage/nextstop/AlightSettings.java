@@ -35,6 +35,13 @@ public final class AlightSettings {
   public static final String KEY_LAST_TRIP_STOPS = "last_trip_stops";
   public static final String KEY_LAST_TRIP_PRE_MODE = "last_trip_pre_mode";
   public static final String KEY_LAST_TRIP_PRE_VALUE = "last_trip_pre_value";
+  /** v0.1.22: [다시 타기] 지연 보정 프리셋 — 마지막 탑승의 ±분 보정값과 그 구간(같은 구간일 때만 이어 쓴다). */
+  public static final String KEY_LAST_TRIP_ADJUST = "last_trip_adjust_min";
+  public static final String KEY_LAST_TRIP_LINE = "last_trip_line_id";
+  public static final String KEY_LAST_TRIP_FROM = "last_trip_from";
+  public static final String KEY_LAST_TRIP_TO = "last_trip_to";
+  /** v0.1.22: 즐겨찾기 두 구간을 연결한 환승 이어 타기 저장값({@link TransferLink#encode}). */
+  public static final String KEY_TRANSFER_LINK = "transfer_link";
   /** v0.0.4: 도착 알림 진동 패턴 id({@link VibrationChoice}). */
   public static final String KEY_VIBRATE_PATTERN = "vibrate_pattern";
   public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전

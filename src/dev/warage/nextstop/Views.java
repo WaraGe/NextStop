@@ -1172,7 +1172,16 @@ final class Views {
    */
   static NumberBox numberBox(
       Context c, String label, String unit, int min, int max, int value) {
-    return new NumberBox(c, label, unit, min, max, value);
+    return new NumberBox(c, label, unit, min, max, value, null);
+  }
+
+  /**
+   * v0.1.22: 입력 초안({@link NumericInput.Draft})을 함께 받는 숫자 칸. 화면을 다시 그리거나 Activity가
+   * 재생성된 뒤에도 입력 중인 글자와 인라인 오류를 그대로 복원한다(초안이 null이면 저장된 값으로 시작).
+   */
+  static NumberBox numberBox(
+      Context c, String label, String unit, int min, int max, int value, NumericInput.Draft draft) {
+    return new NumberBox(c, label, unit, min, max, value, draft);
   }
 
   static final class NumberBox {
@@ -1193,8 +1202,11 @@ final class Views {
     final String label;
     int lastValid;
     boolean valid = true;
+    /** v0.1.22: 입력이 바뀔 때마다 초안 보관을 알리는 콜백(초기 구성 중에는 부르지 않는다). */
+    private Runnable onDraftChanged;
+    private boolean building = true;
 
-    NumberBox(Context c, String label, String unit, int min, int max, int value) {
+    NumberBox(Context c, String label, String unit, int min, int max, int value, NumericInput.Draft draft) {
       this.label = label == null ? "" : label;
       this.unit = unit == null ? "" : unit;
       this.min = min;
@@ -1224,7 +1236,8 @@ final class Views {
       edit.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
       edit.setSelectAllOnFocus(true);
       edit.setContentDescription(this.label);
-      edit.setText(NumericInput.valueText(lastValid));
+      // v0.1.22: 보관된 입력 초안이 있으면 그 글자로, 없으면 저장된 값으로 시작한다.
+      edit.setText(draft == null ? NumericInput.valueText(lastValid) : NumericInput.draftText(draft.raw));
       edit.setSelection(edit.getText().length());
       LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0, -2, 1f);
       ep.setMargins(dp(c, UiSpec.GROUP_GAP), 0, dp(c, UiSpec.GROUP_GAP), 0);
@@ -1284,8 +1297,29 @@ final class Views {
             @Override
             public void afterTextChanged(Editable s) {
               checkText();
+              if (!building && onDraftChanged != null) onDraftChanged.run();
             }
           });
+      // 초기 글자(초안 포함)의 오류 상태를 바로 보여 준다.
+      checkText();
+      building = false;
+    }
+
+    /** v0.1.22: 입력 글자가 바뀔 때마다 불린다(초안 보관용). 초기 구성 중에는 불리지 않는다. */
+    void setOnDraftChanged(Runnable callback) {
+      this.onDraftChanged = callback;
+    }
+
+    /** v0.1.22: 지금 입력 중인 글자와 검증 결과를 초안으로 돌려준다. */
+    NumericInput.Draft draft() {
+      return NumericInput.Draft.of(edit.getText().toString(), min, max, unit);
+    }
+
+    /** v0.1.22: 저장된 초안 글자를 칸에 다시 넣는다(오류 표시는 리스너가 갱신). */
+    void applyDraft(NumericInput.Draft draft) {
+      edit.setText(draft == null ? NumericInput.valueText(lastValid) : NumericInput.draftText(draft.raw));
+      edit.setSelection(edit.getText().length());
+      checkText();
     }
 
     private Button stepButton(Context c, String text, String desc, Runnable action) {

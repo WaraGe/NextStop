@@ -6,7 +6,9 @@
 
 부산·양산에서 지하철이나 버스를 탈 때 내릴 시간을 알려 주는 Android 앱입니다. 설정한 시간이 되면 재생 중인 영상을 일시정지하고 진동과 팝업으로 알려 줍니다.
 
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.21 릴리스 노트](docs/releases/v0.1.21.md) · [v0.1.20 릴리스 노트](docs/releases/v0.1.20.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.22 릴리스 노트](docs/releases/v0.1.22.md) · [v0.1.21 릴리스 노트](docs/releases/v0.1.21.md) · [v0.1.20 릴리스 노트](docs/releases/v0.1.20.md)
+
+**v0.1.22**는 하차 알림 [다시 타기]와 최근 하차 기록의 [다시 타기]가 지난 탑승의 ±분 보정값을 프리셋으로 이어 시작하도록 하고, ★즐겨찾기 두 구간을 연결해 첫 구간이 끝나면 '환승 대기'에서 다음 노선·방향·목적지를 크게 보여 준 뒤 [탑승 확인]을 눌러야 두 번째 타이머를 시작합니다(대기 시간은 실측 평균에 미포함 · `TransferLink` · `RideRestart`). 숫자 입력칸의 입력 초안은 다시 그리기·재생성 뒤에도 글자와 오류를 유지하고(`NumericInput.Draft`), 업데이트 카드에 릴리스 노트 요약·APK 크기(MB)·대기 APK 메타 정보를 표시합니다.
 
 **v0.1.21**은 미리 알림·환승역·하차 알림 모두에 탑승 알림 액션([+5분 연장] · [도착 완료] · [일시정지/재개], 하차 알림 [확인] · [다시 타기])을 붙이고, 미확인 시 한 번 더 진동(기본 꺼짐 · 10/20/30초 · 1회)과 음성 안내 속도(0.8×/1.0×/1.3×)·짧게 읽기·알림 종류별 토글을 더했습니다. 모든 숫자 입력칸은 휠 피커 선택 · −/+ 1단위 스텝 · 숫자 직접 입력으로 통일했고, 범위 밖 입력은 `잘못된 값입니다 (허용 범위: …)`로 즉시 거절합니다(`Views.numberBox` · `NumericInput` · `AlertFollowUp`).
 
@@ -56,7 +58,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4404 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4469 체크)
 ```
 
 </div>
@@ -111,6 +113,9 @@ src/dev/warage/nextstop/
   StopEstimate.java        시간 비례 추정 정거장을 `시간 기준 약 N정거장`·`… N정거장 전`으로 표기, 정거장 수 미상 분 단위 안내·카드 미리 알림 줄 — 순수 Java (v0.1.17)
   DelayNotice.java         정체·지연 시 예상 도착 시각 변경 한 줄(±분 보정 + 실측 평균, 변경 없음·일시정지 중 생략) — 순수 Java (v0.1.17)
   VoiceGuide.java          하차 알림 음성 안내 문구(미리 알림·환승역·하차 · 읽기 정리) — 순수 Java (v0.1.18)
+  RideRestart.java         [다시 타기] 지연 보정 프리셋·최근 하차 기록에서 같은 구간 재시작 규칙 — 순수 Java (v0.1.22)
+  TransferLink.java        ★즐겨찾기 두 구간 환승 연결·'환승 대기' 문구·방향/목적지 규칙 — 순수 Java (v0.1.22)
+  NumericInput.java        숫자 입력 검증·1단위 스텝·입력 초안(Draft) 규칙 — 순수 Java (v0.1.21~22)
   TriggerServer/UrlBuilder.java  로컬 HTTP 웹훅 + URL 이스케이프 (16 연결 상한 503, MessageDigest.isEqual) · v0.1.2 Host/Origin 403 · TE 400 · `Connection: close` drain · v0.1.3 `REQUEST_DEADLINE_MS` 5s deadline · async 503 reject · v0.1.4 DRAIN_DEADLINE_MS total drain · 503 reject tracking · ASCII hex · v0.1.5 U+2028/U+2029 label cleanup
   MediaPause/GpsSupport/RideCountdown/AlightSettings/Palette.java  순수 Java 코어 (단위 테스트)
   GlassOpacity/LiquidGlassDrawable/GlassDock/GlassSliderTrack/Views/...  공용 Liquid Glass 프레임
@@ -145,7 +150,7 @@ docs/releases/             버전별 릴리스 노트
 <details>
 <summary>추가 링크</summary>
 
-[v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
+[v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
 
 </details>
 

@@ -54,6 +54,10 @@ public final class NextStopService extends Service {
   public static final String ACTION_TRIP_AGAIN = "dev.warage.nextstop.action.TRIP_AGAIN";
   /** v0.1.21: 하차 알림 [확인] — 한 번 더 진동 예약을 취소하고 알림을 지운다. */
   public static final String ACTION_ALERT_ACK = "dev.warage.nextstop.action.ALERT_ACK";
+  /** v0.1.22: 환승 대기 [탑승 확인] — 두 번째 구간 타이머를 시작한다(대기 시간은 평균에 들지 않는다). */
+  public static final String ACTION_TRANSFER_BOARD = "dev.warage.nextstop.action.TRANSFER_BOARD";
+  /** v0.1.22: 환승 대기 [환승 취소] — 환승 대기 상태를 버린다. */
+  public static final String ACTION_TRANSFER_CANCEL = "dev.warage.nextstop.action.TRANSFER_CANCEL";
   public static final String ACTION_GPS_SYNC = "dev.warage.nextstop.action.GPS_SYNC";
   public static final String ACTION_SYNC = "dev.warage.nextstop.action.SYNC";
 
@@ -68,6 +72,16 @@ public final class NextStopService extends Service {
   public static final String EXTRA_PRE_VALUE = "pre_value";
   /** v0.0.5: 카운트다운 보정량(분, 양수=지연 연장 / 음수=조기 도착 단축). */
   public static final String EXTRA_ADJUST_MINUTES = "adjust_minutes";
+  /** v0.1.22: 진행 중인 탑승 구간(노선 id·승차역·하차역) — 마지막 탑승 보정 프리셋 비교용. */
+  public static final String EXTRA_SEG_LINE = "seg_line";
+  public static final String EXTRA_SEG_FROM = "seg_from";
+  public static final String EXTRA_SEG_TO = "seg_to";
+  /** v0.1.22: [다시 타기] 지연 보정 프리셋(분, ±60). */
+  public static final String EXTRA_ADJUST_PRESET = "adjust_preset_min";
+  /** v0.1.22: 첫 구간이 끝나면 '환승 대기'로 이어 탈 두 번째 구간(노선 id·승차역·하차역). */
+  public static final String EXTRA_NEXT_LINE = "next_line";
+  public static final String EXTRA_NEXT_FROM = "next_from";
+  public static final String EXTRA_NEXT_TO = "next_to";
   /** v0.1.20: 알림 액션 버튼에서 들어온 요청 표시 — 같은 버튼 중복 탭을 한 번만 반영한다. */
   public static final String EXTRA_FROM_NOTIFICATION = "from_notification";
   /** v0.1.20: 알림 [+5분 연장] 버튼이 더하는 분. */
@@ -91,6 +105,14 @@ public final class NextStopService extends Service {
   private static volatile String transferStation = "";
   private static volatile int transferStopsLeft = 0;
   private static volatile boolean transferFired = false;
+  /** v0.1.22: 환승 대기 중인 다음 구간(없으면 null) — [탑승 확인] 전까지 두 번째 타이머를 시작하지 않는다. */
+  private static volatile TransferLink.Segment transferWait;
+  /** v0.1.22: 진행 중인 첫 구간이 끝나면 환승 대기로 넘길 다음 구간(없으면 null). */
+  private static volatile TransferLink.Segment pendingNext;
+  /** v0.1.22: 진행 중인 탑승의 구간(노선 id·승차역·하차역) — [다시 타기] 보정 프리셋 저장용. */
+  private static volatile String tripLineId = "";
+  private static volatile String tripFrom = "";
+  private static volatile String tripTo = "";
   private static volatile String gpsFix = "";
   private static volatile long gpsFixAt = 0L;
   private static volatile boolean gpsListening = false;
@@ -115,6 +137,10 @@ public final class NextStopService extends Service {
   public static boolean isServerOn() { return serverOn; }
   public static int serverPort() { return boundPort; }
   public static boolean tripActive() { return trip != null; }
+  /** v0.1.22: 첫 구간이 끝나 [탑승 확인]을 기다리는 환승 대기 상태인지. */
+  public static boolean transferWaiting() { return transferWait != null; }
+  /** v0.1.22: 환승 대기 중인 다음 구간(없으면 null). */
+  public static TransferLink.Segment transferNext() { return transferWait; }
   public static String serverError() { return serverError == null ? "" : serverError; }
   public static String tripLabel() { return tripLabel; }
   public static long tripTotalMs() { return tripTotalMs; }
@@ -345,12 +371,34 @@ public final class NextStopService extends Service {
   }
 
   public static void startTrip(Context c, String label, int minutes, int stops, int preMode, int preValue) {
+    startTrip(c, label, minutes, stops, preMode, preValue, "", "", "", 0, "", "", "");
+  }
+
+  /**
+   * v0.1.22: 구간·지연 보정 프리셋·환승 다음 구간까지 함께 넘기는 탑승 시작.
+   *
+   * @param segLineId/segFrom/segTo 진행 중인 구간(지하철 구간이 아니면 빈 값)
+   * @param presetAdjustMinutes 지난 탑승의 ±분 보정 프리셋(0이면 없음, ±60 밖은 0으로 무시)
+   * @param nextLineId/nextFrom/nextTo 첫 구간이 끝나면 '환승 대기'로 이어 탈 두 번째 구간(없으면 빈 값)
+   */
+  public static void startTrip(
+      Context c, String label, int minutes, int stops, int preMode, int preValue,
+      String segLineId, String segFrom, String segTo, int presetAdjustMinutes,
+      String nextLineId, String nextFrom, String nextTo) {
     Intent i = new Intent(ACTION_TRIP_START);
     i.putExtra(EXTRA_LABEL, label);
     i.putExtra(EXTRA_MINUTES, Math.max(1, Math.min(600, minutes)));
-    i.putExtra(EXTRA_STOPS, Math.max(0, stops));
+    // v0.1.22 감사: 외부 Intent로 들어온 정거장 수도 상한(600)을 둔다.
+    i.putExtra(EXTRA_STOPS, Math.max(0, Math.min(600, stops)));
     i.putExtra(EXTRA_PRE_MODE, preMode);
     i.putExtra(EXTRA_PRE_VALUE, preValue);
+    i.putExtra(EXTRA_SEG_LINE, segLineId == null ? "" : segLineId);
+    i.putExtra(EXTRA_SEG_FROM, segFrom == null ? "" : segFrom);
+    i.putExtra(EXTRA_SEG_TO, segTo == null ? "" : segTo);
+    i.putExtra(EXTRA_ADJUST_PRESET, RideRestart.normalizeAdjust(presetAdjustMinutes));
+    i.putExtra(EXTRA_NEXT_LINE, nextLineId == null ? "" : nextLineId);
+    i.putExtra(EXTRA_NEXT_FROM, nextFrom == null ? "" : nextFrom);
+    i.putExtra(EXTRA_NEXT_TO, nextTo == null ? "" : nextTo);
     launch(c, i);
   }
 
@@ -381,6 +429,21 @@ public final class NextStopService extends Service {
   public static void completeTrip(Context c) {
     if (trip == null) return;
     launch(c, new Intent(ACTION_TRIP_COMPLETE));
+  }
+
+  /**
+   * v0.1.22: 환승 대기 [탑승 확인] — 두 번째 구간 타이머를 시작한다. 환승 대기 중이 아니거나
+   * 다른 탑승이 이미 진행 중이면 아무 일도 하지 않는다(오래된 알림의 늦은 탭 방어).
+   */
+  public static void boardTransfer(Context c) {
+    if (transferWait == null || trip != null) return;
+    launch(c, new Intent(ACTION_TRANSFER_BOARD));
+  }
+
+  /** v0.1.22: 환승 대기 [환승 취소] — 환승 대기 상태를 버린다. */
+  public static void cancelTransfer(Context c) {
+    if (transferWait == null) return;
+    launch(c, new Intent(ACTION_TRANSFER_CANCEL));
   }
 
   /**
@@ -444,7 +507,12 @@ public final class NextStopService extends Service {
             RideCountdown.MODE_MINUTES, intent.getIntExtra(EXTRA_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE));
         preMode = RideCountdown.MODE_MINUTES;
       }
-      startTripInternal(intent.getStringExtra(EXTRA_LABEL), minutes, stops, preMode, preValue);
+      startTripInternal(
+          intent.getStringExtra(EXTRA_LABEL), minutes, stops, preMode, preValue,
+          intent.getStringExtra(EXTRA_SEG_LINE), intent.getStringExtra(EXTRA_SEG_FROM),
+          intent.getStringExtra(EXTRA_SEG_TO), intent.getIntExtra(EXTRA_ADJUST_PRESET, 0),
+          intent.getStringExtra(EXTRA_NEXT_LINE), intent.getStringExtra(EXTRA_NEXT_FROM),
+          intent.getStringExtra(EXTRA_NEXT_TO));
     } else if (ACTION_TRIP_PAUSE.equals(action)) {
       if (trip != null) trip.pause(SystemClock.elapsedRealtime());
       broadcastState();
@@ -459,6 +527,12 @@ public final class NextStopService extends Service {
       tripLabel = "";
       tripWhenText = "";
       tripTotalMs = 0L;
+      tripLineId = "";
+      tripFrom = "";
+      tripTo = "";
+      // v0.1.22: 탑승을 취소하면 예정된 환승·환승 대기도 버린다(끝난 구간의 알림이 재발하지 않는다).
+      transferWait = null;
+      pendingNext = null;
       resetTransferAlert();
       // v0.1.14: 알림을 취소하면 진행 중인 탑승의 시작 정보를 버린다(나중에 울린 다른 알림이 이 탑승으로 기록되지 않게).
       try {
@@ -474,6 +548,16 @@ public final class NextStopService extends Service {
     } else if (ACTION_TRIP_AGAIN.equals(action)) {
       // v0.1.21: 하차 알림 [다시 타기] — 진행 중인 다른 탑승이 있으면 덮어쓰지 않는다.
       restartLastTripInternal();
+    } else if (ACTION_TRANSFER_BOARD.equals(action)) {
+      // v0.1.22: 환승 대기 [탑승 확인] — 두 번째 타이머를 시작한다(대기 시간은 평균에 들지 않는다).
+      boardTransferInternal();
+    } else if (ACTION_TRANSFER_CANCEL.equals(action)) {
+      // v0.1.22: 환승 대기 [환승 취소] — 대기 상태를 버린다.
+      if (transferWait != null) {
+        transferWait = null;
+        broadcastState();
+        updateNotification();
+      }
     } else if (ACTION_ALERT_ACK.equals(action)) {
       // v0.1.21: 하차 알림 [확인] — 미확인 재진동 예약을 폐기하고 알림창을 비운다.
       AlightRunner.acknowledgeAlert(this);
@@ -488,6 +572,8 @@ public final class NextStopService extends Service {
         if (d != 0) {
           trip.adjust(now, d * 60000L);
           if (fromNotification) lastNotifyAdjustAt = now;
+          // v0.1.22: 이번 탑승의 누적 보정을 [다시 타기] 지연 보정 프리셋으로 저장한다.
+          updateLastTripAdjust();
         }
       }
       broadcastState();
@@ -513,6 +599,11 @@ public final class NextStopService extends Service {
     tripLabel = "";
     tripWhenText = "";
     tripTotalMs = 0L;
+    tripLineId = "";
+    tripFrom = "";
+    tripTo = "";
+    transferWait = null;
+    pendingNext = null;
     resetTransferAlert();
     stopServerInternal();
     stopGps();
@@ -533,31 +624,65 @@ public final class NextStopService extends Service {
   // ---------------------------------------------------------------- trip
 
   private void startTripInternal(String label, int minutes, int stops, int preMode, int preValue) {
+    startTripInternal(label, minutes, stops, preMode, preValue, "", "", "", 0, "", "", "");
+  }
+
+  /**
+   * v0.1.22: 탑승 시작 — 구간([segLineId·segFrom·segTo])·지연 보정 프리셋(presetAdjustMinutes)·
+   * 환승 다음 구간(nextLine·nextFrom·nextTo)까지 함께 받는다.
+   *
+   * <p>새 탑승을 시작하면 지난 환승 대기·예정된 환승은 버리고, 지난 탑승의 보정 프리셋은 이번 탑승의
+   * 시작 보정으로만 적용한다(RideCountdown.adjust가 ±60분·남은 시간 안에서 다시 제한한다).
+   */
+  private void startTripInternal(
+      String label, int minutes, int stops, int preMode, int preValue,
+      String segLineId, String segFrom, String segTo, int presetAdjustMinutes,
+      String nextLineId, String nextFrom, String nextTo) {
     if (trip != null) trip.cancel();
     resetTransferAlert();
+    // v0.1.22: 새 탑승·[다시 타기]를 시작하면 지난 환승 대기와 예정된 환승은 버린다.
+    transferWait = null;
+    pendingNext = null;
     // v0.1.9: 새 출발을 시작하면 지난 탑승의 미리 알림·하차 알림이 알림창에 남아 있지 않게 지운다.
     AlightRunner.clearNotifications(this);
     // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
     // 비정상 minutes가 그대로 카운트다운·알림 표기를 넘치게 하지 않게).
     int safeMinutes = Math.max(1, Math.min(600, minutes));
+    // v0.1.22 감사: 정거장 수도 0~600으로 제한한다(외부 Intent·손상된 저장값이 표기를 넘치게 하지 않게).
+    int safeStops = Math.max(0, Math.min(600, stops));
     long totalMs = safeMinutes * 60000L;
-    RideCountdown t = new RideCountdown(totalMs, preMode, preValue, stops);
+    RideCountdown t = new RideCountdown(totalMs, preMode, preValue, safeStops);
     t.start(SystemClock.elapsedRealtime());
     tripLabel = label == null || label.trim().isEmpty() ? "하차 지점" : label.trim();
     // v0.1.17: 정거장 모드면 '시간 기준 약 N정거장 전', 총 정거장 수를 모르면 분으로 해석됐음을 밝힌다.
-    tripWhenText = StopEstimate.preAlertLabel(preMode, preValue, Math.max(0, stops));
+    tripWhenText = StopEstimate.preAlertLabel(preMode, preValue, safeStops);
     tripTotalMs = totalMs;
     lastNotifyAdjustAt = -100000L;
+    tripLineId = segLineId == null ? "" : segLineId.trim();
+    tripFrom = segFrom == null ? "" : segFrom.trim();
+    tripTo = segTo == null ? "" : segTo.trim();
+    // v0.1.22: [다시 타기] 지연 보정 프리셋 — 지난 탑승의 ±분 보정값을 이어서 시작한다.
+    // v0.1.22 감사: 음수 프리셋은 남는 시간이 최소 1분 이상이 되도록 제한한다(직후 즉시 도착 방지).
+    int preset = RideRestart.clampPresetForTrip(presetAdjustMinutes, safeMinutes);
+    if (preset != 0) t.adjust(SystemClock.elapsedRealtime(), preset * 60000L);
+    // v0.1.22: 환승 두 구간 이어 타기 — 첫 구간이 끝나면 '환승 대기'로 넘길 다음 구간을 기억한다.
+    TransferLink.Segment next = new TransferLink.Segment(nextLineId, nextFrom, nextTo);
+    if (next.valid()) pendingNext = next;
     trip = t;
     // v0.1.21: 하차 알림 [다시 타기]가 같은 구간·설정으로 다시 시작할 수 있게 저장한다.
-    saveLastTrip(tripLabel, safeMinutes, Math.max(0, stops), preMode, preValue);
+    // v0.1.22: 이번 탑승의 구간과 실제로 적용된 보정(프리셋 포함)도 함께 저장한다.
+    saveLastTrip(
+        tripLabel, safeMinutes, safeStops, preMode, preValue, tripLineId, tripFrom, tripTo,
+        RideRestart.adjustMinutesFromMs(t.adjustMs()));
     broadcastState();
     updateNotification();
     scheduleTicker();
   }
 
-  /** v0.1.21: 마지막 탑승 구간을 저장한다(앱을 다시 열거나 서비스가 재시작돼도 남는다). */
-  private void saveLastTrip(String label, int minutes, int stops, int preMode, int preValue) {
+  /** v0.1.21: 마지막 탑승 구간을 저장한다(앱을 다시 열거나 서비스가 재시작돼도 남는다). v0.1.22: 구간·보정값 포함. */
+  private void saveLastTrip(
+      String label, int minutes, int stops, int preMode, int preValue,
+      String lineId, String from, String to, int adjustMinutes) {
     try {
       prefs(this)
           .edit()
@@ -566,6 +691,23 @@ public final class NextStopService extends Service {
           .putInt(AlightSettings.KEY_LAST_TRIP_STOPS, stops)
           .putInt(AlightSettings.KEY_LAST_TRIP_PRE_MODE, preMode)
           .putInt(AlightSettings.KEY_LAST_TRIP_PRE_VALUE, preValue)
+          .putString(AlightSettings.KEY_LAST_TRIP_LINE, lineId == null ? "" : lineId)
+          .putString(AlightSettings.KEY_LAST_TRIP_FROM, from == null ? "" : from)
+          .putString(AlightSettings.KEY_LAST_TRIP_TO, to == null ? "" : to)
+          .putInt(AlightSettings.KEY_LAST_TRIP_ADJUST, RideRestart.normalizeAdjust(adjustMinutes))
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.22: 탑승 중 누적 보정이 바뀔 때마다 [다시 타기] 프리셋을 갱신한다. */
+  private void updateLastTripAdjust() {
+    RideCountdown t = trip;
+    if (t == null) return;
+    try {
+      prefs(this)
+          .edit()
+          .putInt(AlightSettings.KEY_LAST_TRIP_ADJUST, RideRestart.adjustMinutesFromMs(t.adjustMs()))
           .apply();
     } catch (RuntimeException ignored) {
     }
@@ -573,6 +715,8 @@ public final class NextStopService extends Service {
 
   /**
    * v0.1.21: 하차 알림 [다시 타기] — 저장된 마지막 구간을 같은 설정으로 다시 시작한다.
+   * v0.1.22: 지난 탑승의 ±분 보정값을 프리셋으로 이어 시작하고, 그 구간에 환승 연결이 있으면
+   * 첫 구간이 끝날 때 다시 '환승 대기'로 넘긴다.
    * 이미 다른 탑승이 진행 중이면(오래된 알림의 늦은 탭) 새 탑승을 덮어쓰지 않고 아무것도 하지 않는다.
    */
   private void restartLastTripInternal() {
@@ -584,7 +728,7 @@ public final class NextStopService extends Service {
     Map<String, ?> all = prefs(this).getAll();
     int minutes = AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_MINUTES), 0);
     if (minutes < 1 || minutes > 600) return;
-    int stops = Math.max(0, AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_STOPS), 0));
+    int stops = Math.max(0, Math.min(600, AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_STOPS), 0)));
     int rawPreMode = AlightSettings.intPref(
         all.get(AlightSettings.KEY_LAST_TRIP_PRE_MODE), AlightSettings.DEFAULT_PRE_MODE);
     int preMode = AlightSettings.normalizePreMode(rawPreMode);
@@ -595,9 +739,89 @@ public final class NextStopService extends Service {
       preValue = AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, rawPreValue);
       preMode = RideCountdown.MODE_MINUTES;
     }
-    Object labelRaw = all.get(AlightSettings.KEY_LAST_TRIP_LABEL);
-    String label = labelRaw == null ? "" : String.valueOf(labelRaw);
-    startTripInternal(label, minutes, stops, preMode, preValue);
+    // v0.1.22 감사: 저장된 라벨을 기록용 글자 정제기(제어문자 제거·60 코드 포인트)로 다듬는다.
+    String rawLabel = AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_LABEL));
+    String label = RideBook.sanitizeHistoryText(rawLabel, RideBook.MAX_HISTORY_LABEL);
+    String lineId = AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_LINE));
+    String from = AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_FROM));
+    String to = AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_TO));
+    int preset = RideRestart.normalizeAdjust(
+        AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_ADJUST), 0));
+    // v0.1.22: 이 구간에 저장된 환승 연결이 있으면 첫 구간이 끝난 뒤 다시 환승 대기로 넘긴다.
+    String nextLine = "";
+    String nextFrom = "";
+    String nextTo = "";
+    TransferLink.Link link = TransferLink.forFirst(
+        AlightSettings.prefText(all.get(AlightSettings.KEY_TRANSFER_LINK)), lineId, from, to);
+    if (link != null) {
+      nextLine = link.second.lineId;
+      nextFrom = link.second.from;
+      nextTo = link.second.to;
+    }
+    startTripInternal(
+        label, minutes, stops, preMode, preValue, lineId == null ? "" : lineId,
+        from == null ? "" : from, to == null ? "" : to, preset, nextLine, nextFrom, nextTo);
+  }
+
+  /**
+   * v0.1.22: 환승 대기 [탑승 확인] — 두 번째 구간 타이머를 시작한다. 두 번째 탑승의 시작 시각은
+   * 지금(확인을 누른 순간)이라, 첫 구간이 끝난 뒤 기다린 시간은 두 번째 구간의 소요 시간(실측 평균)에
+   * 들어가지 않는다. 진행 중인 다른 탑승이 있으면 덮어쓰지 않는다.
+   */
+  private void boardTransferInternal() {
+    TransferLink.Segment next = transferWait;
+    if (next == null) {
+      broadcastState();
+      updateNotification();
+      return;
+    }
+    if (trip != null) {
+      // 이미 다른 탑승이 진행 중이면 환승 대기만 정리하고 덮어쓰지 않는다.
+      transferWait = null;
+      broadcastState();
+      updateNotification();
+      return;
+    }
+    MetroData.Line line = next.line();
+    MetroData.Trip plan = line == null ? null : MetroData.trip(line, next.fromIndex(), next.toIndex());
+    if (plan == null) {
+      transferWait = null;
+      broadcastState();
+      updateNotification();
+      return;
+    }
+    Map<String, ?> all = prefs(this).getAll();
+    int preMode = AlightSettings.normalizePreMode(
+        AlightSettings.intPref(all.get(AlightSettings.KEY_PRE_MODE), AlightSettings.DEFAULT_PRE_MODE));
+    int preValue = AlightSettings.normalizePreValue(
+        preMode, AlightSettings.intPref(all.get(AlightSettings.KEY_PRE_VALUE), AlightSettings.DEFAULT_PRE_VALUE));
+    int[] pre = AlightSettings.preAlertPlan(plan.stops, plan.estMinutes, preMode, preValue);
+    String alias = "";
+    try {
+      alias = rideBookForHistory().alias(line.id, next.from, next.to);
+    } catch (RuntimeException ignored) {
+    }
+    final String label = TransferLink.boardLabel(next, alias);
+    final long startedAt = System.currentTimeMillis();
+    transferWait = null;
+    startTripInternal(
+        label, plan.estMinutes, plan.stops, pre[0], pre[1], line.id, next.from, next.to, 0,
+        "", "", "");
+    // v0.1.22: 두 번째 구간의 하차 기록 시작 시각 = [탑승 확인] 시각(대기 시간 제외).
+    try {
+      rideBookForHistory().beginRide(line.id, next.from, next.to, line.shortName, label, startedAt);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.1.22: 진행 중인 첫 구간이 끝나면 환승 대기로 넘긴다(다음 구간이 예정된 경우).
+   * 두 번째 타이머는 아직 시작하지 않는다 — 사용자가 [탑승 확인]을 눌러야 시작한다.
+   */
+  private void enterTransferWaitIfPlanned() {
+    TransferLink.Segment next = pendingNext;
+    pendingNext = null;
+    if (next != null && next.valid()) transferWait = next;
   }
 
   /** v0.1.21: [다시 타기]로 다시 시작할 마지막 탑승이 저장돼 있는지(하차 알림 버튼 표시용). */
@@ -615,6 +839,7 @@ public final class NextStopService extends Service {
    * v0.1.20: 알림 [도착 완료] 처리 — 진동·음성·하차 알림을 다시 울리지 않고 탑승만 끝내고 최근 하차
    * 기록을 남긴 뒤 남은 알림(미리 알림·환승역 알림)을 정리한다. 진행 중인 탑승이 없으면 아무 일도
    * 하지 않는다(종료 상태 방어 — 중복 탭·오래된 알림).
+   * v0.1.22: 환승 연결이 있으면 [도착 완료]로 끝난 첫 구간도 환승 대기로 넘긴다.
    */
   private void completeTripInternal() {
     if (trip == null) {
@@ -630,11 +855,15 @@ public final class NextStopService extends Service {
     tripLabel = "";
     tripWhenText = "";
     tripTotalMs = 0L;
+    tripLineId = "";
+    tripFrom = "";
+    tripTo = "";
     resetTransferAlert();
     try {
       rideBookForHistory().completeRide(System.currentTimeMillis(), label, "도착 완료");
     } catch (RuntimeException ignored) {
     }
+    enterTransferWaitIfPlanned();
     AlightRunner.clearNotifications(this);
     broadcastState();
     updateNotification();
@@ -671,6 +900,9 @@ public final class NextStopService extends Service {
             // v0.1.3: 도착 알림 실행이 예외를 내도 카운트다운은 반드시 정리한다 — 예전에는 fire()가 던지면
             // trip = null·maybeStopSelf·다음 틱 예약이 건너뛰어져 "00:00 진행 중" 카운트다운이 남았다.
             final String label = tripLabel;
+            // v0.1.22: 환승 두 구간 이어 타기 — 첫 구간이 끝나면 '환승 대기'로 넘긴다(두 번째 타이머는
+            // [탑승 확인] 전까지 시작하지 않는다). 하차 알림이 [탑승 확인] 버튼을 붙일 수 있게 fire 전에 넘긴다.
+            enterTransferWaitIfPlanned();
             try {
               AlightRunner.fire(NextStopService.this, label, "카운트다운 도착");
             } catch (RuntimeException ignored) {
@@ -684,6 +916,9 @@ public final class NextStopService extends Service {
             tripLabel = "";
             tripWhenText = "";
             tripTotalMs = 0L;
+            tripLineId = "";
+            tripFrom = "";
+            tripTo = "";
             resetTransferAlert();
             broadcastState();
             updateNotification();
@@ -852,7 +1087,8 @@ public final class NextStopService extends Service {
   // ---------------------------------------------------------------- foreground notification
 
   private boolean shouldStay() {
-    return serverWanted(this) || trip != null || (gpsWanted(this) && computeGpsStatus(this) == GpsSupport.Status.OK);
+    return serverWanted(this) || trip != null || transferWait != null
+        || (gpsWanted(this) && computeGpsStatus(this) == GpsSupport.Status.OK);
   }
 
   private void maybeStopSelf() {
@@ -890,6 +1126,8 @@ public final class NextStopService extends Service {
       if (!t.isRunning()) return "하차 카운트다운 일시정지 · " + clock + " · " + tripLabel;
       return "하차 카운트다운 · " + clock + " 남음 · " + tripLabel;
     }
+    // v0.1.22: 첫 구간이 끝나 [탑승 확인]을 기다리는 환승 대기.
+    if (transferWait != null) return TransferLink.waitingFgText(transferWait);
     if (serverOn) return "단축어 트리거 서버 실행 중 · 포트 " + (boundPort > 0 ? boundPort : portOf(this));
     if (gpsListening) return "GPS 위치 수신 중";
     return "NextStop 준비됨";
@@ -924,8 +1162,31 @@ public final class NextStopService extends Service {
           paused
               ? tripAction("재개", 63, ACTION_TRIP_RESUME, 0)
               : tripAction("일시정지", 64, ACTION_TRIP_PAUSE, 0));
+    } else if (transferWait != null) {
+      // v0.1.22: 환승 대기 — [탑승 확인]을 눌러야 두 번째 타이머가 시작된다(대기 시간은 평균에 들지 않는다).
+      b.addAction(transferAction(TransferLink.BOARD_LABEL, 67, ACTION_TRANSFER_BOARD));
+      b.addAction(transferAction(TransferLink.CANCEL_LABEL, 68, ACTION_TRANSFER_CANCEL));
     }
     return b.build();
+  }
+
+  /**
+   * v0.1.22: 환승 대기 알림 버튼 — tripAction과 같은 규칙(명시적 앱 전용 서비스 Intent + 불변
+   * PendingIntent + 고유 requestCode 67/68). 새 권한·새 리시버 없음.
+   */
+  private Notification.Action transferAction(String label, int requestCode, String action) {
+    Intent i = new Intent(this, NextStopService.class);
+    i.setAction(action);
+    i.putExtra(EXTRA_FROM_NOTIFICATION, true);
+    PendingIntent pi =
+        PendingIntent.getForegroundService(
+            this,
+            requestCode,
+            i,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    return new Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_stat_nextstop), label, pi)
+        .build();
   }
 
   /**
