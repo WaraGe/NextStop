@@ -6,7 +6,9 @@
 
 Get a reminder before your stop in Busan or Yangsan. NextStop pauses the video, vibrates and displays an alert.
 
-[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.22 release notes](docs/releases/v0.1.22.md) · [v0.1.21 release notes](docs/releases/v0.1.21.md) · [v0.1.20 release notes](docs/releases/v0.1.20.md)
+[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.23 release notes](docs/releases/v0.1.23.md) · [v0.1.22 release notes](docs/releases/v0.1.22.md) · [v0.1.21 release notes](docs/releases/v0.1.21.md) · [v0.1.20 release notes](docs/releases/v0.1.20.md)
+
+**v0.1.23** refines the **transfer-wait** screen with **elapsed** wait time (`환승 대기 N분째`, refreshed every 30 s) and a next-segment summary (alias, direction, stops, minutes, pre-alert plan); `[Cancel transfer]` becomes a **cancel confirmation** that needs a second tap within 4 s (`TransferLink`). The waiting state is restored after a restart, the crystal glass tab bar blocks same-slot drag misfires, multi-touch and outside releases and throttles boundary haptics to 45 ms, and `AppUpdater` limits redirect, tag and download hops to this repository's paths.
 
 **v0.1.22** carries the last ride's ±minute correction into [Ride again] (and the [Ride again] button on recent history rows), and links two ★favourites so that after the first segment the app waits in a **transfer-wait** state showing the next line, direction and destination — the second timer starts only when you tap **[Board]** (waiting time is excluded from measured averages; `TransferLink` · `RideRestart`). Numeric input drafts survive redraws and recreation (`NumericInput.Draft`), and the update card shows a release-note summary, APK size (MB) and pending APK metadata.
 
@@ -44,7 +46,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (4469 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (4533 checks)
 ```
 
 </div>
@@ -77,7 +79,7 @@ GPL-3.0-only. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 <details>
 <summary>More links</summary>
 
-[v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

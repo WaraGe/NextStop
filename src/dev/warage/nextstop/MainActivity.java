@@ -122,6 +122,8 @@ public final class MainActivity extends Activity {
   private NumericInput.Draft preStopsDraft;
   private NumericInput.Draft preMinutesDraft;
   private NumericInput.Draft busPreDraft;
+  /** v0.1.23: 환승 대기 [환승 취소]의 첫 탭 시각(ms) — 4초 안에 한 번 더 누르면 취소한다. */
+  private long transferCancelArmedAt = 0L;
   /** v0.1.22: 환승 연결 후보를 펼쳐 둔 ★즐겨찾기 구간 키(빈 값이면 닫힘). */
   private String transferPickKey = "";
   /**
@@ -328,6 +330,8 @@ public final class MainActivity extends Activity {
       } catch (RuntimeException ignored) {
       }
     }
+    // v0.1.23: 프로세스가 재시작돼도 저장해 둔 환승 대기(다음 구간·시작 시각)를 카드에 보여 준다.
+    NextStopService.restoreTransferWait(this);
     render();
     maybeAutoUpdateCheck();
   }
@@ -1488,15 +1492,23 @@ public final class MainActivity extends Activity {
    * 보여 주고, 사용자가 [탑승 확인]을 누를 때에만 두 번째 타이머를 시작한다(대기 시간은 실측 평균에 들지 않는다).
    */
   private void buildTransferWaitCard(LinearLayout page, final TransferLink.Segment next) {
+    transferCancelArmedAt = 0L;
     LinearLayout card = Views.card(page);
     final MetroData.Line line = next.line();
     final String alias = line == null ? "" : rideBook().alias(line.id, next.from, next.to);
+    final long waitStartedAt = NextStopService.transferWaitStartedAt();
     Views.overline(card, TransferLink.waitingOverline(next));
     TextView hero = Views.heroNumber(card, TransferLink.waitingHero(next, alias));
     hero.setSingleLine(false);
     hero.setMaxLines(2);
     hero.setContentDescription("환승 대기 · " + TransferLink.describeSegment(next));
+    // v0.1.23: 첫 구간이 끝난 뒤 기다린 시간 — 대기 시간은 실측 평균에 들지 않는다.
+    final TextView elapsed = Views.caption(
+        card, TransferLink.waitingElapsedText(waitStartedAt, System.currentTimeMillis()));
+    elapsed.setContentDescription("환승 대기 경과 시간");
     Views.caption(card, TransferLink.waitingDetail(next));
+    // v0.1.23: 다음 구간 요약(별칭·방향·정거장·예상 시간·미리 알림 계획).
+    Views.caption(card, TransferLink.waitingNextSummary(next, alias, preMode(), preValue()));
     View rule = new View(this);
     rule.setBackgroundColor(ink(R.color.op_outline));
     LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
@@ -1504,18 +1516,55 @@ public final class MainActivity extends Activity {
     card.addView(rule, ruleLp);
     LinearLayout btns = Views.actions(card);
     Button board = Views.primaryButton(btns, TransferLink.BOARD_LABEL, () -> {
+      transferCancelArmedAt = 0L;
       NextStopService.boardTransfer(this);
       toast(TransferLink.boardToast(next));
       postRender(250);
     });
     board.setContentDescription(
         TransferLink.waitingFgText(next) + " · " + TransferLink.BOARD_LABEL + " · 두 번째 타이머 시작");
-    Views.dangerButton(btns, TransferLink.CANCEL_LABEL, () -> {
-      NextStopService.cancelTransfer(this);
-      toast("환승 대기를 취소했습니다");
-      postRender(200);
+    // v0.1.23: [환승 취소]는 두 번 눌러 확인한다 — 첫 탭에 라벨이 [환승 취소 확인]으로 바뀌고 4초 안에
+    // 한 번 더 누르면 버린다(실수로 다음 구간을 잃지 않게). 새 다이얼로그 없이 인라인 확인.
+    final Button cancel = Views.dangerButton(btns, TransferLink.CANCEL_LABEL, () -> {});
+    cancel.setOnClickListener(v -> {
+      long now = System.currentTimeMillis();
+      if (TransferLink.cancelConfirmDue(transferCancelArmedAt, now)) {
+        transferCancelArmedAt = 0L;
+        NextStopService.cancelTransfer(this);
+        toast("환승 대기를 취소했습니다");
+        postRender(200);
+        return;
+      }
+      transferCancelArmedAt = now;
+      cancel.setText(TransferLink.CANCEL_CONFIRM_LABEL);
+      cancel.setContentDescription(TransferLink.cancelConfirmNote());
+      toast(TransferLink.cancelConfirmNote());
+      cancel.postDelayed(() -> {
+        if (transferCancelArmedAt > 0L
+            && !TransferLink.cancelConfirmDue(transferCancelArmedAt, System.currentTimeMillis())) {
+          transferCancelArmedAt = 0L;
+          cancel.setText(TransferLink.CANCEL_LABEL);
+          cancel.setContentDescription(TransferLink.cancelDescription(next));
+        }
+      }, TransferLink.CANCEL_CONFIRM_MS + 50L);
     });
+    cancel.setContentDescription(TransferLink.cancelDescription(next));
     Views.caption(card, TransferLink.waitingNote());
+    // v0.1.23: 경과 시간은 카드가 화면에 붙어 있는 동안 30초마다 갱신한다(떼면 멈춤).
+    scheduleWaitElapsedTick(elapsed, waitStartedAt);
+  }
+
+  /** v0.1.23: 환승 대기 경과 시간을 30초마다 다시 그린다 — 화면을 떠난 TextView는 멈춘다. */
+  private void scheduleWaitElapsedTick(final TextView elapsed, final long waitStartedAt) {
+    if (elapsed == null || waitStartedAt <= 0L) return;
+    elapsed.postDelayed(new Runnable() {
+      @Override
+      public void run() {
+        if (!elapsed.isAttachedToWindow()) return;
+        elapsed.setText(TransferLink.waitingElapsedText(waitStartedAt, System.currentTimeMillis()));
+        elapsed.postDelayed(this, 30000L);
+      }
+    }, 30000L);
   }
 
   /**
@@ -2116,6 +2165,14 @@ public final class MainActivity extends Activity {
         AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_LINE)),
         AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_FROM)),
         AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_TO)));
+    // v0.1.23 안정화: 계획(Plan)을 한 번 더 검증해 깨진 기록·범위 밖 값으로는 시작하지 않는다.
+    RideRestart.Plan plan = RideRestart.fromHistory(
+        e, "", preMode(), preValue(),
+        AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_ADJUST), 0),
+        AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_LINE)),
+        AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_FROM)),
+        AlightSettings.prefText(all.get(AlightSettings.KEY_LAST_TRIP_TO)));
+    if (plan == null || !plan.valid() || plan.adjustMinutes != preset) return;
     startSubwayTrip(line, from, to, preset, RideRestart.restartNote(preset));
   }
 

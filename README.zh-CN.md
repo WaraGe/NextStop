@@ -6,7 +6,9 @@
 
 在釜山或梁山乘车时，NextStop 会在下车前暂停视频，并通过振动和弹窗提醒你。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.22 发布说明](docs/releases/v0.1.22.md) · [v0.1.21 发布说明](docs/releases/v0.1.21.md) · [v0.1.20 发布说明](docs/releases/v0.1.20.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.23 发布说明](docs/releases/v0.1.23.md) · [v0.1.22 发布说明](docs/releases/v0.1.22.md) · [v0.1.21 发布说明](docs/releases/v0.1.21.md) · [v0.1.20 发布说明](docs/releases/v0.1.20.md)
+
+**v0.1.23** 完善“换乘等待”界面：显示**等待已过**时间（`환승 대기 N분째`，每 30 秒刷新）与下一段摘要（别名、方向、站数、预计分钟、提前提醒计划）；`[환승 취소]` 首次点击变为**取消确认**，须在 4 秒内再按一次（`TransferLink`）。等待状态在重启后恢复；水晶玻璃标签栏修复同格拖动误触、多指与栏外松手，边界振动限 45ms；`AppUpdater` 将重定向、标签与下载跳转限制在本仓库路径。
 
 **v0.1.22** 让下车提醒的[再次乘车]与最近下车记录中的[再次乘车]沿用上一次乘车的 ±分钟修正值作为预设；把两个 ★收藏区间连接起来，第一段结束后进入“换乘等待”状态，醒目显示下一条线路、方向和目的地，只有按下[确认乘车]才会开始第二个计时器（等待时间不计入实测平均；`TransferLink` · `RideRestart`）。数字输入框的草稿在重绘、重建后保留文字与错误提示（`NumericInput.Draft`），更新卡片显示发布说明摘要、APK 大小（MB）与待安装 APK 元数据。
 
@@ -44,7 +46,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（4469 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（4533 项检查）
 ```
 
 </div>
@@ -77,7 +79,7 @@ GPL-3.0-only。见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
 <details>
 <summary>更多链接</summary>
 
-[v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

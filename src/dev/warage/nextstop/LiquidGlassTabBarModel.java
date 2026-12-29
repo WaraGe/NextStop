@@ -35,6 +35,12 @@ public final class LiquidGlassTabBarModel {
   /** Fraction of a tab cell the pill must cross before release targets it — nearest tab. */
   public static final float SNAP_THRESHOLD = 0.5f;
 
+  /**
+   * v0.1.23 (PadGuard v0.2.7 / PayCal v0.4.6 cross-patch): minimum gap between two drag boundary
+   * ticks (45 ms), so a fast drag across several slots stays a subtle light tick instead of a buzz.
+   */
+  public static final long BOUNDARY_HAPTIC_MIN_MS = 45L;
+
   /** Spring defaults of rn-liquid-glass-bottom-tabs (stiffness 220, damping 16, mass 0.8). */
   public static final float SPRING_STIFFNESS = 220f;
   public static final float SPRING_DAMPING = 16f;
@@ -116,8 +122,11 @@ public final class LiquidGlassTabBarModel {
 
   /** Fractional pill position for a finger at {@code xPx} (px) — the pill centre follows it. */
   public static float dragPosition(float xPx, int barWidthPx, float insetPx, int count) {
+    // v0.1.23 감사: NaN/무한 좌표는 위치 0으로 떨어진다(예전에는 NaN이 그대로 흘러나갔다).
+    if (Float.isNaN(xPx) || Float.isInfinite(xPx)) return 0f;
+    if (Float.isNaN(insetPx) || Float.isInfinite(insetPx)) return 0f;
     float cell = cellWidth(barWidthPx, insetPx, count);
-    if (cell <= 0f) return 0f;
+    if (!(cell > 0f) || Float.isInfinite(cell)) return 0f;
     return clampPosition((xPx - insetPx) / cell - 0.5f, count);
   }
 
@@ -127,18 +136,112 @@ public final class LiquidGlassTabBarModel {
    */
   public static int indexAtX(float xPx, int barWidthPx, float insetPx, int count) {
     if (count <= 0) return -1;
+    // v0.1.23 감사: NaN 좌표는 (int)(NaN/cell)=0으로 0번 탭을 골라 버렸다 → 어느 탭도 아니다.
+    if (Float.isNaN(xPx) || Float.isInfinite(xPx)
+        || Float.isNaN(insetPx) || Float.isInfinite(insetPx)) return -1;
     float cell = cellWidth(barWidthPx, insetPx, count);
     // v0.1.20 감사: 폭이 여백보다 작아 셀 폭이 0이면 어느 탭 위도 아니다(예전에는 0번 탭으로 오인).
     if (cell <= 0f) return -1;
+    if (Float.isInfinite(cell)) return -1;
     float rel = xPx - insetPx;
     if (rel < 0f || rel >= cell * count) return -1;
     int idx = (int) (rel / cell);
     return Math.max(0, Math.min(count - 1, idx));
   }
 
-  /** True when horizontal movement from {@code downX} exceeds the touch slop. */
+  /** True when horizontal movement from {@code downX} exceeds the touch slop. NaN/∞ never does. */
   public static boolean exceedsSlop(float downX, float x, float touchSlopPx) {
+    if (Float.isNaN(downX) || Float.isNaN(x) || Float.isNaN(touchSlopPx)) return false;
+    if (Float.isInfinite(downX) || Float.isInfinite(x) || Float.isInfinite(touchSlopPx)) return false;
     return Math.abs(x - downX) > Math.max(0f, touchSlopPx);
+  }
+
+  /**
+   * v0.1.23 (PadGuard v0.2.7 / PayCal v0.4.6 cross-patch): a plain tap must start AND end inside
+   * the bar and stay within the touch slop. Pressing the bar and dragging off it (up/down or past
+   * the slop) used to still pick the tab under the release x — the old ACTION_UP path only looked
+   * at ev.getX(). NaN / infinite coordinates never count as a tap.
+   */
+  public static boolean isTapWithin(
+      float downX, float downY, float upX, float upY, int widthPx, int heightPx, float touchSlopPx) {
+    if (widthPx <= 0 || heightPx <= 0) return false;
+    if (Float.isNaN(downX) || Float.isNaN(downY) || Float.isNaN(upX) || Float.isNaN(upY)) {
+      return false;
+    }
+    if (Float.isInfinite(downX) || Float.isInfinite(downY)
+        || Float.isInfinite(upX) || Float.isInfinite(upY)) {
+      return false;
+    }
+    if (upX < 0f || upX > widthPx || upY < 0f || upY > heightPx) return false;
+    float slop = Math.max(0f, touchSlopPx);
+    return Math.abs(upX - downX) <= slop && Math.abs(upY - downY) <= slop;
+  }
+
+  /**
+   * v0.1.23 (PadGuard v0.2.7 / PayCal v0.4.6 cross-patch): grows the rect [left, top, right, bottom]
+   * in {@code rect[0..3]} around its centre by {@code scale} and clamps it inside the capsule box
+   * [minLeft, minTop, maxRight, maxBottom], in place with no allocation. Keeps the 1.07× grabbed
+   * selection pill from spilling outside the glass capsule. A NaN / &lt; 1 scale behaves as 1 and an
+   * inverted / NaN rect never grows into garbage.
+   */
+  public static void scaleRectInside(
+      float[] rect, float scale, float minLeft, float minTop, float maxRight, float maxBottom) {
+    if (rect == null || rect.length < 4) return;
+    float s = (Float.isNaN(scale) || scale < 1f) ? 1f : scale;
+    float l0 = rect[0];
+    float t0 = rect[1];
+    float r0 = rect[2];
+    float b0 = rect[3];
+    if (Float.isNaN(l0) || Float.isNaN(t0) || Float.isNaN(r0) || Float.isNaN(b0)) {
+      rect[0] = minLeft;
+      rect[1] = minTop;
+      rect[2] = Math.max(minLeft, maxRight);
+      rect[3] = Math.max(minTop, maxBottom);
+      return;
+    }
+    float cx = (l0 + r0) / 2f;
+    float cy = (t0 + b0) / 2f;
+    float hw = Math.max(0f, r0 - l0) * s / 2f;
+    float hh = Math.max(0f, b0 - t0) * s / 2f;
+    float l = cx - hw;
+    float r = cx + hw;
+    float t = cy - hh;
+    float b = cy + hh;
+    if (l < minLeft) l = minLeft;
+    if (r > maxRight) r = maxRight;
+    if (t < minTop) t = minTop;
+    if (b > maxBottom) b = maxBottom;
+    rect[0] = l;
+    rect[1] = t;
+    rect[2] = Math.max(l, r);
+    rect[3] = Math.max(t, b);
+  }
+
+  /**
+   * v0.1.23 (PadGuard v0.2.7 cross-patch): the slot boundary a dragged pill crossed from
+   * {@code prevPos} to {@code nextPos}, or -1 when no boundary was crossed. Only an actual slot
+   * change counts (floor(prevPos) != floor(nextPos)) — a move inside the same slot k (k >= 1),
+   * e.g. 1.1 → 1.9, must not fire a CLOCK_TICK on every move. NaN / infinite / equal → -1.
+   */
+  public static int crossedBoundary(float prevPos, float nextPos) {
+    if (Float.isNaN(prevPos) || Float.isNaN(nextPos) || prevPos == nextPos) return -1;
+    if (Float.isInfinite(prevPos) || Float.isInfinite(nextPos)) return -1;
+    int a = (int) Math.floor(prevPos);
+    int b = (int) Math.floor(nextPos);
+    if (a == b) return -1;
+    int boundary = Math.max(a, b);
+    return boundary >= 1 ? boundary : -1;
+  }
+
+  /**
+   * v0.1.23: true when a boundary tick may fire now — the first tick of a gesture (lastMs 0) or at
+   * least {@link #BOUNDARY_HAPTIC_MIN_MS} after the previous one. A clock that moved backwards never
+   * fires twice in a row (negative gap is not "due").
+   */
+  public static boolean boundaryHapticDue(long lastTickMs, long nowMs) {
+    if (lastTickMs <= 0L) return true;
+    long gap = nowMs - lastTickMs;
+    return gap >= BOUNDARY_HAPTIC_MIN_MS;
   }
 
   /** Magnified pill scale while grabbed (1.07), 1.0 otherwise. */
@@ -153,8 +256,10 @@ public final class LiquidGlassTabBarModel {
 
   /** Elastic emphasis scale for tab {@code tabIndex} at fractional {@code pillPos} (max +6 %). */
   public static float emphasisScale(float pillPos, int tabIndex) {
+    // v0.1.23 감사: NaN·∞ 위치가 아이콘 scale을 NaN으로 만들지 않게 한다.
+    if (Float.isNaN(pillPos) || Float.isInfinite(pillPos)) return 1f;
     float d = Math.abs(pillPos - tabIndex);
-    if (d >= 1f) return 1f;
+    if (Float.isNaN(d) || d >= 1f) return 1f;
     float t = 1f - d;
     float eased = t * t * (3f - 2f * t);
     return 1f + EMPHASIS_SCALE * eased;

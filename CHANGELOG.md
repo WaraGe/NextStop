@@ -1,5 +1,48 @@
 # NextStop — Changelog
 
+## v0.1.23 — 2026-12-29
+
+`versionCode 33` · `versionName 0.1.23` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (33번째 릴리스: 환승 대기 경과 시간 `환승 대기 N분째`·다음 구간 요약·두 번 누르기 [환승 취소 확인]·재시작 뒤 상태 복원(`transfer_wait`) · `RideRestart` Plan 검증 · 교차 패치(PadGuard v0.2.7 · PadFont v1.3.0 · SmoothOS v0.4.1 · PayCal v0.4.6: `crossedBoundary` 45ms 경계 햅틱·`wasDragging`·`isTapWithin`·`scaleRectInside`·NaN 방어 · `AppUpdater` 저장소 경로 한정 `isAllowedCheckUrl`·`isAllowedTagLocation`·`isAllowedDownloadUrl` 5홉 · `NumericInput.draftText` trim 후 상한·`Views.NumberBox` 복원 콜백 억제) · 5종 감사)
+
+### 필수 구현 1 — 환승 대기 UX 다듬기 (`TransferLink` · `NextStopService` · `MainActivity`)
+1. **경과 시간**: 대기 시작 시각을 저장해 `TransferLink.waitingElapsedText`가 `환승 대기 3분째` · `환승 대기 1시간 5분째` · `환승 대기 1분 미만`을 보여 주고 카드가 화면에 붙어 있는 동안 30초마다 갱신합니다. 대기 시간은 실측 평균에 들지 않습니다.
+2. **다음 구간 요약**: `TransferLink.waitingNextSummary`가 별칭·노선·방향·정거장 수·예상 분·지금 설정의 미리 알림 계획을 한 줄로 보여 줍니다.
+3. **취소 확인**: `[환승 취소]` 첫 탭에서 `[환승 취소 확인]`으로 바뀌고 토스트·TalkBack 설명으로 안내하며, `TransferLink.cancelConfirmDue`가 4초 안의 두 번째 탭만 허용합니다(새 다이얼로그 없음).
+4. **재시작 복원**: `TransferLink.encodeWait`/`decodeWait`(4필드 `line|from|to|startedAt`)로 `transfer_wait`에 저장하고 `NextStopService.restoreTransferWait`가 `onCreate`와 `MainActivity.onCreate`에서 되살립니다. 6시간이 지나거나 깨진 값은 버리고(`waitExpired`), 시작 시각만 깨졌으면 구간만 살립니다. `[탑승 확인]`·`[환승 취소]`·새 탑승·취소·`onDestroy`가 저장값을 지웁니다.
+
+### 필수 구현 2 — `RideRestart` 안정화
+- `RideRestart.fromHistory`가 별칭을 `RideBook.sanitizeAlias`로 정제하고, `RideRestart.Plan.valid()`가 노선·역·분 1~600·정거장 0~600·미리 알림 범위를 검증합니다. `MainActivity.restartFromHistory`가 계획을 한 번 더 검증한 뒤에만 시작합니다.
+
+### 필수 구현 3 — 교차 패치 (PadGuard v0.2.7 · PadFont v1.3.0 · SmoothOS v0.4.1 · PayCal v0.4.6)
+1. **하단 유리 탭바**: `LiquidGlassTabBarModel.crossedBoundary`(같은 칸 드래그 오인 수정) · `boundaryHapticDue` 45ms 스로틀 · `wasDragging` 드래그 시작 이중 햅틱 방지 · `isTapWithin` 바 밖 떼기 취소 · `ACTION_POINTER_UP` 다중 손가락 취소 · `indexAtX`/`dragPosition`/`exceedsSlop`/`emphasisScale` NaN/∞ 방어 · `scaleRectInside`로 1.07× 알약을 캡슐 안에 유지.
+2. **AppUpdater**: `isAllowedCheckUrl`을 이 저장소 경로(`/repos/WaraGe/NextStop…` · `/WaraGe/NextStop…`)로 한정하고 `hasUrlSafeChars`/`hasSafePath` 추가 · `isAllowedTagLocation`이 protocol-relative `//evil`·다른 저장소·`..` 순회·빈 태그를 거절 · `MAX_REDIRECT_HOPS = 5`와 원문 Location 사전 검사 · `isAllowedDownloadUrl`로 `downloadVerified`·`downloadBytes`의 모든 홉 검증 · 릴리스 노트 정제/요약·십진 `formatBytes`·대기 APK 메타(`PendingMeta`) 유지.
+3. **숫자 입력·초안**: `NumericInput`이 `-0`/`-000`/`+0`을 `NOT_NUMBER`로 거절하고, `draftText`가 공백 trim 후 18자 상한을 적용합니다. `Views.NumberBox.applyDraft`는 `restoring` 플래그로 복원 중 `onDraftChanged`를 부르지 않습니다. `NumericInput.Draft` 보존은 그대로입니다.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+1. **ponytail**: 환승 대기 규칙을 순수 Java `TransferLink`에 모으고 기존 컴포넌트(`Views.caption` · `Views.dangerButton` · `Views.primaryButton` · `scheduleWaitElapsedTick`)만 재사용했습니다(새 다이얼로그 0).
+2. **security-audit-skill**: AppUpdater 리다이렉트·태그·다운로드 홉 3곳의 경계를 모두 저장소·GitHub 호스트로 한정하고 로컬 HTTP 스텁으로 재현·검증했습니다.
+3. **impeccable · taste-skill**: 환승 대기 카드는 기존 히어로 문법 그대로, 경과 시간·요약을 caption으로만 더했고 그라데이션·장식 타일 없음.
+4. **ECC**: `v0123Features`·`v0123Audit`·`v0123Release` 회귀 테스트 · `docs/releases/v0.1.23.md` · `docs/SOURCES.md §38` · `docs/BENCHMARK.md §34` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **`isAllowedTagLocation` protocol-relative `//evil`·다른 저장소·`..` 통과** → 이 저장소 접두사 · `hasSafePath` · `tagFromReleaseLocation != null` 검사.
+2. **`isAllowedCheckUrl`이 GitHub 두 호스트의 모든 경로 허용** → 저장소 경로 한정 · 2048자 상한 · 안전 문자 검사.
+3. **다운로드 리다이렉트가 임의 호스트로 이동 가능** → `isAllowedDownloadUrl`로 첫 URL·모든 홉 검증.
+4. **API 리다이렉트 원문 Location 사전 검사 누락** → `hasUrlSafeChars(rawLoc)` 선검사.
+5. **탭바 같은 칸 드래그 오인·다중 손가락·바 밖 떼기** → `crossedBoundary` · `wasDragging` · `isTapWithin` · `ACTION_POINTER_UP` 취소.
+6. **NaN 좌표가 0번 탭 선택·아이콘 scale NaN** → NaN/∞ 방어 + `scaleRectInside`.
+7. **`NumericInput.draftText` 앞 공백이 18자 예산 소모** → trim 후 상한.
+8. **`Views.NumberBox.applyDraft` 복원 중 콜백 호출** → `restoring` 플래그.
+9. **`RideRestart.fromHistory` 별칭 무정제·`restartFromHistory` 계획 미검증** → `sanitizeAlias` · `Plan.valid()`.
+10. **환승 대기 상태가 재시작에 사라지고 경과 시간·취소 확인 없음** → `transfer_wait` 저장·복원(6시간 만료) · 30초 경과 갱신 · 두 번 누르기 취소 확인.
+
+### 검증
+- `sh tests/run-tests.sh`: **4533 체크** 통과 (v0.1.22 4469 + v0.1.23 `v0123Features`·`v0123Audit`·`v0123Release` 64체크).
+- `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 33, versionName 0.1.23, 권한 8개).
+- APK `NextStop-0.1.23.apk` (638,107 bytes = 0.64 MB · SHA-256 `b839c6ec50def97f91a24d5c58ad10ed572e1e2247b4c6fabb01a75533ab9a12`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 환승 대기 경과 시간·다음 구간 요약·취소 확인·재시작 복원, 탭 바 경계 햅틱·다중 손가락·1.07× 알약, 인앱 업데이트 리다이렉트·설치.
+- v0.1.24 후보는 [docs/releases/v0.1.23.md](docs/releases/v0.1.23.md) 참고(실시간 열차 도착 API · 실기기 검증 · 환승 연결 3구간·여러 쌍).
+
 ## v0.1.22 — 2026-12-29
 
 `versionCode 32` · `versionName 0.1.22` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (32번째 릴리스: [다시 타기] 지연 보정 프리셋 + 최근 하차 기록에서 [다시 타기] · 환승 두 구간 이어 타기('환승 대기' + [탑승 확인], 대기 시간은 실측 평균에 미포함) · 교차 패치(PadCTS v1.3.0 · PayCal v0.4.5: `NumericInput.Draft` 입력 초안 보존 · 업데이트 카드의 릴리스 노트 요약·APK 크기(MB)·대기 APK 메타) · 5종 감사)

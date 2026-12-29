@@ -42,6 +42,8 @@ public final class AlightSettings {
   public static final String KEY_LAST_TRIP_TO = "last_trip_to";
   /** v0.1.22: 즐겨찾기 두 구간을 연결한 환승 이어 타기 저장값({@link TransferLink#encode}). */
   public static final String KEY_TRANSFER_LINK = "transfer_link";
+  /** v0.1.23: 환승 대기 중인 다음 구간과 대기 시작 시각 — Activity·서비스 재시작 뒤 복원한다({@link TransferLink#encodeWait}). */
+  public static final String KEY_TRANSFER_WAIT = "transfer_wait";
   /** v0.0.4: 도착 알림 진동 패턴 id({@link VibrationChoice}). */
   public static final String KEY_VIBRATE_PATTERN = "vibrate_pattern";
   public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전

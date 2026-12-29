@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.22 — 즐겨찾기 두 구간을 연결한 환승 이어 타기 규칙(순수 Java, Android 의존 없음).
+// NextStop v0.1.23 — 즐겨찾기 두 구간을 연결한 환승 이어 타기 규칙(순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -37,6 +37,15 @@ public final class TransferLink {
   public static final String CANCEL_LABEL = "환승 취소";
   public static final String CONNECT_LABEL = "↪ 환승 연결";
   public static final String DISCONNECT_LABEL = "연결 해제";
+
+  /** v0.1.23: 화면의 [환승 취소]는 두 번 눌러 확인한다 — 첫 탭 뒤 이 라벨로 바뀐다. */
+  public static final String CANCEL_CONFIRM_LABEL = "환승 취소 확인";
+  /** v0.1.23: 취소 확인 대기 시간(ms) — 이 시간 안에 한 번 더 누르면 취소한다. */
+  public static final long CANCEL_CONFIRM_MS = 4000L;
+  /** v0.1.23: 환승 대기 상태를 재시작 뒤 복원하는 저장값의 최대 길이. */
+  public static final int MAX_WAIT_ENCODED = 512;
+  /** v0.1.23: 이보다 오래된 환승 대기는 어제의 대기로 보고 버린다(6시간). */
+  public static final long WAIT_EXPIRE_MS = 6L * 60L * 60L * 1000L;
 
   /** 한 구간 — 노선 id와 승차역·하차역 이름. */
   public static final class Segment {
@@ -269,5 +278,141 @@ public final class TransferLink {
   public static String connectToast(Link link) {
     String d = describe(link);
     return d.isEmpty() ? "" : "환승 연결: " + d;
+  }
+
+  // ---------------------------------------------------------------- v0.1.23: 환승 대기 UX
+
+  /**
+   * v0.1.23: 환승 대기 경과 시간 — 대기 시작 시각({@code startedAtMs})부터 지금까지.
+   * 1분 미만은 {@code 환승 대기 1분 미만}, 1시간 미만은 {@code 환승 대기 N분째}, 그 이상은
+   * {@code 환승 대기 N시간 M분째}. 시작 시각이 없거나 0 이하/시계가 뒤로 간 경우에는
+   * {@code 환승 대기 중}. 오래된 값은 24시간에서 멈춘다(넘침 없음).
+   */
+  public static String waitingElapsedText(long startedAtMs, long nowMs) {
+    if (startedAtMs <= 0L) return "환승 대기 중";
+    if (nowMs <= startedAtMs) return "환승 대기 방금 시작";
+    long minutes = (nowMs - startedAtMs) / 60000L;
+    if (minutes < 1L) return "환승 대기 1분 미만";
+    if (minutes >= 24L * 60L) return "환승 대기 24시간 이상";
+    long hours = minutes / 60L;
+    long rest = minutes % 60L;
+    if (hours <= 0L) return "환승 대기 " + rest + "분째";
+    if (rest == 0L) return "환승 대기 " + hours + "시간째";
+    return "환승 대기 " + hours + "시간 " + rest + "분째";
+  }
+
+  /**
+   * v0.1.23: 환승 대기 카드의 다음 구간 요약 — {@code 다음 구간: 연산 → 수영 · 3호선 · 수영 방면 ·
+   * 정거장 4개 · 약 10분 · 미리 알림 시간 기준 약 1정거장 전}. 별칭이 있으면 구간 이름 자리에 별칭,
+   * 유효하지 않으면 "". 미리 알림은 지금 설정으로 두 번째 구간에 적용될 계획({@link AlightSettings#preAlertPlan})을
+   * 보여 준다.
+   */
+  public static String waitingNextSummary(Segment s, String alias, int preMode, int preValue) {
+    if (s == null || !s.valid()) return "";
+    StringBuilder sb = new StringBuilder("다음 구간: ").append(boardLabel(s, alias));
+    sb.append(" · ").append(describeLine(s)).append(" · ").append(directionText(s));
+    MetroData.Line line = s.line();
+    MetroData.Trip trip = line == null ? null : MetroData.trip(line, s.fromIndex(), s.toIndex());
+    if (trip != null) {
+      sb.append(" · 정거장 ").append(trip.stops).append("개 · 약 ").append(trip.estMinutes).append("분");
+      int[] plan = AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode, preValue);
+      sb.append(" · 미리 알림 ").append(StopEstimate.preAlertLabel(plan[0], plan[1], trip.stops));
+    }
+    return sb.toString();
+  }
+
+  /** v0.1.23: [환승 취소] 첫 탭 안내 — 한 번 더 눌러야 취소된다. */
+  public static String cancelConfirmNote() {
+    return "한 번 더 누르면 환승 대기를 취소합니다";
+  }
+
+  /** v0.1.23: [환승 취소] 버튼의 TalkBack 설명 — 대기 중인 다음 구간과 하는 일을 밝힌다. */
+  public static String cancelDescription(Segment s) {
+    return waitingFgText(s) + " · " + CANCEL_LABEL + " · 환승 대기 버리기";
+  }
+
+  /**
+   * v0.1.23: 첫 탭 뒤 {@link #CANCEL_CONFIRM_MS} 안에 다시 눌렀는지. {@code armedAtMs}가 0 이하
+   * (아직 첫 탭이 아님)이거나 시계가 뒤로 갔으면 false다. 범위를 넘으면 확인이 풀린다.
+   */
+  public static boolean cancelConfirmDue(long armedAtMs, long nowMs) {
+    if (armedAtMs <= 0L) return false;
+    if (nowMs < armedAtMs) return false;
+    return nowMs - armedAtMs <= CANCEL_CONFIRM_MS;
+  }
+
+  /**
+   * v0.1.23: 저장된 환승 대기 상태 — 다음 구간과 대기 시작 시각(벽시계 ms, 모르면 0).
+   * 앱 Activity·서비스 프로세스가 재시작돼도 '환승 대기' 카드와 경과 시간이 남는다.
+   */
+  public static final class Wait {
+    public final Segment segment;
+    public final long startedAtMs;
+
+    Wait(Segment segment, long startedAtMs) {
+      this.segment = segment;
+      this.startedAtMs = startedAtMs;
+    }
+  }
+
+  /**
+   * v0.1.23: 환승 대기 상태 저장값 {@code line|from|to|startedAt} (앞 세 필드만 퍼센트 인코딩,
+   * 시작 시각은 0 이상 정수). 유효하지 않은 구간이면 "".
+   */
+  public static String encodeWait(Segment s, long startedAtMs) {
+    if (s == null || !s.valid()) return "";
+    long at = Math.max(0L, startedAtMs);
+    return RouteCodec.enc(s.lineId) + "|" + RouteCodec.enc(s.from) + "|" + RouteCodec.enc(s.to)
+        + "|" + at;
+  }
+
+  /**
+   * v0.1.23: 저장된 환승 대기 상태를 읽는다. 줄바꿈·512자 초과·4필드가 아님·구간이 유효하지 않으면
+   * null. 시작 시각이 깨졌거나 음수면 구간은 살리고 시작 시각만 0(경과 시간은 "환승 대기 중").
+   */
+  public static Wait decodeWait(String raw) {
+    if (raw == null) return null;
+    if (raw.length() > MAX_WAIT_ENCODED || raw.indexOf('\n') >= 0 || raw.indexOf('\r') >= 0) return null;
+    String s = raw.trim();
+    if (s.isEmpty()) return null;
+    String[] p = s.split("\\|", -1);
+    if (p.length != 4) return null;
+    try {
+      Segment seg = new Segment(RouteCodec.dec(p[0]), RouteCodec.dec(p[1]), RouteCodec.dec(p[2]));
+      if (!seg.valid()) return null;
+      long at = parseWaitTime(p[3]);
+      return new Wait(seg, at);
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  /** 저장된 대기 시작 시각(ASCII 0~9, 1~13자리, 0 이상)만 읽는다. 그 밖은 0. */
+  private static long parseWaitTime(String raw) {
+    if (raw == null) return 0L;
+    if (raw.isEmpty() || raw.length() > 13) return 0L;
+    for (int i = 0; i < raw.length(); i++) {
+      char c = raw.charAt(i);
+      if (c < '0' || c > '9') return 0L;
+    }
+    try {
+      return Long.parseLong(raw);
+    } catch (NumberFormatException ignored) {
+      return 0L;
+    }
+  }
+
+  /**
+   * v0.1.23: 복원한 환승 대기가 너무 오래됐는지(6시간 초과). 시작 시각을 모르면(0 이하) 버리지 않는다.
+   * 시계가 뒤로 간 경우에도 버리지 않는다.
+   */
+  public static boolean waitExpired(long startedAtMs, long nowMs) {
+    if (startedAtMs <= 0L || nowMs <= startedAtMs) return false;
+    return nowMs - startedAtMs > WAIT_EXPIRE_MS;
+  }
+
+  /** v0.1.23: 대기 시작 시각이 지금 시각보다 미래인지(시계 오차·손상 값) — 경과 시간은 0으로 본다. */
+  public static boolean waitStartInFuture(long startedAtMs, long nowMs) {
+    return startedAtMs > nowMs;
   }
 }

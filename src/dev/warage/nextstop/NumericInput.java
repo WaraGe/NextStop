@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.22 — 숫자 입력칸 공통 검증·1단위 스텝·입력 초안(Draft) 규칙 (순수 Java, Android 의존 없음).
+// NextStop v0.1.23 — 숫자 입력칸 공통 검증·1단위 스텝·입력 초안(Draft) 규칙 (순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
 /**
@@ -48,7 +48,8 @@ public final class NumericInput {
    * 입력 글자를 검증한다. 앞뒤 ASCII 공백은 허용하고, 빈 칸은 {@link #EMPTY}, 0~9 ASCII 숫자가 아닌
    * 글자는 {@link #NOT_NUMBER}, 범위 밖은 {@link #OUT_OF_RANGE}로 거절한다. 어떤 실패든 문구는
    * {@code "잘못된 값입니다 (허용 범위: <min>~<max><unit>)"}다(날짜 13월·32일도 이 규칙을 쓰는
-   * 호출부가 같은 문장으로 안내한다).
+   * 호출부가 같은 문장으로 안내한다). v0.1.23: 부호·소수점은 숫자가 아니므로 {@code "-0"}·{@code "-000"}·
+   * {@code "+0"}도 0으로 읽지 않고 {@link #NOT_NUMBER}로 거절한다(조용한 클램프 없음).
    */
   public static Result validate(String raw, int min, int max, String unit) {
     String u = unit == null ? "" : unit;
@@ -99,13 +100,17 @@ public final class NumericInput {
    */
   public static String draftText(String raw) {
     if (raw == null) return "";
+    // v0.1.23 감사: 앞뒤 공백을 먼저 잘라낸 뒤 길이 상한을 적용한다 — 예전에는 앞의 공백이 18자 예산을
+    // 차지해 뒤의 숫자가 잘렸다("                 42" → ""). 제어 문자는 버리고, 다듬은 결과를 다시 trim한다.
+    String s = trimAsciiSpace(raw);
     StringBuilder sb = new StringBuilder();
-    for (int i = 0; i < raw.length() && sb.length() < MAX_DRAFT_CHARS; i++) {
-      char c = raw.charAt(i);
+    for (int i = 0; i < s.length() && sb.length() < MAX_DRAFT_CHARS * 2; i++) {
+      char c = s.charAt(i);
       if (c < 0x20 || c == 0x7f) continue;
       sb.append(c);
     }
-    return sb.toString();
+    String t = trimAsciiSpace(sb.toString());
+    return t.length() > MAX_DRAFT_CHARS ? t.substring(0, MAX_DRAFT_CHARS) : t;
   }
 
   /** 초안 글자 상한(자릿수 검증이 거절하는 10자리 이상도 몇 자 더 보관해 오류를 복원한다). */

@@ -46,9 +46,11 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.22";
+  public static final String VERSION = "0.1.23";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
+  /** v0.1.23: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
+  public static final int MAX_REDIRECT_HOPS = 5;
   /** Connect/read timeout for the release check. */
   public static final int TIMEOUT_MS = 8000;
   /** Download timeout for the APK (bytes can be slower than the JSON check). */
@@ -1456,7 +1458,7 @@ public final class AppUpdater {
     // chase a tampered Location to any server or scheme.
     String target = apiUrl;
     try {
-      for (int hop = 0; hop < 5; hop++) {
+      for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
         URL url = new URL(target);
         conn = (HttpURLConnection) url.openConnection();
         conn.setConnectTimeout(TIMEOUT_MS);
@@ -1475,7 +1477,19 @@ public final class AppUpdater {
           conn.disconnect();
           conn = null;
           if (loc == null || loc.isEmpty()) return CheckResult.error("HTTP " + code);
-          URL next = new URL(url, loc);
+          // v0.1.23 (PadGuard v0.2.7 / PadFont v1.3.0 cross-patch): the raw Location must be
+          // plain URL characters (no whitespace/control/bidi/backslash) before it is resolved,
+          // and the resolved hop must still be an https api.github.com / github.com URL of THIS
+          // repository. A protocol-relative "//evil.example/..." Location resolves to another
+          // host and is refused; a backslash form is refused by the character rule.
+          String rawLoc = loc.trim();
+          if (!hasUrlSafeChars(rawLoc)) return CheckResult.error("blocked redirect");
+          URL next;
+          try {
+            next = new URL(url, rawLoc);
+          } catch (Exception badLoc) {
+            return CheckResult.error("bad redirect location");
+          }
           if (!isAllowedCheckUrl(next.toString())) return CheckResult.error("blocked redirect");
           target = next.toString();
           continue;
@@ -1547,52 +1561,151 @@ public final class AppUpdater {
   public static final int HTML_SCAN_MAX_BYTES = 2 * 1024 * 1024;
 
   /**
-   * v0.1.21 audit (cross-patch PadCTS v1.2.8): release metadata and API redirects may only use
-   * https on GitHub's two API/web hosts (api.github.com, github.com) — no user-info, unusual port,
-   * other host/scheme, whitespace, control/format character, or backslash. Browsers treat a
-   * backslash as a slash, so "https://github.com\\@evil" could parse as another host; reject it.
+   * v0.1.21 audit, v0.1.23 hardened (PadGuard v0.2.7 / PadFont v1.3.0 / PayCal v0.4.6
+   * cross-patch): release metadata and API redirects may only use https on GitHub's two API/web
+   * hosts and only on THIS repository's own paths — {@code api.github.com/repos/WaraGe/NextStop/…}
+   * and {@code github.com/WaraGe/NextStop/…}. No user-info, unusual port, whitespace, control or
+   * bidi FORMAT character, backslash, dot segment ({@code /../}) or non-ASCII path character is
+   * accepted. Before, any path on those two hosts passed (for example another repository's API
+   * path {@code /repos/Other/Repo/releases/latest}).
    */
   public static boolean isAllowedCheckUrl(String url) {
-    if (url == null || url.isEmpty()) return false;
-    for (int i = 0; i < url.length(); i++) {
-      char c = url.charAt(i);
-      if (c <= 0x20 || c == 0x7f || c == '\\' || Character.isWhitespace(c)
-          || Character.isSpaceChar(c) || Character.getType(c) == Character.FORMAT) {
-        return false;
-      }
-    }
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (!hasUrlSafeChars(u)) return false;
     try {
-      URL u = new URL(url);
-      if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
-      if (u.getUserInfo() != null) return false;
-      int port = u.getPort();
+      URL parsed = new URL(u);
+      if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
+      if (parsed.getUserInfo() != null) return false;
+      int port = parsed.getPort();
       if (port != -1 && port != 443) return false;
-      String host = u.getHost();
+      String host = parsed.getHost();
       if (host == null || host.isEmpty()) return false;
       host = host.toLowerCase(Locale.ROOT);
-      return host.equals("api.github.com") || host.equals("github.com");
+      String path = parsed.getPath();
+      if (!hasSafePath(path)) return false;
+      if (host.equals("api.github.com")) {
+        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+      }
+      if (host.equals("github.com")) {
+        return path.equals("/" + REPO) || path.startsWith("/" + REPO + "/");
+      }
+      return false;
     } catch (Exception e) {
       return false;
     }
   }
 
   /**
-   * v0.1.21 audit: a /releases/latest redirect Location must be root-relative or an https GitHub
-   * release-tag URL. Rejects other hosts, http, backslashes and invisible/whitespace characters.
+   * v0.1.23: plain URL characters only — no C0/C1 control, space, DEL, backslash or invisible
+   * FORMAT character (bidi overrides, zero-width joiners). Browsers treat a backslash as a slash,
+   * so {@code https://github.com\\@evil.example} could parse as another host.
    */
-  static boolean isAllowedTagLocation(String location) {
-    if (location == null) return false;
-    String l = location;
-    if (l.isEmpty()) return false;
-    for (int i = 0; i < l.length(); i++) {
-      char c = l.charAt(i);
-      if (c <= 0x20 || c == 0x7f || c == '\\' || Character.isWhitespace(c)
-          || Character.isSpaceChar(c) || Character.getType(c) == Character.FORMAT) {
+  static boolean hasUrlSafeChars(String s) {
+    if (s == null) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c <= 0x20 || c == 0x7F || c == '\\' || (c >= 0x80 && c <= 0x9F)
+          || Character.getType(c) == Character.FORMAT) {
         return false;
       }
     }
-    if (l.startsWith("/")) return l.indexOf("/releases/tag/") >= 0;
-    return isAllowedCheckUrl(l) && l.indexOf("/releases/tag/") >= 0;
+    return true;
+  }
+
+  /**
+   * v0.1.23: path segments must stay literal — no "." or ".." dot segment (a path like
+   * {@code /repos/WaraGe/NextStop/../../Other/Repo} would escape the allowed prefix once the
+   * server normalises it), and only plain URL path characters (letters, digits, '-', '_', '.',
+   * '~', '/').
+   */
+  static boolean hasSafePath(String path) {
+    if (path == null || path.isEmpty() || !path.startsWith("/")) return false;
+    for (int i = 0; i < path.length(); i++) {
+      char ch = path.charAt(i);
+      boolean ok =
+          (ch >= 'a' && ch <= 'z')
+              || (ch >= 'A' && ch <= 'Z')
+              || (ch >= '0' && ch <= '9')
+              || ch == '/'
+              || ch == '-'
+              || ch == '_'
+              || ch == '.'
+              || ch == '~';
+      if (!ok) return false;
+    }
+    for (String seg : path.split("/", -1)) {
+      if (seg.equals(".") || seg.equals("..")) return false;
+    }
+    return true;
+  }
+
+  /**
+   * v0.1.21 audit, v0.1.23 hardened: a /releases/latest redirect Location must be root-relative or
+   * an https GitHub release-tag URL of THIS repository. Rejects protocol-relative {@code //evil},
+   * other repositories, {@code .}/{@code ..} segments, other hosts, http, backslashes and
+   * invisible/whitespace characters, and requires a real tag after /releases/tag/.
+   */
+  static boolean isAllowedTagLocation(String location) {
+    if (location == null) return false;
+    String l = location.trim();
+    if (l.isEmpty() || l.length() > 2048 || !l.equals(location)) return false;
+    if (!hasUrlSafeChars(l)) return false;
+    String repoPath = "/" + REPO + "/releases/tag/";
+    if (l.startsWith("/")) {
+      if (l.startsWith("//")) return false;
+      String path = l;
+      int cut = path.length();
+      for (char stop : new char[] {'?', '#'}) {
+        int k = path.indexOf(stop);
+        if (k >= 0 && k < cut) cut = k;
+      }
+      path = path.substring(0, cut);
+      return hasSafePath(path) && path.startsWith(repoPath) && tagFromReleaseLocation(path) != null;
+    }
+    if (!isAllowedCheckUrl(l)) return false;
+    try {
+      URL u = new URL(l);
+      String path = u.getPath();
+      return path != null && hasSafePath(path) && path.startsWith(repoPath)
+          && tagFromReleaseLocation(path) != null;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.1.23 (PadGuard v0.2.6 / PadFont v1.2.8 cross-patch): update downloads and every redirect
+   * hop must be https on GitHub's release hosts only — the asset URL comes from GitHub's API JSON /
+   * the release naming rule, and GitHub redirects release downloads to objects.githubusercontent.com.
+   * A tampered redirect (other scheme, host, {@code user@host} or non-standard port) is refused
+   * before any byte is written. Loopback HTTP is kept only as the local test-server seam.
+   */
+  public static boolean isAllowedDownloadUrl(String url) {
+    if (url == null) return false;
+    String raw = url.trim();
+    if (raw.isEmpty() || raw.length() > 2048 || !raw.equals(url)) return false;
+    if (!hasUrlSafeChars(raw)) return false;
+    try {
+      URL u = new URL(url);
+      if (u.getUserInfo() != null) return false;
+      String host = u.getHost();
+      if (host == null || host.isEmpty()) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      boolean loopback = host.equals("127.0.0.1") || host.equals("localhost") || host.equals("[::1]");
+      if (loopback) return "http".equalsIgnoreCase(u.getProtocol()) || "https".equalsIgnoreCase(u.getProtocol());
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+      return host.equals("github.com")
+          || host.equals("api.github.com")
+          || host.equals("objects.githubusercontent.com")
+          || host.equals("release-assets.githubusercontent.com")
+          || host.endsWith(".githubusercontent.com");
+    } catch (Exception e) {
+      return false;
+    }
   }
   /**
    * v0.1.4: {@link InputStream#read(byte[])}가 데이터 없이 0을 연달아 돌려주는 깨진 스트림에서 멈추는 횟수.
@@ -2556,10 +2669,15 @@ public final class AppUpdater {
     }
   }
 
-  /** 리다이렉트(301/302/303/307/308)를 최대 5번 따라가 200 응답 연결을 돌려준다. */
+  /**
+   * 리다이렉트(301/302/303/307/308)를 최대 {@link #MAX_REDIRECT_HOPS}번 따라가 200 응답 연결을 돌려준다.
+   * v0.1.23 감사: 첫 URL과 모든 홉을 {@link #isAllowedDownloadUrl}로 검증한다(예전에는 GitHub 자산
+   * 주소에서 다른 호스트로 튀는 302를 그대로 따라갔다).
+   */
   private static HttpURLConnection openFollowingRedirects(String url) throws IOException {
     String target = url;
-    for (int hop = 0; hop < 5; hop++) {
+    for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
       URL u = new URL(target);
       HttpURLConnection conn = (HttpURLConnection) u.openConnection();
       conn.setConnectTimeout(TIMEOUT_MS);
@@ -2574,7 +2692,16 @@ public final class AppUpdater {
         String loc = conn.getHeaderField("Location");
         conn.disconnect();
         if (loc == null || loc.isEmpty()) throw new IOException("redirect without location");
-        target = new URL(u, loc).toString();
+        String rawLoc = loc.trim();
+        if (!hasUrlSafeChars(rawLoc)) throw new IOException("blocked redirect");
+        String next;
+        try {
+          next = new URL(u, rawLoc).toString();
+        } catch (Exception e) {
+          throw new IOException("bad redirect location");
+        }
+        if (!isAllowedDownloadUrl(next)) throw new IOException("blocked redirect");
+        target = next;
         continue;
       }
       if (code != HttpURLConnection.HTTP_OK) {
@@ -2622,12 +2749,17 @@ public final class AppUpdater {
     }
   }
 
-  /** Downloads a URL into memory (redirects followed, timeout, size cap). Never throws. */
+  /**
+   * Downloads a URL into memory (redirects followed, timeout, size cap). Never throws.
+   * v0.1.23 감사: 모든 홉을 {@link #isAllowedDownloadUrl}로 검증한다(.sha256 자산이 다른 호스트로
+   * 리다이렉트돼도 따라가지 않는다).
+   */
   public static byte[] downloadBytes(String url) {
     HttpURLConnection conn = null;
     try {
       String target = url;
-      for (int hop = 0; hop < 5; hop++) {
+      for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+        if (!isAllowedDownloadUrl(target)) return null;
         URL u = new URL(target);
         conn = (HttpURLConnection) u.openConnection();
         conn.setConnectTimeout(TIMEOUT_MS);
@@ -2643,7 +2775,16 @@ public final class AppUpdater {
           conn.disconnect();
           conn = null;
           if (loc == null || loc.isEmpty()) return null;
-          target = new URL(u, loc).toString();
+          String rawLoc = loc.trim();
+          if (!hasUrlSafeChars(rawLoc)) return null;
+          String next;
+          try {
+            next = new URL(u, rawLoc).toString();
+          } catch (Exception e) {
+            return null;
+          }
+          if (!isAllowedDownloadUrl(next)) return null;
+          target = next;
           continue;
         }
         if (code != HttpURLConnection.HTTP_OK) return null;

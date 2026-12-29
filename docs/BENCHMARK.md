@@ -314,3 +314,12 @@
 - **반영 3 — 교차 패치 (PadCTS v1.3.0 · PayCal v0.4.5)**: 숫자 입력 초안(`NumericInput.Draft` — onPause·다시 그리기·재생성·언어 전환 뒤 글자와 인라인 오류 복원) 4곳, 업데이트 카드의 릴리스 노트 요약(`summarizeLine`)·APK 크기(십진 MB, `formatBytes`)·대기 APK 메타(`pendingMeta`/`pendingMetaLine`) 표시.
 - **5종 감사**: 부정 프리셋 즉시 도착 · 정거장 수/라벨 상한 누락 · `TransferLink.decode` 줄바꿈 우회 · 초안 무정제 · `shouldStay` 환승 대기 누락을 수정했다.
 - **v0.1.23 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터 키) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 환승 연결 여러 쌍·3구간·대기 경과 시간 표시.
+
+## 34. v0.1.23 환승 대기 경과 시간·다음 구간 요약·취소 확인·리다이렉트 감사 (2026-12-29)
+
+- **벤치마크**: ① OneBusAway iOS PR #1069(2026-03-07 머지) — 환승 화면에서 도착 시각 기준 **남은 대기 시간**을 보여 주고 놓친 출발편은 숨김. ② Transit GO 도움말(2026-09-15 갱신) — 단계별 알림 안내, 그러나 "GO is not supported on multimodal trips"로 환승 여정은 단계 진행 미지원. ③ MTA 새 앱(2026-03-25) — 타고 있는 열차 기준 환승 열차 대기 시간·환승 경험. ④ `compose-liquid-glass-nav` `LiquidGlassHaptics` — 드래그가 목적지 경계를 넘을 때만 `thresholdCrossed` 틱. ⑤ Touch gesture 패턴 가이드(2026-06-13 검증) — release outside·multipoint 취소 계약.
+- **반영 1 — 환승 대기 UX (`TransferLink` · `NextStopService` · `MainActivity`)**: 환승 대기 경과 시간(`환승 대기 N분째`, 30초마다 갱신·화면 떼면 정지) · 다음 구간 요약(별칭·방향·정거장·예상 분·미리 알림 계획) · `[환승 취소]` 두 번 누르기 확인(4초) · `transfer_wait` 저장·복원(6시간 만료) · 탑승 확인 시각 기준으로 두 번째 탑승 시작(대기 시간은 실측 평균 제외).
+- **반영 2 — RideRestart 안정화**: 별칭 `RideBook.sanitizeAlias` 정제, `Plan.valid()` 계획 검증, `restartFromHistory` 재검증.
+- **반영 3 — 교차 패치 (PadGuard v0.2.7 · PadFont v1.3.0 · SmoothOS v0.4.1 · PayCal v0.4.6)**: 탭바 `crossedBoundary`(같은 칸 드래그 오인 수정)·45ms 스로틀·`wasDragging` 이중 햅틱 방지·`isTapWithin` 바 밖 떼기·`ACTION_POINTER_UP` 다중 손가락·NaN 방어·`scaleRectInside`(1.07× 알약 캡슐 안) · `AppUpdater` 저장소 경로 한정 `isAllowedCheckUrl`·`isAllowedTagLocation`(`//evil`·다른 저장소·`..` 거절)·`isAllowedDownloadUrl` 5홉 검증·원문 Location 사전 검사 · `NumericInput.draftText` trim 후 상한·`-0`/`-000` 거부·`Views.NumberBox.applyDraft` 복원 콜백 억제.
+- **v0.1.24 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터 인증키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 환승 연결 여러 쌍·3구간·쌍별 관리.
+- **검증**: `sh tests/run-tests.sh` 4533 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 33, versionName 0.1.23, 권한 8개). APK `NextStop-0.1.23.apk` (638,107 bytes · SHA-256 `b839c6ec50def97f91a24d5c58ad10ed572e1e2247b4c6fabb01a75533ab9a12`). 실기기 미검증(v0.1.19~v0.1.22와 같은 한계).

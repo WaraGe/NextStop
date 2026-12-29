@@ -77,6 +77,10 @@ final class LiquidGlassTabBar extends FrameLayout {
 
   private boolean grabbing;
   private boolean dragging;
+  /** v0.1.23: a second finger lifted / gesture cancelled — the remaining UP must not pick a tab. */
+  private boolean gestureCancelled;
+  /** v0.1.23: last drag boundary haptic time (uptime ms) for the 45 ms throttle. */
+  private long lastBoundaryTickMs;
   private float downX;
   private float downY;
   private float grabStartPos;
@@ -281,28 +285,39 @@ final class LiquidGlassTabBar extends FrameLayout {
   public boolean onTouchEvent(MotionEvent ev) {
     if (count == 0) return super.onTouchEvent(ev);
     switch (ev.getActionMasked()) {
-      case MotionEvent.ACTION_DOWN:
+      case MotionEvent.ACTION_DOWN: {
         cancelSettle();
-        grabbing = true;
-        dragging = false;
         downX = ev.getX();
         downY = ev.getY();
+        dragging = false;
+        gestureCancelled = false;
+        lastBoundaryTickMs = 0L;
+        // v0.1.23: NaN/infinite coordinates never grab the bar.
+        grabbing = !Float.isNaN(downX) && !Float.isNaN(downY)
+            && !Float.isInfinite(downX) && !Float.isInfinite(downY);
         grabStartPos = pos;
         spring[0] = pos;
         spring[1] = 0f;
         pos = Math.max(0f, Math.min(count - 1, pos));
-        capsule.animateIndicatorScale(
-            LiquidGlassTabBarModel.GRAB_SCALE,
-            LiquidGlassTabBarModel.grabDurationMs(true, speedPercent));
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if (grabbing) {
+          capsule.animateIndicatorScale(
+              LiquidGlassTabBarModel.GRAB_SCALE,
+              LiquidGlassTabBarModel.grabDurationMs(true, speedPercent));
+          performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
         return true;
+      }
       case MotionEvent.ACTION_MOVE: {
-        if (!grabbing) return true;
-        float dx = ev.getX() - downX;
-        float dy = ev.getY() - downY;
+        if (!grabbing || gestureCancelled) return true;
+        float x = ev.getX();
+        float y = ev.getY();
+        if (Float.isNaN(x) || Float.isNaN(y) || Float.isInfinite(x) || Float.isInfinite(y)) return true;
+        float dx = x - downX;
+        float dy = y - downY;
+        boolean wasDragging = dragging;
         if (!dragging
-            && LiquidGlassTabBarModel.exceedsSlop(downX, ev.getX(), touchSlop)
+            && LiquidGlassTabBarModel.exceedsSlop(downX, x, touchSlop)
             && Math.abs(dx) >= Math.abs(dy)) {
           dragging = true;
           performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -310,11 +325,29 @@ final class LiquidGlassTabBar extends FrameLayout {
         if (dragging) {
           float cell = cellWidthPx();
           if (cell > 0f) {
-            pos = LiquidGlassTabBarModel.clampPosition(grabStartPos + dx / cell, count);
-            spring[0] = pos;
-            spring[1] = 0f;
-            applyPosition();
-            applyTints(Math.round(pos));
+            float prev = pos;
+            float next = LiquidGlassTabBarModel.clampPosition(grabStartPos + dx / cell, count);
+            if (next != prev) {
+              // v0.1.23 (PadGuard v0.2.7 / PayCal v0.4.6 cross-patch): a light CLOCK_TICK only
+              // when the dragged pill really crosses into another tab slot (floor change),
+              // throttled to 45 ms. Moving inside the same slot no longer fires a tick on every
+              // move. The move that starts the drag already ticked once, so the first jump to the
+              // finger never adds a second CLOCK_TICK in the same frame (wasDragging).
+              if (wasDragging) {
+                int crossed = LiquidGlassTabBarModel.crossedBoundary(prev, next);
+                long now = SystemClock.uptimeMillis();
+                if (crossed >= 1
+                    && LiquidGlassTabBarModel.boundaryHapticDue(lastBoundaryTickMs, now)) {
+                  performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                  lastBoundaryTickMs = now;
+                }
+              }
+              pos = next;
+              spring[0] = pos;
+              spring[1] = 0f;
+              applyPosition();
+              applyTints(Math.round(pos));
+            }
           }
         }
         return true;
@@ -325,15 +358,22 @@ final class LiquidGlassTabBar extends FrameLayout {
         capsule.animateIndicatorScale(
             1f, LiquidGlassTabBarModel.grabDurationMs(false, speedPercent));
         int target;
-        if (dragging) {
-          dragging = false;
+        if (gestureCancelled) {
+          // v0.1.23: a second finger lifted earlier (ACTION_POINTER_UP) — change nothing.
+          target = selectedIndex;
+        } else if (dragging) {
           target = LiquidGlassTabBarModel.nearestIndex(pos, count);
-        } else {
-          target =
-              LiquidGlassTabBarModel.indexAtX(
-                  ev.getX(), getWidth(), insetPx, count);
+        } else if (LiquidGlassTabBarModel.isTapWithin(
+            downX, downY, ev.getX(), ev.getY(), getWidth(), getHeight(), touchSlop)) {
+          // v0.1.23: only a press that started AND ended inside the bar within the touch slop
+          // selects a tab; releasing outside cancels instead of picking the release-x tab.
+          target = LiquidGlassTabBarModel.indexAtX(ev.getX(), getWidth(), insetPx, count);
           if (target < 0) target = selectedIndex;
+        } else {
+          target = selectedIndex;
         }
+        dragging = false;
+        gestureCancelled = false;
         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
         if (target != selectedIndex) {
           selectedIndex = target;
@@ -348,8 +388,22 @@ final class LiquidGlassTabBar extends FrameLayout {
         performClick();
         return true;
       }
+      case MotionEvent.ACTION_POINTER_UP: {
+        // v0.1.23 cross-patch: a second finger lifting cancels the gesture instead of feeding the
+        // remaining finger's coordinates into the tab choice.
+        gestureCancelled = true;
+        grabbing = false;
+        dragging = false;
+        capsule.animateIndicatorScale(
+            1f, LiquidGlassTabBarModel.grabDurationMs(false, speedPercent));
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        applyTints(selectedIndex);
+        snapTo(selectedIndex);
+        return true;
+      }
       case MotionEvent.ACTION_CANCEL: {
-        if (grabbing) {
+        if (grabbing || dragging) {
+          gestureCancelled = true;
           grabbing = false;
           dragging = false;
           capsule.animateIndicatorScale(

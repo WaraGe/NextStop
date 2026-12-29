@@ -1205,6 +1205,8 @@ final class Views {
     /** v0.1.22: 입력이 바뀔 때마다 초안 보관을 알리는 콜백(초기 구성 중에는 부르지 않는다). */
     private Runnable onDraftChanged;
     private boolean building = true;
+    /** v0.1.23 감사: 저장된 초안을 되돌려 넣는 중 — 복원은 사용자 편집이 아니므로 콜백을 부르지 않는다. */
+    private boolean restoring = false;
 
     NumberBox(Context c, String label, String unit, int min, int max, int value, NumericInput.Draft draft) {
       this.label = label == null ? "" : label;
@@ -1297,7 +1299,7 @@ final class Views {
             @Override
             public void afterTextChanged(Editable s) {
               checkText();
-              if (!building && onDraftChanged != null) onDraftChanged.run();
+              if (!building && !restoring && onDraftChanged != null) onDraftChanged.run();
             }
           });
       // 초기 글자(초안 포함)의 오류 상태를 바로 보여 준다.
@@ -1315,11 +1317,19 @@ final class Views {
       return NumericInput.Draft.of(edit.getText().toString(), min, max, unit);
     }
 
-    /** v0.1.22: 저장된 초안 글자를 칸에 다시 넣는다(오류 표시는 리스너가 갱신). */
+    /**
+     * v0.1.22: 저장된 초안 글자를 칸에 다시 넣는다(오류 표시는 리스너가 갱신).
+     * v0.1.23 감사: 복원 중에는 초안 변경 콜백을 부르지 않는다(복원이 저장할 초안을 다시 덮어쓰지 않게).
+     */
     void applyDraft(NumericInput.Draft draft) {
-      edit.setText(draft == null ? NumericInput.valueText(lastValid) : NumericInput.draftText(draft.raw));
-      edit.setSelection(edit.getText().length());
-      checkText();
+      restoring = true;
+      try {
+        edit.setText(draft == null ? NumericInput.valueText(lastValid) : NumericInput.draftText(draft.raw));
+        edit.setSelection(edit.getText().length());
+        checkText();
+      } finally {
+        restoring = false;
+      }
     }
 
     private Button stepButton(Context c, String text, String desc, Runnable action) {

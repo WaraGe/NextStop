@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.22 — [다시 타기] 지연 보정 프리셋 · 최근 하차 기록에서 같은 구간 재시작 규칙(순수 Java, Android 의존 없음).
+// NextStop v0.1.23 — [다시 타기] 지연 보정 프리셋 · 최근 하차 기록에서 같은 구간 재시작 규칙(순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
 /**
@@ -127,6 +127,24 @@ public final class RideRestart {
       this.preValue = preValue;
       this.adjustMinutes = normalizeAdjust(adjustMinutes);
     }
+
+    /**
+     * v0.1.23 안정화: 이 계획으로 실제 탑승을 시작해도 되는지 — 노선이 있고 승차역·하차역이
+     * 서로 다르며, 분이 1~600·정거장 수가 0~600·미리 알림 계획이 정규 범위 안인지.
+     */
+    public boolean valid() {
+      if (lineId.isEmpty() || from.isEmpty() || to.isEmpty()) return false;
+      if (from.equals(to)) return false;
+      if (minutes < 1 || minutes > 600 || stops < 0 || stops > 600) return false;
+      MetroData.Line line = MetroData.line(lineId);
+      if (line == null) return false;
+      int fi = line.indexOf(from);
+      int ti = line.indexOf(to);
+      if (fi < 0 || ti < 0 || fi == ti) return false;
+      int mode = AlightSettings.normalizePreMode(preMode);
+      int value = AlightSettings.normalizePlanValue(mode, preValue);
+      return preMode == mode && preValue == value;
+    }
   }
 
   /**
@@ -145,7 +163,8 @@ public final class RideRestart {
     MetroData.Trip trip = MetroData.trip(line, from, to);
     if (trip == null) return null;
     int[] plan = AlightSettings.preAlertPlan(trip.stops, trip.estMinutes, preMode, preValue);
-    String a = alias == null ? "" : alias.trim();
+    // v0.1.23 안정화: 별칭도 저장 값처럼 정제한다(제어 문자·줄바꿈·16 코드 포인트 상한).
+    String a = RideBook.sanitizeAlias(alias);
     String label = a.isEmpty() ? e.from + " → " + e.to : a;
     int adj = presetFor(line.id, e.from, e.to, savedAdjustMinutes, lastLineId, lastFrom, lastTo);
     return new Plan(line.id, e.from, e.to, label, trip.estMinutes, trip.stops, plan[0], plan[1], adj);

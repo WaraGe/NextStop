@@ -556,12 +556,16 @@ public final class LiquidGlassDrawable extends Drawable {
         float top = glass.top + pad;
         float bottom = glass.bottom - pad;
         if (right > left && bottom > top) {
-          float cx = (left + right) / 2f;
-          float cy = (top + bottom) / 2f;
-          float halfW = (right - left) / 2f * indicatorScale;
-          float halfH = (bottom - top) / 2f * indicatorScale;
-          float pillR = Math.min(dp(UiSpec.BAR_INNER_RADIUS), Math.min(halfW, halfH));
-          indicator.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+          // v0.1.23 cross-patch (scaleRectInside): grow the grabbed pill around its centre but clamp
+          // it inside the capsule's padded area so the 1.07× pill never spills outside the glass.
+          float safeScale = Float.isNaN(indicatorScale) || indicatorScale < 1f ? 1f : indicatorScale;
+          float[] pillBox = {left, top, right, bottom};
+          LiquidGlassTabBarModel.scaleRectInside(
+              pillBox, safeScale, glass.left + pad, glass.top + pad, glass.right - pad, glass.bottom - pad);
+          float pillR = Math.min(
+              dp(UiSpec.BAR_INNER_RADIUS),
+              Math.min((pillBox[2] - pillBox[0]) / 2f, (pillBox[3] - pillBox[1]) / 2f));
+          indicator.set(pillBox[0], pillBox[1], pillBox[2], pillBox[3]);
           pillPath.reset();
           pillPath.addRoundRect(indicator, pillR, pillR, Path.Direction.CW);
           canvas.drawPath(pillPath, indicatorPaint);

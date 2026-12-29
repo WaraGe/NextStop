@@ -107,6 +107,8 @@ public final class NextStopService extends Service {
   private static volatile boolean transferFired = false;
   /** v0.1.22: 환승 대기 중인 다음 구간(없으면 null) — [탑승 확인] 전까지 두 번째 타이머를 시작하지 않는다. */
   private static volatile TransferLink.Segment transferWait;
+  /** v0.1.23: 환승 대기 시작 시각(벽시계 ms) — 경과 시간 표시·재시작 복원에 쓴다(대기 시간은 실측 평균 제외). */
+  private static volatile long transferWaitAt = 0L;
   /** v0.1.22: 진행 중인 첫 구간이 끝나면 환승 대기로 넘길 다음 구간(없으면 null). */
   private static volatile TransferLink.Segment pendingNext;
   /** v0.1.22: 진행 중인 탑승의 구간(노선 id·승차역·하차역) — [다시 타기] 보정 프리셋 저장용. */
@@ -141,6 +143,44 @@ public final class NextStopService extends Service {
   public static boolean transferWaiting() { return transferWait != null; }
   /** v0.1.22: 환승 대기 중인 다음 구간(없으면 null). */
   public static TransferLink.Segment transferNext() { return transferWait; }
+  /** v0.1.23: 환승 대기 시작 시각(벽시계 ms, 모르면 0). */
+  public static long transferWaitStartedAt() { return transferWaitAt; }
+
+  /** v0.1.23: 환승 대기 상태를 설정에 저장한다 — Activity·서비스 프로세스가 재시작돼도 카드가 남는다. */
+  private static void saveTransferWait(Context c, TransferLink.Segment s, long startedAtMs) {
+    try {
+      String raw = TransferLink.encodeWait(s, startedAtMs);
+      if (raw.isEmpty()) prefs(c).edit().remove(AlightSettings.KEY_TRANSFER_WAIT).apply();
+      else prefs(c).edit().putString(AlightSettings.KEY_TRANSFER_WAIT, raw).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.23: 저장해 둔 환승 대기 상태를 지운다. */
+  private static void clearTransferWaitSaved(Context c) {
+    try {
+      prefs(c).edit().remove(AlightSettings.KEY_TRANSFER_WAIT).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.1.23: 저장해 둔 환승 대기 상태를 메모리로 복원한다(서비스·Activity 재시작 뒤). 아직 대기가
+   * 없고, 저장값이 유효하며, 6시간이 지나지 않은 경우에만 살린다. 깨진 값·오래된 값은 지운다.
+   */
+  public static void restoreTransferWait(Context c) {
+    if (c == null || transferWait != null) return;
+    String raw = AlightSettings.prefText(prefs(c).getAll().get(AlightSettings.KEY_TRANSFER_WAIT));
+    if (raw == null || raw.trim().isEmpty()) return;
+    TransferLink.Wait w = TransferLink.decodeWait(raw);
+    long now = System.currentTimeMillis();
+    if (w == null || TransferLink.waitExpired(w.startedAtMs, now)) {
+      clearTransferWaitSaved(c);
+      return;
+    }
+    transferWait = w.segment;
+    transferWaitAt = w.startedAtMs;
+  }
   public static String serverError() { return serverError == null ? "" : serverError; }
   public static String tripLabel() { return tripLabel; }
   public static long tripTotalMs() { return tripTotalMs; }
@@ -480,6 +520,8 @@ public final class NextStopService extends Service {
     handler = new Handler(Looper.getMainLooper());
     AlightRunner.ensureChannels(this);
     ensureToken(this);
+    // v0.1.23: 프로세스가 재시작돼도 저장해 둔 환승 대기(다음 구간·시작 시각)를 되살린다.
+    restoreTransferWait(this);
   }
 
   @Override
@@ -533,6 +575,8 @@ public final class NextStopService extends Service {
       // v0.1.22: 탑승을 취소하면 예정된 환승·환승 대기도 버린다(끝난 구간의 알림이 재발하지 않는다).
       transferWait = null;
       pendingNext = null;
+      transferWaitAt = 0L;
+      clearTransferWaitSaved(this);
       resetTransferAlert();
       // v0.1.14: 알림을 취소하면 진행 중인 탑승의 시작 정보를 버린다(나중에 울린 다른 알림이 이 탑승으로 기록되지 않게).
       try {
@@ -555,6 +599,8 @@ public final class NextStopService extends Service {
       // v0.1.22: 환승 대기 [환승 취소] — 대기 상태를 버린다.
       if (transferWait != null) {
         transferWait = null;
+        transferWaitAt = 0L;
+        clearTransferWaitSaved(this);
         broadcastState();
         updateNotification();
       }
@@ -604,6 +650,8 @@ public final class NextStopService extends Service {
     tripTo = "";
     transferWait = null;
     pendingNext = null;
+    transferWaitAt = 0L;
+    clearTransferWaitSaved(this);
     resetTransferAlert();
     stopServerInternal();
     stopGps();
@@ -645,6 +693,9 @@ public final class NextStopService extends Service {
     pendingNext = null;
     // v0.1.9: 새 출발을 시작하면 지난 탑승의 미리 알림·하차 알림이 알림창에 남아 있지 않게 지운다.
     AlightRunner.clearNotifications(this);
+    // v0.1.23: 저장해 둔 환승 대기와 시작 시각도 함께 지운다.
+    transferWaitAt = 0L;
+    clearTransferWaitSaved(this);
     // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
     // 비정상 minutes가 그대로 카운트다운·알림 표기를 넘치게 하지 않게).
     int safeMinutes = Math.max(1, Math.min(600, minutes));
@@ -778,6 +829,8 @@ public final class NextStopService extends Service {
     if (trip != null) {
       // 이미 다른 탑승이 진행 중이면 환승 대기만 정리하고 덮어쓰지 않는다.
       transferWait = null;
+      transferWaitAt = 0L;
+      clearTransferWaitSaved(this);
       broadcastState();
       updateNotification();
       return;
@@ -786,6 +839,8 @@ public final class NextStopService extends Service {
     MetroData.Trip plan = line == null ? null : MetroData.trip(line, next.fromIndex(), next.toIndex());
     if (plan == null) {
       transferWait = null;
+      transferWaitAt = 0L;
+      clearTransferWaitSaved(this);
       broadcastState();
       updateNotification();
       return;
@@ -804,6 +859,8 @@ public final class NextStopService extends Service {
     final String label = TransferLink.boardLabel(next, alias);
     final long startedAt = System.currentTimeMillis();
     transferWait = null;
+    transferWaitAt = 0L;
+    clearTransferWaitSaved(this);
     startTripInternal(
         label, plan.estMinutes, plan.stops, pre[0], pre[1], line.id, next.from, next.to, 0,
         "", "", "");
@@ -821,7 +878,12 @@ public final class NextStopService extends Service {
   private void enterTransferWaitIfPlanned() {
     TransferLink.Segment next = pendingNext;
     pendingNext = null;
-    if (next != null && next.valid()) transferWait = next;
+    if (next != null && next.valid()) {
+      transferWait = next;
+      // v0.1.23: 대기 시작 시각을 기록·저장한다(경과 시간 표시용, 실측 평균에는 들지 않는다).
+      transferWaitAt = System.currentTimeMillis();
+      saveTransferWait(this, next, transferWaitAt);
+    }
   }
 
   /** v0.1.21: [다시 타기]로 다시 시작할 마지막 탑승이 저장돼 있는지(하차 알림 버튼 표시용). */
