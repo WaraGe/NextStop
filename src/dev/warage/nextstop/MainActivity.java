@@ -4271,6 +4271,9 @@ public final class MainActivity extends Activity {
       dlText.append(DownloadHistory.line(rec, formatHistoryTime(rec.atMs)));
     }
     r.downloadHistory = dlText.toString();
+    // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 받기 이력의 성공률·평균 소요 ms 한 줄을
+    // 진단 블록에도 붙인다.
+    r.downloadStats = DownloadHistory.statsLine(dlRecords);
     return DiagnosticLog.build(r);
   }
 
@@ -5610,8 +5613,9 @@ public final class MainActivity extends Activity {
     final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
     if (!dlHistory.isEmpty()) {
       Views.caption(card, "받기 이력 (최근 " + dlHistory.size() + "건)");
-      String dlSummary = DownloadHistory.summaryLine(dlHistory);
-      if (!dlSummary.isEmpty()) Views.caption(card, dlSummary);
+      // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 성공률 + 평균 소요 ms 한 줄.
+      String dlStats = DownloadHistory.statsLine(dlHistory);
+      if (!dlStats.isEmpty()) Views.caption(card, dlStats);
       final String currentDlFilter = DownloadHistory.normalizeFilter(downloadFilter);
       LinearLayout dlFilterRow = chipRow();
       String[] dlFilters = {DownloadHistory.FILTER_ALL, DownloadHistory.FILTER_SUCCESS, DownloadHistory.FILTER_FAILURE};
@@ -5635,9 +5639,11 @@ public final class MainActivity extends Activity {
         if (DownloadHistory.isFailure(rec)) {
           // v0.1.34 (PadCTS v1.3.15 · SmoothOS v0.5.4 패리티): 실패한 받기 줄을 탭하면(48dp · TalkBack)
           // 토큰 가린 전체 사유(최대 200자)·소요 ms·시각·다음 행동을 다이얼로그로 보여 주고 [다시 받기]를 붙인다.
+          // v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 길게 누르면 같은 가린 상세 본문을 복사한다.
           final DownloadHistory.Record dlRec = rec;
-          Views.tapCaption(card, dlLine, DownloadHistory.detailA11y(rec, dlTime),
-              () -> showDownloadHistoryDetail(dlRec, dlTime));
+          Views.tapCaption(card, dlLine, DownloadHistory.detailRowA11y(rec, dlTime),
+              () -> showDownloadHistoryDetail(dlRec, dlTime),
+              () -> copyDownloadDetail(DownloadHistory.detailMessage(dlRec, dlTime)));
         } else {
           Views.caption(card, dlLine);
         }
@@ -5981,14 +5987,29 @@ public final class MainActivity extends Activity {
     if (message.isEmpty()) return;
     final boolean canRetry = DownloadHistory.retryable(rec) && UpdateCenter.available(this)
         && !updateBusy && !updateChecking;
+    final Runnable copyDetail = () -> copyDownloadDetail(message);
     if (canRetry) {
-      showGlassDialog(title, message, "다시 받기", "닫기", this::startRedownload, null, true);
+      // v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 다시 받을 수 있는 실패에도 [복사]를
+      // 함께 둔다(중립 [복사] · [닫기] · 주요 [다시 받기] 세로 버튼 줄, 360dp·1.15×에서 줄바꿈 없음).
+      showGlassDialog(title, message, "다시 받기", "닫기", this::startRedownload, null, true,
+          "복사", copyDetail);
     } else {
-      showGlassDialog(title, message, "복사", "닫기", () -> {
-        if (copyToClipboard(message)) toast("받기 실패 상세를 복사했습니다");
-        else toast("받기 실패 상세를 복사하지 못했습니다");
-      }, null, false);
+      showGlassDialog(title, message, "복사", "닫기", copyDetail, null, false, null, null);
     }
+  }
+
+  /**
+   * v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 실패한 받기 상세 본문(토큰 가림)을
+   * 상세 창의 [복사] 나 실패 줄 롱프레스로 클립보드에 넣는다. 빈 값은 아무것도 복사하지 않고
+   * 복사할 내용이 없다고 정직하게 알리며, 클립보드가 거절하면 실패 토스트를 보여 준다.
+   */
+  private void copyDownloadDetail(String text) {
+    if (text == null || text.trim().isEmpty()) {
+      toast("복사할 내용이 없어요.");
+      return;
+    }
+    boolean copied = copyToClipboard(text);
+    toast(copied ? "받기 실패 상세를 복사했습니다" : "받기 실패 상세를 복사하지 못했습니다");
   }
 
   /**
@@ -6344,6 +6365,19 @@ public final class MainActivity extends Activity {
 
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn) {
+    showGlassDialog(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
+        null, null);
+  }
+
+  /**
+   * v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.4 패리티): the same shared dialog with one optional
+   * neutral action ({@code extraLabel}) — the failed 받기 상세 dialog's [복사]. In a button column
+   * it sits above the negative and primary buttons (복사 · 닫기 · 다시 받기); a null extraLabel
+   * keeps every two-button dialog unchanged.
+   */
+  private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
+      final String extraLabel, final Runnable onExtra) {
     if (!alive()) return;
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
@@ -6378,6 +6412,13 @@ public final class MainActivity extends Activity {
 
     boolean twoButtons = negativeLabel != null;
     LinearLayout row = (twoButtons && !alwaysColumn) ? Views.actions(box) : Views.buttonColumn(box);
+    if (extraLabel != null) {
+      dialogButton(row, extraLabel, () -> {
+        dialog.dismiss();
+        if (!alive()) return;
+        if (onExtra != null) onExtra.run();
+      });
+    }
     if (twoButtons) {
       dialogButton(row, negativeLabel, () -> {
         dialog.dismiss();

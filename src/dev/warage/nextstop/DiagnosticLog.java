@@ -60,6 +60,11 @@ public final class DiagnosticLog {
      * 넣지 않는다. 각 줄은 {@link #build}가 한 줄로 접고 민감 정보를 가린 뒤 최대 3줄까지만 적는다.
      */
     public String downloadHistory = "";
+    /**
+     * v0.1.35: 받기 이력의 성공률·평균 소요 ms 한 줄({@link DownloadHistory#statsLine}) — 빈 값이면
+     * 보고서에 넣지 않는다.
+     */
+    public String downloadStats = "";
   }
 
   public static String build(Report r) {
@@ -105,6 +110,9 @@ public final class DiagnosticLog {
       for (String line : history) sb.append("  - ").append(line).append('\n');
     }
     // v0.1.33: 최근 받기 기록 3건 — 확인 기록과 같은 규칙(한 줄 접기·민감 정보 가림·최대 3줄).
+    if (x.downloadStats != null && !x.downloadStats.trim().isEmpty()) {
+      sb.append("download stats: ").append(text(x.downloadStats)).append('\n');
+    }
     List<String> downloads = downloadHistoryLines(x.downloadHistory);
     if (!downloads.isEmpty()) {
       sb.append("download history: ").append(downloads.size()).append(" entries\n");

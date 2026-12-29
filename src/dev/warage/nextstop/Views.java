@@ -298,6 +298,17 @@ final class Views {
    * (360dp· 1.15×에서 긴 사유는 저절로 줄바꿈되고 singleLine을 쓰지 않는다.)
    */
   static TextView tapCaption(LinearLayout parent, String value, String description, Runnable onClick) {
+    return tapCaption(parent, value, description, onClick, null);
+  }
+
+  /**
+   * v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): the same 48dp tappable caption with an
+   * optional long-press action — a failed 받기 이력 row long-pressed copies its masked detail
+   * (TalkBack exposes the long click as a standard action). A null action keeps the old behavior.
+   */
+  static TextView tapCaption(
+      LinearLayout parent, String value, String description, Runnable onClick,
+      Runnable onLongClick) {
     Context c = parent.getContext();
     TextView t = new TextView(c);
     t.setText(value);
@@ -316,6 +327,13 @@ final class Views {
     t.setFocusable(true);
     if (description != null && !description.isEmpty()) t.setContentDescription(description);
     t.setOnClickListener(v -> onClick.run());
+    if (onLongClick != null) {
+      t.setLongClickable(true);
+      t.setOnLongClickListener(v -> {
+        onLongClick.run();
+        return true;
+      });
+    }
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
     p.setMargins(0, 0, 0, dp(c, UiSpec.GROUP_GAP));
     parent.addView(t, p);

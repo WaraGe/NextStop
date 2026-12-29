@@ -1,5 +1,56 @@
 # NextStop — Changelog
 
+## v0.1.35 — 2026-12-29
+
+`versionCode 45` · `versionName 0.1.35` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (45번째 릴리스: 받기 실패 줄 롱프레스 복사 + 상세 `[복사]`(신규 `Views.tapCaption` 롱프레스 오버로드 · `DownloadHistory.detailRowA11y` · `MainActivity.copyDownloadDetail` 정직한 빈값/성공/실패 토스트 · `showGlassDialog` 9인자 중립 `[복사]` — 다시 받을 수 있는 실패도 `[복사]`·`[닫기]`·`[다시 받기]` 세로 버튼 줄) + 받기 통계 한 줄 `DownloadHistory.statsLine`(성공률 · 평균 소요 ms) · `DiagnosticLog.Report.downloadStats` `download stats:` 블록 + 체크섬·무결성 실패 SHA 앞부분 요약(`cleanSha` 16자 hex · `shaPrefix` 8자+… · `shaSummaryLine` `SHA 기대 … · 실제 …` · `Record.shaExpected`/`shaActual` · `append`/`parse` `shaWant`/`shaGot` · `AppUpdater` `shaOut` 배선 · `UpdateCenter` 다이제스트 불일치·무결성 실패 → `update_sha_failed`) + 교차 패치(PadCTS v1.3.16 · SmoothOS v0.5.5 · PadRemote v0.1.33: `statsLine`, `[복사]`·롱프레스, SHA 요약, `TriggerServer` `LISTEN_BACKLOG = 128` · `Views.disclosure`·`settingsGroupRow` 헤더 전체 탭 유지) + 5종 심층 감사(거절 HEAD 503 본문 결함 → `rejectIsHead` 로 헤더만 · listen backlog 8→128 28 동시 클라이언트 타임아웃 플레이크 · 무결성 실패 분류 · SHA 정보 노출/주입 경계 · 손상 ms 통계 제외) · 회귀 테스트 5291체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 받기 실패 줄 롱프레스 복사 + 상세 `[복사]` (`Views` · `DownloadHistory` · `MainActivity`)
+
+1. **`Views.tapCaption(parent, value, description, onClick, onLongClick)`** — 48dp 탭 가능한 받기 이력 줄에 선택적 롱프레스 동작을 붙이는 오버로드(`setLongClickable(true)` · `setOnLongClickListener`, 동작 뒤 `true` 반환). 기존 4인자 호출은 null 롱프레스로 위임합니다.
+2. **`DownloadHistory.detailRowA11y(rec, timeText)`** — 실패한 받기 줄 TalkBack 설명에 `. 길게 눌러 상세를 복사합니다`를 덧붙입니다(성공·취소 줄은 줄 그대로).
+3. **`MainActivity.copyDownloadDetail(text)`** — 빈 값·null은 `복사할 내용이 없어요.`, 클립보드 거절은 `받기 실패 상세를 복사하지 못했습니다`, 성공은 `받기 실패 상세를 복사했습니다` 토스트. 실패 줄 롱프레스와 상세 창의 `[복사]`가 같은 도우미를 씁니다.
+4. **`MainActivity.showGlassDialog` 9인자** — 선택적 중립 동작(`extraLabel`/`onExtra`) 하나를 더해 다시 받을 수 있는 실패 상세에도 `[복사]`를 둡니다(중립 `[복사]` · `[닫기]` · 주요 `[다시 받기]` 세로 버튼 줄, 360dp·1.15×에서 줄바꿈 없음). `extraLabel`이 null이면 기존 2버튼 다이얼로그는 그대로이며 새 다이얼로그 0개(다이얼로그 계약 4/4/4/1/4/4)입니다.
+
+### 필수 구현 2 — 받기 통계 한 줄 `statsLine` + 진단 블록 (`DownloadHistory` · `DiagnosticLog` · `MainActivity`)
+
+1. **`DownloadHistory.statsLine(List<Record>)`** — 최근 3건의 성공률과 평균 소요 ms 한 줄(`최근 3건 중 성공 1건 (33%) · 평균 965 ms`). 소요 ms가 있는 기록만 평균에 넣고, 하나도 없으면 성공률 문장만(`최근 2건 중 성공 1건 (50%)`), 기록이 없으면 빈 문자열. 큰 평균은 천 단위 쉼표(`평균 550,000 ms`).
+2. **`MainActivity` 카드** — 받기 이력 제목 아래에 `statsLine`을 보여 줍니다.
+3. **`DiagnosticLog.Report.downloadStats`** — `download stats: 최근 3건 중 성공 1건 (33%) · 평균 447 ms` 한 줄을 `download history: N entries` 앞에 넣습니다. 빈 값은 생략하고 줄바꿈·토큰은 `text()`가 접고 가립니다.
+
+### 필수 구현 3 — 체크섬·무결성 실패 SHA 앞부분 요약 (`DownloadHistory` · `AppUpdater` · `UpdateCenter`)
+
+1. **`DownloadHistory`** — `MAX_SHA_STORE_CHARS = 16` · `SHA_PREFIX_CHARS = 8` · `cleanSha(raw)`(hex 소문자만 16자) · `shaPrefix(raw)`(앞 8자 + `…`) · `shaSummaryLine(expected, actual)`(`SHA 기대 01234567… · 실제 fedcba98…`, 한쪽이 비면 빈 문자열) · `Record.shaExpected`/`shaActual`(실패 기록만 보관, 8인자 생성자, 기존 6인자 위임) · `append`/`parse` `shaWant`/`shaGot`(옛 기록 허용, 비hex·과대·잘못된 타입 정리/거부) · `detailMessage`는 오류 사유 아래·다음 행동 위에 SHA 줄을 넣습니다(값이 없는 기록의 본문은 그대로).
+2. **`AppUpdater`** — `downloadVerified`/`downloadWithRetries`/`downloadAttempt`가 2칸 `String[] shaOut`을 받아 체크섬 불일치(`SHA-256 mismatch`)와 다이제스트가 맞은 뒤의 무결성 실패(`APK integrity check failed`)에서 기대값·실제 계산값을 돌려줍니다. 시도마다 지우고 기존 시그니처는 `null`로 위임합니다.
+3. **`UpdateCenter`** — 워커가 `shaOut`을 받아 실패 시 `shaWant`/`shaGot`을 기록하고, API `digest`와 `.sha256` 자산이 다를 때(`reconcileSha` null)도 두 값을 남깁니다. 무결성 실패는 `contains("SHA-256") || contains("integrity")`로 `update_sha_failed`(결과 코드 `sha`)로 분류합니다.
+
+### 교차 패치 (`PadCTS v1.3.16` · `SmoothOS v0.5.5` · `PadRemote v0.1.33`)
+
+1. **`statsLine` · 진단 `download stats` 블록** — PadCTS v1.3.16 패리티.
+2. **실패 상세 `[복사]` · 실패 줄 롱프레스 복사** — PadCTS v1.3.16 · SmoothOS v0.5.4/0.5.5 패리티.
+3. **SHA 앞부분 요약** — SmoothOS v0.5.5 · PadRemote v0.1.33 패리티(16자 hex 저장 · `shaWant`/`shaGot` · 무결성 실패 `sha` 분류).
+4. **`TriggerServer` `LISTEN_BACKLOG = 128`** — listen backlog 8이 28 동시 연결 버스트에서 SYN을 버려 클라이언트 `connect()`가 2000ms 타임아웃으로 실패하던 플레이크의 원인을 고쳤습니다.
+5. **`Views.disclosure` · `settingsGroupRow` 헤더 전체 48/56dp 터치 + TalkBack 단일 낭독 유지**, **실제 GitHub 302 `Location`(~951자 서명 쿼리) 통과 라이브 검증** 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)에서 재현 · 수정한 결함
+
+1. **거절된 HEAD 응답이 본문을 담던 것** (`TriggerServer.rejectBusy`): 16슬롯이 차서 503으로 거절되는 연결은 메서드를 보지 않고 JSON 본문을 함께 보냈습니다(RFC 9110 위반). 첫 요청 줄을 최대 `REJECT_LINE_WAIT_MS`(500ms) 기다려 `HEAD `이면 본문 없이 헤더만(`Content-Length`는 본문 길이 그대로) 보내도록 고쳤습니다. 테스트: 초과 HEAD `/ping` → `503` 헤더만(본문 0바이트) · 초과 GET → 503 JSON 본문.
+2. **28 동시 클라이언트 타임아웃 플레이크** (`TriggerServer.start`): listen backlog 8에서 28개(재현 56개) 동시 `connect()`가 SYN 드롭으로 타임아웃해 v0.1.34 실행 로그에 `every /alight answered 200 or 503 — expected 16 got 15` · `HEAD responses carry no body` 실패로 나타났습니다 → `LISTEN_BACKLOG = 128`. 테스트: 28클라이언트 혼합 웨이브(16 /alight + 8 /ping + 4 HEAD) 모두 200/503 · HEAD 본문 없음 · 콜백 일치.
+3. **무결성 실패가 일반 실패로 분류되던 것** (`UpdateCenter` catch): `APK integrity check failed`가 `update_download_failed`로 기록되던 것을 `update_sha_failed`(결과 코드 `sha`)로 고쳤습니다.
+4. **SHA 요약의 정보 노출·주입 경계** (`DownloadHistory`): 전체 해시는 저장·표시하지 않고 hex 16자 저장·8자 표시, 조작된 비hex·과대·잘못된 타입은 잘라내거나 버리며, 상세 본문의 SHA 줄은 토큰 마스킹·200자 사유 상한을 우회하지 않습니다.
+5. **손상된 경과 ms가 통계에 섞이던 것** (`DownloadHistory.statsLine`): 범위 밖 `ms`는 평균에서 빠지고 소요 ms 기록이 없으면 성공률 문장만 남습니다.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5291 체크** 통과 (v0.1.34 5224 + v0.1.35 67체크: `v0135Features` · `v0135Audit` · `v0135Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 45` · `versionName 0.1.35` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.35.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.35.md` 검증 절에 기록.
+
+### v0.1.36 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 실패 줄 롱프레스 복사 · 3버튼 상세(`[복사]`·`[닫기]`·`[다시 받기]`) · SHA 요약 줄 · `statsLine` · 거절 HEAD 응답을 실기기에서 확인합니다.
+3. **받기 통계 상세 · 진단 공유 확장**: 실패 유형별 건수와 최근 성공률·평균 소요 ms를 진단 공유 본문(`diagShareBody`)에도 포함하고, 받기 이력 통계를 별도 카드로 펼쳐 봅니다.
+
 ## v0.1.34 — 2026-12-29
 
 `versionCode 44` · `versionName 0.1.34` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (44번째 릴리스: 받기 이력 실패 상세 다이얼로그 + `[다시 받기]`(신규 `DownloadHistory.isFailure` · `detailTitle` · `detailMessage` · `detailA11y` · `nextAction` · `retryable` — 실패한 받기 줄을 48dp `Views.tapCaption` · TalkBack으로 탭하면 토큰을 가린 전체 사유(최대 200자) · 시각 · 소요 ms · 분류 · 다음 행동을 기존 공용 다이얼로그로 보여 주고, 다시 받을 수 있는 실패에 새 버전이 남아 있으면 `[다시 받기]`/`[닫기]` 세로 버튼 줄로 같은 릴리스를 다시 확인 · 내려받기(`startRedownload` → `checkThenDownload`, `[업데이트 설치]`와 공유)) + 진행 줄 TalkBack polite live region(`UpdateProgress.announceBucket` 10% / 1 MB · `announceKey` · `UpdateCenter.downloadAnnounceKey` · `updateAnnounceKey` — contentDescription을 낭독 구간과 단계가 바뀔 때만 고쳐 64 KB 단계마다 읽지 않음 · 결과 콜아웃도 live region) + 교차 패치(PadCTS v1.3.15 · SmoothOS v0.5.4 · PadGuard v0.3.7: 단조 시계 경과 ms `UpdateProgress.elapsedMs` · 늦은 취소 판정 · 워커 정리 · `DOWNLOAD.complete()`를 `DL_LOCK` 한 곳에서 · `cancelDownload` 잠금 · `downloadWorker == Thread.currentThread()`일 때만 정리 · `DOWNLOAD_HISTORY_LOCK` read-modify-write · 단일 `endedAt` · `Views.disclosure` · `settingsGroupRow` 헤더 전체 탭 유지) + 5종 심층 감사(늦은 취소 창 경합 · 벽시계 경과 ms · 다운로드 이력 비우기와 append 경합 · 분류 없는 200자 사유가 제목을 여러 줄로 늘리던 것 · 200ms 틱의 같은 문구 · 설명 재낭독 · `[다시 받기]` 연타와 빈 다이얼로그 가드) · 회귀 테스트 5224체크 PASS · 문서 6개 언어 갱신)

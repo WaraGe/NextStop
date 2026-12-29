@@ -656,13 +656,14 @@ final class UpdateCenter {
    */
   private static void appendDownloadRecord(
       Context c, boolean ok, String reasonKey, String detail, String file, int attempts,
-      long elapsedMs, long atMs) {
+      long elapsedMs, long atMs, String shaExpected, String shaActual) {
     try {
       synchronized (DOWNLOAD_HISTORY_LOCK) {
         String result = DownloadHistory.resultFor(ok, reasonKey, detail);
         String raw = safe(c).getString(KEY_DOWNLOAD_HISTORY, "");
         String updated = DownloadHistory.append(
-            raw, result, atMs, ok ? file : "", detail == null ? "" : detail, attempts, elapsedMs);
+            raw, result, atMs, ok ? file : "", detail == null ? "" : detail, attempts, elapsedMs,
+            shaExpected == null ? "" : shaExpected, shaActual == null ? "" : shaActual);
         if (!updated.isEmpty()) {
           prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, updated).apply();
         }
@@ -995,6 +996,11 @@ final class UpdateCenter {
             String sha = null;
             String reasonKey = null;
             String detail = null;
+            // v0.1.35 (SmoothOS v0.5.5 · PadRemote v0.1.33 패리티): 체크섬·무결성 실패 때
+            // 다운로드 코어가 알려 주는 기대/실제 SHA-256 앞부분(이력·상세 창에 요약 한 줄로).
+            String shaWant = null;
+            String shaGot = null;
+            final String[] shaOut = new String[2];
             // v0.1.11: 새 내려받기마다 진행 상황을 0으로 되돌린다. v0.1.31: 재시도 표시도 되돌린다.
             // v0.1.33: 진행 필드는 DL_LOCK 안에서 함께 바꿔 화면이 한 번에 읽은 스냅샷이 찢어지지 않게 한다.
             synchronized (DL_LOCK) {
@@ -1029,6 +1035,15 @@ final class UpdateCenter {
                 if (expected == null) {
                   reasonKey = "update_sha_failed";
                   detail = "no usable SHA-256 (missing or sources disagree)";
+                  // v0.1.35: 두 공개 출처(API digest 와 .sha256 자산)가 서로 다를 때 앞부분을 남긴다.
+                  if (apiDigest != null && !apiDigest.isEmpty()) {
+                    String fileSha = AppUpdater.parseSha256File(shaFileText);
+                    if (fileSha != null && !fileSha.isEmpty()
+                        && !apiDigest.equalsIgnoreCase(fileSha)) {
+                      shaWant = apiDigest;
+                      shaGot = fileSha;
+                    }
+                  }
                 } else {
                   final String fileName =
                       AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
@@ -1069,7 +1084,8 @@ final class UpdateCenter {
                           }
                           attempts[0] = retryNumber + 1;
                         }
-                      });
+                      },
+                      shaOut);
                   // v0.1.32 audit (PadCTS v1.3.12 parity): a damaged prefs file throwing on edit()
                   // must not turn a verified, already-committed download into a reported failure.
                   try {
@@ -1089,11 +1105,23 @@ final class UpdateCenter {
               ok = false;
               outFile = null;
               sha = null;
+              // v0.1.35 audit: an APK integrity failure is a verification failure like a SHA-256
+              // mismatch, so it is recorded as sha (classified title, sha next step) instead of a
+              // generic download failure.
               reasonKey =
-                  t.getMessage() != null && t.getMessage().contains("SHA-256")
+                  t.getMessage() != null
+                          && (t.getMessage().contains("SHA-256")
+                              || t.getMessage().contains("integrity"))
                       ? "update_sha_failed"
                       : "update_download_failed";
               detail = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+              // v0.1.35: a checksum mismatch or integrity failure after the digest matched keeps
+              // both digest fronts reported by the download core.
+              if (shaOut[0] != null && !shaOut[0].isEmpty()
+                  && shaOut[1] != null && !shaOut[1].isEmpty()) {
+                shaWant = shaOut[0];
+                shaGot = shaOut[1];
+              }
             }
             // v0.1.33: 다운로드 결과(성공·취소·실패 · 시도 횟수 · 경과 ms · 실패 분류)를 받기 이력에
             // 남긴다. 결과를 화면에 넘기기 전에 기록해 콜백이 다시 그릴 때 이력이 이미 보인다.
@@ -1108,7 +1136,8 @@ final class UpdateCenter {
               dlRetryMax = 0;
               dlAttempts = 0;
             }
-            appendDownloadRecord(app, ok, reasonKey, detail, outFile, attempts[0], elapsedMs, endedAt);
+            appendDownloadRecord(app, ok, reasonKey, detail, outFile, attempts[0], elapsedMs, endedAt,
+                shaWant, shaGot);
             // v0.1.31 audit: clear the interrupt flag a cancel left on this pooled single-thread
             // executor — otherwise the next download on the same thread would see it at once.
             Thread.interrupted();
@@ -1124,7 +1153,8 @@ final class UpdateCenter {
         downloadCancelRequested = false;
       }
       final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-      appendDownloadRecord(app, false, "update_download_failed", msg, null, 0, 0L, System.currentTimeMillis());
+      appendDownloadRecord(app, false, "update_download_failed", msg, null, 0, 0L,
+          System.currentTimeMillis(), null, null);
       deliver(cb, false, null, null, "update_download_failed", msg);
     }
   }

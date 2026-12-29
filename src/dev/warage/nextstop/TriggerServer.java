@@ -79,6 +79,14 @@ public final class TriggerServer {
     }
   }
 
+  /**
+   * v0.1.35 audit: listen backlog of the server socket. 8 was too small for a burst of simultaneous
+   * shortcut calls (e.g. 28 clients at once): the kernel dropped SYNs beyond the backlog and a
+   * client could see its connect() time out instead of a 200/503 answer.
+   */
+  public static final int LISTEN_BACKLOG = 128;
+  /** v0.1.35: how long a rejected connection may take to deliver its request line before the 503. */
+  public static final int REJECT_LINE_WAIT_MS = 500;
   public static final int MAX_HEADER_BYTES = 16 * 1024;
   public static final int MAX_BODY_BYTES = 4096;
   /** v0.0.2: 동시에 처리할 연결 수 상한(로컬 네트워크용). v0.0.3: 초과하면 503으로 정중히 거절한다. */
@@ -149,7 +157,7 @@ public final class TriggerServer {
       ServerSocket ss = new ServerSocket();
       ss.setReuseAddress(true);
       try {
-        ss.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), requestedPort), 8);
+        ss.bind(new InetSocketAddress(InetAddress.getByName("0.0.0.0"), requestedPort), LISTEN_BACKLOG);
       } catch (IOException e) {
         try {
           ss.close();
@@ -318,14 +326,21 @@ public final class TriggerServer {
     }
   }
 
-  /** v0.0.3: 16개 연결이 모두 느린 클라이언트로 차 있을 때 새 연결에 503을 보내고 닫는다. */
+  /**
+   * v0.0.3: 16개 연결이 모두 느린 클라이언트로 차 있을 때 새 연결에 503을 보내고 닫는다.
+   * v0.1.35 audit: a rejected HEAD request used to receive the 503 JSON body (RFC 9110: a HEAD
+   * response must never carry a body). The request line is read first (bounded wait) so a HEAD is
+   * answered with headers only; any other method, or no line at all, keeps the JSON body.
+   */
   private static void rejectBusy(Socket socket) {
     try {
       socket.setSoTimeout(500);
+      boolean head = rejectIsHead(socket);
       writeResponse(
           socket.getOutputStream(),
           new Response(503, "Service Unavailable",
-              "{\"ok\":false,\"error\":\"too_many_connections\"}"));
+              "{\"ok\":false,\"error\":\"too_many_connections\"}"),
+          !head);
     } catch (IOException | RuntimeException ignored) {
     } finally {
       InputStream in = null;
@@ -334,6 +349,32 @@ public final class TriggerServer {
       } catch (IOException | RuntimeException ignored) {
       }
       finishConnection(socket, in);
+    }
+  }
+
+  /**
+   * v0.1.35 audit: reads the first request line of a connection that will be rejected (bounded
+   * by {@link #REJECT_LINE_WAIT_MS}) and tells whether it is a HEAD request. Consumed bytes are
+   * never parsed as a request — only the method word is looked at; the rest is drained as usual.
+   */
+  private static boolean rejectIsHead(Socket socket) {
+    try {
+      InputStream in = socket.getInputStream();
+      final long deadlineNanos = System.nanoTime() + REJECT_LINE_WAIT_MS * 1_000_000L;
+      StringBuilder line = new StringBuilder();
+      while (line.length() <= 8) {
+        long leftMs = (deadlineNanos - System.nanoTime()) / 1_000_000L;
+        if (leftMs <= 0L) break;
+        socket.setSoTimeout((int) Math.max(1L, Math.min(REJECT_LINE_WAIT_MS, leftMs)));
+        int b = in.read();
+        if (b < 0) break;
+        if (b == '\n') break;
+        if (b != '\r') line.append((char) b);
+        if (line.length() >= 5) break;
+      }
+      return line.length() == 5 && line.toString().equalsIgnoreCase("HEAD ");
+    } catch (IOException | RuntimeException e) {
+      return false;
     }
   }
 

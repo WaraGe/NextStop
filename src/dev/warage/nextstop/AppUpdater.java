@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.34";
+  public static final String VERSION = "0.1.35";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -3107,7 +3107,7 @@ public final class AppUpdater {
       ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener) {
     // v0.1.31: a call without an explicit deadline still gets the 3-minute whole-download budget.
     return downloadWithRetries(url, dir, fileName, expectedSha256, expectedSize, listener, maxTries,
-        sleeper, opener, downloadDeadline(System.nanoTime()));
+        sleeper, opener, downloadDeadline(System.nanoTime()), null);
   }
 
   /**
@@ -3123,6 +3123,22 @@ public final class AppUpdater {
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener,
       long deadlineNanos) {
+    return downloadWithRetries(url, dir, fileName, expectedSha256, expectedSize, listener, maxTries,
+        sleeper, opener, deadlineNanos, null);
+  }
+
+  /**
+   * v0.1.35 (SmoothOS v0.5.5 · PadRemote v0.1.33 패리티): the same retry core, and when {@code
+   * shaOut} is a two-element array it receives the expected digest ({@code shaOut[0]}) and the
+   * digest actually computed from the downloaded {@code .part} ({@code shaOut[1]}) of the final
+   * try — a SHA-256 mismatch or an APK integrity failure after the digest matched — so the
+   * download history can keep the masked front of both. Cleared at the start of every try; a
+   * failure before any digest was computed leaves both empty.
+   */
+  static DownloadResult downloadWithRetries(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener, int maxTries, Sleeper sleeper, PartOpener opener,
+      long deadlineNanos, String[] shaOut) {
     final int tries = Math.max(1, maxTries);
     String lastError = "";
     for (int attempt = 1; attempt <= tries; attempt++) {
@@ -3139,10 +3155,14 @@ public final class AppUpdater {
         notifyRetry(listener, attempt - 1, tries - 1);
         notifyProgress(listener, 0L, -1L);
       }
+      if (shaOut != null && shaOut.length >= 2) {
+        shaOut[0] = "";
+        shaOut[1] = "";
+      }
       try {
         long bytes =
             downloadAttempt(url, dir, fileName, expectedSha256, expectedSize, listener, opener,
-                deadlineNanos);
+                deadlineNanos, shaOut);
         return new DownloadResult(true, bytes, attempt, "");
       } catch (IOException e) {
         lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
@@ -3191,11 +3211,23 @@ public final class AppUpdater {
   public static long downloadVerified(
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener) throws IOException {
+    return downloadVerified(url, dir, fileName, expectedSha256, expectedSize, listener, null);
+  }
+
+  /**
+   * v0.1.35: the same verified download, and when {@code shaOut} is a two-element array it
+   * carries back the expected and the actually computed SHA-256 of a checksum / integrity
+   * failure (see {@link #downloadWithRetries(String, File, String, String, long,
+   * ProgressListener, int, Sleeper, PartOpener, long, String[])}).
+   */
+  public static long downloadVerified(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener, String[] shaOut) throws IOException {
     DownloadResult r =
         downloadWithRetries(
             url, dir, fileName, expectedSha256, expectedSize, listener,
             DOWNLOAD_MAX_TRIES, THREAD_SLEEPER, CREATENEW_PART_OPENER,
-            downloadDeadline(System.nanoTime()));
+            downloadDeadline(System.nanoTime()), shaOut);
     if (r.ok) return r.bytes;
     throw new IOException(r.error);
   }
@@ -3211,6 +3243,15 @@ public final class AppUpdater {
   static long downloadAttempt(
       String url, File dir, String fileName, String expectedSha256, long expectedSize,
       ProgressListener listener, PartOpener opener, long deadlineNanos) throws IOException {
+    return downloadAttempt(url, dir, fileName, expectedSha256, expectedSize, listener, opener,
+        deadlineNanos, null);
+  }
+
+  /** v0.1.35: the same one try, reporting the expected / actual SHA-256 on a checksum or integrity failure. */
+  static long downloadAttempt(
+      String url, File dir, String fileName, String expectedSha256, long expectedSize,
+      ProgressListener listener, PartOpener opener, long deadlineNanos, String[] shaOut)
+      throws IOException {
     if (url == null || url.trim().isEmpty()) throw new IOException("no url");
     // v0.1.31: a cancel or spent budget before the first byte is final for this try.
     if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
@@ -3299,8 +3340,21 @@ public final class AppUpdater {
       if (expectedSize > 0 && total != expectedSize) throw new IOException("APK size mismatch");
       notifyVerifying(listener);
       String got = sha256Hex(part);
-      if (!expected.equals(got)) throw new IOException("SHA-256 mismatch");
-      if (!isIntactApk(part)) throw new IOException("APK integrity check failed");
+      if (!expected.equals(got)) {
+        // v0.1.35: the download history keeps the masked front of both digests.
+        if (shaOut != null && shaOut.length >= 2) {
+          shaOut[0] = expected;
+          shaOut[1] = got;
+        }
+        throw new IOException("SHA-256 mismatch");
+      }
+      if (!isIntactApk(part)) {
+        if (shaOut != null && shaOut.length >= 2) {
+          shaOut[0] = expected;
+          shaOut[1] = got;
+        }
+        throw new IOException("APK integrity check failed");
+      }
       if (!part.renameTo(dest)) {
         if (dest.exists() && !dest.delete()) throw new IOException("old file");
         if (!part.renameTo(dest)) throw new IOException("rename failed");

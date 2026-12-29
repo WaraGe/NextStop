@@ -52,6 +52,13 @@ public final class DownloadHistory {
   public static final int MAX_DETAIL_CHARS = 200;
   /** 시도 횟수로 받아들이는 최대 값 — 넘거나 0 이하이면 기록하지 않는다. */
   public static final int MAX_ATTEMPTS = 10;
+  /**
+   * v0.1.35 (SmoothOS v0.5.5 · PadRemote v0.1.33 패리티): 기대/실제 SHA-256 에서 보관하는 hex
+   * 글자 수 — 다이제스트 앞부분만 저장해 전체 해시를 이력·진단에 남기지 않는다.
+   */
+  public static final int MAX_SHA_STORE_CHARS = 16;
+  /** v0.1.35: 요약 줄({@code SHA 기대 … · 실제 …})에 보여 주는 SHA-256 hex 앞 글자 수. */
+  public static final int SHA_PREFIX_CHARS = 8;
   /** 경과 시간(ms)으로 받아들이는 최대 값(10분) — 넘으면 손상된 값으로 본다. */
   public static final long MAX_ELAPSED_MS = 600000L;
   /** 정리 전에 들여다보는 원문 최대 길이(거대한 예외 문구 방어). */
@@ -108,15 +115,34 @@ public final class DownloadHistory {
     public final String detail;
     public final int attempts;
     public final long elapsedMs;
+    /** v0.1.35: 체크섬 실패 기록의 기대 SHA-256 앞부분(hex 소문자, 최대 16자), 아니면 "". */
+    public final String shaExpected;
+    /** v0.1.35: 체크섬 실패 기록의 실제 SHA-256 앞부분(hex 소문자, 최대 16자), 아니면 "". */
+    public final String shaActual;
 
     Record(
         String result, long atMs, String file, String detail, int attempts, long elapsedMs) {
+      this(result, atMs, file, detail, attempts, elapsedMs, "", "");
+    }
+
+    /**
+     * v0.1.35 (SmoothOS v0.5.5 · PadRemote v0.1.33 패리티): 기대/실제 SHA-256 앞부분을 함께 담는
+     * 기록. 값은 실패 기록({@code sha} · {@code space} · {@code failed})에만 보관하고 hex
+     * 소문자 {@link #MAX_SHA_STORE_CHARS}자로 정리한다 — 성공·취소 기록은 빈 값이다.
+     */
+    public Record(
+        String result, long atMs, String file, String detail, int attempts, long elapsedMs,
+        String shaExpected, String shaActual) {
       this.result = normalizeResult(result);
       this.atMs = atMs;
       this.file = cleanFile(file);
       this.detail = cleanDetail(detail);
       this.attempts = cleanAttempts(attempts);
       this.elapsedMs = cleanElapsed(elapsedMs);
+      boolean failure = RESULT_SHA.equals(this.result)
+          || RESULT_SPACE.equals(this.result) || RESULT_FAILED.equals(this.result);
+      this.shaExpected = failure ? cleanSha(shaExpected) : "";
+      this.shaActual = failure ? cleanSha(shaActual) : "";
     }
 
     /** 검증된 다운로드 성공일 때만 참. */
@@ -202,6 +228,43 @@ public final class DownloadHistory {
     long ms = cleanElapsed(elapsedMs);
     if (ms <= 0L) return "";
     return String.format(Locale.ROOT, "%,d", ms) + " ms";
+  }
+
+  /**
+   * v0.1.35 (SmoothOS v0.5.5 · PadRemote v0.1.33 패리티): 한 SHA-256 값에서 hex 숫자만 소문자로
+   * 남기고 앞 {@link #MAX_SHA_STORE_CHARS}(16)자로 자른다 — 조작·외부 문자열이 다른 글자를
+   * 이력이나 상세 창에 밀어 넣지 못하게 한다. hex 글자가 하나도 없으면 "".
+   */
+  public static String cleanSha(String raw) {
+    if (raw == null) return "";
+    StringBuilder b = new StringBuilder(MAX_SHA_STORE_CHARS);
+    for (int i = 0; i < raw.length() && b.length() < MAX_SHA_STORE_CHARS; i++) {
+      char c = Character.toLowerCase(raw.charAt(i));
+      if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) b.append(c);
+    }
+    return b.toString();
+  }
+
+  /**
+   * v0.1.35: 한 SHA-256 의 앞 {@link #SHA_PREFIX_CHARS}(8)자 + 말줄임표 — 나머지는 가린다.
+   * hex 글자가 없으면 "". 항상 9자 이하.
+   */
+  public static String shaPrefix(String raw) {
+    String hex = cleanSha(raw);
+    if (hex.isEmpty()) return "";
+    return hex.substring(0, Math.min(SHA_PREFIX_CHARS, hex.length())) + "\u2026";
+  }
+
+  /**
+   * v0.1.35 (SmoothOS v0.5.5 · PadRemote v0.1.33 패리티): 체크섬·무결성 실패의 기대/실제 SHA
+   * 앞부분을 비교하는 한 줄 — {@code SHA 기대 01234567… · 실제 fedcba98…}. 둘 중 하나라도
+   * 비면 부분 줄을 보여 주지 않도록 "".
+   */
+  public static String shaSummaryLine(String expected, String actual) {
+    String e = shaPrefix(expected);
+    String a = shaPrefix(actual);
+    if (e.isEmpty() || a.isEmpty()) return "";
+    return "SHA 기대 " + e + " · 실제 " + a;
   }
 
   /** 서로게이트 안전 상한 자르기(자르면 …). */
@@ -315,6 +378,39 @@ public final class DownloadHistory {
     return "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
   }
 
+  /**
+   * v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 최근 기록(최대 {@link #MAX_RECORDS}건)의
+   * 성공률과 평균 소요 ms 한 줄 — {@code 최근 3건 중 성공 1건 (33%) · 평균 447 ms}. 평균은
+   * 소요 ms가 있는 기록만으로 내고, 하나도 없으면 성공률 문장만 보여 준다. 기록이 없으면 "".
+   */
+  public static String statsLine(List<Record> history) {
+    if (history == null) return "";
+    int total = 0;
+    int ok = 0;
+    int timed = 0;
+    long sum = 0L;
+    for (Record r : history) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (r.ok()) ok++;
+      long e = cleanElapsed(r.elapsedMs);
+      if (e > 0L) {
+        sum += e;
+        timed++;
+      }
+    }
+    if (total == 0) return "";
+    int pct = (int) Math.round(ok * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    String rate = "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
+    if (timed == 0) return rate;
+    long avg = Math.round((double) sum / timed);
+    if (avg < 0L) avg = 0L;
+    return rate + " · 평균 " + String.format(Locale.ROOT, "%,d", avg) + " ms";
+  }
+
   // ---------------------------------------------------------------- v0.1.34 실패 상세 · [다시 받기]
 
   /** v0.1.34: 실패한 받기 기록(space · sha · failed)인지 — 성공·취소 기록은 상세 창을 열지 않는다. */
@@ -397,6 +493,8 @@ public final class DownloadHistory {
     if (!why.isEmpty()) sb.append(" — ").append(why);
     sb.append("\n\n").append("오류 사유").append('\n')
         .append(rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail);
+    String shaLine = shaSummaryLine(rec.shaExpected, rec.shaActual);
+    if (!shaLine.isEmpty()) sb.append("\n\n").append(shaLine);
     String next = nextAction(rec);
     if (!next.isEmpty()) sb.append("\n\n").append("다음 행동").append('\n').append(next);
     return sb.toString();
@@ -410,6 +508,16 @@ public final class DownloadHistory {
     String line = line(rec, timeText);
     if (!isFailure(rec)) return line;
     return line + ". 탭하여 받기 실패 사유와 다음 행동을 자세히 봅니다";
+  }
+
+  /**
+   * v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 받기 카드의 실패 줄 TalkBack 설명 —
+   * 탭 상세 안내에 길게 눌러 복사하는 안내를 덧붙인다. 성공·취소 줄은 줄 그대로.
+   */
+  public static String detailRowA11y(Record rec, String timeText) {
+    String base = detailA11y(rec, timeText);
+    if (!isFailure(rec)) return base;
+    return base + ". 길게 눌러 상세를 복사합니다";
   }
 
   // ---------------------------------------------------------------- v0.1.33 저장 · 읽기
@@ -445,6 +553,8 @@ public final class DownloadHistory {
       long elapsedMs = 0L;
       Object msVal = m.get("ms");
       if (msVal instanceof Long) elapsedMs = cleanElapsed((Long) msVal);
+      Object shaWantVal = m.get("shaWant");
+      Object shaGotVal = m.get("shaGot");
       out.add(
           new Record(
               result,
@@ -452,7 +562,9 @@ public final class DownloadHistory {
               fileVal instanceof String ? (String) fileVal : "",
               detailVal instanceof String ? (String) detailVal : "",
               attempts,
-              elapsedMs));
+              elapsedMs,
+              shaWantVal instanceof String ? (String) shaWantVal : "",
+              shaGotVal instanceof String ? (String) shaGotVal : ""));
     }
     return out;
   }
@@ -463,11 +575,21 @@ public final class DownloadHistory {
    */
   public static String append(
       String raw, String result, long atMs, String file, String detail, int attempts, long elapsedMs) {
+    return append(raw, result, atMs, file, detail, attempts, elapsedMs, "", "");
+  }
+
+  /**
+   * v0.1.35: 기대/실제 SHA-256 앞부분까지 함께 저장하는 append — 실패 기록에만 hex 앞 16자가
+   * {@code "shaWant"} · {@code "shaGot"}로 들어가고 비면 생략한다.
+   */
+  public static String append(
+      String raw, String result, long atMs, String file, String detail, int attempts,
+      long elapsedMs, String shaExpected, String shaActual) {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
     String res = normalizeResult(result);
     if (!res.isEmpty() && atMs > 0L && atMs <= MAX_TIME_MS) {
-      all.add(new Record(res, atMs, file, detail, attempts, elapsedMs));
+      all.add(new Record(res, atMs, file, detail, attempts, elapsedMs, shaExpected, shaActual));
     }
     for (Record r : prev) {
       if (all.size() >= MAX_RECORDS) break;
@@ -486,6 +608,12 @@ public final class DownloadHistory {
       }
       if (r.attempts > 0) b.append(",\"attempts\":").append(r.attempts);
       if (r.elapsedMs > 0L) b.append(",\"ms\":").append(r.elapsedMs);
+      if (!r.shaExpected.isEmpty()) {
+        b.append(",\"shaWant\":").append(UpdateHistory.quote(r.shaExpected));
+      }
+      if (!r.shaActual.isEmpty()) {
+        b.append(",\"shaGot\":").append(UpdateHistory.quote(r.shaActual));
+      }
       b.append('}');
     }
     return b.append(']').toString();
