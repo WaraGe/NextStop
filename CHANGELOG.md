@@ -33,7 +33,7 @@
 - `sh tests/run-tests.sh`: **4962 체크** 통과 (v0.1.30 4911 + v0.1.31 51체크: `v0131Features` · `v0131Audit` · `v0131Release`).
 - `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
 - `aapt dump badging`: `versionCode 41` · `versionName 0.1.31` · 권한 8개(추가 없음) · 리시버 0개.
-- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.31`, 실제 302 `Location` 통과 · `NextStop-0.1.31.apk` 658,587 bytes · SHA-256 `b23e5911c19cafaba276bbb96d51f00a07152400fd6a56c8805e468e5448787d`.
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.31`, 확인 616 ms · 실제 302 `Location` 949자 통과 · `downloadVerified` 실제 302 경유 658,587 bytes(277 ms · `.part` 미잔존) · `NextStop-0.1.31.apk` 658,587 bytes · SHA-256 `b23e5911c19cafaba276bbb96d51f00a07152400fd6a56c8805e468e5448787d`.
 
 ## v0.1.30 — 2026-12-29
 
