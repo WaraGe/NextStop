@@ -6,7 +6,9 @@
 
 在釜山或梁山乘车时，NextStop 会在下车前暂停视频，并通过振动和弹窗提醒你。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.24 发布说明](docs/releases/v0.1.24.md) · [v0.1.23 发布说明](docs/releases/v0.1.23.md) · [v0.1.22 发布说明](docs/releases/v0.1.22.md) · [v0.1.21 发布说明](docs/releases/v0.1.21.md) · [v0.1.20 发布说明](docs/releases/v0.1.20.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新日志](CHANGELOG.md) · [v0.1.25 发布说明](docs/releases/v0.1.25.md) · [v0.1.24 发布说明](docs/releases/v0.1.24.md) · [v0.1.23 发布说明](docs/releases/v0.1.23.md) · [v0.1.22 发布说明](docs/releases/v0.1.22.md) · [v0.1.21 发布说明](docs/releases/v0.1.21.md)
+
+**v0.1.25** 加入了**编辑换乘连接**：用第一段的别名给连接命名（[✎ 名称]）、用[上]/[下]调整顺序、用[去掉第 3 段]把 3 段连接缩成 2 段（`TransferLink.move`、`withoutThird`、`dropThird`，复用 `Link.valid` 与 `put` 校验）。更新卡片把[打开发布页面]单独一行、[复制地址]·[分享]放在第二行，避免在 600dp、360dp 被截断；待装 APK 的 `SHA-256` 默认显示短格式并可[查看完整 SHA-256]（`UpdateCenter.shaOpen`）。`AppUpdater` 仅允许本仓库的 `https://github.com/WaraGe/NextStop/releases/…` 页面（`isAllowedReleasePageUrl`），校验资源 `size` 上限（拒绝 0、负数和过大值，`isAllowedAssetSize`），`summarizeBody` 以线性扫描去除 `#`（`stripLeadingMarker`），防止边界触感时钟回退溢出，并按进程缓存已安装签名指纹。
 
 **v0.1.24** 用**换乘连接列表**（最多 8 个）管理换乘连接，每个连接可串成 **3 段**（换乘 2 次）路线（`TransferLink`）。列表卡片提供[开始]与[解除连接]，收藏区间可用[＋ 3 段: …]追加第三段。换乘等待通知也显示已过时间（`· 4 分钟`，每 30 秒刷新）。`AppUpdater` 将下载资源主机收窄为 `objects.githubusercontent.com` 与 `release-assets.githubusercontent.com` 精确匹配并应用 `DOWNLOAD_URL_MAX = 2048`，更新卡片新增签名密钥指纹与长发布说明的[更多]/[收起]。
 
@@ -48,7 +50,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 单元测试（4596 项检查）
+sh tests/run-tests.sh      # 桌面 JVM 单元测试（4651 项检查）
 ```
 
 </div>
@@ -81,7 +83,7 @@ GPL-3.0-only。见 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
 <details>
 <summary>更多链接</summary>
 
-[v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [竞品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

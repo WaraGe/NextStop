@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.24 — 즐겨찾기 구간을 잇는 환승 이어 타기 규칙(순수 Java, Android 의존 없음).
+// NextStop v0.1.25 — 즐겨찾기 구간을 잇는 환승 이어 타기 규칙(순수 Java, Android 의존 없음).
 // v0.1.24: 연결 목록(여러 쌍, 최대 MAX_LINKS개) · 최대 3구간(환승 2회) 사슬 · 대기 알림 경과 시간.
+// v0.1.25: 연결 편집 — 순서 바꾸기(move) · 세 번째 구간 빼기(withoutThird/dropThird).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -54,6 +55,12 @@ public final class TransferLink {
   public static final String CANCEL_LABEL = "환승 취소";
   public static final String CONNECT_LABEL = "↪ 환승 연결";
   public static final String DISCONNECT_LABEL = "연결 해제";
+  /** v0.1.25: 연결 목록 편집 버튼 라벨 — 순서 바꾸기([위]/[아래]) · 이름 붙이기 · 세 번째 구간 빼기. */
+  public static final String MOVE_UP_LABEL = "위";
+  public static final String MOVE_DOWN_LABEL = "아래";
+  public static final String NAME_LABEL = "✎ 이름";
+  public static final String NAME_EDIT_LABEL = "✎ 이름 편집";
+  public static final String DROP_THIRD_LABEL = "3구간 빼기";
 
   /** v0.1.23: 화면의 [환승 취소]는 두 번 눌러 확인한다 — 첫 탭 뒤 이 라벨로 바뀐다. */
   public static final String CANCEL_CONFIRM_LABEL = "환승 취소 확인";
@@ -358,6 +365,49 @@ public final class TransferLink {
       if (!l.first.key().equals(key)) keep.add(l);
     }
     return encodeList(keep);
+  }
+
+  // ---------------------------------------------------------------- v0.1.25: 연결 목록 편집
+
+  /**
+   * v0.1.25: 연결 목록에서 {@code index}번째 연결을 {@code delta}(보통 -1 = 위, +1 = 아래)만큼
+   * 옮긴 새 저장값. 목록·이동 칸이 범위 밖이거나 delta가 0이면 정리된 현재 목록을 그대로 돌려준다.
+   * 정리된 목록(깨진 항목·중복 첫 구간 제거, 최대 {@link #MAX_LINKS}개)은 {@link #decodeList}와
+   * {@link #encodeList} 검증을 그대로 거친다.
+   */
+  public static String move(String raw, int index, int delta) {
+    List<Link> list = decodeList(raw);
+    int step = delta > 0 ? 1 : (delta < 0 ? -1 : 0);
+    int target = index + step;
+    if (index >= 0 && index < list.size() && target >= 0 && target < list.size() && target != index) {
+      Link moved = list.get(index);
+      list.set(index, list.get(target));
+      list.set(target, moved);
+    }
+    return encodeList(list);
+  }
+
+  /**
+   * v0.1.25: 3구간 연결에서 세 번째 구간을 뺀 2구간 연결. 세 번째 구간이 없거나 연결이 유효하지
+   * 않으면 null. 결과는 {@link Link#valid()}로 다시 검증한다.
+   */
+  public static Link withoutThird(Link link) {
+    if (link == null || link.third == null || !link.valid()) return null;
+    Link two = new Link(link.first, link.second);
+    return two.valid() ? two : null;
+  }
+
+  /**
+   * v0.1.25: 연결 목록에서 {@code index}번째 연결의 세 번째 구간을 뺀 새 저장값.
+   * 3구간 연결이 아니거나 저장하지 못하면 null(저장하지 않음). 같은 첫 구간의 연결을 2구간으로 바꿔
+   * {@link #put} 검증(왕복 확인)을 거친다.
+   */
+  public static String dropThird(String raw, int index) {
+    List<Link> list = decodeList(raw);
+    if (index < 0 || index >= list.size()) return null;
+    Link two = withoutThird(list.get(index));
+    if (two == null) return null;
+    return put(raw, two);
   }
 
   /**

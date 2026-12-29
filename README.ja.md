@@ -6,7 +6,9 @@
 
 釜山・梁山での乗り過ごしを防ぎます。降車時刻が近づくと、動画を一時停止し、振動とポップアップでお知らせします。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.24 リリースノート](docs/releases/v0.1.24.md) · [v0.1.23 リリースノート](docs/releases/v0.1.23.md) · [v0.1.22 リリースノート](docs/releases/v0.1.22.md) · [v0.1.21 リリースノート](docs/releases/v0.1.21.md) · [v0.1.20 リリースノート](docs/releases/v0.1.20.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [変更履歴](CHANGELOG.md) · [v0.1.25 リリースノート](docs/releases/v0.1.25.md) · [v0.1.24 リリースノート](docs/releases/v0.1.24.md) · [v0.1.23 リリースノート](docs/releases/v0.1.23.md) · [v0.1.22 リリースノート](docs/releases/v0.1.22.md) · [v0.1.21 リリースノート](docs/releases/v0.1.21.md)
+
+**v0.1.25** は**乗換リンクの編集**を追加しました — 最初の区間の別名でリンクに名前を付け（[✎ 名前]）、[上]/[下]で順序を入れ替え、3区間リンクは[3区間を削除]で2区間に縮めます（`TransferLink.move`・`withoutThird`・`dropThird`、既存の `Link.valid`・`put` 検証を再利用）。更新カードは[リリースページを開く]を単独行、[アドレスをコピー]・[共有]を2行目に分けて 600dp・360dp での見切れを防ぎ、待機 APK の `SHA-256` は短縮表示と[完全な SHA-256 を表示]の折りたたみにしました（`UpdateCenter.shaOpen`）。`AppUpdater` はこのリポジトリの `https://github.com/WaraGe/NextStop/releases/…` ページだけを許可し（`isAllowedReleasePageUrl`）、アセットの `size` 上限（0・負数・過大値を拒否、`isAllowedAssetSize`）を検証し、`summarizeBody` の `#` 除去を線形スキャンにし（`stripLeadingMarker`）、境界ハプティクスの時計逆行によるオーバーフローを防ぎ、インストール済み署名指紋をプロセス内でキャッシュします。
 
 **v0.1.24** は乗換リンクを**乗換リンク一覧**（最大8件）で管理し、リンクごとに**3区間**（乗換2回）までつなげます（`TransferLink`）。一覧カードの[開始]・[リンク解除]、お気に入り区間の[＋ 3区間: …]で3区間目を追加できます。乗換待ちの通知にも経過時間（`· 4分目`、30秒ごとに更新）を表示します。`AppUpdater` はダウンロード資産のホストを `objects.githubusercontent.com`・`release-assets.githubusercontent.com` の完全一致に絞り `DOWNLOAD_URL_MAX = 2048` を適用し、更新カードには署名鍵の指紋と長いリリースノートの[もっと見る]/[閉じる]を追加しました。
 
@@ -48,7 +50,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（ANDROID_HOME または /workspace/.cache/toolchain/sdk を使用）
-sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4596 チェック）
+sh tests/run-tests.sh      # デスクトップ JVM 単体テスト（4651 チェック）
 ```
 
 </div>
@@ -81,7 +83,7 @@ GPL-3.0-only。`LICENSE` と `THIRD_PARTY_NOTICES.md` を参照してくださ�
 <details>
 <summary>関連リンク</summary>
 
-[v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [ベンチマーク](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

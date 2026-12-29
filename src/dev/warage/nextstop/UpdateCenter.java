@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import java.io.File;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -51,6 +52,8 @@ final class UpdateCenter {
   static final String KEY_WAIT_INSTALL = "waiting_install_permission";
   /** v0.1.24: whether the long release notes on the update card are expanded (kept across renders/restarts). */
   static final String KEY_NOTES_OPEN = "update_notes_open";
+  /** v0.1.25: whether the pending APK's full 64-hex SHA-256 is expanded (default: short form). */
+  static final String KEY_SHA_OPEN = "update_sha_open";
 
   /** Result of comparing the installed app's signer with a downloaded APK (v1.1.1). */
   static final int SIGNER_UNKNOWN = 0;
@@ -195,7 +198,9 @@ final class UpdateCenter {
   /** v0.1.22: APK asset size recorded by the last successful check, or 0 when unknown. */
   static long latestApkSize(Context c) {
     long v = safe(c).getLong(KEY_LATEST_APK_SIZE, 0L);
-    return v < 0L ? 0L : v;
+    // v0.1.25 (SmoothOS v0.4.4 cross-patch): a tampered or absurd stored size (0 · 음수 · 20MB 초과) is
+    // treated as unknown rather than printed on the card.
+    return AppUpdater.isAllowedAssetSize(v) ? v : 0L;
   }
 
   /** v0.1.22: metadata read from the verified pending APK on disk (no network, no install). */
@@ -368,7 +373,20 @@ final class UpdateCenter {
 
   static String pendingSha(Context c) {
     if (pendingApk(c).isEmpty()) return "";
-    return safe(c).getString(KEY_PENDING_SHA, "");
+    String sha = safe(c).getString(KEY_PENDING_SHA, "");
+    // v0.1.25 (PadCTS v1.3.4 / PayCal v0.4.9 cross-patch): only a real 64-hex digest is reported as
+    // "SHA-256 검증 통과" — a stale or corrupted value is not shown as a passed check.
+    return AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
+  }
+
+  /** v0.1.25: whether the pending APK's full SHA-256 caption is expanded (default collapsed). */
+  static boolean shaOpen(Context c) {
+    return safe(c).getBoolean(KEY_SHA_OPEN, false);
+  }
+
+  /** v0.1.25: remembers the SHA-256 전문 보기/접기 state so a re-render or app restart keeps it. */
+  static void setShaOpen(Context c, boolean open) {
+    prefs(c).edit().putBoolean(KEY_SHA_OPEN, open).apply();
   }
 
   /** v0.1.24: whether the update card's long release notes are expanded (default collapsed). */
@@ -699,8 +717,16 @@ final class UpdateCenter {
    * v0.1.24 (PadCTS v1.3.2 / PadRemote v0.1.21 cross-patch): short fingerprint (first 8…last 6 hex)
    * of the installed app's signing certificate — the release key future updates must match to
    * overwrite in place. "" when unknown.
+   * v0.1.25 (SmoothOS v0.4.3 / PadCTS v1.3.4 cross-patch): a successful non-empty fingerprint is
+   * cached for the process lifetime (the installed signer cannot change while this process lives —
+   * reinstalling kills it) instead of re-querying PackageManager on every re-render. Failures and
+   * empty reads are NOT cached, so a transient failure is retried next time.
    */
+  private static volatile String installedFingerprintCache = "";
+
   static String installedSignerFingerprint(Context c) {
+    String cached = installedFingerprintCache;
+    if (!cached.isEmpty()) return cached;
     try {
       PackageManager pm = c.getPackageManager();
       PackageInfo info =
@@ -709,7 +735,9 @@ final class UpdateCenter {
                   c.getPackageName(),
                   PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
               : pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return currentSignerFingerprint(info);
+      String fp = currentSignerFingerprint(info);
+      if (!fp.isEmpty()) installedFingerprintCache = fp;
+      return fp;
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       return "";
     }

@@ -235,13 +235,16 @@ public final class LiquidGlassTabBarModel {
 
   /**
    * v0.1.23: true when a boundary tick may fire now — the first tick of a gesture (lastMs 0) or at
-   * least {@link #BOUNDARY_HAPTIC_MIN_MS} after the previous one. A clock that moved backwards never
-   * fires twice in a row (negative gap is not "due").
+   * least {@link #BOUNDARY_HAPTIC_MIN_MS} after the previous one. A clock that moved backwards
+   * never fires twice in a row.
+   * v0.1.25 (SmoothOS v0.4.3 / PadCTS v1.3.4 cross-patch): compare before subtracting so an event
+   * time that moved backwards (now < last, including Long.MIN_VALUE where now − last overflows to
+   * a positive number) is never "due".
    */
   public static boolean boundaryHapticDue(long lastTickMs, long nowMs) {
     if (lastTickMs <= 0L) return true;
-    long gap = nowMs - lastTickMs;
-    return gap >= BOUNDARY_HAPTIC_MIN_MS;
+    if (nowMs < lastTickMs) return false;
+    return nowMs - lastTickMs >= BOUNDARY_HAPTIC_MIN_MS;
   }
 
   /** Magnified pill scale while grabbed (1.07), 1.0 otherwise. */

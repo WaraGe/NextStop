@@ -6,7 +6,9 @@
 
 เมื่อใกล้ถึงจุดลงรถในปูซานหรือยางซาน NextStop จะหยุดวิดีโอชั่วคราว พร้อมสั่นและแสดงการแจ้งเตือน
 
-[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.24](docs/releases/v0.1.24.md) · [บันทึกรุ่น v0.1.23](docs/releases/v0.1.23.md) · [บันทึกรุ่น v0.1.22](docs/releases/v0.1.22.md) · [บันทึกรุ่น v0.1.21](docs/releases/v0.1.21.md) · [บันทึกรุ่น v0.1.20](docs/releases/v0.1.20.md)
+[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.25](docs/releases/v0.1.25.md) · [บันทึกรุ่น v0.1.24](docs/releases/v0.1.24.md) · [บันทึกรุ่น v0.1.23](docs/releases/v0.1.23.md) · [บันทึกรุ่น v0.1.22](docs/releases/v0.1.22.md) · [บันทึกรุ่น v0.1.21](docs/releases/v0.1.21.md)
+
+**v0.1.25** เพิ่ม**การแก้ไขลิงก์เปลี่ยนเส้นทาง**: ตั้งชื่อลิงก์ด้วยชื่อเล่นของท่อนแรก ([✎ ชื่อ]) ย้ายลำดับด้วย[ขึ้น]/[ลง] และย่อลิงก์ 3 ท่อนเป็น 2 ท่อนด้วย[ลบ 3 ท่อน] (`TransferLink.move`・`withoutThird`・`dropThird` โดยใช้การตรวจสอบ `Link.valid` และ `put` เดิม) การ์ดอัปเดตแยก[เปิดหน้ารีลีส]เป็นบรรทัดเดียว และ[คัดลอกที่อยู่]・[แชร์]อีกบรรทัดเพื่อไม่ให้ถูกตัดที่ 600dp/360dp และ SHA-256 ของ APK ที่รอติดตั้งแสดงแบบย่อพร้อม[ดู SHA-256 เต็ม] (`UpdateCenter.shaOpen`) `AppUpdater` อนุญาตเฉพาะหน้า `https://github.com/WaraGe/NextStop/releases/…` ของรีโปนี้ (`isAllowedReleasePageUrl`) ตรวจสอบขีดจำกัด `size` ของแอสเซต (ปฏิเสธ 0・ค่าลบ・ค่ามากเกิน `isAllowedAssetSize`) ตัดหัวข้อ `#` แบบเส้นตรง (`stripLeadingMarker`) กันนาฬิกาถอยหลังทำให้แฮปติกขอบล้น และแคชลายนิ้วมือลายเซ็นที่ติดตั้งไว้ต่อโปรเซส
 
 **v0.1.24** จัดการลิงก์เปลี่ยนเส้นทางใน**รายการลิงก์เปลี่ยนเส้นทาง** (สูงสุด 8 รายการ) และเชื่อมแต่ละรายการได้ถึง **3 ท่อน** (เปลี่ยนเส้นทาง 2 ครั้ง) (`TransferLink`) ในการ์ดรายการมี [เริ่ม] และ [ยกเลิกลิงก์] และเพิ่มท่อนที่สามได้จาก [＋ 3 ท่อน: …] การแจ้งเตือนรอเปลี่ยนเส้นทางแสดงเวลาที่ผ่านไป (`· 4 นาที` อัปเดตทุก 30 วินาที) ด้วย `AppUpdater` จำกัดโฮสต์ดาวน์โหลดให้ตรงกับ `objects.githubusercontent.com` และ `release-assets.githubusercontent.com` พร้อม `DOWNLOAD_URL_MAX = 2048` และการ์ดอัปเดตมีลายนิ้วมือคีย์ลงนามกับ [เพิ่มเติม]/[ย่อ] สำหรับบันทึกรีลีสยาว
 
@@ -48,7 +50,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4596 การตรวจสอบ)
+sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4651 การตรวจสอบ)
 ```
 
 </div>
@@ -81,7 +83,7 @@ GPL-3.0-only ดู `LICENSE` และ `THIRD_PARTY_NOTICES.md`
 <details>
 <summary>ลิงก์เพิ่มเติม</summary>
 
-[v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

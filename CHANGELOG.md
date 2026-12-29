@@ -1,5 +1,50 @@
 # NextStop — Changelog
 
+## v0.1.25 — 2026-12-29
+
+`versionCode 35` · `versionName 0.1.25` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (35번째 릴리스: 환승 연결 편집 UX — 순서 바꾸기 `[위]/[아래]` · 이름(별칭) · 3구간에서 세 번째 구간 빼기 + 업데이트 카드 `[릴리스 페이지 열기]`/`[주소 복사]`/`[공유]` 2줄 · 대기 APK SHA-256 접이식 + 교차 패치(자산 `size` 상한 · `summarizeBody` 선형 스캔 · 경계 햅틱 시계 역행 오버플로 · 설치 서명 지문 프로세스 캐시 · 대기 SHA-256 64-hex 검증 · 클립보드 null/예외 안전) + 5종 심층 감사)
+
+### 필수 구현 1 — 환승 연결 편집 UX (`TransferLink` · `MainActivity`)
+1. **순서 바꾸기 `[위]/[아래]`**: `TransferLink.move(raw, index, delta)`가 연결 목록에서 index번째 연결을 delta(-1 위, +1 아래)만큼 맞바꾼 새 저장값을 돌려줍니다. 범위 밖 index·경계·delta 0·빈/null 입력은 정리된 목록을 그대로 돌려주고, `decodeList`/`encodeList` 검증(깨진 항목·중복 첫 구간 제거, `MAX_LINKS = 8`)을 그대로 거칩니다. 연결 목록 카드(`buildTransferLinksCard`)의 각 연결에 `[위]`(첫 항목 제외)·`[아래]`(마지막 항목 제외) 버튼이 붙고 `moveTransferLink`가 저장·토스트·다시 그리기를 합니다.
+2. **이름(별칭) 붙이기**: 연결 이름은 첫 구간의 `RideBook` 별칭을 재사용합니다(`RideBook.alias/setAlias`, `sanitizeAlias` 최대 16자). 기존 별칭 다이얼로그 하나를 제목만 바꿔 공유하며(`showLinkAliasDialog` → `showAliasDialog(line, ride, heading, hint)`), 새 다이얼로그는 0개입니다. 별칭이 있으면 연결 목록 제목이 별칭이 되고 전체 설명은 caption으로 내려가며, 빠른 시작·즐겨찾기 카드에도 같은 이름이 보입니다. `[✎ 이름]`/`[✎ 이름 편집]` 버튼과 TalkBack 설명을 붙였습니다.
+3. **3구간에서 세 번째 구간 빼기**: `TransferLink.withoutThird(link)`가 세 번째 구간만 뺀 2구간 연결을 `Link.valid()`로 다시 검증해 돌려주고, `TransferLink.dropThird(raw, index)`가 `put(raw, two)`(같은 첫 구간 교체 + 저장 왕복 확인)로 목록에 저장합니다. 3구간 연결에만 `[3구간 빼기]` 버튼이 보이고 2구간 연결·범위 밖 index·빈 값은 null(저장하지 않음)입니다.
+
+### 필수 구현 2 — 교차 패치 (SmoothOS v0.4.4 · PadCTS v1.3.4 · PayCal v0.4.8)
+1. **업데이트 카드 2줄 버튼**: `AppUpdater.isAllowedReleasePageUrl`(이 저장소 `https://github.com/WaraGe/NextStop/releases/…`만, `hasUrlSafeChars`·`hasSafePath`·`DOWNLOAD_URL_MAX`·`isAllowedCheckUrl` 재검증)과 `releasePageUrl`(검증된 `html_url` 또는 고정 `RELEASES_LATEST`)을 추가했습니다. 카드에서 `[릴리스 페이지 열기]`는 **단독 줄**, `[주소 복사]`·`[공유]`는 **둘째 줄**로 나눠 600dp 태블릿·360dp 폰·1.15× 글꼴에서도 잘리지 않습니다. `openReleasePage`·`shareReleasePage`(ACTION_SEND 선택 창)는 누를 때마다 URL을 다시 검증하고 실패 시 클립보드로 떨어지며, `릴리스 페이지: <주소>` caption과 TalkBack 설명을 붙였습니다.
+2. **클립보드 null/예외 안전**: `copyToClipboard`가 null 텍스트·서비스 부재·null `ClipData`·`RuntimeException`을 모두 false로 돌려주고, `copyWithToast(text, ok, fail)`로 성공/실패 토스트를 구분합니다.
+3. **대기 APK SHA-256 접이식 토글**: `AppUpdater.shortSha`(앞 12 hex + `…`)를 추가하고 기본은 짧은 형식, `[SHA-256 전문 보기]`/`[SHA-256 접기]`로 64자 전문을 펼칩니다. 펼침 상태는 `UpdateCenter.shaOpen`/`setShaOpen`(`KEY_SHA_OPEN = "update_sha_open"`, update prefs)에 유지하고 `AppUpdater.isSha256Hex`·`pendingSha` 64-hex 소문자 검증을 거칩니다.
+4. **자산 `size` 상한 검증**: `AppUpdater.isAllowedAssetSize`(0·음수·`MAX_APK_BYTES` 20MB 초과 거부)를 추가해 `parseReleaseJson`이 숫자·ASCII 정수 문자열 크기가 범위를 벗어난 자산을 버리고, `apkAssetSize`·`pendingMetaLine`·`UpdateCenter.latestApkSize`가 범위 밖 크기를 0/`?`로 다룹니다.
+5. **`summarizeBody` 선형화**: `#` 제거를 `stripLeadingMarker(line, '#')` 한 번의 인덱스 스캔으로 바꿔 수십만 `#` 적대 릴리스 노트에서 O(n²)로 UI 스레드를 붙잡던 것을 O(n)으로 줄였습니다(혼합 마커 결과 동일).
+6. **`boundaryHapticDue` 시계 역행 오버플로**: 빼기 전에 `nowMs < lastTickMs`를 검사해 `Long.MIN_VALUE` 같은 역행 시각에서 `now - last`가 양수로 넘쳐 경계 햅틱이 울리던 경로를 막았습니다.
+7. **`installedSignerFingerprint` 프로세스 캐시**: 성공한 비어 있지 않은 지문만 `private static volatile String installedFingerprintCache`에 남겨(재설치 시 프로세스가 끝나므로 무효화 불필요) 다시 그릴 때마다 `PackageManager`를 다시 묻지 않습니다. 실패·빈 값은 캐시하지 않습니다.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+- **ponytail**: 편집 규칙을 순수 Java `TransferLink.move/withoutThird/dropThird`에 모으고 기존 `put`/`encodeList`/`Link.valid` 검증을 재사용, 기존 컴포넌트(`smallButton`·`scrollRow`·`Views.actions`·`caption`)만 사용, 새 다이얼로그 0개.
+- **security-audit-skill**: `isAllowedReleasePageUrl`로 릴리스 페이지 열기·주소 복사·공유를 모두 같은 규칙으로 재검증(다른 저장소·API 호스트·`http`·`..`·userinfo·`javascript:`·공백 거부), 자산 `size`·저장된 최신 크기·대기 APK 크기 상한 일관 적용.
+- **impeccable · taste-skill**: 새 버튼도 기존 무채색 토큰·순수 `#FFFFFF`/`#000000` 배경 유지, `[릴리스 페이지 열기]` 단독 줄 + `[주소 복사]`·`[공유]` 두 줄로 600dp/360dp 잘림 방지, 카드 안 카드·그라데이션 없음.
+- **ECC**: `v0125Features`·`v0125Audit`·`v0125Release` 회귀 테스트 · `docs/releases/v0.1.25.md` · `docs/SOURCES.md §40` · `docs/BENCHMARK.md §36` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **`UpdateCenter.pendingSha`가 64-hex가 아닌 저장 값도 "SHA-256 검증 통과"로 보여 줄 수 있음** → `AppUpdater.isSha256Hex` 검증·소문자 정규화, `MainActivity`도 `isSha256Hex` 확인 뒤 표시.
+2. **`UpdateCenter.latestApkSize`가 프리퍼런스에 남은 거대·음수 크기를 그대로 표시할 수 있음** → `AppUpdater.isAllowedAssetSize`로 0~20MB 밖은 0.
+3. **`pendingMetaLine`이 범위 밖 파일 크기를 그대로 적을 수 있음** → 같은 상한 밖이면 `?`.
+4. **`copyToClipboard(null)`·`ClipData` null 경로** → null·예외 안전 처리.
+5. **`summarizeBody` `#` 제거 O(n²)** → 선형 스캔.
+6. **`boundaryHapticDue` 시계 역행 오버플로** → 빼기 전 비교.
+7. **업데이트 카드 3버튼 한 줄 잘림 위험** → 2줄 분리.
+8. **`installedSignerFingerprint` 매 렌더 `PackageManager` 재조회** → 프로세스 캐시.
+
+### v0.1.26 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다. 키가 없으면 지금의 시간 비례 추정을 유지합니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 환승 연결 편집(`[위]/[아래]`·이름·`[3구간 빼기]`)·업데이트 카드 2줄 버튼·SHA-256 접이식·인앱 업데이트 302 리다이렉트를 실기기에서 확인합니다.
+3. **업데이트 확인 기록·진단**: 최근 확인 성공/실패 3건과 실패 사유를 업데이트 카드에 남겨 오프라인·403을 구분합니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4651 체크** 통과 (v0.1.24 4596 + v0.1.25 55체크: `v0125Features` 23 · `v0125Audit` 11 · `v0125Release` 21).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 35` · `versionName 0.1.25` · 권한 8개(추가 없음).
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.25`, 실제 302 `Location`(약 948자) 통과.
+
 ## v0.1.24 — 2026-12-29
 
 `versionCode 34` · `versionName 0.1.24` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (34번째 릴리스: 환승 연결 확장 — 3구간(환승 2회) 사슬 · 연결 목록(최대 8개) · 대기 알림 경과 시간 · 다운로드 자산 호스트 정확 일치 · 업데이트 카드 지문·노트 접기 · 심층 감사)

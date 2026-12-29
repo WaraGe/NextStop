@@ -1049,10 +1049,15 @@ public final class MainActivity extends Activity {
   }
 
   private boolean copyToClipboard(String text) {
+    // v0.1.25 (PadCTS v1.3.4 cross-patch): null text, a missing service, a null ClipData or a
+    // runtime failure all report false instead of throwing.
+    if (text == null) return false;
     try {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
       if (cm == null) return false;
-      cm.setPrimaryClip(ClipData.newPlainText("NextStop", text));
+      ClipData clip = ClipData.newPlainText("NextStop", text);
+      if (clip == null) return false;
+      cm.setPrimaryClip(clip);
       return true;
     } catch (RuntimeException e) {
       return false;
@@ -2418,12 +2423,16 @@ public final class MainActivity extends Activity {
         "저장된 환승 연결입니다. [시작]을 누르면 첫 구간부터 이어 타고, [해제]는 이 연결만 지웁니다.");
     for (int i = 0; i < links.size(); i++) {
       final TransferLink.Link link = links.get(i);
+      // v0.1.25: 순서 바꾸기·세 번째 구간 빼기는 이 항목의 현재 자리(0부터)를 쓴다.
+      final int idx = i;
       if (i > 0) Views.divider(card);
       LinearLayout box = new LinearLayout(this);
       box.setOrientation(LinearLayout.VERTICAL);
       box.setPadding(0, dp(8), 0, dp(8));
       TextView title = new TextView(this);
-      title.setText(TransferLink.describe(link));
+      // v0.1.25: 첫 구간에 붙인 별칭(RideBook)을 연결 이름으로 보여 준다. 없으면 전체 설명.
+      final String firstAlias = rideBook().alias(link.first.lineId, link.first.from, link.first.to);
+      title.setText(firstAlias.isEmpty() ? TransferLink.describe(link) : firstAlias);
       title.setTextSize(Views.BODY + 1);
       title.setTypeface(Views.medium());
       title.setTextColor(ink(R.color.op_text));
@@ -2431,6 +2440,7 @@ public final class MainActivity extends Activity {
       title.setMaxLines(3);
       title.setEllipsize(TextUtils.TruncateAt.END);
       box.addView(title, new LinearLayout.LayoutParams(-1, -2));
+      if (!firstAlias.isEmpty()) Views.caption(box, TransferLink.describe(link));
       Views.caption(box, link.size() + "구간 · 환승 " + (link.size() - 1) + "회");
       LinearLayout btns = new LinearLayout(this);
       btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -2440,6 +2450,35 @@ public final class MainActivity extends Activity {
       Button startBtn = smallButton("시작", true, () -> startLinkedFirst(link));
       startBtn.setContentDescription(TransferLink.describe(link) + " 첫 구간부터 이어 타기 시작");
       btns.addView(startBtn);
+      // v0.1.25: 편집 UX — 이름(별칭) · [위]/[아래] 순서 바꾸기 · 3구간에서 세 번째 구간 빼기.
+      Button nameBtn = smallButton(firstAlias.isEmpty() ? TransferLink.NAME_LABEL : TransferLink.NAME_EDIT_LABEL, false,
+          () -> showLinkAliasDialog(link));
+      nameBtn.setContentDescription(TransferLink.describe(link) + (firstAlias.isEmpty() ? " 이름 붙이기" : " 이름 편집"));
+      addLinkRowButton(btns, nameBtn);
+      if (idx > 0) {
+        Button up = smallButton(TransferLink.MOVE_UP_LABEL, false, () -> moveTransferLink(idx, -1));
+        up.setContentDescription(TransferLink.describe(link) + " 환승 연결을 위로 이동");
+        addLinkRowButton(btns, up);
+      }
+      if (idx < links.size() - 1) {
+        Button down = smallButton(TransferLink.MOVE_DOWN_LABEL, false, () -> moveTransferLink(idx, 1));
+        down.setContentDescription(TransferLink.describe(link) + " 환승 연결을 아래로 이동");
+        addLinkRowButton(btns, down);
+      }
+      if (link.third != null) {
+        Button dropThird = smallButton(TransferLink.DROP_THIRD_LABEL, false, () -> {
+          String nextRaw = TransferLink.dropThird(transferLinksRaw(), idx);
+          if (nextRaw == null) {
+            toast("세 번째 구간을 빼지 못했습니다");
+            return;
+          }
+          saveTransferLinks(nextRaw);
+          toast("세 번째 구간을 뺐습니다 — 2구간 연결로 바꿨습니다");
+          render();
+        });
+        dropThird.setContentDescription(TransferLink.describe(link) + " 세 번째 구간 빼기 — 2구간 연결로 바꾸기");
+        addLinkRowButton(btns, dropThird);
+      }
       Button del = smallButton(TransferLink.DISCONNECT_LABEL, false, () -> {
         saveTransferLinks(TransferLink.remove(transferLinksRaw(), link.first.lineId, link.first.from, link.first.to));
         toast("환승 연결을 해제했습니다");
@@ -2451,8 +2490,30 @@ public final class MainActivity extends Activity {
       btns.addView(del, dlp);
       card.addView(box, new LinearLayout.LayoutParams(-1, -2));
     }
-    Views.caption(card, "환승 연결은 " + TransferLink.MAX_LINKS + "개까지 저장합니다. 즐겨찾기 구간의 [" + TransferLink.CONNECT_LABEL
+    Views.caption(card, "환승 연결은 " + TransferLink.MAX_LINKS + "개까지 저장합니다. [" + TransferLink.MOVE_UP_LABEL + "]/["
+        + TransferLink.MOVE_DOWN_LABEL + "]로 순서를 바꾸고, [" + TransferLink.NAME_LABEL + "]로 이름을 붙이며, 3구간 연결은 ["
+        + TransferLink.DROP_THIRD_LABEL + "]로 세 번째 구간을 뺍니다. 즐겨찾기 구간의 [" + TransferLink.CONNECT_LABEL
         + "]로 잇고, 두 번째 구간의 하차역에서 출발하는 즐겨찾기 구간이 있으면 세 번째 구간(환승 2회)도 이어 붙입니다.");
+  }
+
+  /** v0.1.25: 연결 목록 버튼 줄에 8dp 간격으로 버튼을 붙인다(360dp에서는 가로 스크롤). */
+  private void addLinkRowButton(LinearLayout row, Button b) {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+    lp.setMargins(dp(8), 0, 0, 0);
+    row.addView(b, lp);
+  }
+
+  /**
+   * v0.1.25: 연결 목록에서 index번째 연결을 delta(-1 = 위, +1 = 아래)만큼 옮긴다.
+   * 옮길 자리가 없거나 저장값이 그대로면 아무것도 하지 않는다.
+   */
+  private void moveTransferLink(int index, int delta) {
+    String before = transferLinksRaw();
+    String nextRaw = TransferLink.move(before, index, delta);
+    if (nextRaw == null || nextRaw.equals(before)) return;
+    saveTransferLinks(nextRaw);
+    toast(delta < 0 ? "환승 연결을 위로 옮겼습니다" : "환승 연결을 아래로 옮겼습니다");
+    render();
   }
 
   /** v0.1.24: 연결 목록의 [시작] — 연결의 첫 구간을 시작하면 서비스가 나머지 구간을 환승 대기로 잇는다. */
@@ -2471,6 +2532,26 @@ public final class MainActivity extends Activity {
    * 벤치마크: 하차벨·카카오지하철처럼 즐겨찾는 구간에 내가 알아보는 이름을 붙인다.
    */
   private void showAliasDialog(final MetroData.Line line, final RideBook.Ride ride) {
+    showAliasDialog(line, ride, "구간 별칭",
+        "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
+  }
+
+  /**
+   * v0.1.25: 환승 연결 목록의 이름(별칭) — 첫 구간의 별칭(RideBook)을 연결 이름으로 재사용한다.
+   * 기존 별칭 다이얼로그 하나를 그대로 쓰고 새 다이얼로그는 만들지 않는다.
+   */
+  private void showLinkAliasDialog(final TransferLink.Link link) {
+    if (link == null || !link.valid()) return;
+    final MetroData.Line line = link.first.line();
+    if (line == null) return;
+    RideBook.Ride ride = new RideBook.Ride(line.id, link.first.from, link.first.to, false, 0L);
+    if (!ride.valid()) return;
+    showAliasDialog(line, ride, "환승 연결 이름",
+        "최대 " + RideBook.MAX_ALIAS + "글자. 환승 연결 목록과 빠른 시작 카드에 이 이름이 먼저 보입니다.");
+  }
+
+  private void showAliasDialog(
+      final MetroData.Line line, final RideBook.Ride ride, final String heading, final String hint) {
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -2482,7 +2563,7 @@ public final class MainActivity extends Activity {
     box.setPadding(pad, pad, pad, pad);
 
     TextView title = new TextView(this);
-    title.setText("구간 별칭");
+    title.setText(heading);
     sizeDialogText(title, UiScale.DIALOG_TITLE_SP);
     title.setTypeface(Views.medium());
     trackDialogText(title, R.color.op_text);
@@ -2497,7 +2578,7 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, dp(8), 0, 0);
     body.addView(input, ilp);
-    dialogCaption(body, "최대 " + RideBook.MAX_ALIAS + "글자. 빠른 시작 카드에 이 이름이 먼저 보입니다.");
+    dialogCaption(body, hint);
 
     LinearLayout btns = Views.actions(box);
     // v0.1.9: 붙인 별칭이 없을 때는 [별칭 지우기]를 보여 주지 않는다(지울 것이 없는데 지웠다고 안내하던 버튼).
@@ -5295,7 +5376,19 @@ public final class MainActivity extends Activity {
         Views.caption(card, AppUpdater.pendingMetaLine(meta.versionName, meta.versionCode, meta.minSdk, meta.sizeBytes));
       }
       String sha = UpdateCenter.pendingSha(this);
-      if (sha != null && !sha.isEmpty()) Views.caption(card, "SHA-256 검증 통과: " + sha);
+      if (sha != null && !sha.isEmpty() && AppUpdater.isSha256Hex(sha)) {
+        // v0.1.25 (PadCTS v1.3.4 / PayCal v0.4.8 cross-patch): the 64-hex SHA-256 is long, so the
+        // caption shows the short form (first 12 hex + …) and the full digest sits behind
+        // [SHA-256 전문 보기] / [SHA-256 접기]; the open state is kept in UpdateCenter.shaOpen.
+        final boolean shaOpen = UpdateCenter.shaOpen(this);
+        Views.caption(card, "SHA-256 검증 통과: " + (shaOpen ? sha : AppUpdater.shortSha(sha)));
+        LinearLayout shaRow = Views.actions(card);
+        Button shaToggle = Views.button(shaRow, shaOpen ? "SHA-256 접기" : "SHA-256 전문 보기", () -> {
+          UpdateCenter.setShaOpen(this, !shaOpen);
+          render();
+        });
+        shaToggle.setContentDescription(shaOpen ? "대기 APK SHA-256 전문 접기" : "대기 APK SHA-256 전문 보기");
+      }
       // v0.1.24: 받아 둔 APK의 서명 키 지문 요약 — 설치된 앱 지문과 비교할 수 있게 보여 준다.
       String pendingFp = UpdateCenter.pendingSignerFingerprint(this, pending);
       if (!pendingFp.isEmpty()) Views.caption(card, "대기 APK 서명 키 지문: " + pendingFp);
@@ -5332,7 +5425,64 @@ public final class MainActivity extends Activity {
     boolean enabled = !updateBusy && !updateChecking;
     checkBtn.setEnabled(enabled);
     checkBtn.setAlpha(enabled ? 1f : 0.45f);
+    // v0.1.25 (PadCTS v1.3.4 / PayCal v0.4.8 cross-patch): the verified release page. [릴리스 페이지 열기]
+    // gets its own row and [주소 복사] · [공유] share the next row: three buttons in one 600 dp
+    // tablet row left too little width for the labels at 1.15× font, while two-up keeps each
+    // button readable. Every action re-checks isAllowedReleasePageUrl before acting.
+    final String releasePage = AppUpdater.releasePageUrl(UpdateCenter.latestUrl(this));
+    if (AppUpdater.isAllowedReleasePageUrl(releasePage)) {
+      LinearLayout rr = Views.actions(card);
+      Button openRelease = Views.button(rr, "릴리스 페이지 열기", () -> openReleasePage(releasePage));
+      openRelease.setContentDescription("GitHub 릴리스 페이지 열기 · " + releasePage);
+      LinearLayout rl = Views.actions(card);
+      Button copyUrl = Views.button(rl, "주소 복사", () -> {
+        if (!AppUpdater.isAllowedReleasePageUrl(releasePage)) return;
+        copyWithToast(releasePage, "릴리스 페이지 주소를 복사했습니다", "릴리스 페이지 주소를 복사하지 못했습니다");
+      });
+      copyUrl.setContentDescription("릴리스 페이지 주소 복사 · " + releasePage);
+      Button shareUrl = Views.button(rl, "공유", () -> shareReleasePage(releasePage));
+      shareUrl.setContentDescription("릴리스 페이지 주소 공유 · " + releasePage);
+      Views.caption(card, "릴리스 페이지: " + releasePage);
+    }
     Views.caption(card, "하루 한 번 자동으로 확인하며, 받은 APK는 SHA-256을 검증한 뒤에만 설치 화면을 엽니다.");
+  }
+
+  /**
+   * v0.1.25 (PadCTS v1.3.4 cross-patch): opens the verified release page in the external browser.
+   * Only an https github.com release page of this repository is opened; when no browser handles
+   * it, the address is copied to the clipboard instead.
+   */
+  private void openReleasePage(final String url) {
+    if (!AppUpdater.isAllowedReleasePageUrl(url)) return;
+    try {
+      Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    } catch (RuntimeException e) {
+      copyWithToast(url, "브라우저를 열지 못해 릴리스 페이지 주소를 복사했습니다", "브라우저를 열지 못했고 주소도 복사하지 못했습니다");
+    }
+  }
+
+  /**
+   * v0.1.25 (PadCTS v1.3.4 cross-patch): shares the verified release page address (ACTION_SEND
+   * chooser). Only an https github.com release page of this repository is shared; when no share
+   * target opens, the address is copied to the clipboard instead.
+   */
+  private void shareReleasePage(final String url) {
+    if (!AppUpdater.isAllowedReleasePageUrl(url)) return;
+    try {
+      Intent send = new Intent(Intent.ACTION_SEND);
+      send.setType("text/plain");
+      send.putExtra(Intent.EXTRA_TEXT, url);
+      startActivity(Intent.createChooser(send, "릴리스 페이지 공유"));
+    } catch (RuntimeException e) {
+      copyWithToast(url, "공유 창을 열지 못해 릴리스 페이지 주소를 복사했습니다", "공유 창을 열지 못했고 주소도 복사하지 못했습니다");
+    }
+  }
+
+  /** v0.1.25: copies text and reports success/failure with the matching toast. */
+  private void copyWithToast(String text, String okMessage, String failMessage) {
+    toast(copyToClipboard(text) ? okMessage : failMessage);
   }
 
   private String formatCheckTime(long ms) {

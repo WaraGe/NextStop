@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.24";
+  public static final String VERSION = "0.1.25";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -631,9 +631,16 @@ public final class AppUpdater {
           double d = ((Number) sizeRaw).doubleValue();
           if (Double.isNaN(d) || Double.isInfinite(d) || d < 0d || d > (double) Long.MAX_VALUE) continue;
           size = (long) d;
+          // v0.1.25 (SmoothOS v0.4.4 cross-patch): 0과 MAX_APK_BYTES를 넘는 크기는 버린다 —
+          // GitHub 자산은 20MB를 넘지 않으며, 변조된 응답의 거대값이 카드에 찍히지 않게 한다.
+          if (!isAllowedAssetSize(size)) continue;
         } else if (sizeRaw instanceof String) {
+          String sizeText = ((String) sizeRaw).trim();
           size = num(sizeRaw);
           if (size < 0L) continue;
+          // v0.1.25: ASCII 정수 문자열이면 실제 크기다 — 0·상한 초과는 버린다. 숫자가 아닌 문자열
+          // ("+12", 전각 숫자)은 기존 호환대로 0으로 남긴다.
+          if (isAsciiNumberText(sizeText) && !isAllowedAssetSize(size)) continue;
         } else {
           continue;
         }
@@ -1072,6 +1079,63 @@ public final class AppUpdater {
         false);
   }
 
+  /**
+   * v0.1.25 (SmoothOS v0.4.4 cross-patch): a release asset size is a positive byte count no
+   * larger than {@link #MAX_APK_BYTES}. 0, negative and absurdly large sizes are refused.
+   */
+  public static boolean isAllowedAssetSize(long size) {
+    return size > 0L && size <= MAX_APK_BYTES;
+  }
+
+  /** v0.1.25: true only for "123"/"-12" style ASCII integer text (no '+' / full-width digits). */
+  private static boolean isAsciiNumberText(String s) {
+    if (s == null || s.isEmpty()) return false;
+    int start = s.charAt(0) == '-' ? 1 : 0;
+    if (start == s.length()) return false;
+    for (int i = start; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
+  }
+
+  /**
+   * v0.1.25 (PadCTS v1.3.4 cross-patch): short form of a pending APK's SHA-256 for the update card
+   * — first 12 hex characters and an ellipsis ({@code de9f4816b53d…}); values of 16 characters or
+   * fewer are returned unchanged, null becomes "".
+   */
+  public static String shortSha(String sha) {
+    if (sha == null) return "";
+    String s = sha.trim();
+    if (s.length() <= 16) return s;
+    return s.substring(0, 12) + "\u2026";
+  }
+
+  /**
+   * v0.1.25 (PadCTS v1.3.4 cross-patch): the release page the update card opens. The checked
+   * release's {@code html_url} is used only when it passes {@link #isAllowedReleasePageUrl};
+   * otherwise the fixed https latest-releases page of this repository. Never a non-https or
+   * off-GitHub URL.
+   */
+  public static String releasePageUrl(String checkedHtmlUrl) {
+    if (checkedHtmlUrl != null && isAllowedReleasePageUrl(checkedHtmlUrl)) return checkedHtmlUrl;
+    return RELEASES_LATEST;
+  }
+
+  /**
+   * v0.1.25 (PadCTS v1.3.4 cross-patch): the release page the update card opens must be an https
+   * github.com page of THIS repository's releases ({@code /WaraGe/NextStop/releases/...}) — not
+   * the API host, another repository or a path with dot segments.
+   */
+  public static boolean isAllowedReleasePageUrl(String url) {
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url)) return false;
+    if (!hasUrlSafeChars(u)) return false;
+    if (!u.startsWith("https://github.com/" + REPO + "/releases/")) return false;
+    return isAllowedCheckUrl(u);
+  }
+
   public static boolean isSha256Hex(String s) {
     if (s == null || s.length() != 64) return false;
     for (int i = 0; i < 64; i++) {
@@ -1311,7 +1375,11 @@ public final class AppUpdater {
       if (line.isEmpty()) continue;
       // v0.1.12: 릴리스 노트의 표 구분선(|:--|--:|)과 가로줄(---)은 팝업 본문에 그대로 보이지 않게 건너뛴다.
       if (isMarkdownRule(line)) continue;
-      while (line.startsWith("#")) line = line.substring(1).trim();
+      // v0.1.25 (SmoothOS v0.4.3 / PadCTS v1.3.4 / PayCal v0.4.9 cross-patch): strip the heading
+      // '#' run with one index scan — repeated substring(1).trim() was O(n²) on a hostile release
+      // note of hundreds of thousands of '#' and ran on the UI thread when the update card rendered.
+      line = stripLeadingMarker(line, '#');
+      if (line.isEmpty()) continue;
       if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2).trim();
       // v0.1.12: `| a | b |` 표 한 줄은 `a · b`로 접는다(파이프·구분 열이 글자가 커진 팝업에서 줄을 깬다).
       if (line.length() >= 3 && line.startsWith("|") && line.endsWith("|")) line = tableRow(line);
@@ -1330,6 +1398,26 @@ public final class AppUpdater {
       out = out.substring(0, cut).trim() + "…";
     }
     return out;
+  }
+
+  /**
+   * v0.1.25: strips a leading run of markdown {@code marker} characters (and the spaces/tabs
+   * between them) in one linear scan — the same result as the old
+   * {@code while (line.startsWith(marker)) line = line.substring(1).trim();} loop, in O(n).
+   */
+  static String stripLeadingMarker(String line, char marker) {
+    if (line == null || line.isEmpty()) return "";
+    int i = 0;
+    int n = line.length();
+    while (i < n) {
+      char c = line.charAt(i);
+      if (c == marker || c == ' ' || c == '\t') {
+        i++;
+        continue;
+      }
+      break;
+    }
+    return i == 0 ? line : line.substring(i).trim();
   }
 
   /**
@@ -1405,7 +1493,7 @@ public final class AppUpdater {
    */
   public static long apkAssetSize(ReleaseInfo release, String version) {
     Asset apk = pickApkAsset(release, version);
-    if (apk == null || apk.size <= 0L) return 0L;
+    if (apk == null || !isAllowedAssetSize(apk.size)) return 0L;
     return apk.size;
   }
 
@@ -1417,7 +1505,9 @@ public final class AppUpdater {
     String v = versionName == null || versionName.trim().isEmpty() ? "?" : "v" + versionName.trim();
     String code = versionCode > 0L ? String.valueOf(versionCode) : "?";
     String sdk = minSdk > 0 ? String.valueOf(minSdk) : "?";
-    String size = sizeBytes > 0L ? formatBytes(sizeBytes) : "?";
+    // v0.1.25 audit: a size outside (0, MAX_APK_BYTES] is shown as ? instead of printing an absurd
+    // number (the same bound every update asset is checked against).
+    String size = isAllowedAssetSize(sizeBytes) ? formatBytes(sizeBytes) : "?";
     return "대기 APK: " + v + " · 버전 코드 " + code + " · minSdk " + sdk + " · " + size;
   }
 
