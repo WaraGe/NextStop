@@ -46,13 +46,14 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.25";
+  public static final String VERSION = "0.1.26";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
    * v0.1.24 (PadCTS v1.3.3 / PadRemote v0.1.21 cross-patch): maximum length of any update URL
    * (check, tag Location, download and redirect hops). GitHub's real release-asset 302 Location
-   * carries a signed query of about 941 characters, so the cap must stay at 2048.
+   * carries a signed query of about 955 characters (measured 2026-12-29), so the cap must stay at
+   * 2048.
    */
   public static final int DOWNLOAD_URL_MAX = 2048;
   /** v0.1.23: 리다이렉트를 직접 따라갈 때 최대 홉 수 — API 확인·태그 확인·다운로드 모두 같은 상한(5홉). */
@@ -687,6 +688,20 @@ public final class AppUpdater {
     return 0L;
   }
 
+  /**
+   * v0.1.26: strict parse of a small stored JSON value (UpdateHistory's 3-record array). Returns
+   * the parsed value (Map / List / String / Long / Double / Boolean / null) or null when the text
+   * is not one complete, well-formed JSON document. Never throws.
+   */
+  static Object parseJsonValue(String json) {
+    if (json == null) return null;
+    try {
+      return new JsonParser(json).parseDocument();
+    } catch (RuntimeException e) {
+      return null;
+    }
+  }
+
   /** Minimal recursive-descent JSON reader (objects → LinkedHashMap, arrays → ArrayList). */
   private static final class JsonParser {
     /** v0.0.7: 깊게 중첩된 응답(예: [[[[… 2MB)이 스택을 넘치게 하지 않도록 깊이를 제한한다. */
@@ -1085,6 +1100,79 @@ public final class AppUpdater {
    */
   public static boolean isAllowedAssetSize(long size) {
     return size > 0L && size <= MAX_APK_BYTES;
+  }
+
+  /**
+   * v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 / SmoothOS v0.4.5 cross-patch): which remembered
+   * expand/collapse toggles on the update card belong to an outdated state and must be cleared.
+   *
+   * <ul>
+   *   <li>{@code clearNotesOpen} — the release-notes expansion ({@code update_notes_open}) belongs
+   *       to one version: cleared when there is no newer release, the newer version changed, or
+   *       its notes are short (not collapsible).</li>
+   *   <li>{@code notesVersion} — the version marker ({@code update_notes_version}) to keep; ""
+   *       means remove it.</li>
+   *   <li>{@code clearShaOpen} — the pending-SHA expansion ({@code update_sha_open}) belongs to one
+   *       pending APK file: cleared when there is no usable pending SHA or the pending file
+   *       changed.</li>
+   *   <li>{@code shaApk} — the pending-file marker ({@code update_sha_apk}) to keep; "" means
+   *       remove it.</li>
+   * </ul>
+   */
+  public static final class ToggleHygiene {
+    public final boolean clearNotesOpen;
+    public final String notesVersion;
+    public final boolean clearShaOpen;
+    public final String shaApk;
+
+    ToggleHygiene(boolean clearNotesOpen, String notesVersion, boolean clearShaOpen, String shaApk) {
+      this.clearNotesOpen = clearNotesOpen;
+      this.notesVersion = notesVersion == null ? "" : notesVersion;
+      this.clearShaOpen = clearShaOpen;
+      this.shaApk = shaApk == null ? "" : shaApk;
+    }
+  }
+
+  /**
+   * v0.1.26: decides which update-card expansion prefs must be cleared when the newer version or
+   * the pending APK changed (or disappeared). Pure so the JVM tests pin every transition.
+   */
+  public static ToggleHygiene toggleHygiene(
+      boolean hasNewerRelease, String latestVersion, boolean notesCollapsible,
+      String pendingApk, boolean hasPendingSha,
+      String notesVersionStored, String shaApkStored) {
+    String latest = latestVersion == null ? "" : latestVersion.trim();
+    String pending = pendingApk == null ? "" : pendingApk.trim();
+    String storedNotesVer = notesVersionStored == null ? "" : notesVersionStored.trim();
+    String storedShaApk = shaApkStored == null ? "" : shaApkStored.trim();
+    boolean clearNotes;
+    String notesVersion;
+    if (!hasNewerRelease || latest.isEmpty()) {
+      clearNotes = true;
+      notesVersion = "";
+    } else if (!latest.equals(storedNotesVer)) {
+      clearNotes = true;
+      notesVersion = latest;
+    } else if (!notesCollapsible) {
+      clearNotes = true;
+      notesVersion = latest;
+    } else {
+      clearNotes = false;
+      notesVersion = latest;
+    }
+    boolean clearSha;
+    String shaApk;
+    if (pending.isEmpty() || !hasPendingSha) {
+      clearSha = true;
+      shaApk = "";
+    } else if (!pending.equals(storedShaApk)) {
+      clearSha = true;
+      shaApk = pending;
+    } else {
+      clearSha = false;
+      shaApk = pending;
+    }
+    return new ToggleHygiene(clearNotes, notesVersion, clearSha, shaApk);
   }
 
   /** v0.1.25: true only for "123"/"-12" style ASCII integer text (no '+' / full-width digits). */
@@ -1833,7 +1921,11 @@ public final class AppUpdater {
       String path = u.getPath();
       if (!hasSafePath(path)) return false;
       if (host.equals("github.com")) {
-        return path.startsWith("/" + REPO + "/releases/download/");
+        // v0.1.26 (SmoothOS v0.4.5 / PayCal v0.5.0 / PadGuard v0.2.10 cross-patch): the path must be
+        // exactly <tag>/<asset> for this project's own release asset — not any file under
+        // releases/download/ — and no query or fragment is allowed on the github.com hop.
+        if (u.getQuery() != null || u.getRef() != null) return false;
+        return releaseDownloadPath(path);
       }
       if (host.equals("api.github.com")) {
         return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
@@ -1843,6 +1935,51 @@ public final class AppUpdater {
     } catch (Exception e) {
       return false;
     }
+  }
+
+  /**
+   * v0.1.26 (SmoothOS v0.4.5 / PayCal v0.5.0 / PadGuard v0.2.10 cross-patch): a github.com release
+   * download path after {@code /WaraGe/NextStop/releases/download/} must be exactly
+   * {@code <tag>/<asset>} — two segments — for one of this project's own release assets:
+   * {@code v<ver>/NextStop-<ver>.apk} or {@code v<ver>/NextStop-<ver>.apk.sha256}
+   * ({@code ver} = 2..4 dot-separated numbers of 1..4 digits; the tag and the asset version must
+   * match). Any other tag, asset name, version mismatch, uppercase {@code V}, extra path segment
+   * or dot segment is refused — before, the prefix-only check admitted any file of this
+   * repository's releases.
+   */
+  public static boolean releaseDownloadPath(String path) {
+    String prefix = "/" + REPO + "/releases/download/";
+    if (path == null || !path.startsWith(prefix)) return false;
+    String rest = path.substring(prefix.length());
+    int slash = rest.indexOf('/');
+    if (slash <= 0 || slash == rest.length() - 1 || rest.indexOf('/', slash + 1) >= 0) return false;
+    String tag = rest.substring(0, slash);
+    String asset = rest.substring(slash + 1);
+    String version = releaseTagVersion(tag);
+    if (version.isEmpty()) return false;
+    return asset.equals(APK_PREFIX + version + APK_SUFFIX)
+        || asset.equals(APK_PREFIX + version + APK_SUFFIX + ".sha256");
+  }
+
+  /**
+   * v0.1.26: the version part of a release tag {@code v<digits>.<digits>[.<digits>[.<digits>]]}
+   * (2..4 dot-separated numbers of 1..4 digits each), or "" for anything else (no {@code v},
+   * uppercase {@code V}, pre-release suffix, 5 parts, punctuation).
+   */
+  static String releaseTagVersion(String tag) {
+    if (tag == null || tag.length() < 2 || tag.charAt(0) != 'v') return "";
+    String v = tag.substring(1);
+    if (v.length() > 20) return "";
+    String[] parts = v.split("\\.", -1);
+    if (parts.length < 2 || parts.length > 4) return "";
+    for (String p : parts) {
+      if (p.isEmpty() || p.length() > 4) return "";
+      for (int i = 0; i < p.length(); i++) {
+        char c = p.charAt(i);
+        if (c < '0' || c > '9') return "";
+      }
+    }
+    return v;
   }
   /**
    * v0.1.4: {@link InputStream#read(byte[])}가 데이터 없이 0을 연달아 돌려주는 깨진 스트림에서 멈추는 횟수.

@@ -73,6 +73,7 @@ mkdir -p build/test-classes
   src/dev/warage/nextstop/LiquidGlassTabBarModel.java \
   src/dev/warage/nextstop/RideRestart.java \
   src/dev/warage/nextstop/TransferLink.java \
+  src/dev/warage/nextstop/UpdateHistory.java \
   tests/dev/warage/nextstop/NextStopTest.java
 
 echo "== Running JVM unit tests =="

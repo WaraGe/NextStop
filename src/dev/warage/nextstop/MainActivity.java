@@ -60,6 +60,7 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -332,6 +333,8 @@ public final class MainActivity extends Activity {
     }
     // v0.1.23: 프로세스가 재시작돼도 저장해 둔 환승 대기(다음 구간·시작 시각)를 카드에 보여 준다.
     NextStopService.restoreTransferWait(this);
+    // v0.1.26 감사: 서비스가 없던 재시작 뒤에는 서비스를 깨워 상시 알림·경과 시간 갱신을 이어 준다.
+    NextStopService.resumeTransferWait(this);
     render();
     maybeAutoUpdateCheck();
   }
@@ -1051,7 +1054,9 @@ public final class MainActivity extends Activity {
   private boolean copyToClipboard(String text) {
     // v0.1.25 (PadCTS v1.3.4 cross-patch): null text, a missing service, a null ClipData or a
     // runtime failure all report false instead of throwing.
-    if (text == null) return false;
+    // v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 cross-patch): an empty string is refused up front —
+    // nothing is copied and the caller shows the failure toast instead of claiming success.
+    if (text == null || text.isEmpty()) return false;
     try {
       ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
       if (cm == null) return false;
@@ -1511,7 +1516,8 @@ public final class MainActivity extends Activity {
     // v0.1.23: 첫 구간이 끝난 뒤 기다린 시간 — 대기 시간은 실측 평균에 들지 않는다.
     final TextView elapsed = Views.caption(
         card, TransferLink.waitingElapsedText(waitStartedAt, System.currentTimeMillis()));
-    elapsed.setContentDescription("환승 대기 경과 시간");
+    // v0.1.26 TalkBack: contentDescription이 글자를 덮어쓰지 않도록 실제 경과 시간까지 읽는다.
+    elapsed.setContentDescription("환승 대기 경과 시간 · " + elapsed.getText());
     Views.caption(card, TransferLink.waitingDetail(next));
     // v0.1.23: 다음 구간 요약(별칭·방향·정거장·예상 시간·미리 알림 계획).
     Views.caption(card, TransferLink.waitingNextSummary(next, alias, preMode(), preValue()));
@@ -1531,22 +1537,31 @@ public final class MainActivity extends Activity {
     // v0.1.24: 연결의 몇 번째 구간인지(2 또는 3)를 토스트로 밝힌다 — 서비스가 대기를 지우기 전에 읽는다.
     final int boardOrder = NextStopService.transferOrder();
     Button board = Views.primaryButton(btns, TransferLink.BOARD_LABEL, () -> {
+      // v0.1.26 감사: 6시간을 넘긴 대기는 재시작 복원 경로처럼 여기서도 만료로 보고 탑승하지 않는다.
+      if (TransferLink.waitExpired(waitStartedAt, System.currentTimeMillis())) {
+        transferCancelArmedAt = 0L;
+        NextStopService.cancelTransfer(this);
+        toast("환승 대기 시간이 6시간을 넘어 만료되었습니다");
+        postRender(200);
+        return;
+      }
       transferCancelArmedAt = 0L;
       NextStopService.boardTransfer(this);
       toast(TransferLink.boardToast(next, boardOrder));
       postRender(250);
     });
-    board.setContentDescription(
-        TransferLink.waitingFgText(next) + " · " + TransferLink.BOARD_LABEL + " · 두 번째 타이머 시작");
+    // v0.1.26 TalkBack: 3구간 연결의 마지막 대기는 "세 번째 타이머 시작"으로 바르게 읽는다.
+    board.setContentDescription(TransferLink.boardDescription(next, boardOrder));
     // v0.1.23: [환승 취소]는 두 번 눌러 확인한다 — 첫 탭에 라벨이 [환승 취소 확인]으로 바뀌고 4초 안에
     // 한 번 더 누르면 버린다(실수로 다음 구간을 잃지 않게). 새 다이얼로그 없이 인라인 확인.
     final Button cancel = Views.dangerButton(btns, TransferLink.CANCEL_LABEL, () -> {});
     cancel.setOnClickListener(v -> {
       long now = System.currentTimeMillis();
+      boolean waitingNow = NextStopService.transferWaiting();
       if (TransferLink.cancelConfirmDue(transferCancelArmedAt, now)) {
         transferCancelArmedAt = 0L;
         NextStopService.cancelTransfer(this);
-        toast("환승 대기를 취소했습니다");
+        toast(waitingNow ? "환승 대기를 취소했습니다" : "이미 끝난 환승 대기입니다");
         postRender(200);
         return;
       }
@@ -1564,7 +1579,7 @@ public final class MainActivity extends Activity {
       }, TransferLink.CANCEL_CONFIRM_MS + 50L);
     });
     cancel.setContentDescription(TransferLink.cancelDescription(next));
-    Views.caption(card, TransferLink.waitingNote());
+    Views.caption(card, TransferLink.waitingNote(boardOrder));
     // v0.1.23: 경과 시간은 카드가 화면에 붙어 있는 동안 30초마다 갱신한다(떼면 멈춤).
     scheduleWaitElapsedTick(elapsed, waitStartedAt);
   }
@@ -1577,6 +1592,7 @@ public final class MainActivity extends Activity {
       public void run() {
         if (!elapsed.isAttachedToWindow()) return;
         elapsed.setText(TransferLink.waitingElapsedText(waitStartedAt, System.currentTimeMillis()));
+        elapsed.setContentDescription("환승 대기 경과 시간 · " + elapsed.getText());
         elapsed.postDelayed(this, 30000L);
       }
     }, 30000L);
@@ -2456,20 +2472,23 @@ public final class MainActivity extends Activity {
       nameBtn.setContentDescription(TransferLink.describe(link) + (firstAlias.isEmpty() ? " 이름 붙이기" : " 이름 편집"));
       addLinkRowButton(btns, nameBtn);
       if (idx > 0) {
-        Button up = smallButton(TransferLink.MOVE_UP_LABEL, false, () -> moveTransferLink(idx, -1));
+        Button up = smallButton(TransferLink.MOVE_UP_LABEL, false, () -> moveTransferLink(link, -1));
         up.setContentDescription(TransferLink.describe(link) + " 환승 연결을 위로 이동");
         addLinkRowButton(btns, up);
       }
       if (idx < links.size() - 1) {
-        Button down = smallButton(TransferLink.MOVE_DOWN_LABEL, false, () -> moveTransferLink(idx, 1));
+        Button down = smallButton(TransferLink.MOVE_DOWN_LABEL, false, () -> moveTransferLink(link, 1));
         down.setContentDescription(TransferLink.describe(link) + " 환승 연결을 아래로 이동");
         addLinkRowButton(btns, down);
       }
       if (link.third != null) {
         Button dropThird = smallButton(TransferLink.DROP_THIRD_LABEL, false, () -> {
-          String nextRaw = TransferLink.dropThird(transferLinksRaw(), idx);
+          // v0.1.26 감사: 카드에 담아 둔 자리(idx) 대신 첫 구간 키로 찾아 지금 목록의 그 연결만 바꾼다.
+          String nextRaw = TransferLink.dropThirdFirst(transferLinksRaw(),
+              link.first.lineId, link.first.from, link.first.to);
           if (nextRaw == null) {
-            toast("세 번째 구간을 빼지 못했습니다");
+            toast("연결 목록이 바뀌어 세 번째 구간을 빼지 못했습니다");
+            render();
             return;
           }
           saveTransferLinks(nextRaw);
@@ -2504,13 +2523,20 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v0.1.25: 연결 목록에서 index번째 연결을 delta(-1 = 위, +1 = 아래)만큼 옮긴다.
-   * 옮길 자리가 없거나 저장값이 그대로면 아무것도 하지 않는다.
+   * v0.1.26 감사: 연결 목록에서 첫 구간 키로 찾은 연결을 delta(-1 = 위, +1 = 아래)만큼 옮긴다.
+   * 목록이 그사이 바뀌어 연결이 없어졌으면 옮기지 않고 다시 그린다 — 예전에는 카드에 담아 둔
+   * 자리 번호를 현재 목록에 그대로 써서 다른 연결을 옮길 수 있었다.
    */
-  private void moveTransferLink(int index, int delta) {
+  private void moveTransferLink(final TransferLink.Link link, int delta) {
+    if (link == null || link.first == null) return;
     String before = transferLinksRaw();
-    String nextRaw = TransferLink.move(before, index, delta);
-    if (nextRaw == null || nextRaw.equals(before)) return;
+    String nextRaw = TransferLink.moveFirst(before, link.first.lineId, link.first.from, link.first.to, delta);
+    if (nextRaw == null) {
+      toast("연결 목록이 바뀌어 옮기지 못했습니다");
+      render();
+      return;
+    }
+    if (nextRaw.equals(before)) return;
     saveTransferLinks(nextRaw);
     toast(delta < 0 ? "환승 연결을 위로 옮겼습니다" : "환승 연결을 아래로 옮겼습니다");
     render();
@@ -5329,17 +5355,35 @@ public final class MainActivity extends Activity {
     long last = UpdateCenter.lastCheckedMs(this);
     String latest = UpdateCenter.latestVersion(this);
     String err = UpdateCenter.lastError(this);
+    final boolean hasNewer = UpdateCenter.available(this) && !latest.isEmpty();
+    final String pending = UpdateCenter.pendingApk(this);
+    final String pendingSha = pending.isEmpty() ? "" : UpdateCenter.pendingSha(this);
+    // v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 / SmoothOS v0.4.5 교차 패치): update_notes_open /
+    // update_sha_open 위생 — 새 버전·대기 APK가 바뀌거나 없어지면 지난 펼침 상태를 지운다.
+    UpdateCenter.hygieneUpdatePrefs(this, hasNewer, latest,
+        hasNewer && AppUpdater.notesCollapsible(UpdateCenter.latestBody(this)), pending, !pendingSha.isEmpty());
     if (last <= 0L) {
       Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
     } else {
-      if (UpdateCenter.available(this) && !latest.isEmpty()) Views.body(card, "새 버전 v" + latest + " 있음 (현재 " + cur + ")");
+      if (hasNewer) Views.body(card, "새 버전 v" + latest + " 있음 (현재 " + cur + ")");
       else if (!latest.isEmpty()) Views.body(card, "최신 버전입니다 (" + cur + ")");
       else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
+      // v0.1.26: 최근 확인 결과 3줄 — 성공/실패·시각·(실패 시) 분류한 사유(오프라인·HTTP 403 등).
+      List<UpdateHistory.Record> history = UpdateCenter.checkHistory(this);
+      if (!history.isEmpty()) {
+        Views.caption(card, "확인 기록 (최근 " + history.size() + "건)");
+        for (UpdateHistory.Record rec : history) {
+          Views.caption(card, "• " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+        }
+        LinearLayout histRow = Views.actions(card);
+        Button clearHistory = Views.button(histRow, "기록 비우기", this::confirmClearCheckHistory);
+        clearHistory.setContentDescription("업데이트 확인 기록 " + history.size() + "건 비우기");
+      }
       // v0.1.22 (교차 패치 PadCTS v1.3.0): 새 버전이 있으면 릴리스 노트 요약과 APK 크기(십진 MB)를 보여 준다.
       // v0.1.24 (교차 패치 PadCTS v1.3.2 · PadRemote v0.1.21): 긴 릴리스 노트는 [더 보기]/[접기]로 펼치고
-      // 펼짐 상태는 UpdateCenter.notesOpen에 저장해 다시 그리거나 앱을 다시 열어도 유지한다.
-      if (UpdateCenter.available(this) && !latest.isEmpty()) {
+      // 펼침 상태는 UpdateCenter.notesOpen에 저장해 다시 그리거나 앱을 다시 열어도 유지한다.
+      if (hasNewer) {
         final String body = UpdateCenter.latestBody(this);
         String notes = AppUpdater.summarizeLine(body, AppUpdater.NOTES_SUMMARY_CHARS);
         if (!notes.isEmpty()) {
@@ -5367,7 +5411,6 @@ public final class MainActivity extends Activity {
       if (!installedFp.isEmpty()) Views.caption(card, "설치된 앱 서명 키 지문: " + installedFp);
     }
 
-    String pending = UpdateCenter.pendingApk(this);
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
       // v0.1.22: 대기 APK의 버전·버전 코드·minSdk·크기를 함께 보여 준다(못 읽은 값은 ?).
@@ -5375,7 +5418,7 @@ public final class MainActivity extends Activity {
       if (meta != null) {
         Views.caption(card, AppUpdater.pendingMetaLine(meta.versionName, meta.versionCode, meta.minSdk, meta.sizeBytes));
       }
-      String sha = UpdateCenter.pendingSha(this);
+      String sha = pendingSha;
       if (sha != null && !sha.isEmpty() && AppUpdater.isSha256Hex(sha)) {
         // v0.1.25 (PadCTS v1.3.4 / PayCal v0.4.8 cross-patch): the 64-hex SHA-256 is long, so the
         // caption shows the short form (first 12 hex + …) and the full digest sits behind
@@ -5407,7 +5450,7 @@ public final class MainActivity extends Activity {
         LinearLayout pr = Views.actions(card);
         Views.primaryButton(pr, "업데이트 설치", this::launchPendingInstall);
       }
-    } else if (UpdateCenter.available(this) && !latest.isEmpty()) {
+    } else if (hasNewer) {
       LinearLayout ir = Views.actions(card);
       Button installBtn = Views.primaryButton(ir, "v" + latest + " 설치", this::onUpdateInstallClick);
       boolean enabled = !updateBusy && !updateChecking;
@@ -5485,6 +5528,31 @@ public final class MainActivity extends Activity {
     toast(copyToClipboard(text) ? okMessage : failMessage);
   }
 
+  /**
+   * v0.1.26: [기록 비우기] — 저장된 확인 기록만 지우는 확인 창(기존 공용 다이얼로그, 새 다이얼로그 0개).
+   */
+  private void confirmClearCheckHistory() {
+    final int count = UpdateCenter.checkHistory(this).size();
+    if (count <= 0) return;
+    showGlassDialog("확인 기록을 비울까요?",
+        "최근 업데이트 확인 기록 " + count + "건을 지웁니다. 마지막 확인 결과와 받아 둔 업데이트는 그대로 남습니다.",
+        "비우기", "취소", () -> {
+          UpdateCenter.clearCheckHistory(this);
+          toast("업데이트 확인 기록을 비웠습니다");
+          render();
+        }, null, false);
+  }
+
+  /** v0.1.26: 확인 기록 3줄용 짧은 시각(MM-dd HH:mm) — 360dp·1.15×에서 줄을 길게 늘리지 않는다. */
+  private String formatHistoryTime(long ms) {
+    try {
+      long t = Math.min(BackupStamp.MAX_AT_MS, Math.max(0L, ms));
+      return new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(new Date(t));
+    } catch (RuntimeException e) {
+      return String.valueOf(ms);
+    }
+  }
+
   private String formatCheckTime(long ms) {
     try {
       return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(ms));
@@ -5500,6 +5568,11 @@ public final class MainActivity extends Activity {
     UpdateCenter.checkQuiet(this, (ok, release, newer, error) -> {
       if (!alive()) return;
       if (!ok || release == null) return;
+      // v0.1.26: 조용한 자동 확인이 성공하면 이전에 실패해서 남아 있던 오류 문구를 지운다.
+      if (updateNoticeError && updateNotice != null && updateNotice.startsWith("업데이트 확인 실패")) {
+        updateNotice = null;
+        updateNoticeError = false;
+      }
       if (TAB_SETTINGS.equals(tab)) render();
       if (UpdateCenter.popupEnabled(this)
           && UpdatePopup.shouldShowDialog(ok, newer, UpdateCenter.isSnoozed(this, release.version))) {
@@ -5515,6 +5588,7 @@ public final class MainActivity extends Activity {
     updateBusy = true;
     updateBusyText = "업데이트 확인 중…";
     updateNotice = null;
+    updateNoticeError = false;
     render();
     UpdateCenter.check(this, (ok, release, newer, error) -> {
       if (!alive()) return;
@@ -5548,6 +5622,7 @@ public final class MainActivity extends Activity {
     updateBusy = true;
     updateBusyText = "업데이트 확인 중…";
     updateNotice = null;
+    updateNoticeError = false;
     render();
     UpdateCenter.check(this, (ok, release, newer, error) -> {
       if (!alive()) return;
@@ -5595,6 +5670,9 @@ public final class MainActivity extends Activity {
     updateChecking = false;
     updateBusy = false;
     updateBusyText = "";
+    // v0.1.26: 재실행으로 넘겨받은 확인이 성공하면 재실행 전에 남아 있던 실패 문구를 지운다.
+    updateNotice = null;
+    updateNoticeError = false;
     if (!ok) {
       updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
       updateNoticeError = true;
@@ -5614,6 +5692,7 @@ public final class MainActivity extends Activity {
     updateBusy = true;
     updateBusyText = "업데이트 내려받는 중…";
     updateNotice = null;
+    updateNoticeError = false;
     render();
     UpdateCenter.downloadAndVerify(this, release, release.version, this::handleUpdateDownloadResult);
   }
@@ -5731,7 +5810,8 @@ public final class MainActivity extends Activity {
     Views.cappedText(bt, this, Views.BODY, UiScale.BUTTON_MAX_FONT_SCALE);
     bt.setTypeface(Views.medium());
     bt.setTextColor(ink(R.color.op_primary));
-    bt.setContentDescription("업데이트 진행 상태");
+    // v0.1.26 TalkBack: 상태 문구를 덮어쓰지 않도록 실제 진행 문구까지 함께 읽는다.
+    bt.setContentDescription("업데이트 진행 상태 · " + text);
     busyRow.addView(bt, new LinearLayout.LayoutParams(-1, -2));
     // v0.1.11: 전체 크기를 알면 채워지는 막대, 모르면 미정(흐르는) 막대로 보여 준다.
     ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -5772,6 +5852,7 @@ public final class MainActivity extends Activity {
           updateBusyView.setText(updateBusyText == null || updateBusyText.isEmpty() ? "업데이트 확인 중…" : updateBusyText);
           if (updateBusySpinner != null) updateBusySpinner.setIndeterminate(true);
         }
+        updateBusyView.setContentDescription("업데이트 진행 상태 · " + updateBusyView.getText());
       }
       main.postDelayed(this, 200L);
     }

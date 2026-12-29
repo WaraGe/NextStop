@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// NextStop v0.1.26 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건) — 순수 Java(Android 의존 없음).
+package dev.warage.nextstop;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * v0.1.26 (교차 패치 PayCal v0.4.9 · SmoothOS v0.4.5 · PadGuard v0.2.10): 업데이트 카드에 보여 줄
+ * <b>마지막 확인 결과 3줄</b>을 만드는 작은 이력 저장소다.
+ *
+ * <ul>
+ *   <li>{@link #append(String, boolean, long, String)} — 이전 이력(JSON 배열 문자열) 맨 앞에 새 결과를
+ *       넣고 최대 {@link #MAX_RECORDS}(3)건만 남긴다. 시각이 0 이하이거나 {@link BackupStamp#MAX_AT_MS}
+ *       밖이면 새 기록을 넣지 않는다.</li>
+ *   <li>{@link #parse(String)} — 손상·조작된 값(비배열·{@link #MAX_RAW_CHARS} 초과·형식 불일치·정수가 아닌
+ *       시각·범위 밖 시각)은 조용히 버리고 읽을 수 있는 기록만 돌려준다.</li>
+ *   <li>실패 사유는 {@link DiagnosticLog#clean(String)}로 ANSI/제어/FORMAT 문자를 걷어 내고 공백을 접은 뒤
+ *       {@link #MAX_ERROR_CHARS}(120자, 서로게이트 안전) 안으로 자른다 — 예외 메시지는 원격·기기 글자라
+ *       카드·TalkBack에 그대로 흘리지 않는다.</li>
+ *   <li>{@link #failureReason(String)} — 실패 사유를 짧은 분류 라벨로 바꾼다(오프라인 · 시간 초과 ·
+ *       HTTP 403 · 보안 연결 실패 · 응답 형식 오류). 분류할 수 없으면 빈 문자열.</li>
+ *   <li>{@link #line(Record, String)} — 카드 한 줄 {@code 성공 · 12-29 17:40} 또는
+ *       {@code 실패 · 12-29 17:40 — 오프라인}.</li>
+ * </ul>
+ */
+public final class UpdateHistory {
+  private UpdateHistory() {}
+
+  /** 카드에 남기는 최대 기록 수(3줄). */
+  public static final int MAX_RECORDS = 3;
+  /** 실패 사유 한 줄의 최대 글자 수(서로게이트 안전, 자르면 말줄임 …). */
+  public static final int MAX_ERROR_CHARS = 120;
+  /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. */
+  public static final int MAX_RAW_CHARS = 4096;
+
+  /** 확인 결과 한 건. */
+  public static final class Record {
+    public final boolean ok;
+    public final long atMs;
+    public final String error;
+
+    Record(boolean ok, long atMs, String error) {
+      this.ok = ok;
+      this.atMs = atMs;
+      this.error = error == null ? "" : error;
+    }
+
+    /** 실패했고 사유가 있을 때만 참. */
+    public boolean hasError() {
+      return !ok && !error.isEmpty();
+    }
+  }
+
+  /**
+   * 실패 사유를 카드에 한 줄로 보여 줄 안전한 글자로 정리한다: ANSI/제어·양방향/제로폭 문자 제거,
+   * 공백 접기, 짝 없는 서로게이트 제거, {@link #MAX_ERROR_CHARS} 상한(…).
+   */
+  public static String sanitizeError(String raw) {
+    if (raw == null) return "";
+    String bounded = raw.length() > 4096 ? raw.substring(0, 4096) : raw;
+    String clean = DiagnosticLog.clean(bounded);
+    if (clean.isEmpty()) return "";
+    String s = RouteCodec.stripLoneSurrogates(clean);
+    if (s.length() > MAX_ERROR_CHARS) {
+      int end = MAX_ERROR_CHARS - 1;
+      if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
+      s = s.substring(0, end).trim() + "\u2026";
+    }
+    return s;
+  }
+
+  /**
+   * 실패 사유 분류 라벨 — {@code 오프라인} · {@code 시간 초과} · {@code HTTP 403 (한도 초과·접근 거부)} ·
+   * {@code HTTP 5xx} · {@code 보안 연결 실패} · {@code 응답 형식 오류} · {@code 리다이렉트 차단}.
+   * 분류할 수 없으면 빈 문자열(카드는 정제한 원문을 보여 준다).
+   */
+  public static String failureReason(String rawError) {
+    String error = sanitizeError(rawError);
+    if (error.isEmpty()) return "";
+    String lower = error.toLowerCase(Locale.ROOT);
+    if (containsAny(lower, "unable to resolve host", "unknownhost", "no address associated",
+        "failed to connect", "network is unreachable", "network unreachable", "no route to host",
+        "enetcunnreach", "enetunreach", "errname not resolved", "could not resolve host")) {
+      return "오프라인";
+    }
+    if (containsAny(lower, "timed out", "timeout", "time out")) return "시간 초과";
+    int code = httpCode(lower);
+    if (code == 403) return "HTTP 403 (한도 초과·접근 거부)";
+    if (code > 0) return "HTTP " + code;
+    if (containsAny(lower, "ssl", "handshake", "certificate", "trust anchor")) return "보안 연결 실패";
+    if (containsAny(lower, "invalid release json", "bad release tag", "not found in page",
+        "invalid json", "draft release", "prerelease release")) {
+      return "응답 형식 오류";
+    }
+    if (containsAny(lower, "blocked redirect", "disallowed download url", "bad redirect",
+        "redirect without location", "too many redirects")) {
+      return "리다이렉트 차단";
+    }
+    return "";
+  }
+
+  private static boolean containsAny(String text, String... needles) {
+    for (String n : needles) {
+      if (n != null && !n.isEmpty() && text.contains(n)) return true;
+    }
+    return false;
+  }
+
+  /** 첫 "HTTP <3자리>" 상태 코드(400~599)를 찾는다. 없으면 0. */
+  private static int httpCode(String lower) {
+    int from = 0;
+    while (from < lower.length()) {
+      int i = lower.indexOf("http ", from);
+      if (i < 0) return 0;
+      int p = i + 5;
+      if (p + 3 <= lower.length()) {
+        char a = lower.charAt(p);
+        char b = lower.charAt(p + 1);
+        char c = lower.charAt(p + 2);
+        boolean digits = a >= '0' && a <= '9' && b >= '0' && b <= '9' && c >= '0' && c <= '9';
+        boolean end = p + 3 == lower.length() || lower.charAt(p + 3) < '0' || lower.charAt(p + 3) > '9';
+        if (digits && end) {
+          int code = (a - '0') * 100 + (b - '0') * 10 + (c - '0');
+          if (code >= 400 && code <= 599) return code;
+        }
+      }
+      from = i + 5;
+    }
+    return 0;
+  }
+
+  /**
+   * 카드 한 줄: {@code 성공 · 12-29 17:40} 또는 {@code 실패 · 12-29 17:40 — HTTP 403 (한도 초과·접근 거부)}.
+   * 분류되지 않는 실패 사유는 정제한 원문을 붙인다. {@code timeText}가 비면 시각을 생략한다.
+   */
+  public static String line(Record rec, String timeText) {
+    if (rec == null) return "";
+    String t = timeText == null ? "" : timeText.trim();
+    StringBuilder sb = new StringBuilder();
+    sb.append(rec.ok ? "성공" : "실패");
+    if (!t.isEmpty()) sb.append(" \u00b7 ").append(t);
+    if (rec.hasError()) {
+      String why = failureReason(rec.error);
+      if (why.isEmpty()) why = rec.error;
+      if (!why.isEmpty()) sb.append(" \u2014 ").append(why);
+    }
+    return sb.toString();
+  }
+
+  /** 저장된 이력 문자열을 최신 순 목록으로 읽는다. 손상된 값은 빈 목록. */
+  public static List<Record> parse(String raw) {
+    List<Record> out = new ArrayList<>();
+    if (raw == null) return out;
+    String text = raw.trim();
+    if (text.isEmpty() || text.length() > MAX_RAW_CHARS) return out;
+    Object root = AppUpdater.parseJsonValue(text);
+    if (!(root instanceof List)) return out;
+    for (Object o : (List<?>) root) {
+      if (out.size() >= MAX_RECORDS) break;
+      if (!(o instanceof Map)) continue;
+      Map<?, ?> m = (Map<?, ?>) o;
+      Object okVal = m.get("ok");
+      Object atVal = m.get("at");
+      if (!(okVal instanceof Boolean) || !(atVal instanceof Long)) continue;
+      long at = (Long) atVal;
+      if (at <= 0L || at > BackupStamp.MAX_AT_MS) continue;
+      boolean ok = (Boolean) okVal;
+      Object errVal = m.get("error");
+      String err = errVal instanceof String ? (String) errVal : "";
+      out.add(new Record(ok, at, ok ? "" : sanitizeError(err)));
+    }
+    return out;
+  }
+
+  /**
+   * 새 확인 결과를 맨 앞에 넣어 최신 {@link #MAX_RECORDS}건으로 직렬화한다. 시각이 0 이하이거나
+   * {@link BackupStamp#MAX_AT_MS} 밖인 새 기록은 버리고, 이전 이력이 손상됐으면 빈 이력에서 시작한다.
+   */
+  public static String append(String raw, boolean ok, long atMs, String error) {
+    List<Record> prev = parse(raw);
+    List<Record> all = new ArrayList<>(MAX_RECORDS);
+    if (atMs > 0L && atMs <= BackupStamp.MAX_AT_MS) {
+      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error)));
+    }
+    for (Record r : prev) {
+      if (all.size() >= MAX_RECORDS) break;
+      all.add(r);
+    }
+    if (all.isEmpty()) return "";
+    StringBuilder b = new StringBuilder("[");
+    for (int i = 0; i < all.size(); i++) {
+      Record r = all.get(i);
+      if (i > 0) b.append(',');
+      b.append("{\"ok\":").append(r.ok).append(",\"at\":").append(r.atMs)
+          .append(",\"error\":").append(quote(r.error)).append('}');
+    }
+    return b.append(']').toString();
+  }
+
+  /** JSON 문자열 하나 — 따옴표·역슬래시와 제어 문자를 이스케이프한다(정제된 사유라 제어 문자는 없다). */
+  static String quote(String s) {
+    if (s == null) return "\"\"";
+    StringBuilder b = new StringBuilder(s.length() + 2);
+    b.append('"');
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '"' || c == '\\') b.append('\\').append(c);
+      else if (c < 0x20 || c == 0x7F) b.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+      else b.append(c);
+    }
+    return b.append('"').toString();
+  }
+}

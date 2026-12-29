@@ -201,6 +201,25 @@ public final class NextStopService extends Service {
     // v0.1.24: 3구간 연결이면 이어질 세 번째 구간과 순번도 되살린다.
     transferAfter = w.after;
     transferOrder = w.order;
+    // v0.1.26 감사: 저장된 시작 시각이 지금보다 미래면(시계 역행·손상) 지금으로 당겨 경과 시간과
+    // 6시간 만료가 정상 동작하게 하고 고친 값을 다시 저장한다.
+    long fixed = TransferLink.normalizeWaitStart(transferWaitAt, now);
+    if (fixed != transferWaitAt) {
+      transferWaitAt = fixed;
+      saveTransferWait(c, transferWait, fixed);
+    }
+  }
+
+  /**
+   * v0.1.26 감사: Activity가 저장된 환승 대기를 복원했는데 서비스가 없으면(프로세스 재시작 뒤)
+   * 서비스를 깨워 상시 알림([탑승 확인]·[환승 취소]·경과 시간 30초 갱신)을 이어 준다.
+   */
+  public static void resumeTransferWait(Context c) {
+    if (c == null || transferWait == null || trip != null || running) return;
+    try {
+      launch(c, new Intent(ACTION_SYNC));
+    } catch (RuntimeException ignored) {
+    }
   }
   public static String serverError() { return serverError == null ? "" : serverError; }
   public static String tripLabel() { return tripLabel; }
@@ -908,6 +927,18 @@ public final class NextStopService extends Service {
     }
     if (trip != null) {
       // 이미 다른 탑승이 진행 중이면 환승 대기만 정리하고 덮어쓰지 않는다.
+      transferWait = null;
+      transferWaitAt = 0L;
+      transferAfter = null;
+      transferOrder = 2;
+      clearTransferWaitSaved(this);
+      broadcastState();
+      updateNotification();
+      return;
+    }
+    if (TransferLink.waitExpired(transferWaitAt, System.currentTimeMillis())) {
+      // v0.1.26 감사: 재시작으로 복원된 6시간 넘은 대기는 알림 경로(onCreate 복원)에서 이미 버려진다 —
+      // 서비스가 살아 있을 때만 오래된 대기에 탑승되던 비일관성을 막고 여기서도 만료를 적용한다.
       transferWait = null;
       transferWaitAt = 0L;
       transferAfter = null;

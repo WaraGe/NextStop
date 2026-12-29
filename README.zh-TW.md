@@ -6,7 +6,9 @@
 
 在釜山或梁山搭車時，NextStop 會在下車前暫停影片，並以震動和彈出通知提醒你。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.25 發行說明](docs/releases/v0.1.25.md) · [v0.1.24 發行說明](docs/releases/v0.1.24.md) · [v0.1.23 發行說明](docs/releases/v0.1.23.md) · [v0.1.22 發行說明](docs/releases/v0.1.22.md) · [v0.1.21 發行說明](docs/releases/v0.1.21.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.26 發行說明](docs/releases/v0.1.26.md) · [v0.1.25 發行說明](docs/releases/v0.1.25.md) · [v0.1.24 發行說明](docs/releases/v0.1.24.md) · [v0.1.23 發行說明](docs/releases/v0.1.23.md) · [v0.1.22 發行說明](docs/releases/v0.1.22.md) · [v0.1.21 發行說明](docs/releases/v0.1.21.md)
+
+**v0.1.26** 在更新卡片加入**3 行檢查紀錄** — 最近三次檢查的成功/失敗、時間，以及依**離線 · 逾時 · HTTP 403 · 回應格式錯誤**分類的失敗原因（`UpdateHistory`）。可用[清除紀錄]（確認視窗）清除，新版本或待裝 APK 變更時會清理舊的展開狀態（`update_notes_open` · `update_sha_open`）。`AppUpdater` 將 GitHub 發行下載路徑綁定為嚴格的 `<tag>/<asset>` 兩段（`v<ver>/NextStop-<ver>.apk` · `.apk.sha256`，`releaseDownloadPath`），並加入空剪貼簿拒絕、重試成功後清除殘留錯誤提示、檢查例外記錄 `last_ok=false`。深度審計把轉乘連接編輯改為依第一段鍵查找（`moveFirst` · `dropThirdFirst`），修正未來時間的等待恢復、阻止搭乘超過 6 小時的等待、恢復後重新拉起服務通知（`resumeTransferWait`）以及第 3 段等待的 TalkBack 文案。
 
 **v0.1.25** 加入了**編輯轉乘連接**：用第一段的別名為連接命名（[✎ 名稱]）、用[上]/[下]調整順序、用[移除第 3 段]把 3 段連接縮成 2 段（`TransferLink.move`、`withoutThird`、`dropThird`，沿用 `Link.valid` 與 `put` 驗證）。更新卡片將[開啟發行頁面]獨立一行、[複製網址]·[分享]放在第二行，避免在 600dp、360dp 被截斷；待裝 APK 的 `SHA-256` 預設顯示短格式並可[查看完整 SHA-256]（`UpdateCenter.shaOpen`）。`AppUpdater` 僅允許本儲存庫的 `https://github.com/WaraGe/NextStop/releases/…` 頁面（`isAllowedReleasePageUrl`），驗證資源 `size` 上限（拒絕 0、負數與過大值，`isAllowedAssetSize`），`summarizeBody` 以線性掃描移除 `#`（`stripLeadingMarker`），防止邊界觸感時鐘回退溢位，並按行程快取已安裝簽章指紋。
 
@@ -50,7 +52,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（4651 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（4707 項檢查）
 ```
 
 </div>
@@ -83,7 +85,7 @@ GPL-3.0-only。見 `LICENSE` 與 `THIRD_PARTY_NOTICES.md`。
 <details>
 <summary>其他連結</summary>
 
-[v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

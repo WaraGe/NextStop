@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import java.io.File;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,6 +42,8 @@ final class UpdateCenter {
   static final String KEY_LATEST_APK_SIZE = "latest_apk_size";
   static final String KEY_AVAILABLE = "available";
   static final String KEY_LAST_ERROR = "last_error";
+  /** v0.1.26: 최근 확인 결과 이력(최신 3건) — UpdateHistory가 만든 JSON 배열 문자열. */
+  static final String KEY_CHECK_HISTORY = "check_history";
   /** Whether the last check succeeded: a failed check retries after FAILED_RETRY_MS, not a day. */
   static final String KEY_LAST_OK = "last_ok";
   /** [나중에] snoozes the automatic prompt for the same version for SNOOZE_MS (not forever). */
@@ -54,6 +57,10 @@ final class UpdateCenter {
   static final String KEY_NOTES_OPEN = "update_notes_open";
   /** v0.1.25: whether the pending APK's full 64-hex SHA-256 is expanded (default: short form). */
   static final String KEY_SHA_OPEN = "update_sha_open";
+  /** v0.1.26: 릴리스 노트 펼침 상태가 어느 새 버전에 속하는지 — 버전이 바뀌면 펼침 상태를 지운다. */
+  static final String KEY_NOTES_VERSION = "update_notes_version";
+  /** v0.1.26: SHA-256 펼침 상태가 어느 대기 APK에 속하는지 — 파일이 바뀌거나 없으면 펼침 상태를 지운다. */
+  static final String KEY_SHA_APK = "update_sha_apk";
 
   /** Result of comparing the installed app's signer with a downloaded APK (v1.1.1). */
   static final int SIGNER_UNKNOWN = 0;
@@ -389,6 +396,69 @@ final class UpdateCenter {
     prefs(c).edit().putBoolean(KEY_SHA_OPEN, open).apply();
   }
 
+  /** v0.1.26: 최근 업데이트 확인 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
+  static List<UpdateHistory.Record> checkHistory(Context c) {
+    return UpdateHistory.parse(safe(c).getString(KEY_CHECK_HISTORY, ""));
+  }
+
+  /** v0.1.26: [기록 비우기] — 저장된 확인 기록만 지운다(마지막 확인 결과·대기 APK는 그대로). */
+  static void clearCheckHistory(Context c) {
+    try {
+      prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 / SmoothOS v0.4.5 cross-patch): update_notes_open /
+   * update_sha_open 위생 — 새 버전이 없거나 바뀌면 지난 릴리스 노트 펼침 상태를, 대기 APK/SHA가
+   * 없거나 바뀌면 지난 SHA-256 펼침 상태를 지우고 어느 버전·파일의 상태인지 표식
+   * (update_notes_version · update_sha_apk)을 맞춘다. 판정은 순수 Java
+   * {@link AppUpdater#toggleHygiene}가 한다.
+   */
+  static void hygieneUpdatePrefs(
+      Context c, boolean hasNewerRelease, String latestVersion, boolean notesCollapsible,
+      String pendingApk, boolean hasPendingSha) {
+    try {
+      SharedPreferences p = prefs(c);
+      SafePrefs sp = safe(c);
+      String notesVer = sp.getString(KEY_NOTES_VERSION, "");
+      String shaApk = sp.getString(KEY_SHA_APK, "");
+      AppUpdater.ToggleHygiene h = AppUpdater.toggleHygiene(
+          hasNewerRelease, latestVersion, notesCollapsible, pendingApk, hasPendingSha, notesVer, shaApk);
+      SharedPreferences.Editor ed = p.edit();
+      boolean changed = false;
+      if (h.clearNotesOpen && sp.contains(KEY_NOTES_OPEN)) {
+        ed.remove(KEY_NOTES_OPEN);
+        changed = true;
+      }
+      if (h.notesVersion.isEmpty()) {
+        if (sp.contains(KEY_NOTES_VERSION)) {
+          ed.remove(KEY_NOTES_VERSION);
+          changed = true;
+        }
+      } else if (!h.notesVersion.equals(notesVer)) {
+        ed.putString(KEY_NOTES_VERSION, h.notesVersion);
+        changed = true;
+      }
+      if (h.clearShaOpen && sp.contains(KEY_SHA_OPEN)) {
+        ed.remove(KEY_SHA_OPEN);
+        changed = true;
+      }
+      if (h.shaApk.isEmpty()) {
+        if (sp.contains(KEY_SHA_APK)) {
+          ed.remove(KEY_SHA_APK);
+          changed = true;
+        }
+      } else if (!h.shaApk.equals(shaApk)) {
+        ed.putString(KEY_SHA_APK, h.shaApk);
+        changed = true;
+      }
+      if (changed) ed.apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
   /** v0.1.24: whether the update card's long release notes are expanded (default collapsed). */
   static boolean notesOpen(Context c) {
     return safe(c).getBoolean(KEY_NOTES_OPEN, false);
@@ -422,6 +492,11 @@ final class UpdateCenter {
     startCheck(c, cb, false);
   }
 
+  /** v0.1.26: 저장된 확인 이력 원문(JSON 배열). 타입이 어긋나면 빈 문자열. */
+  private static String historyRaw(Context c) {
+    return safe(c).getString(KEY_CHECK_HISTORY, "");
+  }
+
   private static void startCheck(final Context c, final CheckCallback cb, boolean adoptable) {
     final Context app = c.getApplicationContext();
     synchronized (CHECK_LOCK) {
@@ -451,6 +526,7 @@ final class UpdateCenter {
                     .putLong(KEY_LAST_CHECK, now)
                     .putBoolean(KEY_LAST_OK, false)
                     .putString(KEY_LAST_ERROR, r.error)
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error))
                     .apply();
               } else {
                 final String current = currentVersion(app);
@@ -468,19 +544,31 @@ final class UpdateCenter {
                     .putBoolean(KEY_AVAILABLE, newer)
                     .putBoolean(KEY_LAST_OK, true)
                     .putString(KEY_LAST_ERROR, "")
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, ""))
                     .apply();
               }
             } catch (Throwable t) {
+              // v0.1.26: the unchecked-failure path is a failed check in every respect — clear the
+              // old success state, record last_ok=false, the reason and the history entry.
+              ok = false;
+              release = null;
+              newer = false;
               error = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+              final long failedAt = System.currentTimeMillis();
               // v0.0.6: 예상하지 못한 실패도 마지막 검사 시각·실패를 기록한다. 기록하지 않으면
               // last_check가 옛 값으로 남아 매 실행마다 자동 확인이 다시 돌고, 이전 성공의
               // last_ok=true도 그대로 남았다.
-              prefs(app)
-                  .edit()
-                  .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
-                  .putBoolean(KEY_LAST_OK, false)
-                  .putString(KEY_LAST_ERROR, error)
-                  .apply();
+              try {
+                prefs(app)
+                    .edit()
+                    .putLong(KEY_LAST_CHECK, failedAt)
+                    .putBoolean(KEY_LAST_OK, false)
+                    .putString(KEY_LAST_ERROR, error)
+                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, failedAt, error))
+                    .apply();
+              } catch (RuntimeException ignored) {
+                // v0.1.26: a failing prefs write must never leave the one-check slot busy forever.
+              }
             }
             // v1.1.7: the flight stays adoptable (DELIVERING) until the main-thread take, so a
             // screen recreated between the end of the fetch and this delivery still gets it.

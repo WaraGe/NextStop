@@ -6,7 +6,9 @@
 
 Get a reminder before your stop in Busan or Yangsan. NextStop pauses the video, vibrates and displays an alert.
 
-[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.25 release notes](docs/releases/v0.1.25.md) · [v0.1.24 release notes](docs/releases/v0.1.24.md) · [v0.1.23 release notes](docs/releases/v0.1.23.md) · [v0.1.22 release notes](docs/releases/v0.1.22.md) · [v0.1.21 release notes](docs/releases/v0.1.21.md)
+[Latest APK](https://github.com/WaraGe/NextStop/releases/latest) · [Changelog](CHANGELOG.md) · [v0.1.26 release notes](docs/releases/v0.1.26.md) · [v0.1.25 release notes](docs/releases/v0.1.25.md) · [v0.1.24 release notes](docs/releases/v0.1.24.md) · [v0.1.23 release notes](docs/releases/v0.1.23.md) · [v0.1.22 release notes](docs/releases/v0.1.22.md) · [v0.1.21 release notes](docs/releases/v0.1.21.md)
+
+**v0.1.26** adds a **3-line update check history** to the update card — the last three check results with time, and failures classified as **offline · timeout · HTTP 403 · response format error** (`UpdateHistory`). Clear it with [Clear history] (confirmation dialog), and stale expansion states (`update_notes_open` · `update_sha_open`) are cleaned up when the newer version or pending APK changes. `AppUpdater` binds GitHub release download paths to exactly `<tag>/<asset>` (`v<ver>/NextStop-<ver>.apk` · `.apk.sha256`, `releaseDownloadPath`), and adds an empty-clipboard guard, clearing of the stale error notice after a successful retry, and `last_ok=false` recording on unchecked check exceptions. The deep audit moves transfer-link edits to the first-segment key (`moveFirst` · `dropThirdFirst`), normalizes a restored wait whose start time is in the future, blocks boarding a wait older than 6 hours, resumes the service notification after restore (`resumeTransferWait`), and fixes the 3rd-segment wait TalkBack wording.
 
 **v0.1.25** adds **transfer-link editing**: name a link with its first segment's alias ([✎ Name]), reorder with [Up]/[Down], and trim a 3-segment link to 2 segments with [Drop 3rd] (`TransferLink.move`, `withoutThird`, `dropThird`, reusing `Link.valid` and `put`). The update card puts [Open release page] on its own row and [Copy address] · [Share] on the second row so nothing clips at 600 dp or 360 dp, and the pending APK SHA-256 shows a short form with a [Show full SHA-256] toggle (`UpdateCenter.shaOpen`). `AppUpdater` accepts only this repository's `https://github.com/WaraGe/NextStop/releases/…` page (`isAllowedReleasePageUrl`), validates the asset `size` upper bound (0, negative and huge values refused, `isAllowedAssetSize`), strips `#` headings in linear time (`stripLeadingMarker`), guards the boundary-haptic clock against rollback, and caches the installed signer fingerprint per process.
 
@@ -50,7 +52,7 @@ Requirements: JDK 17, Android SDK platform 35 + build-tools 35.0.0 (`aapt2`, `d8
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (uses ANDROID_HOME or /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # desktop JVM unit tests (4651 checks)
+sh tests/run-tests.sh      # desktop JVM unit tests (4707 checks)
 ```
 
 </div>
@@ -83,7 +85,7 @@ GPL-3.0-only. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
 <details>
 <summary>More links</summary>
 
-[v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [Benchmark](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

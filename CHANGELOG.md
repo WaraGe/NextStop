@@ -1,5 +1,48 @@
 # NextStop — Changelog
 
+## v0.1.26 — 2026-12-29
+
+`versionCode 36` · `versionName 0.1.26` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (36번째 릴리스: 업데이트 확인 기록 3줄 `UpdateHistory` · 실패 사유 분류(오프라인·HTTP 403 등) · `[기록 비우기]` 확인 창 + 교차 패치(릴리스 경로 자산 바인딩 `<tag>/<asset>` · `update_notes_open`/`update_sha_open` 위생 · 빈 클립보드 거부 · 재시도 성공 뒤 잔존 오류 문구 정리 · 확인 예외 `last_ok=false` 기록) + 5종 심층 감사)
+
+### 필수 구현 1 — 업데이트 확인 기록 3줄 + 진단 (`UpdateHistory` · `UpdateCenter` · `MainActivity`)
+1. **`UpdateHistory.java` 신설(순수 Java)**: `append(raw, ok, atMs, error)`가 최신 결과를 맨 앞에 넣어 최신 `MAX_RECORDS = 3`건의 JSON 배열로 직렬화합니다. 시각이 0 이하이거나 `BackupStamp.MAX_AT_MS` 밖인 새 기록은 버리고, `parse(raw)`는 비배열·4,096자 초과·형식 불일치·정수가 아닌 `at`·범위 밖 시각을 조용히 버립니다. `sanitizeError`는 `DiagnosticLog.clean`으로 ANSI/제어/FORMAT 문자를 걷어 내고 공백을 접으며 `MAX_ERROR_CHARS = 120`자(서로게이트 안전, `…`)로 자릅니다.
+2. **실패 사유 분류 `failureReason(error)` · `line(record, timeText)`**: `오프라인` · `시간 초과` · `HTTP 403 (한도 초과·접근 거부)` · `HTTP <코드>` · `보안 연결 실패` · `응답 형식 오류` · `리다이렉트 차단`으로 나눕니다. 분류할 수 없으면 정제한 원문을 보여 줍니다. 카드 한 줄은 `성공 · 12-29 17:40` 또는 `실패 · 12-29 17:40 — 오프라인`입니다.
+3. **UPDATE 카드**: `확인 기록 (최근 N건)` 아래 최대 3줄(`• …`, 시각은 `MM-dd HH:mm`)과 `[기록 비우기]` 버튼(TalkBack `업데이트 확인 기록 N건 비우기`)을 둡니다. `[기록 비우기]`는 기존 공용 `showGlassDialog` 확인 창(`확인 기록을 비울까요?` · `비우기`/`취소`)을 거쳐 기록만 지웁니다(새 다이얼로그 0개).
+4. **`UpdateCenter`**: `KEY_CHECK_HISTORY = "check_history"` · `checkHistory` · `clearCheckHistory`. `startCheck`의 실패 응답·성공·`catch (Throwable)` 세 경로 모두 같은 시각(`now`/`failedAt`)으로 이력을 남기고, 예외 경로는 `ok=false`·`release=null`·`newer=false`·`last_ok=false`·실패 시각·사유를 기록하며 prefs 쓰기를 `try/catch`로 감쌉니다.
+
+### 필수 구현 2 — 교차 패치 (SmoothOS v0.4.5 · PayCal v0.5.0 · PadGuard v0.2.10)
+1. **릴리스 경로 자산 바인딩**: `AppUpdater.releaseDownloadPath(path)`가 `github.com/WaraGe/NextStop/releases/download/` 뒤를 정확히 `<tag>/<asset>` 두 칸으로 좁혀 `v<ver>/NextStop-<ver>.apk` · `NextStop-<ver>.apk.sha256`(태그와 자산 버전 일치, 버전 2~4마디 × 1~4자리)만 허용합니다. `releaseTagVersion`이 태그를 검증하고, 다른 태그·파일명·버전 불일치·대문자 `V`·추가 경로 칸·점 세그먼트·`?query`/`#fragment`·`%`는 거부합니다. 리다이렉트 호스트(`objects.githubusercontent.com`·`release-assets.githubusercontent.com`)와 `api.github.com` 규칙은 유지합니다.
+2. **펼침 상태 위생**: `AppUpdater.toggleHygiene`(순수 Java) · `UpdateCenter.hygieneUpdatePrefs` · `KEY_NOTES_VERSION = "update_notes_version"` · `KEY_SHA_APK = "update_sha_apk"` — 새 버전이 없거나 바뀌면 `update_notes_open`을, 대기 APK/SHA가 없거나 바뀌면 `update_sha_open`을 지우고 표식을 맞춥니다. UPDATE 카드를 그릴 때마다 호출합니다.
+3. **빈 클립보드 선거부**: `copyToClipboard`가 `text == null || text.isEmpty()`를 즉시 false로 돌려주고, 호출부는 모두 성공/실패 토스트를 구분합니다(`copyWithToast` · 도착 공유 · 토큰 · 진단 로그 · 단축어 URL).
+4. **재시도 성공 뒤 잔존 오류 문구 정리**: 조용한 자동 확인 성공 · 재실행으로 넘겨받은 확인(`handleAdoptedCheckResult`) · 확인/설치 클릭 시작에서 `updateNotice`·`updateNoticeError`를 초기화해 이전 실패 문구가 남지 않습니다.
+5. **확인 런타임 예외 `last_ok=false` 기록**: `catch (Throwable)` 경로가 이력 3줄에도 같은 실패를 남깁니다.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+- **ponytail**: 기록·분류·자산 바인딩·위생 판정을 순수 Java(`UpdateHistory`, `AppUpdater.releaseDownloadPath`/`toggleHygiene`, `TransferLink.indexOfFirst`/`moveFirst`/`dropThirdFirst`/`normalizeWaitStart`/`boardDescription`)에 모으고 기존 컴포넌트(`Views.caption`·`Views.button`·`showGlassDialog`)만 재사용했습니다(새 다이얼로그 0개).
+- **security-audit-skill**: 릴리스 다운로드 경로를 `<tag>/<asset>` 자산 이름까지 묶고 `?query`/`#fragment`까지 거부, 기록 JSON은 엄격 파서(`AppUpdater.parseJsonValue`)와 4KB·시각 상한·사유 120자 정제로 읽습니다.
+- **impeccable · taste-skill**: 확인 기록은 기존 캡션 문법만 쓰고 새 색·그라데이션·장식 타일 없음, `[기록 비우기]`·확인 창은 360dp·1.15× 폭 예산 안.
+- **ECC**: `v0126Features`·`v0126Audit`·`v0126Release` 회귀 테스트 · `docs/releases/v0.1.26.md` · `docs/SOURCES.md §41` · `docs/BENCHMARK.md §37` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **그려 둔 자리 번호로 다른 연결을 편집할 수 있음** (`MainActivity.buildTransferLinksCard`): `[위]/[아래]`·`[3구간 빼기]`가 카드에 담아 둔 인덱스를 현재 목록에 그대로 써, 목록이 바뀌면 다른 연결을 옮기거나 다른 연결의 세 번째 구간을 뺄 수 있었습니다 → 첫 구간 키로 찾는 `TransferLink.moveFirst`/`dropThirdFirst`로 바꿨습니다.
+2. **미래 시각으로 저장된 환승 대기가 끝없이 "방금 시작"** (`NextStopService.restoreTransferWait`): `waitExpired`가 걸리지 않아 6시간 만료가 동작하지 않았습니다 → `TransferLink.normalizeWaitStart`로 복원 시 지금으로 당겨 다시 저장합니다.
+3. **서비스가 살아 있으면 6시간 넘은 대기에 탑승 가능** (`NextStopService.boardTransferInternal` · `MainActivity`): 재시작 복원 경로와 동작이 달랐습니다 → 서비스와 카드 모두에서 만료를 검사합니다.
+4. **Activity만 복원한 대기에 서비스·상시 알림이 끊김** (`NextStopService.resumeTransferWait`): `MainActivity.onCreate` 복원 직후 서비스가 없으면 깨워 알림·30초 경과 갱신을 이어 갑니다.
+5. **3구간 마지막 대기 문구가 "두 번째 타이머"** (`TransferLink.waitingNote(order)` · `boardDescription`): 순번에 맞게 `세 번째 타이머`로 읽습니다.
+6. **TalkBack 설명이 동적 글자를 덮어씀** (`MainActivity` 경과 시간·업데이트 진행 줄): 설명에 실제 글자까지 담고 갱신 때 함께 바꿉니다.
+7. **이미 끝난 대기 취소에 성공 토스트** (`MainActivity`): 대기 여부를 먼저 읽어 `이미 끝난 환승 대기입니다`로 알립니다.
+
+### v0.1.27 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다. 키가 없으면 지금의 시간 비례 추정을 유지합니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 확인 기록 3줄·`[기록 비우기]` 확인 창·자산 바인딩된 인앱 업데이트 다운로드·환승 대기 복원 뒤 알림 재개·3구간 환승 대기 TalkBack을 실기기에서 확인합니다.
+3. **확인 기록 진단 연동 + 실패별 다음 행동 안내**: 최근 확인 3건을 진단 로그에 담고, 오프라인·HTTP 403·시간 초과에 맞는 한 줄 조치를 카드에 제안합니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4707 체크** 통과 (v0.1.25 4651 + v0.1.26 56체크: `v0126Features` · `v0126Audit` · `v0126Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 36` · `versionName 0.1.26` · 권한 8개(추가 없음).
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.26`, 실제 302 `Location`(약 955자) 통과 · `NextStop-0.1.26.apk` 650,395 bytes · SHA-256 `1511278f5078c4899803fde852c25e7cfe574fc7b356e6516aade0502d6b54f8`.
+
 ## v0.1.25 — 2026-12-29
 
 `versionCode 35` · `versionName 0.1.25` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (35번째 릴리스: 환승 연결 편집 UX — 순서 바꾸기 `[위]/[아래]` · 이름(별칭) · 3구간에서 세 번째 구간 빼기 + 업데이트 카드 `[릴리스 페이지 열기]`/`[주소 복사]`/`[공유]` 2줄 · 대기 APK SHA-256 접이식 + 교차 패치(자산 `size` 상한 · `summarizeBody` 선형 스캔 · 경계 햅틱 시계 역행 오버플로 · 설치 서명 지문 프로세스 캐시 · 대기 SHA-256 64-hex 검증 · 클립보드 null/예외 안전) + 5종 심층 감사)

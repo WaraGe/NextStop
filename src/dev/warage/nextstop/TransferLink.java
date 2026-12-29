@@ -410,6 +410,45 @@ public final class TransferLink {
     return put(raw, two);
   }
 
+  // ---------------------------------------------------------------- v0.1.26 감사: 안정 키로 편집
+
+  /**
+   * v0.1.26 감사: 연결 목록에서 첫 구간이 {@code lineId·from·to}인 연결의 현재 자리(0부터).
+   * 없으면 -1.
+   */
+  public static int indexOfFirst(String raw, String lineId, String from, String to) {
+    if (lineId == null || from == null || to == null) return -1;
+    String l = lineId.trim();
+    String f = from.trim();
+    String t = to.trim();
+    List<Link> list = decodeList(raw);
+    for (int i = 0; i < list.size(); i++) {
+      if (list.get(i).isFirst(l, f, t)) return i;
+    }
+    return -1;
+  }
+
+  /**
+   * v0.1.26 감사: 화면을 그릴 때의 자리(index) 대신 연결의 첫 구간(안정 키)으로 찾아
+   * {@code delta}만큼 옮긴다. 그사이 목록이 바뀌어 그 연결이 없어졌으면 null(옮기지 않음) —
+   * 예전에는 카드에 담아 둔 자리 번호를 현재 목록에 그대로 써서 다른 연결을 옮길 수 있었다.
+   */
+  public static String moveFirst(String raw, String lineId, String from, String to, int delta) {
+    int idx = indexOfFirst(raw, lineId, from, to);
+    if (idx < 0) return null;
+    return move(raw, idx, delta);
+  }
+
+  /**
+   * v0.1.26 감사: 첫 구간 키로 찾아 그 연결의 세 번째 구간을 뺀다. 연결이 없거나 3구간이
+   * 아니면 null.
+   */
+  public static String dropThirdFirst(String raw, String lineId, String from, String to) {
+    int idx = indexOfFirst(raw, lineId, from, to);
+    if (idx < 0) return null;
+    return dropThird(raw, idx);
+  }
+
   /**
    * 첫 구간의 하차역에서 출발하는 ★즐겨찾기 두 번째 구간 후보(원래 순서 유지).
    * 저장된 즐겨찾기 목록이 없거나 첫 구간이 유효하지 않으면 빈 목록.
@@ -507,7 +546,17 @@ public final class TransferLink {
 
   /** 환승 대기 안내: 탑승 확인을 눌러야 두 번째 타이머가 시작되고, 대기 시간은 평균에 들지 않는다. */
   public static String waitingNote() {
-    return "[" + BOARD_LABEL + "]을 누르면 두 번째 타이머가 시작됩니다. 환승 대기 시간은 실측 평균에 포함되지 않습니다.";
+    return waitingNote(2);
+  }
+
+  /**
+   * v0.1.26: 환승 대기 안내 문구 — 3구간 연결의 마지막 대기는 "세 번째 타이머"라고 바르게 적는다
+   * (예전에는 3구간 대기에도 "두 번째 타이머"라고 적었다).
+   */
+  public static String waitingNote(int order) {
+    int n = order == 3 ? 3 : 2;
+    return "[" + BOARD_LABEL + "]을 누르면 " + (n == 3 ? "세 번째" : "두 번째")
+        + " 타이머가 시작됩니다. 환승 대기 시간은 실측 평균에 포함되지 않습니다.";
   }
 
   /** 상시 알림 문구: {@code 환승 대기 · 3호선 연산 → 수영}. */
@@ -552,6 +601,15 @@ public final class TransferLink {
     if (s == null || !s.valid()) return "";
     String a = alias == null ? "" : alias.trim();
     return a.isEmpty() ? s.title() : a;
+  }
+
+  /**
+   * v0.1.26 TalkBack: 환승 대기 [탑승 확인] 버튼 설명 — 대기 중인 구간과 시작될 타이머의 순번을
+   * 바르게 읽는다(3구간 연결의 마지막 대기는 "세 번째 타이머 시작").
+   */
+  public static String boardDescription(Segment s, int order) {
+    int n = order == 3 ? 3 : 2;
+    return waitingFgText(s) + " · " + BOARD_LABEL + " · " + (n == 3 ? "세 번째" : "두 번째") + " 타이머 시작";
   }
 
   /** 연결했을 때의 토스트: {@code 환승 연결: 1호선 서면 → 연산 ↪ 3호선 연산 → 수영}. */
@@ -795,5 +853,16 @@ public final class TransferLink {
   /** v0.1.23: 대기 시작 시각이 지금 시각보다 미래인지(시계 오차·손상 값) — 경과 시간은 0으로 본다. */
   public static boolean waitStartInFuture(long startedAtMs, long nowMs) {
     return startedAtMs > nowMs;
+  }
+
+  /**
+   * v0.1.26 감사: 복원할 환승 대기 시작 시각 정리 — 저장된 시작 시각이 지금보다 미래면(시계를
+   * 뒤로 돌렸거나 손상된 값) 지금으로 당겨 온다. 그대로 두면 경과 시간이 영원히 "방금 시작"이고
+   * 6시간 만료({@link #waitExpired})도 걸리지 않아 환승 대기가 끝없이 남는다. 0 이하(모름)는 그대로 둔다.
+   */
+  public static long normalizeWaitStart(long startedAtMs, long nowMs) {
+    if (startedAtMs <= 0L) return 0L;
+    if (nowMs <= 0L) return startedAtMs;
+    return startedAtMs > nowMs ? nowMs : startedAtMs;
   }
 }
