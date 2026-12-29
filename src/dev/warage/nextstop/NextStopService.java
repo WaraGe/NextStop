@@ -50,6 +50,10 @@ public final class NextStopService extends Service {
   public static final String ACTION_TRIP_ADJUST = "dev.warage.nextstop.action.TRIP_ADJUST";
   /** v0.1.20: 알림 [도착 완료] 버튼 — 앱을 열지 않고 탑승을 사용자가 직접 끝낸다. */
   public static final String ACTION_TRIP_COMPLETE = "dev.warage.nextstop.action.TRIP_COMPLETE";
+  /** v0.1.21: 하차 알림 [다시 타기] — 저장한 마지막 구간을 같은 설정으로 다시 시작한다. */
+  public static final String ACTION_TRIP_AGAIN = "dev.warage.nextstop.action.TRIP_AGAIN";
+  /** v0.1.21: 하차 알림 [확인] — 한 번 더 진동 예약을 취소하고 알림을 지운다. */
+  public static final String ACTION_ALERT_ACK = "dev.warage.nextstop.action.ALERT_ACK";
   public static final String ACTION_GPS_SYNC = "dev.warage.nextstop.action.GPS_SYNC";
   public static final String ACTION_SYNC = "dev.warage.nextstop.action.SYNC";
 
@@ -467,6 +471,13 @@ public final class NextStopService extends Service {
       updateNotification();
     } else if (ACTION_TRIP_COMPLETE.equals(action)) {
       completeTripInternal();
+    } else if (ACTION_TRIP_AGAIN.equals(action)) {
+      // v0.1.21: 하차 알림 [다시 타기] — 진행 중인 다른 탑승이 있으면 덮어쓰지 않는다.
+      restartLastTripInternal();
+    } else if (ACTION_ALERT_ACK.equals(action)) {
+      // v0.1.21: 하차 알림 [확인] — 미확인 재진동 예약을 폐기하고 알림창을 비운다.
+      AlightRunner.acknowledgeAlert(this);
+      broadcastState();
     } else if (ACTION_TRIP_ADJUST.equals(action)) {
       // v0.1.20: 알림 [+5분 연장] 버튼은 800ms 안의 중복 탭을 한 번만 반영한다(종료된 탑승이면 무시).
       boolean fromNotification = intent.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false);
@@ -528,7 +539,8 @@ public final class NextStopService extends Service {
     AlightRunner.clearNotifications(this);
     // v0.0.6: startTrip()의 1~600분 상한을 서비스 진입부에서도 똑같이 적용한다(외부 Intent로 들어온
     // 비정상 minutes가 그대로 카운트다운·알림 표기를 넘치게 하지 않게).
-    long totalMs = Math.max(1, Math.min(600, minutes)) * 60000L;
+    int safeMinutes = Math.max(1, Math.min(600, minutes));
+    long totalMs = safeMinutes * 60000L;
     RideCountdown t = new RideCountdown(totalMs, preMode, preValue, stops);
     t.start(SystemClock.elapsedRealtime());
     tripLabel = label == null || label.trim().isEmpty() ? "하차 지점" : label.trim();
@@ -537,9 +549,66 @@ public final class NextStopService extends Service {
     tripTotalMs = totalMs;
     lastNotifyAdjustAt = -100000L;
     trip = t;
+    // v0.1.21: 하차 알림 [다시 타기]가 같은 구간·설정으로 다시 시작할 수 있게 저장한다.
+    saveLastTrip(tripLabel, safeMinutes, Math.max(0, stops), preMode, preValue);
     broadcastState();
     updateNotification();
     scheduleTicker();
+  }
+
+  /** v0.1.21: 마지막 탑승 구간을 저장한다(앱을 다시 열거나 서비스가 재시작돼도 남는다). */
+  private void saveLastTrip(String label, int minutes, int stops, int preMode, int preValue) {
+    try {
+      prefs(this)
+          .edit()
+          .putString(AlightSettings.KEY_LAST_TRIP_LABEL, label == null ? "" : label)
+          .putInt(AlightSettings.KEY_LAST_TRIP_MINUTES, minutes)
+          .putInt(AlightSettings.KEY_LAST_TRIP_STOPS, stops)
+          .putInt(AlightSettings.KEY_LAST_TRIP_PRE_MODE, preMode)
+          .putInt(AlightSettings.KEY_LAST_TRIP_PRE_VALUE, preValue)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.1.21: 하차 알림 [다시 타기] — 저장된 마지막 구간을 같은 설정으로 다시 시작한다.
+   * 이미 다른 탑승이 진행 중이면(오래된 알림의 늦은 탭) 새 탑승을 덮어쓰지 않고 아무것도 하지 않는다.
+   */
+  private void restartLastTripInternal() {
+    if (trip != null) {
+      broadcastState();
+      updateNotification();
+      return;
+    }
+    Map<String, ?> all = prefs(this).getAll();
+    int minutes = AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_MINUTES), 0);
+    if (minutes < 1 || minutes > 600) return;
+    int stops = Math.max(0, AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_STOPS), 0));
+    int rawPreMode = AlightSettings.intPref(
+        all.get(AlightSettings.KEY_LAST_TRIP_PRE_MODE), AlightSettings.DEFAULT_PRE_MODE);
+    int preMode = AlightSettings.normalizePreMode(rawPreMode);
+    int rawPreValue = AlightSettings.intPref(
+        all.get(AlightSettings.KEY_LAST_TRIP_PRE_VALUE), AlightSettings.DEFAULT_PRE_VALUE);
+    int preValue = AlightSettings.normalizePlanValue(preMode, rawPreValue);
+    if (preMode == RideCountdown.MODE_STOPS && stops <= 0) {
+      preValue = AlightSettings.normalizePlanValue(RideCountdown.MODE_MINUTES, rawPreValue);
+      preMode = RideCountdown.MODE_MINUTES;
+    }
+    Object labelRaw = all.get(AlightSettings.KEY_LAST_TRIP_LABEL);
+    String label = labelRaw == null ? "" : String.valueOf(labelRaw);
+    startTripInternal(label, minutes, stops, preMode, preValue);
+  }
+
+  /** v0.1.21: [다시 타기]로 다시 시작할 마지막 탑승이 저장돼 있는지(하차 알림 버튼 표시용). */
+  public static boolean hasLastTrip(Context c) {
+    try {
+      int minutes = AlightSettings.intPref(
+          prefs(c).getAll().get(AlightSettings.KEY_LAST_TRIP_MINUTES), 0);
+      return minutes >= 1 && minutes <= 600;
+    } catch (RuntimeException e) {
+      return false;
+    }
   }
 
   /**
@@ -877,6 +946,27 @@ public final class NextStopService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     return new Notification.Action.Builder(
             Icon.createWithResource(this, R.drawable.ic_stat_nextstop), label, pi)
+        .build();
+  }
+
+  /**
+   * v0.1.21: 알림 액션 PendingIntent 빌더(AlightRunner의 미리 알림·환승역·하차 알림용).
+   * tripAction과 같은 규칙 — 앱 전용 서비스로 가는 명시적 Intent + FLAG_IMMUTABLE + 고유 requestCode.
+   */
+  static Notification.Action tripActionFor(
+      Context c, String label, int requestCode, String action, int adjustMinutes) {
+    Intent i = new Intent(c, NextStopService.class);
+    i.setAction(action);
+    i.putExtra(EXTRA_FROM_NOTIFICATION, true);
+    if (adjustMinutes != 0) i.putExtra(EXTRA_ADJUST_MINUTES, adjustMinutes);
+    PendingIntent pi =
+        PendingIntent.getForegroundService(
+            c,
+            requestCode,
+            i,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    return new Notification.Action.Builder(
+            Icon.createWithResource(c, R.drawable.ic_stat_nextstop), label, pi)
         .build();
   }
 

@@ -18,6 +18,23 @@ public final class AlightSettings {
   public static final String KEY_VOICE_GUIDE = "voice_guide";
   /** v0.1.20: 음성 안내를 이어폰·블루투스 연결 시에만 말할지(기본 꺼짐 · 새 권한 없음). */
   public static final String KEY_VOICE_EARPHONE_ONLY = "voice_earphone_only";
+  /** v0.1.21: 음성 안내 속도("0.8" · "1.0" · "1.3" · 기본 1.0). */
+  public static final String KEY_VOICE_SPEED = "voice_speed";
+  /** v0.1.21: 음성 안내 짧게 읽기(구간 이름을 빼고 목적지·시점만 · 기본 꺼짐). */
+  public static final String KEY_VOICE_BRIEF = "voice_brief";
+  /** v0.1.21: 알림 종류별 음성 안내(기본 모두 켜짐). */
+  public static final String KEY_VOICE_PRE = "voice_pre";
+  public static final String KEY_VOICE_TRANSFER = "voice_transfer";
+  public static final String KEY_VOICE_ALIGHT = "voice_alight";
+  /** v0.1.21: 미확인 하차 알림 한 번 더 진동(기본 꺼짐 · 지연 10/20/30초). */
+  public static final String KEY_FOLLOW_UP = "follow_up_nudge";
+  public static final String KEY_FOLLOW_UP_DELAY = "follow_up_delay_sec";
+  /** v0.1.21: [다시 타기] 알림 액션이 다시 시작할 마지막 탑승 구간. */
+  public static final String KEY_LAST_TRIP_LABEL = "last_trip_label";
+  public static final String KEY_LAST_TRIP_MINUTES = "last_trip_minutes";
+  public static final String KEY_LAST_TRIP_STOPS = "last_trip_stops";
+  public static final String KEY_LAST_TRIP_PRE_MODE = "last_trip_pre_mode";
+  public static final String KEY_LAST_TRIP_PRE_VALUE = "last_trip_pre_value";
   /** v0.0.4: 도착 알림 진동 패턴 id({@link VibrationChoice}). */
   public static final String KEY_VIBRATE_PATTERN = "vibrate_pattern";
   public static final String KEY_PRE_MODE = "pre_mode"; // 0 = 정거장 전, 1 = 분 전
@@ -37,6 +54,13 @@ public final class AlightSettings {
   public static final boolean DEFAULT_ALERT_SOUND = true;
   public static final boolean DEFAULT_VOICE_GUIDE = false;
   public static final boolean DEFAULT_VOICE_EARPHONE_ONLY = false;
+  public static final String DEFAULT_VOICE_SPEED = "1.0";
+  public static final boolean DEFAULT_VOICE_BRIEF = false;
+  public static final boolean DEFAULT_VOICE_PRE = true;
+  public static final boolean DEFAULT_VOICE_TRANSFER = true;
+  public static final boolean DEFAULT_VOICE_ALIGHT = true;
+  public static final boolean DEFAULT_FOLLOW_UP = AlertFollowUp.DEFAULT_ENABLED;
+  public static final int DEFAULT_FOLLOW_UP_DELAY = AlertFollowUp.DEFAULT_DELAY_SEC;
   public static final String DEFAULT_VIBRATE_PATTERN = VibrationChoice.DEFAULT_ID;
   public static final int DEFAULT_PRE_MODE = RideCountdown.MODE_STOPS;
   public static final int DEFAULT_PRE_VALUE = 1;

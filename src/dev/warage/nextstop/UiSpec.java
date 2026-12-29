@@ -217,4 +217,16 @@ public final class UiSpec {
     int w = screenWidthDp - 2 * BAR_MARGIN_H;
     return Math.max(BAR_MIN_WIDTH, Math.min(BAR_MAX_WIDTH, w));
   }
+
+  /**
+   * v0.1.21 (cross-patch PadCTS v1.2.8): multiplies an 8-bit alpha by an 8-bit drawable-alpha
+   * factor (rounded) and clamps to 0..255. Used by {@code LiquidGlassDrawable.setAlpha} so a
+   * view-level alpha scales the translucent crystal fill, rim, lens and pill instead of
+   * replacing their per-percent alpha.
+   */
+  public static int scaleAlpha(int baseAlpha, int drawableAlpha) {
+    int a = Math.max(0, Math.min(255, baseAlpha));
+    int f = Math.max(0, Math.min(255, drawableAlpha));
+    return (a * f + 127) / 255;
+  }
 }

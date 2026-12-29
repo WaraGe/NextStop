@@ -192,6 +192,9 @@ public final class NextStopTest {
     v0120Features();
     v0120Audit();
     v0120Release();
+    v0121Features();
+    v0121Audit();
+    v0121Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -652,7 +655,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.20", ping.response.body.contains("\"version\":\"0.1.20\""));
+    ok("ping body reports version 0.1.21", ping.response.body.contains("\"version\":\"0.1.21\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -934,7 +937,7 @@ public final class NextStopTest {
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
     ok("package is dev.warage.nextstop / versionName 0.1.18 / versionCode 28",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.20\"") && manifest.contains("android:versionCode=\"30\""));
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.21\"") && manifest.contains("android:versionCode=\"31\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -969,8 +972,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.20", "0.1.20", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21", "0.1.21", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -3209,7 +3212,7 @@ public final class NextStopTest {
     String service = read("src/dev/warage/nextstop/NextStopService.java");
     String runner = read("src/dev/warage/nextstop/AlightRunner.java");
     String updCenter = read("src/dev/warage/nextstop/UpdateCenter.java");
-    ok("startTripInternal clamps minutes to 1..600", service.contains("Math.max(1, Math.min(600, minutes)) * 60000L"));
+    ok("startTripInternal clamps minutes to 1..600", service.contains("int safeMinutes = Math.max(1, Math.min(600, minutes));") && service.contains("long totalMs = safeMinutes * 60000L;"));
     ok("service creates/refreshes channels in onCreate and onStartCommand", count(service, "AlightRunner.ensureChannels(this);") >= 2);
     ok("alight fire/preAlert ensure channels before posting", count(runner, "ensureChannels(ctx);") >= 2);
     ok("quiet channel has no sound while channel IDs stay fixed",
@@ -5804,7 +5807,8 @@ public final class NextStopTest {
         main.contains("stringSetting(AlightSettings.KEY_VIBRATE_PATTERN, AlightSettings.DEFAULT_VIBRATE_PATTERN)")
             && main.contains("stringSetting(AlightSettings.KEY_API_KEY, \"\")"));
     ok("minutes pre-alert reads use intSetting",
-        main.contains("intSetting(AlightSettings.KEY_PRE_VALUE, 3)"));
+        main.contains("mode == RideCountdown.MODE_MINUTES ? value : 3")
+            && main.contains("AlightSettings.normalizePreValue(preMode(), intSetting(AlightSettings.KEY_PRE_VALUE, AlightSettings.DEFAULT_PRE_VALUE))"));
     eq("prefText(null) → null", null, AlightSettings.prefText(null));
     eq("prefText keeps a string", "1", AlightSettings.prefText("1"));
     eq("prefText stringifies a number", "5", AlightSettings.prefText(5));
@@ -8130,13 +8134,14 @@ public final class NextStopTest {
     ok("preValue Integer.MAX_VALUE does not overflow preValue*60000L (pre-alert fires on the first tick)",
         preMax18.tick(1000L) == RideCountdown.Event.PRE_ALERT);
     ok("MainActivity rejects a 17~18-digit 예상 소요 시간 with an error instead of silently saving 20",
-        main18.contains("예상 소요 시간은 1~600 사이의 숫자로 입력하세요.")
-            && main18.contains("else if (!minutes.getText().toString().trim().isEmpty()) {")
+        main18.contains("잘못된 값입니다 (허용 범위: 1~600분)")
+            && main18.contains("NumericInput.Result mres = minutesBox.validate();")
             && main18.contains("RouteCodec.parseAsciiInt(minutes.getText().toString())"));
     ok("N분 전 field rejects a non-numeric (17~18-digit) entry with an 안내 instead of saving (v0.1.9: also 0/31+/blank via AlightSettings.parsePreMinutes)",
-        main18.contains("미리 알림은 1~30분 사이의 숫자로 입력하세요")
+        main18.contains("잘못된 값입니다 (허용 범위: 1~30분)")
             && main18.contains("Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());")
-            && main18.contains("if (parsed == null) {\n          toast(\"미리 알림은 1~30분 사이의 숫자로 입력하세요\");\n          return;\n        }"));
+            && main18.contains("NumericInput.Result res = minutesBox.validate();")
+            && main18.contains("if (parsed == null || !res.ok()) {"));
     ok("styleDialogChip now updates setSelected and the TalkBack content description, not only colors",
         main18.contains("chip.setSelected(selected);")
             && main18.contains("String label = chip.getText() == null ? \"\" : chip.getText().toString();")
@@ -8314,7 +8319,9 @@ public final class NextStopTest {
             && AlightSettings.parsePreMinutes("3 0") == null);
     ok("MainActivity [분 저장] uses AlightSettings.parsePreMinutes and no longer clamps 0/31+ or re-saves blanks",
         main19.contains("Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());")
-            && main19.contains("toast(\"미리 알림은 1~30분 사이의 숫자로 입력하세요\");\n          return;")
+            && main19.contains("NumericInput.Result res = minutesBox.validate();")
+            && main19.contains("if (parsed == null || !res.ok()) {")
+            && main19.contains("잘못된 값입니다 (허용 범위: 1~30분)")
             && !main19.contains("normalizePreValue(RideCountdown.MODE_MINUTES, v)"));
     ok("AlightSettings.parsePreMinutes source is ASCII-digit only", settings19.contains("public static Integer parsePreMinutes(String raw)"));
 
@@ -9290,7 +9297,8 @@ public final class NextStopTest {
         block(main, "private void onThemeModeChoice(String mode)").contains("if (updateBusy || updateChecking) return;")
             && main.contains("if (updateBusy || updateChecking) return;\n          ThemePreference.setDark(this, !dark);\n          recreate();"));
     ok("the N분 전 choice cell is selected whenever the pre-alert mode is minutes (no raw-value mismatch)",
-        main.contains("Views.langChoiceCell(minRow, \"N분 전\" + (mode == RideCountdown.MODE_MINUTES ? \" (현재 \" + value + \"분)\" : \"\"),\n        mode == RideCountdown.MODE_MINUTES,")
+        main.contains("Views.numberBox(this, \"N분 전 미리 알림\", \"분\", 1, 30,")
+            && main.contains("mode == RideCountdown.MODE_MINUTES ? value : 3")
             && !main.contains("mode == RideCountdown.MODE_MINUTES && value == intSetting(AlightSettings.KEY_PRE_VALUE, 3)"));
     ok("media pause toggle now re-renders the card/group summary like every other toggle",
         main.contains("setBoolSetting(AlightSettings.KEY_MEDIA_PAUSE, isChecked);\n          // v0.1.11: 다른 토글처럼 render()로 카드·묶음 요약을 즉시 갱신한다.\n          render();"));
@@ -9614,9 +9622,9 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
     ok("manifest tracks the current versionCode 29 · versionName 0.1.19 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.20 (User-Agent NextStop/0.1.17)", "0.1.20", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.21 (User-Agent NextStop/0.1.21)", "0.1.21", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -9711,7 +9719,7 @@ public final class NextStopTest {
     String loneBody = "제목 " + (char) 0xD83D + " 끝";
     ok("a lone high surrogate from a broken \\uD83D escape is dropped from the summary",
         wellFormedUtf16(AppUpdater.summarizeBody(loneBody, 200))
-            && AppUpdater.summarizeBody(loneBody, 200).equals("제목  끝"));
+            && AppUpdater.summarizeBody(loneBody, 200).equals("제목 끝"));
     String cutEmoji = AppUpdater.summarizeBody(repeat("🚇", 30), 20);
     ok("an emoji cut at maxChars leaves no lone high surrogate (9 emoji + …)",
         wellFormedUtf16(cutEmoji) && cutEmoji.endsWith("…") && cutEmoji.length() == 19
@@ -9888,9 +9896,9 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.20 (User-Agent NextStop/0.1.17)", "0.1.20", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.21 (User-Agent NextStop/0.1.21)", "0.1.21", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -9931,10 +9939,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.20 (User-Agent NextStop/0.1.17)", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21 (User-Agent NextStop/0.1.21)", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -10848,10 +10856,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.15 release hygiene: versionCode 25 / 0.1.15 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.20 (User-Agent NextStop/0.1.17)", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21 (User-Agent NextStop/0.1.21)", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11210,10 +11218,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.16 release hygiene: versionCode 26 / 0.1.16 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.20 (User-Agent NextStop/0.1.17)", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21 (User-Agent NextStop/0.1.21)", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11547,10 +11555,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.17 release hygiene: versionCode 27 / 0.1.17 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.20 (User-Agent NextStop/0.1.17)", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21 (User-Agent NextStop/0.1.21)", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11628,12 +11636,12 @@ public final class NextStopTest {
             && !AlightSettings.parseBool("0", AlightSettings.DEFAULT_VOICE_GUIDE)
             && AlightSettings.parseBool(null, AlightSettings.DEFAULT_VOICE_GUIDE) == AlightSettings.DEFAULT_VOICE_GUIDE);
     ok("AlightRunner announces pre-alert/transfer/alight through VoiceAnnouncer (and keeps prefText getAll-safe)",
-        runner.contains("VoiceAnnouncer.announce(ctx, VoiceGuide.preText(safeLabel, whenText));")
-            && runner.contains("VoiceAnnouncer.announce(ctx, VoiceGuide.alightText(safeLabel));")
-            && runner.contains("VoiceAnnouncer.announce(ctx, VoiceGuide.transferText(station));")
+        runner.contains("VoiceGuide.preText(safeLabel, whenText, briefVoice(ctx)), VoiceGuide.KIND_PRE);")
+            && runner.contains("VoiceGuide.alightText(safeLabel, briefVoice(ctx)), VoiceGuide.KIND_ALIGHT);")
+            && runner.contains("VoiceGuide.transferText(station, briefVoice(ctx)), VoiceGuide.KIND_TRANSFER);")
             && runner.contains("static String prefText(Context c, String key)"));
     ok("AlightRunner fire() speaks regardless of vibration toggle; transferAlert still posts title/body with id 4304",
-        runner.indexOf("VoiceAnnouncer.announce(ctx, VoiceGuide.alightText(safeLabel));") < runner.indexOf("ctx.sendBroadcast(event);", runner.indexOf("static MediaPause.Result fire"))
+        runner.indexOf("VoiceGuide.alightText(safeLabel, briefVoice(ctx)), VoiceGuide.KIND_ALIGHT);") < runner.indexOf("ctx.sendBroadcast(event);", runner.indexOf("static MediaPause.Result fire"))
             && runner.contains("TransferAlert.title(station), TransferAlert.alertBody(station, \"\")"));
     ok("VoiceAnnouncer uses TextToSpeech with Korean fallback, QUEUE_FLUSH, try/catch guards and idle shutdown",
         announcer.contains("import android.speech.tts.TextToSpeech") && announcer.contains("setLanguage(Locale.KOREAN)")
@@ -11887,10 +11895,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.18 release hygiene: versionCode 28 / 0.1.18 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.20", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -12357,14 +12365,14 @@ public final class NextStopTest {
     final String apkSha = "a69617e6a32ceb74b12f82bb01673762616779766d9063f7c1ebe7ea42c65738";
     final String apkBytes = "613,531";
     final String checkCount = "4289 체크";
-    final String checkNum = "4340";
+    final String checkNum = "4404";
 
     System.out.println("== v0.1.19 release hygiene: versionCode 29 / 0.1.19 / same 8 permissions / pure white-black solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 28)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"28\""));
-    eq("AppUpdater.VERSION is 0.1.20", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -12529,7 +12537,7 @@ public final class NextStopTest {
     int pvEnd = announcer.indexOf("private static boolean personalAudioConnected", pvStart);
     String previewBody = pvStart >= 0 && pvEnd > pvStart ? announcer.substring(pvStart, pvEnd) : "";
     ok("preview always speaks (does not read voice_guide or earphone-only, does not query the route)",
-        previewBody.contains("speak(app, msg);") && !previewBody.contains("KEY_VOICE_GUIDE")
+        previewBody.contains("speak(app, msg, rate);") && !previewBody.contains("KEY_VOICE_GUIDE")
             && !previewBody.contains("KEY_VOICE_EARPHONE_ONLY") && !previewBody.contains("parseBool")
             && !previewBody.contains("personalAudioConnected"));
     ok("AndroidMediaOutput queries routed media devices on API 33+ (getAudioDevicesForAttributes/USAGE_MEDIA) and connected outputs below, in an isolated Api33 holder",
@@ -12541,11 +12549,11 @@ public final class NextStopTest {
             && media.contains("catch (RuntimeException | LinkageError e)")
             && media.contains("return false;"));
     ok("MainActivity adds [미리 듣기] beside its exact sample, the earphone-only toggle, current output status, and a11y description",
-        main.contains("Views.caption(card, \"미리 듣기 문구: \" + VoiceGuide.previewText());")
+        main.contains("Views.caption(card, \"미리 듣기 문구: \" + VoiceGuide.previewText(voiceBrief));")
             && main.contains("smallButton(\"미리 듣기\", true, () -> {")
-            && main.contains("VoiceAnnouncer.preview(this, VoiceGuide.previewText());")
+            && main.contains("VoiceAnnouncer.preview(this, VoiceGuide.previewText(voiceBrief));")
             && main.contains("toast(\"미리 듣기 — 기기 TTS로 재생합니다(음성 엔진이 없으면 들리지 않습니다)\");")
-            && main.contains("previewVoice.setContentDescription(\"음성 안내 미리 듣기 — \" + VoiceGuide.previewText());")
+            && main.contains("previewVoice.setContentDescription(\"음성 안내 미리 듣기 — \" + VoiceGuide.previewText(voiceBrief));")
             && main.contains("Views.toggleRow(card, \"이어폰·블루투스 연결 시에만 말하기\",")
             && main.contains("boolSetting(AlightSettings.KEY_VOICE_EARPHONE_ONLY, AlightSettings.DEFAULT_VOICE_EARPHONE_ONLY)")
             && main.contains("setBoolSetting(AlightSettings.KEY_VOICE_EARPHONE_ONLY, isChecked);")
@@ -12637,14 +12645,14 @@ public final class NextStopTest {
     final String apkSha = "a4ce1873f2864785857df1494951ae177f84013e857d5690a762be0a7887a837";
     final String apkBytes = "613,531";
     final String checkCount = "4340 체크";
-    final String checkNum = "4340";
+    final String checkNum = "4404";
 
     System.out.println("== v0.1.20 release hygiene: versionCode 30 / 0.1.20 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 30 · versionName 0.1.20 (and no stale 29)",
-        manifest.contains("android:versionCode=\"30\"") && manifest.contains("android:versionName=\"0.1.20\"")
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
             && !manifest.contains("android:versionCode=\"29\""));
-    eq("AppUpdater.VERSION is 0.1.20", "0.1.20", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.20", "NextStop/0.1.20", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.21", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver/exported component was added for the notification actions; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -12698,6 +12706,392 @@ public final class NextStopTest {
             && !read("README.md").contains("MiB") && !read("README.en.md").contains("MiB"));
     ok("release notes carry the v0.1.20 item tokens (versionCode 30, NextStopService, VoiceRoute, VoiceAnnouncer, AndroidMediaOutput)",
         releaseNoteHas("0.1.20", "versionCode 30", "NextStopService", "VoiceRoute", "VoiceAnnouncer", "AndroidMediaOutput"));
+  }
+
+  // ---------------------------------------------------------------- v0.1.21 — alert actions everywhere · follow-up nudge · voice options · unified numeric input · cross-patch audit
+
+  private static void v0121Features() {
+    String service = read("src/dev/warage/nextstop/NextStopService.java");
+    String runner = read("src/dev/warage/nextstop/AlightRunner.java");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String views = read("src/dev/warage/nextstop/Views.java");
+    String announcer = read("src/dev/warage/nextstop/VoiceAnnouncer.java");
+    String manifest = read("AndroidManifest.xml");
+
+    System.out.println("== v0.1.21 feature 1: alert actions on pre/transfer/alight (+5분 · 도착 완료 · 일시정지, [확인] · [다시 타기])");
+    ok("service declares TRIP_AGAIN and ALERT_ACK actions and handles them in onStartCommand",
+        service.contains("public static final String ACTION_TRIP_AGAIN = \"dev.warage.nextstop.action.TRIP_AGAIN\";")
+            && service.contains("public static final String ACTION_ALERT_ACK = \"dev.warage.nextstop.action.ALERT_ACK\";")
+            && service.contains("else if (ACTION_TRIP_AGAIN.equals(action)) {")
+            && service.contains("else if (ACTION_ALERT_ACK.equals(action)) {")
+            && service.contains("restartLastTripInternal();")
+            && service.contains("AlightRunner.acknowledgeAlert(this);"));
+    ok("shared tripActionFor builds explicit immutable foreground-service PendingIntents (no new receiver/permission)",
+        service.contains("static Notification.Action tripActionFor(")
+            && service.contains("new Intent(c, NextStopService.class)")
+            && service.contains("PendingIntent.getForegroundService(")
+            && service.contains("PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE")
+            && !service.contains("FLAG_MUTABLE") && !manifest.contains("<receiver"));
+    ok("pre-alert and transfer notifications now carry the same 3 trip actions (61~64) only while a trip is active",
+        runner.contains("private static void addTripActions(Context ctx, Notification.Builder b) {")
+            && runner.contains("if (!NextStopService.tripActive()) return;")
+            && runner.contains("\"+5분 연장\", 61, NextStopService.ACTION_TRIP_ADJUST,")
+            && runner.contains("\"도착 완료\", 62, NextStopService.ACTION_TRIP_COMPLETE, 0")
+            && runner.contains("NextStopService.tripPaused()\n            ? NextStopService.tripActionFor(ctx, \"재개\", 63, NextStopService.ACTION_TRIP_RESUME, 0)")
+            && runner.contains(": NextStopService.tripActionFor(ctx, \"일시정지\", 64, NextStopService.ACTION_TRIP_PAUSE, 0));")
+            && runner.contains("addTripActions(ctx, b);"));
+    ok("alight notification adds [확인] (65 ACK) and [다시 타기] (66 AGAIN) only when a last trip was saved",
+        runner.contains("b.addAction(NextStopService.tripActionFor(ctx, \"확인\", 65, NextStopService.ACTION_ALERT_ACK, 0));")
+            && runner.contains("if (NextStopService.hasLastTrip(ctx)) {")
+            && runner.contains("\"다시 타기\", 66, NextStopService.ACTION_TRIP_AGAIN, 0"));
+    ok("last trip is saved on every start and [다시 타기] never overwrites an active trip; stale/empty saved trip is ignored",
+        service.contains("saveLastTrip(tripLabel, safeMinutes, Math.max(0, stops), preMode, preValue);")
+            && service.contains("private void restartLastTripInternal() {")
+            && service.contains("if (trip != null) {\n      broadcastState();\n      updateNotification();\n      return;\n    }")
+            && service.contains("if (minutes < 1 || minutes > 600) return;")
+            && service.contains("AlightSettings.KEY_LAST_TRIP_LABEL")
+            && service.contains("AlightSettings.KEY_LAST_TRIP_MINUTES")
+            && service.contains("AlightSettings.KEY_LAST_TRIP_STOPS")
+            && service.contains("public static boolean hasLastTrip(Context c) {"));
+
+    System.out.println("== v0.1.21 feature 2: 미확인 시 한 번 더 진동 (기본 꺼짐 · 10/20/30초 · 1회 · 확인/취소/새 출발 시 폐기)");
+    eq("follow-up defaults: off · 20s", "false/20",
+        AlightSettings.DEFAULT_FOLLOW_UP + "/" + AlightSettings.DEFAULT_FOLLOW_UP_DELAY);
+    ok("AlertFollowUp.parseDelay accepts only 10/20/30 and falls back to 20",
+        AlertFollowUp.parseDelay("10") == 10 && AlertFollowUp.parseDelay("20") == 20
+            && AlertFollowUp.parseDelay("30") == 30 && AlertFollowUp.parseDelay("15") == 20
+            && AlertFollowUp.parseDelay("abc") == 20 && AlertFollowUp.parseDelay(null) == 20
+            && AlertFollowUp.parseDelay(30) == 30 && AlertFollowUp.parseDelay("9000") == 20);
+    ok("delayMs clamps 5..60s and never overflows",
+        AlertFollowUp.delayMs(10) == 10000L && AlertFollowUp.delayMs(30) == 30000L
+            && AlertFollowUp.delayMs(-5) == 5000L && AlertFollowUp.delayMs(999) == 60000L
+            && AlertFollowUp.delayMs(Integer.MAX_VALUE) == 60000L);
+    ok("shouldSchedule = enabled AND vibrate on; stillPending respects token",
+        !AlertFollowUp.shouldSchedule(false, true) && !AlertFollowUp.shouldSchedule(true, false)
+            && AlertFollowUp.shouldSchedule(true, true)
+            && AlertFollowUp.stillPending(true, 7L, 7L) && !AlertFollowUp.stillPending(true, 6L, 7L)
+            && !AlertFollowUp.stillPending(false, 7L, 7L));
+    ok("status line is honest for off / vibrate off / no notification permission / normal",
+        AlertFollowUp.statusLine(false, true, true, 20).contains("꺼짐")
+            && AlertFollowUp.statusLine(true, false, true, 20).contains("울리지 않습니다")
+            && AlertFollowUp.statusLine(true, true, false, 30).contains("알림 권한 없음")
+            && AlertFollowUp.statusLine(true, true, false, 30).contains("30초")
+            && AlertFollowUp.statusLine(true, true, true, 10).contains("10초 뒤 한 번 더 진동 · 확인·취소·다음 출발 전까지 1회"));
+    ok("nudge title/body name the missed check and label",
+        AlertFollowUp.nudgeTitle("노포").contains("아직 확인하지 않았습니다") && AlertFollowUp.nudgeTitle("노포").contains("노포")
+            && AlertFollowUp.nudgeBody("노포").contains("한 번 더 진동") && AlertFollowUp.nudgeBody("  ").contains("한 번 더 진동"));
+    ok("AlightRunner schedules one vibrate-only follow-up, cancels it on acknowledge/clear, and never repeats media pause",
+        runner.contains("static void scheduleFollowUp(Context context, String label) {")
+            && runner.contains("AlertFollowUp.shouldSchedule(enabled, vibratePopupEnabled(ctx))")
+            && runner.contains("MAIN.postDelayed(followUpTask, AlertFollowUp.delayMs(delaySec));")
+            && runner.contains("vibrateShort(ctx);\n          }\n        };")
+            && runner.contains("static void cancelFollowUp(Context context) {")
+            && runner.contains("static void acknowledgeAlert(Context context) {")
+            && runner.contains("cancelFollowUp(ctx);\n    clearNotifications(ctx);")
+            && runner.contains("static void clearNotifications(Context ctx) {\n    cancelFollowUp(ctx);")
+            && runner.contains("scheduleFollowUp(ctx, safeLabel);")
+            && main.contains("AlightRunner.cancelFollowUp(this);"));
+    int sched = runner.indexOf("static void scheduleFollowUp");
+    int schedEnd = runner.indexOf("static void cancelFollowUp", sched);
+    String schedBody = sched >= 0 && schedEnd > sched ? runner.substring(sched, schedEnd) : "";
+    ok("follow-up task body only vibrates — no MediaPause / VoiceAnnouncer / notification re-post",
+        schedBody.contains("vibrateShort(ctx);") && !schedBody.contains("MediaPause")
+            && !schedBody.contains("VoiceAnnouncer") && !schedBody.contains("nm.notify"));
+
+    System.out.println("== v0.1.21 feature 3: 음성 안내 세부 선택 (속도 0.8×/1.0×/1.3× · 짧게 읽기 · 알림 종류별 토글)");
+    eq("voice speed default 1.0", "1.0", AlightSettings.DEFAULT_VOICE_SPEED);
+    ok("VoiceGuide.normalizeSpeed accepts 0.8/1.0/1.3 (incl. equivalent spellings) and falls back to 1.0",
+        AlightSettings.DEFAULT_VOICE_SPEED.equals("1.0")
+            && "0.8".equals(VoiceGuide.normalizeSpeed("0.8")) && "1.0".equals(VoiceGuide.normalizeSpeed("1.00"))
+            && "1.3".equals(VoiceGuide.normalizeSpeed(" 1.3 ")) && "1.0".equals(VoiceGuide.normalizeSpeed("2.0"))
+            && "1.0".equals(VoiceGuide.normalizeSpeed("abc")) && "1.0".equals(VoiceGuide.normalizeSpeed(null))
+            && "0.8".equals(VoiceGuide.normalizeSpeed("NaN")) == false
+            && Math.abs(VoiceGuide.speechRate("0.8") - 0.8f) < 1e-6 && Math.abs(VoiceGuide.speechRate("1.3") - 1.3f) < 1e-6
+            && "1.3×".equals(VoiceGuide.speedLabel("1.3")) && "1.0×".equals(VoiceGuide.speedLabel("bogus")));
+    ok("per-kind voice matrix: pre/transfer/alight toggles are independent and unknown kind is closed",
+        VoiceGuide.allows(VoiceGuide.KIND_PRE, true, false, false)
+            && !VoiceGuide.allows(VoiceGuide.KIND_PRE, false, true, true)
+            && VoiceGuide.allows(VoiceGuide.KIND_TRANSFER, false, true, false)
+            && !VoiceGuide.allows(VoiceGuide.KIND_TRANSFER, true, false, true)
+            && VoiceGuide.allows(VoiceGuide.KIND_ALIGHT, false, false, true)
+            && !VoiceGuide.allows(VoiceGuide.KIND_ALIGHT, true, true, false)
+            && !VoiceGuide.allows(99, true, true, true));
+    eq("short pre speech: destination + timing only", "곧 하차합니다. 노포. 시간 기준 약 1정거장 전.",
+        VoiceGuide.preText("1호선 · 서면 → 노포", "시간 기준 약 1정거장 전", true));
+    eq("short alight speech: destination only", "하차할 역입니다. 노포.",
+        VoiceGuide.alightText("1호선 · 서면 → 노포", true));
+    eq("short transfer speech", "환승역입니다. 연산.", VoiceGuide.transferText("연산", true));
+    eq("short preview sample matches the brief rule", "곧 하차합니다. 노포. 시간 기준 약 1정거장 전.",
+        VoiceGuide.previewText(true));
+    eq("full preview sample unchanged", "곧 하차합니다. 1호선, 서면에서 노포. 시간 기준 약 1정거장 전.",
+        VoiceGuide.previewText());
+    ok("destination handles arrow, middle dot and plain names; brief stays within 80 code points",
+        "노포".equals(VoiceGuide.destination("1호선 · 서면 → 노포"))
+            && "노포".equals(VoiceGuide.destination("서면 →노포")) && "노포".equals(VoiceGuide.destination("1호선 · 노포"))
+            && "하차 지점".equals(VoiceGuide.destination("  "))
+            && VoiceGuide.alightText("1호선 · " + repeat("🚇", 80) + " → " + repeat("나", 100), true)
+                .codePointCount(0, VoiceGuide.alightText("1호선 · " + repeat("🚇", 80) + " → " + repeat("나", 100), true).length()) <= 80);
+    ok("AlightRunner passes brief text + kind to VoiceAnnouncer; VoiceAnnouncer checks per-kind toggle and applies speech rate",
+        runner.contains("VoiceGuide.preText(safeLabel, whenText, briefVoice(ctx)), VoiceGuide.KIND_PRE);")
+            && runner.contains("VoiceGuide.alightText(safeLabel, briefVoice(ctx)), VoiceGuide.KIND_ALIGHT);")
+            && runner.contains("VoiceGuide.transferText(station, briefVoice(ctx)), VoiceGuide.KIND_TRANSFER);")
+            && runner.contains("static boolean briefVoice(Context c) {")
+            && announcer.contains("static void announce(Context context, String text, int kind) {")
+            && announcer.contains("VoiceGuide.allows(kind, preOn, transferOn, alightOn)")
+            && announcer.contains("AlightSettings.KEY_VOICE_PRE") && announcer.contains("AlightSettings.KEY_VOICE_TRANSFER")
+            && announcer.contains("AlightSettings.KEY_VOICE_ALIGHT")
+            && announcer.contains("VoiceGuide.speechRate(AlightRunner.prefText(context, AlightSettings.KEY_VOICE_SPEED))")
+            && announcer.contains("t.setSpeechRate(Math.max(0.5f, Math.min(2.0f, rate)));")
+            && announcer.contains("if (!kindOn) return;"));
+    ok("MainActivity exposes speed chips (0.8×·1.0×·1.3×), 짧게 읽기 toggle, per-kind toggles and preview follows the brief setting",
+        main.contains("for (String opt : VoiceGuide.SPEED_OPTIONS) {")
+            && main.contains("Views.langChoiceCell(speedRow, VoiceGuide.speedLabel(opt), opt.equals(speed)")
+            && main.contains("Views.toggleRow(card, \"짧게 읽기\",")
+            && main.contains("setBoolSetting(AlightSettings.KEY_VOICE_BRIEF, isChecked);")
+            && main.contains("Views.toggleRow(card, \"미리 알림에서 읽기\",")
+            && main.contains("Views.toggleRow(card, \"환승역 알림에서 읽기\",")
+            && main.contains("Views.toggleRow(card, \"하차 알림에서 읽기\",")
+            && main.contains("Views.caption(card, \"미리 듣기 문구: \" + VoiceGuide.previewText(voiceBrief));")
+            && main.contains("VoiceAnnouncer.preview(this, VoiceGuide.previewText(voiceBrief));"));
+
+    System.out.println("== v0.1.21 feature 4: unified numeric input — picker (tap) · −/+ 1-step · direct numeric typing with explicit errors");
+    NumericInput.Result nOk = NumericInput.validate("15", 1, 30, "분");
+    ok("NumericInput.validate accepts in-range ASCII digits with surrounding ASCII spaces",
+        nOk.ok() && nOk.value == 15 && nOk.message.isEmpty()
+            && NumericInput.validate(" 1 ", 1, 30, "분").ok() && NumericInput.validate("000029", 1, 30, "분").value == 29);
+    ok("out-of-range / empty / non-digit values are rejected with an explicit message (never silently clamped)",
+        NumericInput.validate("0", 1, 30, "분").state == NumericInput.OUT_OF_RANGE
+            && NumericInput.validate("31", 1, 30, "분").state == NumericInput.OUT_OF_RANGE
+            && NumericInput.validate("", 1, 30, "분").state == NumericInput.EMPTY
+            && NumericInput.validate("   ", 1, 30, "분").state == NumericInput.EMPTY
+            && NumericInput.validate("abc", 1, 30, "분").state == NumericInput.NOT_NUMBER
+            && NumericInput.validate("+5", 1, 30, "분").state == NumericInput.NOT_NUMBER
+            && NumericInput.validate("3.5", 1, 30, "분").state == NumericInput.NOT_NUMBER
+            && NumericInput.validate("3분", 1, 30, "분").state == NumericInput.NOT_NUMBER
+            && NumericInput.validate("\uFF13", 1, 30, "분").state == NumericInput.NOT_NUMBER
+            && NumericInput.validate("\u0663", 1, 30, "분").state == NumericInput.NOT_NUMBER
+            && NumericInput.validate("99999999999999999", 1, 30, "분").state == NumericInput.OUT_OF_RANGE
+            && NumericInput.validate(null, 1, 30, "분").state == NumericInput.EMPTY);
+    ok("error messages name the allowed range like the steering requires (13월 · 32일 · 24시 · 60분 · 31분)",
+        "잘못된 값입니다 (허용 범위: 1~30분)".equals(NumericInput.validate("31", 1, 30, "분").message)
+            && "잘못된 값입니다 (허용 범위: 1~12월)".equals(NumericInput.validate("13", 1, 12, "월").message)
+            && "잘못된 값입니다 (허용 범위: 1~31일)".equals(NumericInput.validate("32", 1, 31, "일").message)
+            && "잘못된 값입니다 (허용 범위: 0~23시)".equals(NumericInput.validate("24", 0, 23, "시").message)
+            && "잘못된 값입니다 (허용 범위: 0~59분)".equals(NumericInput.validate("60", 0, 59, "분").message)
+            && "잘못된 값입니다 (허용 범위: 1024~65535)".equals(NumericInput.validate("80", 1024, 65535, "").message)
+            && "잘못된 값입니다 (허용 범위: 1~600분)".equals(NumericInput.validate("700", 1, 600, "분").message)
+            && "잘못된 값입니다 (허용 범위: 1~2정거장 전)".equals(NumericInput.validate("3", 1, 2, "정거장 전").message));
+    ok("step moves by exactly 1 and stops at both ends; valueText is the plain number",
+        NumericInput.step(15, 1, 1, 30) == 16 && NumericInput.step(15, -1, 1, 30) == 14
+            && NumericInput.step(30, 1, 1, 30) == 30 && NumericInput.step(1, -1, 1, 30) == 1
+            && NumericInput.step(65535, 1, 1024, 65535) == 65535 && NumericInput.step(1024, -1, 1024, 65535) == 1024
+            && "15".equals(NumericInput.valueText(15)));
+    ok("Views.numberBox provides [−] [editable numeric field] [+] [선택 picker] and an inline always-on error line",
+        views.contains("static NumberBox numberBox(")
+            && views.contains("minus = stepButton(c, \"−\", this.label + \" 1 줄이기\", () -> stepBy(-1));")
+            && views.contains("plus = stepButton(c, \"+\", this.label + \" 1 늘리기\", () -> stepBy(1));")
+            && views.contains("pickBtn = stepButton(c, \"선택\", this.label + \" 선택 피커 열기\", this::togglePicker);")
+            && views.contains("edit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);")
+            && views.contains("edit.setSelectAllOnFocus(true);")
+            && views.contains("picker = new NumberPicker(c);")
+            && views.contains("pickerApply = stepButton(c, \"적용\", this.label + \" 피커 값 적용\", this::applyPicker);")
+            && views.contains("error.setVisibility(View.GONE);")
+            && views.contains("error.setTextColor(color(c, R.color.op_danger));")
+            && views.contains("edit.addTextChangedListener("));
+    String mainEditBlock = views.substring(views.indexOf("edit = new EditText(c);"), views.indexOf("row.addView(edit, ep);"));
+    ok("main numeric field is never focus-blocked; only the Android NumberPicker internal EditText (silent clamp) is",
+        views.contains("picker.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);")
+            && !mainEditBlock.contains("setDescendantFocusability")
+            && views.contains("edit.addTextChangedListener(")
+            && views.contains("NumericInput.validate(edit.getText().toString(), min, max, unit)") 
+            && views.contains("error.setText(r.message);")
+            && views.contains("NumericInput.Result validate() {"));
+    ok("every numeric field in MainActivity uses Views.numberBox with its real range (pre stops 1~2 · minutes 1~30 · bus 1~600 · port 1024~65535)",
+        count(main, "Views.numberBox(") == 5 && !main.contains("InputType.TYPE_CLASS_NUMBER")
+            && main.contains("Views.numberBox(this, \"미리 알림 정거장 수\", \"정거장 전\", 1, 2,")
+            && main.contains("Views.numberBox(this, \"N분 전 미리 알림\", \"분\", 1, 30,")
+            && main.contains("Views.numberBox(this, \"미리 알림 분\", \"분\", 1, 30, minutes > 0 ? minutes : 2)")
+            && main.contains("Views.numberBox(this, \"예상 소요 시간 (분)\", \"분\", 1, 600, existing == null ? 20 : existing.estMinutes)")
+            && main.contains("Views.numberBox(this, \"서버 포트\", \"\", AlightSettings.MIN_PORT, AlightSettings.MAX_PORT,"));
+    ok("every apply button validates first and refuses to save invalid typed text (inline error + toast, no silent clamp)",
+        main.contains("NumericInput.Result res = minutesBox.validate();") 
+            && main.contains("if (parsed == null || !res.ok()) {")
+            && main.contains("NumericInput.Result res = stopsBox.validate();")
+            && main.contains("if (!res.ok()) {\n        toast(res.message);\n        return;\n      }")
+            && main.contains("NumericInput.Result mres = minutesBox.validate();")
+            && main.contains("error.setText(msg);\n        error.setVisibility(View.VISIBLE);\n        toast(msg);\n        return;")
+            && main.contains("if (p == null || !res.ok()) {")
+            && main.contains("toast(res.message.isEmpty() ? \"잘못된 값입니다 (허용 범위: 1~30분)\" : res.message);"));
+  }
+
+  private static void v0121Audit() {
+    String updater = read("src/dev/warage/nextstop/AppUpdater.java");
+    String updateCenter = read("src/dev/warage/nextstop/UpdateCenter.java");
+    String diag = read("src/dev/warage/nextstop/DiagnosticLog.java");
+    String glass = read("src/dev/warage/nextstop/LiquidGlassDrawable.java");
+    String tabBar = read("src/dev/warage/nextstop/LiquidGlassTabBar.java");
+    String views = read("src/dev/warage/nextstop/Views.java");
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+
+    System.out.println("== v0.1.21 audit 1 (cross-patch PadCTS v1.2.8): update metadata + redirect host validation + release-body clean");
+    ok("isAllowedCheckUrl allows only https api.github.com / github.com (no user-info, odd port, backslash, whitespace or FORMAT)",
+        AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/NextStop/releases/latest")
+            && AppUpdater.isAllowedCheckUrl("https://github.com/WaraGe/NextStop/releases/tag/v0.1.21")
+            && !AppUpdater.isAllowedCheckUrl("http://api.github.com/x")
+            && !AppUpdater.isAllowedCheckUrl("https://evil.example/x")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com.evil.example/x")
+            && !AppUpdater.isAllowedCheckUrl("https://user@github.com/x")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com:8443/x")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com\\@evil.example/x")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com/a b")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com/a\u200Eb")
+            && !AppUpdater.isAllowedCheckUrl("javascript:alert(1)")
+            && !AppUpdater.isAllowedCheckUrl("") && !AppUpdater.isAllowedCheckUrl(null));
+    ok("isAllowedTagLocation allows root-relative or https GitHub /releases/tag only",
+        AppUpdater.isAllowedTagLocation("/WaraGe/NextStop/releases/tag/v0.1.21")
+            && AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/NextStop/releases/tag/v0.1.21")
+            && !AppUpdater.isAllowedTagLocation("https://evil.example/WaraGe/NextStop/releases/tag/v0.1.21")
+            && !AppUpdater.isAllowedTagLocation("http://github.com/WaraGe/NextStop/releases/tag/v0.1.21")
+            && !AppUpdater.isAllowedTagLocation("https://github.com\\@evil.example/releases/tag/v0.1.21")
+            && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/NextStop/issues")
+            && !AppUpdater.isAllowedTagLocation(" /releases/tag/v0.1.21")
+            && !AppUpdater.isAllowedTagLocation(null));
+    ok("API fetch follows redirects manually (max 5 hops, no auto-follow) and blocks off-host hops",
+        updater.contains("conn.setInstanceFollowRedirects(false);")
+            && !updater.contains("setInstanceFollowRedirects(true)")
+            && updater.contains("return CheckResult.error(\"blocked redirect\");")
+            && updater.contains("return CheckResult.error(\"too many redirects\");")
+            && updater.contains("location != null && isAllowedTagLocation(location)"));
+    AppUpdater.ReleaseInfo badHtml = AppUpdater.parseReleaseJson(
+        "{\"tag_name\":\"v0.1.21\",\"html_url\":\"https://evil.example/x\",\"assets\":[]}");
+    AppUpdater.ReleaseInfo okHtml = AppUpdater.parseReleaseJson(
+        "{\"tag_name\":\"v0.1.21\",\"html_url\":\"https://github.com/WaraGe/NextStop/releases/tag/v0.1.21\",\"assets\":[]}");
+    AppUpdater.ReleaseInfo backHtml = AppUpdater.parseReleaseJson(
+        "{\"tag_name\":\"v0.1.21\",\"html_url\":\"https://user@github.com/x\",\"assets\":[]}");
+    AppUpdater.ReleaseInfo formatHtml = AppUpdater.parseReleaseJson(
+        "{\"tag_name\":\"v0.1.21\",\"html_url\":\"https://github.com/\\u200Ex\",\"assets\":[]}");
+    ok("parseReleaseJson keeps a valid GitHub html_url and drops any other host/user-info/invisible URL",
+        badHtml != null && "".equals(badHtml.htmlUrl)
+            && okHtml != null && "https://github.com/WaraGe/NextStop/releases/tag/v0.1.21".equals(okHtml.htmlUrl)
+            && backHtml != null && "".equals(backHtml.htmlUrl)
+            && formatHtml != null && "".equals(formatHtml.htmlUrl));
+    ok("UpdateCenter.latestUrl re-validates the stored html_url on read",
+        updateCenter.contains("return AppUpdater.isAllowedCheckUrl(url) ? url : \"\";"));
+    ok("DiagnosticLog.clean strips ANSI escapes (fixed point), C0/C1 controls, FORMAT chars and unpaired surrogates, folds spaces",
+        "빨강".equals(DiagnosticLog.clean("\u001b[31m빨강\u001b[0m"))
+            && "빨강".equals(DiagnosticLog.clean("\u001b\u001b[31m빨강"))
+            && "a b".equals(DiagnosticLog.clean("a\u001b[0m \u200E\tb"))
+            && "ab".equals(DiagnosticLog.clean("a\u0000\u0007\u007f\u009b\u202Eb"))
+            && "제목 끝".equals(DiagnosticLog.clean("제목 " + (char) 0xD83D + " 끝"))
+            && "🚇 문".equals(DiagnosticLog.clean("🚇\u00A0문"))
+            && "".equals(DiagnosticLog.clean(null)) && "".equals(DiagnosticLog.clean(" \t\n "))
+            && DiagnosticLog.clean("\u001b]0;title\u0007ok").equals("ok"));
+    ok("summarizeBody cleans each release-note line with DiagnosticLog.clean and keeps surrogate-safe cut",
+        "제목\n빨강 텍스트".equals(AppUpdater.summarizeBody("# 제목\n\u001b[31m빨강\u001b[0m \u200E텍스트", 200))
+            && AppUpdater.summarizeBody("제목 " + (char) 0xD83D + " 끝", 200).equals("제목 끝")
+            && updater.contains("String line = DiagnosticLog.clean(raw);")
+            && wellFormedUtf16(AppUpdater.summarizeBody(repeat("🚇", 30), 20))
+            && AppUpdater.summarizeBody(repeat("🚇", 30), 20).length() == 19);
+    ok("no Diagnostics.tail in NextStop; the closest helpers keep their documented boundaries (cap empty / history floor 1 / summarizeBody 0=unlimited)",
+        !diag.contains("tail(") && !diag.contains("int max")
+            && RideBook.sanitizeHistoryText("abc", 0).equals("a")
+            && RideBook.sanitizeHistoryText("abc", -5).equals("a")
+            && AppUpdater.summarizeBody("본문", 0).equals("본문")
+            && AppUpdater.summarizeBody("본문", -1).equals("본문"));
+
+    System.out.println("== v0.1.21 audit 2: crystal glass alpha scaling · landscape top bar · large-font wraps");
+    ok("UiSpec.scaleAlpha rounds and clamps (255 restores, 0 clears, 32×128 → 16, 80×128 → 40)",
+        UiSpec.scaleAlpha(32, 255) == 32 && UiSpec.scaleAlpha(32, 0) == 0
+            && UiSpec.scaleAlpha(32, 128) == 16 && UiSpec.scaleAlpha(80, 128) == 40
+            && UiSpec.scaleAlpha(300, 300) == 255 && UiSpec.scaleAlpha(-5, 128) == 0);
+    int setAlphaStart = glass.indexOf("public void setAlpha(int value)");
+    int setAlphaEnd = glass.indexOf("public int getAlpha()", setAlphaStart);
+    String setAlphaBody = setAlphaStart >= 0 && setAlphaEnd > setAlphaStart ? glass.substring(setAlphaStart, setAlphaEnd) : "";
+    ok("LiquidGlassDrawable.setAlpha multiplies each layer via UiSpec.scaleAlpha and never resets fill/pill alpha to opaque",
+        glass.contains("int na = UiSpec.scaleAlpha(Color.alpha(argb), alpha);")
+            && glass.indexOf("private int scaled(int argb)") < glass.indexOf("public void setAlpha(int value)")
+            && !setAlphaBody.contains(".setAlpha(") && !setAlphaBody.contains("fillPaint.setAlpha")
+            && !tabBar.contains("setAlpha("));
+    ok("landscape/wide: 960dp-capped top bar aligns with the centred page (NarrowLayout.contentLeftDp + Views.clamped + wrap)",
+        NarrowLayout.READABLE_WIDTH_DP == 960
+            && NarrowLayout.contentLeftDp(1280) == 184f && NarrowLayout.contentLeftDp(960) == 24f
+            && NarrowLayout.contentLeftDp(800) == 24f && NarrowLayout.contentLeftDp(600) == 24f
+            && NarrowLayout.contentLeftDp(360) == 16f && NarrowLayout.pageSideDp(600) == UiSpec.PAGE_SIDE_WIDE
+            && views.contains("static LinearLayout clamped(Context c) {")
+            && views.contains("LinearLayout l = clamped(c);")
+            && main.contains("FrameLayout wrap = new FrameLayout(this);\n    LinearLayout bar = Views.clamped(this);")
+            && main.contains("wrap.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));"));
+    ok("large fonts 1.3×–2.0×: check rows, language cells, icon cells, disclosure titles and top-bar subtitle wrap instead of clipping",
+        views.contains("name.setMaxLines(bigFont ? 3 : 2);")
+            && views.contains("name.setSingleLine(!bigFont);")
+            && views.contains("name.setMaxLines(c.getResources().getConfiguration().fontScale > 1.3f ? 3 : 2);")
+            && views.contains("label.setMaxLines(3);")
+            && main.contains("sub.setSingleLine(false);\n    sub.setMaxLines(2);"));
+    ok("no date/time input exists in NextStop (numbers only), so no DatePicker/TimePicker variant was left un-unified",
+        !main.contains("DatePicker") && !main.contains("TimePicker"));
+  }
+
+  private static void v0121Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.21.md");
+    final String checkCount = "4404 체크";
+    final String checkNum = "4404";
+
+    System.out.println("== v0.1.21 release hygiene: versionCode 31 / 0.1.21 / same 8 permissions / no new receiver / crystal UI kept");
+    ok("manifest is versionCode 31 · versionName 0.1.21 (and no stale 30)",
+        manifest.contains("android:versionCode=\"31\"") && manifest.contains("android:versionName=\"0.1.21\"")
+            && !manifest.contains("android:versionCode=\"30\""));
+    eq("AppUpdater.VERSION is 0.1.21", "0.1.21", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.21", "NextStop/0.1.21", AppUpdater.USER_AGENT);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("no receiver was added; service stays exported=false",
+        !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.21 as newer than 0.1.20 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.20", "0.1.21") && AppUpdater.isNewer("0.1.20", "v0.1.21")
+            && !AppUpdater.isNewer("0.1.21", "0.1.21") && AppUpdater.compareVersions("0.1.21", "0.1.20") > 0);
+    ok("apkFileName(0.1.21) is NextStop-0.1.21.apk", "NextStop-0.1.21.apk".equals(AppUpdater.apkFileName("0.1.21")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.21 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES §36 / BENCHMARK §32 + v0.1.22 candidates");
+    ok("CHANGELOG has a v0.1.21 section before v0.1.20",
+        changelog.indexOf("## v0.1.21 —") >= 0 && changelog.indexOf("## v0.1.21 —") < changelog.indexOf("## v0.1.20 —"));
+    ok("CHANGELOG v0.1.21 names versionCode 31, the modules, the numeric-input rule and the check count",
+        changelog.contains("versionCode 31") && changelog.contains("AlertFollowUp") && changelog.contains("NumericInput")
+            && changelog.contains("Views.numberBox") && changelog.contains("ACTION_TRIP_AGAIN") && changelog.contains("ACTION_ALERT_ACK")
+            && changelog.contains("isAllowedCheckUrl") && changelog.contains("DiagnosticLog.clean") && changelog.contains("contentLeftDp")
+            && changelog.contains("잘못된 값입니다") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.21.md names versionCode 31, modules, 5 skills, 8 permissions, APK name/sha/bytes; no MiB/GiB",
+        rel.contains("versionCode 31") && rel.contains("v0.1.21") && rel.contains("AlertFollowUp") && rel.contains("NumericInput")
+            && rel.contains("Views.numberBox") && rel.contains("ACTION_TRIP_AGAIN") && rel.contains("ACTION_ALERT_ACK")
+            && rel.contains("isAllowedCheckUrl") && rel.contains("DiagnosticLog.clean") && rel.contains("8개")
+            && rel.contains("NextStop-0.1.21.apk") && rel.contains("reference-skills/README.md")
+            && rel.contains("ponytail") && rel.contains("security-audit-skill") && rel.contains("impeccable")
+            && rel.contains("taste-skill") && rel.contains("ECC") && rel.contains("실기기 미검증")
+            && !rel.contains("MiB") && !rel.contains("GiB"));
+    ok("release notes list 2–3 v0.1.22 candidates",
+        rel.contains("v0.1.22") && rel.contains("후보"));
+    ok("all 6 concise READMEs link v0.1.21 release notes in the archive (ko 7 H2 · translations 3 H2)",
+        allReadmesLink("0.1.21") && readmeH2ShapeOk());
+    ok("all 6 concise READMEs keep the v0.1.20 release-notes link in the archive", allReadmesLink("0.1.20"));
+    ok("all 6 READMEs mention v0.1.21 and the new check count", allReadmesContain("0.1.21") && allReadmesContain(checkNum));
+    ok("docs/SOURCES.md §36 and docs/BENCHMARK.md §32 record v0.1.21",
+        read("docs/SOURCES.md").contains("## 36. v0.1.21") && read("docs/BENCHMARK.md").contains("## 32. v0.1.21")
+            && read("docs/SOURCES.md").contains("AlertFollowUp") && read("docs/BENCHMARK.md").contains("NumericInput"));
+    ok("no MiB/GiB unit anywhere in CHANGELOG v0.1.21 section, release notes or the 6 READMEs",
+        !changelog.substring(0, changelog.indexOf("## v0.1.20 —")).contains("MiB")
+            && !changelog.substring(0, changelog.indexOf("## v0.1.20 —")).contains("GiB")
+            && !rel.contains("MiB") && !rel.contains("GiB")
+            && !read("README.md").contains("MiB") && !read("README.en.md").contains("MiB"));
+    ok("release notes carry the v0.1.21 item tokens (versionCode 31, NextStopService, AlightRunner, AlertFollowUp, NumericInput, Views.numberBox)",
+        releaseNoteHas("0.1.21", "versionCode 31", "NextStopService", "AlightRunner", "AlertFollowUp", "NumericInput", "Views.numberBox"));
   }
 
   private static boolean readmeV0120InEachLanguage() {

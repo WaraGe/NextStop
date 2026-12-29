@@ -15,7 +15,9 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -27,6 +29,9 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.CompoundButton;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.NumberPicker;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -64,7 +69,7 @@ final class Views {
     t.setTextSize(TypedValue.COMPLEX_UNIT_PX, UiScale.cappedPx(sp, dm.density, fontScale, maxScale));
   }
 
-  private static final int READABLE_WIDTH = 960;
+  private static final int READABLE_WIDTH = NarrowLayout.READABLE_WIDTH_DP;
 
   /** Floating Liquid Glass capsule navigation bar (v0.1.19: UiSpec — 64 dp, 16 dp margins). */
   static final int NAV_BAR_HEIGHT_DP = UiSpec.BAR_HEIGHT;
@@ -115,9 +120,19 @@ final class Views {
 
   // ---- Layout ----
 
+  /**
+   * v0.1.21 landscape/wide audit (cross-patch PadCTS v1.2.8): host container whose width is capped
+   * at {@link #READABLE_WIDTH} dp (960) so the top bar lines up with the centred page on wide /
+   * landscape tablets (before, the page was clamped and centred while the top bar sat at the far
+   * left edge of the screen).
+   */
+  static LinearLayout clamped(Context c) {
+    return new Clamped(c, dp(c, READABLE_WIDTH));
+  }
+
   /** A page body whose width is capped for readable line lengths on large screens. */
   static LinearLayout page(Context c) {
-    LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
+    LinearLayout l = clamped(c);
     l.setOrientation(LinearLayout.VERTICAL);
     int side = wide(c) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
     // v0.1.19: reserve the floating crystal capsule bar height (120 dp = 5 × 24 dp) and use the
@@ -628,12 +643,14 @@ final class Views {
     name.setTextColor(color(c, R.color.op_text));
     name.setEllipsize(TextUtils.TruncateAt.END);
     if (checking) name.setAlpha(0.6f);
+    // v0.1.21 large-font audit: at 1.3×–2.0× the label needs a third line instead of being cut.
+    final boolean bigFont = c.getResources().getConfiguration().fontScale > 1.3f;
     TextView statePill = pill(c, on, value);
     if (stacked) {
       LinearLayout words = new LinearLayout(c);
       words.setOrientation(LinearLayout.VERTICAL);
       name.setSingleLine(false);
-      name.setMaxLines(2);
+      name.setMaxLines(bigFont ? 3 : 2);
       words.addView(name, new LinearLayout.LayoutParams(-1, -2));
       LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
       pp.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
@@ -651,7 +668,10 @@ final class Views {
         row.addView(refreshCue(c));
       }
     } else {
-      name.setSingleLine(true);
+      // v0.1.21 large-font audit: on a wide window a 2.0× label beside the pill wraps to 3 lines
+      // instead of being ellipsized on one line.
+      name.setSingleLine(!bigFont);
+      if (bigFont) name.setMaxLines(3);
       LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
       np.setMargins(0, 0, dp(c, UiSpec.GROUP_GAP), 0);
       row.addView(name, np);
@@ -747,7 +767,7 @@ final class Views {
     // "ไทเทเนียม" (96 dp). The label may wrap to two lines in that window; on full width it stays
     // on one line. Ellipsize is the last-resort guard against a hard cut.
     name.setSingleLine(false);
-    name.setMaxLines(2);
+    name.setMaxLines(c.getResources().getConfiguration().fontScale > 1.3f ? 3 : 2);
     name.setEllipsize(TextUtils.TruncateAt.END);
     name.setGravity(Gravity.CENTER);
     name.setTextColor(color(c, selected ? R.color.op_primary : R.color.op_text_secondary));
@@ -815,16 +835,21 @@ final class Views {
     name.setTextColor(color(c, selected ? R.color.op_primary : R.color.op_text));
     cell.addView(name, new LinearLayout.LayoutParams(-2, -2));
     LinearLayout.LayoutParams lp;
+    final boolean bigFont = c.getResources().getConfiguration().fontScale > 1.3f;
     if (row.getOrientation() == LinearLayout.HORIZONTAL) {
-      name.setSingleLine(true);
+      // v0.1.21 large-font audit: in a horizontal cell a 2.0× "English"/"0.8×" label was
+      // ellipsized on one line; wrap to two lines when the system font is large.
+      name.setSingleLine(!bigFont);
+      if (bigFont) name.setMaxLines(2);
       lp = new LinearLayout.LayoutParams(0, -2, 1f);
       lp.setMargins(dp(c, 0), dp(c, 0), dp(c, 0), dp(c, 0));
     } else {
       // v1.1.8: a full-width cell (Auto in a narrow Views.actions row, Theme's Auto row). Thai
       // "อัตโนมัติ (ภาษาของอุปกรณ์)" is 294 dp at 15 sp and does not fit the ~254 dp left at 360 dp
-      // beside the check badge, so the single-line label was ellipsized. Let it wrap to 2 lines.
+      // beside the check badge, so the single-line label was ellipsized. Let it wrap to 2 lines
+      // (3 lines at 1.3×+ font).
       name.setSingleLine(false);
-      name.setMaxLines(2);
+      name.setMaxLines(bigFont ? 3 : 2);
       lp = new LinearLayout.LayoutParams(-1, -2);
       lp.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
     }
@@ -1076,6 +1101,10 @@ final class Views {
     label.setTextSize(BODY);
     label.setTypeface(medium());
     label.setTextColor(color(c, R.color.op_primary));
+    // v0.1.21 large-font audit: section/disclosure titles may take three lines at 1.3×–2.0×.
+    label.setSingleLine(false);
+    label.setMaxLines(3);
+    label.setEllipsize(TextUtils.TruncateAt.END);
     row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
     ImageView chevron = icon(c, R.drawable.op_ic_expand_more, color(c, R.color.op_primary), 24);
     row.addView(chevron);
@@ -1123,6 +1152,234 @@ final class Views {
         widthSpec = MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY);
       }
       super.onMeasure(widthSpec, heightSpec);
+    }
+  }
+
+  /**
+   * v0.1.21 — 통일된 숫자 입력칸: [−] [숫자 칸(탭하면 숫자 키패드로 직접 편집)] [+] [선택(휠 피커)].
+   *
+   * <ul>
+   *   <li><b>눌러서 선택</b>: [선택]을 누르면 {@link NumberPicker} 휠 피커 패널이 열리고, 스크롤해 고른
+   *       값을 [적용]으로 넣는다. Android NumberPicker의 내부 EditText는 범위 밖 입력을 조용히 클램프하므로
+   *       {@code FOCUS_BLOCK_DESCENDANTS}로 포커스를 막아 두고(그 내부 칸으로는 입력 자체가 불가),
+   *       키보드 입력은 항상 바깥의 검증된 {@link EditText}에서만 받는다.</li>
+   *   <li><b>한 칸씩 위/아래</b>: [−]/[+]가 1단위로 움직이고 범위 끝에서는 멈춘다.</li>
+   *   <li><b>직접 입력</b>: 숫자 칸은 {@code TYPE_CLASS_NUMBER} 키보드로 직접 편집할 수 있고
+   *       {@code FOCUS_BLOCK_DESCENDANTS}로 막지 않는다. 범위 밖 값은 즉시 인라인 오류
+   *       {@code 잘못된 값입니다 (허용 범위: …)}를 띄우고, {@link #validate()}가 실패를 돌려주며
+   *       호출부가 적용(저장)을 거절한다.</li>
+   * </ul>
+   */
+  static NumberBox numberBox(
+      Context c, String label, String unit, int min, int max, int value) {
+    return new NumberBox(c, label, unit, min, max, value);
+  }
+
+  static final class NumberBox {
+    final LinearLayout root;
+    final LinearLayout row;
+    final Button minus;
+    final Button plus;
+    final Button pickBtn;
+    final EditText edit;
+    final TextView error;
+    final LinearLayout pickerPanel;
+    final NumberPicker picker;
+    final Button pickerApply;
+    final Button pickerCancel;
+    final int min;
+    final int max;
+    final String unit;
+    final String label;
+    int lastValid;
+    boolean valid = true;
+
+    NumberBox(Context c, String label, String unit, int min, int max, int value) {
+      this.label = label == null ? "" : label;
+      this.unit = unit == null ? "" : unit;
+      this.min = min;
+      this.max = max;
+      this.lastValid = Math.max(min, Math.min(max, value));
+      root = new LinearLayout(c);
+      root.setOrientation(LinearLayout.VERTICAL);
+      row = new LinearLayout(c);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+
+      minus = stepButton(c, "−", this.label + " 1 줄이기", () -> stepBy(-1));
+      row.addView(minus, new LinearLayout.LayoutParams(dp(c, 48), dp(c, UiSpec.TOUCH_MIN)));
+
+      edit = new EditText(c);
+      edit.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+      edit.setImeOptions(EditorInfo.IME_ACTION_DONE);
+      edit.setSingleLine(true);
+      cappedText(edit, c, UiScale.BODY_SP, UiScale.BUTTON_MAX_FONT_SCALE);
+      edit.setTypeface(medium());
+      edit.setGravity(Gravity.CENTER);
+      edit.setTextColor(color(c, R.color.op_text));
+      edit.setHintTextColor(color(c, R.color.op_text_muted));
+      edit.setBackground(rounded(c, color(c, R.color.op_choice_fill), UiSpec.INNER_RADIUS));
+      edit.setPadding(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));
+      edit.setMinHeight(dp(c, UiSpec.TOUCH_MIN));
+      edit.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+      edit.setSelectAllOnFocus(true);
+      edit.setContentDescription(this.label);
+      edit.setText(NumericInput.valueText(lastValid));
+      edit.setSelection(edit.getText().length());
+      LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0, -2, 1f);
+      ep.setMargins(dp(c, UiSpec.GROUP_GAP), 0, dp(c, UiSpec.GROUP_GAP), 0);
+      row.addView(edit, ep);
+
+      plus = stepButton(c, "+", this.label + " 1 늘리기", () -> stepBy(1));
+      row.addView(plus, new LinearLayout.LayoutParams(dp(c, 48), dp(c, UiSpec.TOUCH_MIN)));
+
+      pickBtn = stepButton(c, "선택", this.label + " 선택 피커 열기", this::togglePicker);
+      LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, dp(c, UiSpec.TOUCH_MIN));
+      pp.setMargins(dp(c, UiSpec.GROUP_GAP), 0, 0, 0);
+      row.addView(pickBtn, pp);
+      root.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+      error = new TextView(c);
+      error.setTextSize(CAPTION);
+      error.setTextColor(color(c, R.color.op_danger));
+      error.setVisibility(View.GONE);
+      error.setPadding(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
+      error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE);
+      root.addView(error, new LinearLayout.LayoutParams(-1, -2));
+
+      pickerPanel = new LinearLayout(c);
+      pickerPanel.setOrientation(LinearLayout.VERTICAL);
+      pickerPanel.setVisibility(View.GONE);
+      picker = new NumberPicker(c);
+      picker.setMinValue(min);
+      picker.setMaxValue(max);
+      picker.setValue(lastValid);
+      picker.setWrapSelectorWheel(false);
+      // NumberPicker 내부 EditText는 범위 밖 입력을 조용히 클램프한다 — 그 칸으로는 입력하지 않게 막고
+      // (직접 입력은 위의 검증된 EditText가 담당), 휠 스크롤은 항상 유효한 값만 고른다.
+      picker.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+      picker.setContentDescription(this.label + " 선택 휠");
+      pickerPanel.addView(picker, new LinearLayout.LayoutParams(-1, dp(c, 140)));
+      LinearLayout pickRow = new LinearLayout(c);
+      pickRow.setOrientation(LinearLayout.HORIZONTAL);
+      pickerApply = stepButton(c, "적용", this.label + " 피커 값 적용", this::applyPicker);
+      pickerCancel = stepButton(c, "닫기", this.label + " 피커 닫기", this::togglePicker);
+      LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, dp(c, UiSpec.TOUCH_MIN), 1f);
+      ap.setMargins(0, dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), 0);
+      pickRow.addView(pickerApply, ap);
+      LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(c, UiSpec.TOUCH_MIN), 1f);
+      cp.setMargins(0, dp(c, UiSpec.GROUP_GAP), 0, 0);
+      pickRow.addView(pickerCancel, cp);
+      pickerPanel.addView(pickRow, new LinearLayout.LayoutParams(-1, -2));
+      root.addView(pickerPanel, new LinearLayout.LayoutParams(-1, -2));
+
+      edit.addTextChangedListener(
+          new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+              checkText();
+            }
+          });
+    }
+
+    private Button stepButton(Context c, String text, String desc, Runnable action) {
+      Button b = new Button(c);
+      b.setText(text);
+      b.setAllCaps(false);
+      cappedText(b, c, UiScale.BUTTON_SP, UiScale.BUTTON_MAX_FONT_SCALE);
+      b.setTypeface(medium());
+      int fill = color(c, R.color.op_primary_container);
+      int fg = color(c, R.color.op_on_primary_container);
+      b.setTextColor(fg);
+      b.setStateListAnimator(null);
+      b.setBackgroundTintList(null);
+      b.setBackground(
+          new RippleDrawable(
+              ColorStateList.valueOf((fg & 0x00ffffff) | 0x33000000),
+              rounded(c, fill, UiSpec.BUTTON_RADIUS),
+              null));
+      b.setMinHeight(dp(c, UiSpec.TOUCH_MIN));
+      b.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+      b.setMinWidth(dp(c, 48));
+      b.setMinimumWidth(dp(c, 48));
+      b.setPadding(dp(c, UiSpec.GROUP_GAP), 0, dp(c, UiSpec.GROUP_GAP), 0);
+      b.setContentDescription(desc);
+      b.setOnClickListener(v -> action.run());
+      return b;
+    }
+
+    LinearLayout view() {
+      return root;
+    }
+
+    EditText edit() {
+      return edit;
+    }
+
+    /** 마지막으로 유효했던 값. 적용 전에는 반드시 {@link #validate()}를 먼저 부른다. */
+    int value() {
+      return lastValid;
+    }
+
+    boolean isValid() {
+      return valid;
+    }
+
+    private void checkText() {
+      NumericInput.Result r = NumericInput.validate(edit.getText().toString(), min, max, unit);
+      valid = r.ok();
+      if (valid) {
+        lastValid = r.value;
+        error.setVisibility(View.GONE);
+        if (picker != null) {
+          try {
+            picker.setValue(lastValid);
+          } catch (RuntimeException ignored) {
+          }
+        }
+      } else {
+        error.setText(r.message);
+        error.setVisibility(View.VISIBLE);
+      }
+    }
+
+    /** 지금 입력값을 검증해 인라인 오류를 갱신하고 결과를 돌려준다(적용 버튼이 확인한다). */
+    NumericInput.Result validate() {
+      checkText();
+      return NumericInput.validate(edit.getText().toString(), min, max, unit);
+    }
+
+    /** −/+ 1단위 스텝: 지금 값이 유효하지 않으면 마지막 유효값에서 움직인다. */
+    private void stepBy(int delta) {
+      NumericInput.Result r = NumericInput.validate(edit.getText().toString(), min, max, unit);
+      int base = r.ok() ? r.value : lastValid;
+      int next = NumericInput.step(base, delta, min, max);
+      edit.setText(NumericInput.valueText(next));
+      edit.setSelection(edit.getText().length());
+    }
+
+    private void togglePicker() {
+      boolean open = pickerPanel.getVisibility() != View.VISIBLE;
+      if (open) {
+        NumericInput.Result r = NumericInput.validate(edit.getText().toString(), min, max, unit);
+        int base = r.ok() ? r.value : lastValid;
+        picker.setValue(Math.max(min, Math.min(max, base)));
+      }
+      pickerPanel.setVisibility(open ? View.VISIBLE : View.GONE);
+    }
+
+    private void applyPicker() {
+      int picked = picker.getValue();
+      if (picked < min || picked > max) return; // 휠이 항상 유효 범위만 고르지만 방어
+      edit.setText(NumericInput.valueText(picked));
+      edit.setSelection(edit.getText().length());
+      pickerPanel.setVisibility(View.GONE);
     }
   }
 

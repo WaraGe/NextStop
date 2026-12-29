@@ -163,6 +163,104 @@ public final class DiagnosticLog {
         || Character.isWhitespace(c) || Character.isSpaceChar(c);
   }
 
+  // ---------------------------------------------------------------- clean (v0.1.21)
+
+  /** v0.1.21: 화면·진단에 보여 주면 안 되는 문자인지 — C0/DEL 제어, C1 제어, 모든 FORMAT 문자. */
+  public static boolean isUnsafe(char c) {
+    if (c < 0x20 || c == 0x7f) return true;
+    if (c >= 0x80 && c <= 0x9f) return true;
+    return Character.getType(c) == Character.FORMAT;
+  }
+
+  /**
+   * v0.1.21 (PadCTS v1.2.8 교차 감사): 릴리스 노트 같은 원격 텍스트를 화면에 보여 주기 전에
+   * 정리한다 — ANSI/VT 이스케이프(중첩 포함 고정점 루프), C0/C1 제어 · 모든 FORMAT 문자(양방향
+   * 제어·폭 0 문자·소프트 하이픈·BOM)를 지우고, 탭·줄바꿈·유니코드 공백은 공백 하나로 접으며,
+   * 짝 없는 서로게이트는 버린다. 결과에는 앞뒤 공백이 없고 연속 공백이 없다. null은 "".
+   */
+  public static String clean(String raw) {
+    if (raw == null) return "";
+    String s = raw;
+    // 고정점 제거: ESC ESC [ 3 1 m 처럼 중첩된 이스케이프가 일부만 지워져 남지 않게 한다.
+    String prev;
+    int guard = 0;
+    do {
+      prev = s;
+      s = stripEscapes(s);
+      if (++guard > 8) break;
+    } while (!s.equals(prev));
+    StringBuilder out = new StringBuilder(s.length());
+    boolean pendingSpace = false;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c == '\n' || c == '\r' || c == '\t' || c == ' ' || c == 0x00A0 || c == 0x3000
+          || c == 0x2028 || c == 0x2029 || Character.isWhitespace(c) || Character.isSpaceChar(c)) {
+        if (out.length() > 0) pendingSpace = true;
+        continue;
+      }
+      if (isUnsafe(c)) continue;
+      if (Character.isSurrogate(c)) {
+        if (Character.isHighSurrogate(c) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+          if (pendingSpace) {
+            out.append(' ');
+            pendingSpace = false;
+          }
+          out.append(c).append(s.charAt(++i));
+        }
+        continue;
+      }
+      if (pendingSpace) {
+        out.append(' ');
+        pendingSpace = false;
+      }
+      out.append(c);
+    }
+    return out.toString();
+  }
+
+  /** ESC로 시작하는 CSI · OSC · 두 글자 이스케이프를 한 번에 제거한다. */
+  private static String stripEscapes(String s) {
+    int n = s.length();
+    if (s.indexOf('\u001b') < 0) return s;
+    StringBuilder b = new StringBuilder(n);
+    for (int i = 0; i < n; i++) {
+      char c = s.charAt(i);
+      if (c != '\u001b') {
+        b.append(c);
+        continue;
+      }
+      if (i + 1 >= n) break;
+      char next = s.charAt(i + 1);
+      if (next == '[') {
+        int j = i + 2;
+        while (j < n && s.charAt(j) >= 0x20 && s.charAt(j) <= 0x3F) j++;
+        if (j < n && s.charAt(j) >= 0x40 && s.charAt(j) <= 0x7E) j++;
+        i = j - 1;
+      } else if (next == ']') {
+        int j = i + 2;
+        int limit = Math.min(n, i + 256);
+        while (j < limit) {
+          char cj = s.charAt(j);
+          if (cj == '\u0007') {
+            j++;
+            break;
+          }
+          if (cj == '\u001b' && j + 1 < n && s.charAt(j + 1) == '\\') {
+            j += 2;
+            break;
+          }
+          j++;
+        }
+        i = j - 1;
+      } else if (next == '\u001b') {
+        continue;
+      } else {
+        i++;
+      }
+    }
+    return b.toString();
+  }
+
   // ---------------------------------------------------------------- sanitizer
 
   private static final Pattern URL =

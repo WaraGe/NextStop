@@ -111,6 +111,8 @@ public final class MainActivity extends Activity {
 
   // 설정 탭 상태
   private EditText portEdit;
+  /** v0.1.21: 포트 숫자 입력칸(−/+ 스텝 · 직접 입력 · 휠 피커). */
+  private Views.NumberBox portBox;
   private EditText triggerLabelEdit;
   private EditText preMinutesEdit;
   private String triggerLabel = "하차 지점";
@@ -365,6 +367,8 @@ public final class MainActivity extends Activity {
     boolean returning = needsResumeRender;
     needsResumeRender = false;
     registerEvents();
+    // v0.1.21: 앱을 열어 하차 알림을 확인했으면 예약된 '한 번 더 진동'을 폅기한다.
+    AlightRunner.cancelFollowUp(this);
     if (UpdateCenter.waitingInstallPermission(this)
         && UpdateCenter.canInstall(this)
         && !UpdateCenter.pendingApk(this).isEmpty()) {
@@ -1220,6 +1224,7 @@ public final class MainActivity extends Activity {
     portEdit = null;
     triggerLabelEdit = null;
     preMinutesEdit = null;
+    portBox = null;
     apiKeyEdit = null;
     urlRowBox = null;
     urlRowRefs.clear();
@@ -1272,7 +1277,10 @@ public final class MainActivity extends Activity {
   }
 
   private View topBar() {
-    LinearLayout bar = new LinearLayout(this);
+    // v0.1.21 landscape/wide audit (PadCTS v1.2.8 교차): 페이지가 960dp 상한으로 가운데 정렬되므로
+    // 상단 바도 같은 960dp 상한 컨테이너로 감싸 왼쪽 시작선을 페이지와 일치시킨다.
+    FrameLayout wrap = new FrameLayout(this);
+    LinearLayout bar = Views.clamped(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
     // v0.1.19: 한 시작선 — 왼쪽 패딩을 페이지 여백(16/24dp)과 맞춘다.
     bar.setPadding(dp(Views.wide(this) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW), dp(UiSpec.GROUP_GAP), dp(UiSpec.GROUP_GAP), dp(UiSpec.GROUP_GAP));
@@ -1294,7 +1302,9 @@ public final class MainActivity extends Activity {
     sub.setText("부산·양산 하차 알림 & 영상 일시정지");
     sub.setTextSize(11);
     sub.setTextColor(ink(R.color.op_text_muted));
-    sub.setSingleLine(true);
+    // v0.1.21 큰 글꼴: 1.3×~2.0×에서 한 줄 잘림 대신 두 줄까지 줄바꿈.
+    sub.setSingleLine(false);
+    sub.setMaxLines(2);
     sub.setEllipsize(TextUtils.TruncateAt.END);
     words.addView(sub);
     bar.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1311,7 +1321,8 @@ public final class MainActivity extends Activity {
     // v0.1.11: 업데이트 확인·내려받기 중에는 테마 전환이 잠긴다(예전에는 왜 안 되는지 표시가 없었다).
     if (updateBusy || updateChecking) themeBtn.setAlpha(0.45f);
     bar.addView(themeBtn);
-    return bar;
+    wrap.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    return wrap;
   }
 
   private static int logoRes(String id) {
@@ -3165,13 +3176,17 @@ public final class MainActivity extends Activity {
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, dp(8), 0, dp(8));
-    final EditText minutesEdit = field("미리 알림 분 (1~30)", String.valueOf(minutes > 0 ? minutes : 2), InputType.TYPE_CLASS_NUMBER);
+    // v0.1.21: 숫자 입력칸 통일 — [−] [직접 입력] [+] [선택(휠 피커)] + 즉시 범위 오류.
+    final Views.NumberBox minutesBox =
+        Views.numberBox(this, "미리 알림 분", "분", 1, 30, minutes > 0 ? minutes : 2);
+    final EditText minutesEdit = minutesBox.edit();
     minutesEdit.setContentDescription("정거장 수 미상 노선의 미리 알림 분");
-    row.addView(minutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
+    row.addView(minutesBox.view(), new LinearLayout.LayoutParams(0, -2, 1f));
     Button save = smallButton("분 저장", true, () -> {
+      NumericInput.Result res = minutesBox.validate();
       Integer parsed = AlightSettings.parsePreMinutes(minutesEdit.getText().toString());
-      if (parsed == null) {
-        toast("미리 알림은 1~30분 사이의 숫자로 입력하세요");
+      if (parsed == null || !res.ok()) {
+        toast(res.message.isEmpty() ? "잘못된 값입니다 (허용 범위: 1~30분)" : res.message);
         return;
       }
       setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
@@ -3251,7 +3266,12 @@ public final class MainActivity extends Activity {
     final EditText boarding = trackDialogField(field("승차 정류장 / 터미널", existing == null ? "" : existing.boardingStop, InputType.TYPE_CLASS_TEXT));
     final EditText target = trackDialogField(field("하차 정류장 / 터미널", existing == null ? "" : existing.targetStop, InputType.TYPE_CLASS_TEXT));
     final EditText stops = trackDialogField(field("경유 정류장 (쉼표로 구분, 선택)", existing == null ? "" : joinStopsComma(existing.keyStops), InputType.TYPE_CLASS_TEXT));
-    final EditText minutes = trackDialogField(field("예상 소요 시간 (분)", existing == null ? "20" : String.valueOf(existing.estMinutes), InputType.TYPE_CLASS_NUMBER));
+    // v0.1.21: 예상 소요 시간도 통일된 숫자 입력칸([−] [직접 입력] [+] [선택]) — 1~600분.
+    final Views.NumberBox minutesBox =
+        Views.numberBox(this, "예상 소요 시간 (분)", "분", 1, 600, existing == null ? 20 : existing.estMinutes);
+    final EditText minutes = minutesBox.edit();
+    trackDialogField(minutes);
+    minutes.setContentDescription("예상 소요 시간 (1~600분)");
     final EditText fare = trackDialogField(field("요금 안내 (선택)", existing == null ? "" : existing.fare, InputType.TYPE_CLASS_TEXT));
     final EditText note = trackDialogField(field("메모 (선택)", existing == null ? "" : existing.note, InputType.TYPE_CLASS_TEXT));
 
@@ -3260,7 +3280,8 @@ public final class MainActivity extends Activity {
     addField(form, "승차 정류장", boarding);
     addField(form, "하차 정류장", target);
     addField(form, "경유 정류장", stops);
-    addField(form, "예상 소요 시간 (분)", minutes);
+    form.addView(trackDialogText(label("예상 소요 시간 (분)"), R.color.op_text_secondary), formLp(10));
+    form.addView(minutesBox.view(), new LinearLayout.LayoutParams(-1, -2));
     addField(form, "요금", fare);
     addField(form, "메모", note);
 
@@ -3292,11 +3313,15 @@ public final class MainActivity extends Activity {
       int m = existing == null ? 20 : existing.estMinutes;
       // v0.1.5: 입력칸의 숫자는 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자·앞의 '+' 거절).
       // v0.1.8: 17~18자리 같은 잘못된 입력을 조용히 20분으로 바꿔 저장하지 않고 사유를 보여 준다.
+      // v0.1.21: 범위 밖·비숫자 입력은 인라인 오류 + 토스트로 안내하고 저장을 막는다(조용한 클램프 없음).
+      NumericInput.Result mres = minutesBox.validate();
       Integer raw = RouteCodec.parseAsciiInt(minutes.getText().toString());
-      if (raw != null && raw.intValue() >= 1 && raw.intValue() <= 600) m = raw.intValue();
-      else if (!minutes.getText().toString().trim().isEmpty()) {
-        error.setText("예상 소요 시간은 1~600 사이의 숫자로 입력하세요.");
+      if (mres.ok() && raw != null && raw.intValue() >= 1 && raw.intValue() <= 600) m = raw.intValue();
+      else {
+        String msg = mres.message.isEmpty() ? "잘못된 값입니다 (허용 범위: 1~600분)" : mres.message;
+        error.setText(msg);
         error.setVisibility(View.VISIBLE);
+        toast(msg);
         return;
       }
       List<String> stopList = splitStops(stops.getText().toString());
@@ -3776,14 +3801,17 @@ public final class MainActivity extends Activity {
     LinearLayout portRow = new LinearLayout(this);
     portRow.setOrientation(LinearLayout.HORIZONTAL);
     portRow.setGravity(Gravity.CENTER_VERTICAL);
-    portEdit = field("8765", String.valueOf(NextStopService.portOf(this)), InputType.TYPE_CLASS_NUMBER);
-    portRow.addView(portEdit, new LinearLayout.LayoutParams(0, -2, 1f));
+    // v0.1.21: 포트 입력칸도 통일된 숫자 입력칸([−] [직접 입력] [+] [선택]) — 1024~65535.
+    portBox = Views.numberBox(this, "서버 포트", "", AlightSettings.MIN_PORT, AlightSettings.MAX_PORT,
+        NextStopService.portOf(this));
+    portEdit = portBox.edit();
+    portRow.addView(portBox.view(), new LinearLayout.LayoutParams(0, -2, 1f));
     Button savePort = smallButton("포트 저장", true, () -> onSavePort());
     LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
     sp.setMargins(dp(8), 0, 0, 0);
     portRow.addView(savePort, sp);
     card.addView(portRow, new LinearLayout.LayoutParams(-1, -2));
-    Views.caption(card, "기본 8765 · 범위 1024~65535. 서버가 켜져 있으면 바뀐 포트로 다시 시작합니다.");
+    Views.caption(card, "기본 8765 · 범위 1024~65535. 서버가 켜져 있으면 바뀌는 포트로 다시 시작합니다.");
   }
 
   private void onServerToggle(boolean enable) {
@@ -3799,9 +3827,14 @@ public final class MainActivity extends Activity {
 
   private void onSavePort() {
     if (portEdit == null) return;
+    // v0.1.21: 범위 밖·비숫자 입력은 인라인 오류 + 토스트로 안내하고 저장을 막는다.
+    NumericInput.Result res =
+        portBox != null
+            ? portBox.validate()
+            : NumericInput.validate(portEdit.getText().toString(), AlightSettings.MIN_PORT, AlightSettings.MAX_PORT, "");
     Integer p = AlightSettings.parsePort(portEdit.getText().toString());
-    if (p == null) {
-      toast("포트는 1024~65535 사이 숫자로 입력하세요");
+    if (p == null || !res.ok()) {
+      toast(res.message.isEmpty() ? "잘못된 값입니다 (허용 범위: 1024~65535)" : res.message);
       return;
     }
     boolean wasOn = NextStopService.isServerOn() || NextStopService.serverWanted(this);
@@ -4194,13 +4227,15 @@ public final class MainActivity extends Activity {
           render();
         });
     // v0.1.20: [미리 듣기] — 켜기 전에도 실제로 읽히는 문장을 원탭으로 확인한다(카카오지하철·네이버지도 벤치마크).
-    Views.caption(card, "미리 듣기 문구: " + VoiceGuide.previewText());
+    // v0.1.21: 짧게 읽기 설정에 맞는 문구를 보여 주고 그 문구를 그대로 읽는다.
+    final boolean voiceBrief = boolSetting(AlightSettings.KEY_VOICE_BRIEF, AlightSettings.DEFAULT_VOICE_BRIEF);
+    Views.caption(card, "미리 듣기 문구: " + VoiceGuide.previewText(voiceBrief));
     LinearLayout voiceBtns = Views.actions(card);
     Button previewVoice = smallButton("미리 듣기", true, () -> {
-      VoiceAnnouncer.preview(this, VoiceGuide.previewText());
+      VoiceAnnouncer.preview(this, VoiceGuide.previewText(voiceBrief));
       toast("미리 듣기 — 기기 TTS로 재생합니다(음성 엔진이 없으면 들리지 않습니다)");
     });
-    previewVoice.setContentDescription("음성 안내 미리 듣기 — " + VoiceGuide.previewText());
+    previewVoice.setContentDescription("음성 안내 미리 듣기 — " + VoiceGuide.previewText(voiceBrief));
     voiceBtns.addView(previewVoice);
     // v0.1.20: 이어폰·블루투스 연결 시에만 말하기 — 오디오 출력 확인(새 권한 없음).
     Views.toggleRow(card, "이어폰·블루투스 연결 시에만 말하기",
@@ -4211,6 +4246,52 @@ public final class MainActivity extends Activity {
           render();
         });
     Views.caption(card, VoiceRoute.outputStatus(new AndroidMediaOutput(this).personalAudioConnected()));
+
+    // v0.1.21: 음성 안내 세부 선택 — 속도(0.8×·1.0×·1.3×) · 짧게 읽기 · 알림 종류별 읽기.
+    Views.divider(card);
+    TextView vh = Views.heading(card, "음성 안내 세부");
+    vh.setPadding(0, 0, 0, dp(8));
+    final String speed =
+        VoiceGuide.normalizeSpeed(
+            stringSetting(AlightSettings.KEY_VOICE_SPEED, AlightSettings.DEFAULT_VOICE_SPEED));
+    Views.caption(card, "현재 속도: " + VoiceGuide.speedLabel(speed) + " · 짧게 읽기: "
+        + (voiceBrief ? "켜짐" : "꺼짐"));
+    LinearLayout speedRow = new LinearLayout(this);
+    speedRow.setOrientation(LinearLayout.HORIZONTAL);
+    speedRow.setPadding(dp(8), dp(8), dp(8), 0);
+    for (String opt : VoiceGuide.SPEED_OPTIONS) {
+      Views.langChoiceCell(speedRow, VoiceGuide.speedLabel(opt), opt.equals(speed), () -> {
+        settings().edit().putString(AlightSettings.KEY_VOICE_SPEED, opt).apply();
+        toast("음성 안내 속도: " + VoiceGuide.speedLabel(opt));
+        render();
+      });
+    }
+    card.addView(speedRow, new LinearLayout.LayoutParams(-1, -2));
+    Views.toggleRow(card, "짧게 읽기",
+        "켜면 구간 이름을 빼고 목적지 역과 시점만 짧게 읽습니다. 예: 안내 문구가 '곧 하차합니다. 노포. 시간 기준 약 1정거장 전.'으로 짧아집니다.",
+        voiceBrief,
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VOICE_BRIEF, isChecked);
+          render();
+        });
+    Views.toggleRow(card, "미리 알림에서 읽기", "미리 알림이 울릴 때 음성으로 읽습니다.",
+        boolSetting(AlightSettings.KEY_VOICE_PRE, AlightSettings.DEFAULT_VOICE_PRE),
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VOICE_PRE, isChecked);
+          render();
+        });
+    Views.toggleRow(card, "환승역 알림에서 읽기", "환승역 알림이 울릴 때 음성으로 읽습니다.",
+        boolSetting(AlightSettings.KEY_VOICE_TRANSFER, AlightSettings.DEFAULT_VOICE_TRANSFER),
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VOICE_TRANSFER, isChecked);
+          render();
+        });
+    Views.toggleRow(card, "하차 알림에서 읽기", "하차 알림이 울릴 때 음성으로 읽습니다.",
+        boolSetting(AlightSettings.KEY_VOICE_ALIGHT, AlightSettings.DEFAULT_VOICE_ALIGHT),
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_VOICE_ALIGHT, isChecked);
+          render();
+        });
     // v0.1.2: 위 세 설정(진동+알림 팝업 · 알림 소리 · 알림 권한)이 합쳐진 현재 알림 방식을 한 줄로 보여 준다.
     Views.caption(card, alertModeLine());
 
@@ -4235,49 +4316,95 @@ public final class MainActivity extends Activity {
     }
     Views.caption(card, "하차 시점 진동만 바뀝니다. 미리 알림 진동(짧게 한 번)은 그대로입니다.");
 
+    // v0.1.21: 미확인 시 한 번 더 진동 (이슈 #1 3차 검수 제안) — 기본 꺼짐 · 10/20/30초 · 1회만.
+    Views.divider(card);
+    TextView fh = Views.heading(card, "미확인 시 한 번 더 진동");
+    fh.setPadding(0, 0, 0, dp(8));
+    final boolean followOn = boolSetting(AlightSettings.KEY_FOLLOW_UP, AlightSettings.DEFAULT_FOLLOW_UP);
+    final boolean vibOnNow = boolSetting(AlightSettings.KEY_VIBRATE_POPUP, AlightSettings.DEFAULT_VIBRATE_POPUP);
+    final int followDelay =
+        AlertFollowUp.parseDelay(
+            stringSetting(AlightSettings.KEY_FOLLOW_UP_DELAY, String.valueOf(AlightSettings.DEFAULT_FOLLOW_UP_DELAY)));
+    Views.caption(card, AlertFollowUp.statusLine(
+        followOn, vibOnNow, AlightRunner.notificationsAllowed(this), followDelay));
+    Views.toggleRow(card, "미확인 시 한 번 더 진동",
+        "하차 알림을 확인하지 않으면 지정한 시간 뒤 한 번만 더 짧게 진동합니다. 영상 정지·소리·음성은 반복하지 않으며 확인·취소·다음 출발·도착 완료 때 예약이 사라집니다.",
+        followOn,
+        (buttonView, isChecked) -> {
+          setBoolSetting(AlightSettings.KEY_FOLLOW_UP, isChecked);
+          render();
+        });
+    LinearLayout delayRow = new LinearLayout(this);
+    delayRow.setOrientation(LinearLayout.HORIZONTAL);
+    delayRow.setPadding(dp(8), dp(8), dp(8), 0);
+    for (int i = 0; i < AlertFollowUp.DELAY_OPTIONS.length; i++) {
+      final int sec = AlertFollowUp.DELAY_OPTIONS[i];
+      Views.langChoiceCell(delayRow, AlertFollowUp.delayLabel(sec), sec == followDelay, () -> {
+        settings().edit().putInt(AlightSettings.KEY_FOLLOW_UP_DELAY, sec).apply();
+        toast("미확인 시 한 번 더 진동: " + sec + "초 뒤");
+        render();
+      });
+    }
+    card.addView(delayRow, new LinearLayout.LayoutParams(-1, -2));
+
     Views.divider(card);
     TextView hl = Views.heading(card, "미리 알림");
     hl.setPadding(0, 0, 0, dp(8));
     Views.caption(card, "현재 설정: " + AlightSettings.preLabel(preMode(), preValue()));
     final int mode = preMode();
     final int value = preValue();
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(dp(8), dp(8), dp(8), 0);
-    card.addView(row, new LinearLayout.LayoutParams(-1, -2));
-    Views.langChoiceCell(row, "1정거장 전", mode == RideCountdown.MODE_STOPS && value == 1, () -> setPreAlert(RideCountdown.MODE_STOPS, 1));
-    Views.langChoiceCell(row, "2정거장 전", mode == RideCountdown.MODE_STOPS && value == 2, () -> setPreAlert(RideCountdown.MODE_STOPS, 2));
-    LinearLayout minRow = new LinearLayout(this);
-    minRow.setOrientation(LinearLayout.VERTICAL);
-    minRow.setPadding(dp(8), 0, dp(8), 0);
-    card.addView(minRow, new LinearLayout.LayoutParams(-1, -2));
-    Views.langChoiceCell(minRow, "N분 전" + (mode == RideCountdown.MODE_MINUTES ? " (현재 " + value + "분)" : ""),
-        mode == RideCountdown.MODE_MINUTES,
-        () -> setPreAlert(RideCountdown.MODE_MINUTES, Math.max(1, intSetting(AlightSettings.KEY_PRE_VALUE, 3))));
-    if (mode == RideCountdown.MODE_MINUTES) {
-      LinearLayout minEditRow = new LinearLayout(this);
-      minEditRow.setOrientation(LinearLayout.HORIZONTAL);
-      minEditRow.setGravity(Gravity.CENTER_VERTICAL);
-      preMinutesEdit = field("몇 분 전 (1~30)", String.valueOf(value), InputType.TYPE_CLASS_NUMBER);
-      minEditRow.addView(preMinutesEdit, new LinearLayout.LayoutParams(0, -2, 1f));
-      Button saveMin = smallButton("분 저장", true, () -> {
-        // v0.1.5: 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자는 거절하고 저장하지 않는다).
-        // v0.1.8: 17~18자리 같은 잘못된 입력은 조용히 넘기지 않고 안내한다.
-        // v0.1.9: 0·31 이상·빈 칸도 조용히 1분/30분/이전 값으로 바꾸지 않고 같은 범위 안내로 거절한다.
-        Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());
-        if (parsed == null) {
-          toast("미리 알림은 1~30분 사이의 숫자로 입력하세요");
-          return;
-        }
-        setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
-      });
-      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-      bp.setMargins(dp(8), 0, 0, 0);
-      minEditRow.addView(saveMin, bp);
-      LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
-      mlp.setMargins(dp(8), dp(8), dp(8), 0);
-      card.addView(minEditRow, mlp);
-    }
+    // v0.1.21: 모든 숫자 입력·선택 칸 통일 — [−] [숫자 직접 입력] [+] [선택(휠 피커)] + 범위 밖 즉시 오류.
+    // ① 정거장 전 수(1~2). 예전의 1·2정거장 전 칩을 1단위 스텝·직접 입력·휠 피커가 있는 칸으로 바꿨다.
+    final Views.NumberBox stopsBox =
+        Views.numberBox(this, "미리 알림 정거장 수", "정거장 전", 1, 2,
+            mode == RideCountdown.MODE_STOPS ? value : 1);
+    stopsBox.edit().setContentDescription("미리 알림 정거장 수 (1~2정거장 전)");
+    LinearLayout stopsRow = new LinearLayout(this);
+    stopsRow.setOrientation(LinearLayout.HORIZONTAL);
+    stopsRow.setGravity(Gravity.CENTER_VERTICAL);
+    stopsRow.setPadding(dp(8), dp(8), dp(8), 0);
+    card.addView(stopsRow, new LinearLayout.LayoutParams(-1, -2));
+    stopsRow.addView(stopsBox.view(), new LinearLayout.LayoutParams(0, -2, 1f));
+    Button saveStops = smallButton("정거장 저장", true, () -> {
+      NumericInput.Result res = stopsBox.validate();
+      if (!res.ok()) {
+        toast(res.message);
+        return;
+      }
+      setPreAlert(RideCountdown.MODE_STOPS, res.value);
+    });
+    LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-2, -2);
+    stp.setMargins(dp(8), 0, 0, 0);
+    stopsRow.addView(saveStops, stp);
+
+    // ② N분 전(1~30분).
+    final Views.NumberBox minutesBox =
+        Views.numberBox(this, "N분 전 미리 알림", "분", 1, 30,
+            mode == RideCountdown.MODE_MINUTES ? value : 3);
+    preMinutesEdit = minutesBox.edit();
+    preMinutesEdit.setContentDescription("N분 전 미리 알림 (1~30분)");
+    LinearLayout minEditRow = new LinearLayout(this);
+    minEditRow.setOrientation(LinearLayout.HORIZONTAL);
+    minEditRow.setGravity(Gravity.CENTER_VERTICAL);
+    minEditRow.setPadding(dp(8), dp(8), dp(8), 0);
+    card.addView(minEditRow, new LinearLayout.LayoutParams(-1, -2));
+    minEditRow.addView(minutesBox.view(), new LinearLayout.LayoutParams(0, -2, 1f));
+    Button saveMin = smallButton("분 저장", true, () -> {
+      // v0.1.5: 0~9 ASCII 숫자만 받는다(전각·아랍어 숫자는 거절하고 저장하지 않는다).
+      // v0.1.8: 17~18자리 같은 잘못된 입력은 조용히 넘기지 않고 안내한다.
+      // v0.1.9: 0·31 이상·빈 칸도 조용히 1분/30분/이전 값으로 바꾸지 않고 같은 범위 안내로 거절한다.
+      // v0.1.21: 인라인 오류 + 토스트로 "잘못된 값입니다 (허용 범위: 1~30분)"를 보여 주고 저장하지 않는다.
+      NumericInput.Result res = minutesBox.validate();
+      Integer parsed = AlightSettings.parsePreMinutes(preMinutesEdit.getText().toString());
+      if (parsed == null || !res.ok()) {
+        toast(res.message.isEmpty() ? "잘못된 값입니다 (허용 범위: 1~30분)" : res.message);
+        return;
+      }
+      setPreAlert(RideCountdown.MODE_MINUTES, parsed.intValue());
+    });
+    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+    bp.setMargins(dp(8), 0, 0, 0);
+    minEditRow.addView(saveMin, bp);
     Views.caption(card, "정거장 전 미리 알림은 실시간 위치가 아니라 남은 시간 비례로 계산한 '시간 기준 약 N정거장 전'에 울립니다. 구간 정거장 수를 모르는 노선(버스 등)은 분 단위 미리 알림으로 바뀝니다.");
   }
 

@@ -33,27 +33,123 @@ public final class VoiceGuide {
   /** 음성 문구 최대 글자 수(코드 포인트). */
   public static final int MAX_SPEECH_CHARS = 80;
 
+  /** v0.1.21: 알림 종류별 음성 설정 — 미리 알림 · 환승역 · 하차. */
+  public static final int KIND_PRE = 0;
+  public static final int KIND_TRANSFER = 1;
+  public static final int KIND_ALIGHT = 2;
+
+  /** v0.1.21: 음성 안내 속도 선택지(배속)와 기본값. */
+  public static final String[] SPEED_OPTIONS = {"0.8", "1.0", "1.3"};
+  public static final String DEFAULT_SPEED = "1.0";
+
+  /** 알림 종류별 음성 토글 — 그 종류에서 읽을지. 모르는 종류는 읽지 않는다(닫힘). */
+  public static boolean allows(int kind, boolean preOn, boolean transferOn, boolean alightOn) {
+    switch (kind) {
+      case KIND_PRE:
+        return preOn;
+      case KIND_TRANSFER:
+        return transferOn;
+      case KIND_ALIGHT:
+        return alightOn;
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * v0.1.21: 저장된 속도 값을 0.8 · 1.0 · 1.3 중 하나로 정규화한다.
+   * "1.30"·"0.80" 같은 같은 값 표기는 받아들이고, 모르는 값·비숫자는 기본 1.0으로 돌린다.
+   */
+  public static String normalizeSpeed(Object raw) {
+    if (raw == null) return DEFAULT_SPEED;
+    String s = String.valueOf(raw).trim();
+    if (s.isEmpty() || s.length() > 8) return DEFAULT_SPEED;
+    try {
+      double d = Double.parseDouble(s);
+      if (Double.isNaN(d) || Double.isInfinite(d)) return DEFAULT_SPEED;
+      for (String opt : SPEED_OPTIONS) {
+        if (Math.abs(d - Double.parseDouble(opt)) < 0.001) return opt;
+      }
+    } catch (NumberFormatException ignored) {
+    }
+    return DEFAULT_SPEED;
+  }
+
+  /** 저장된 속도 값 → TTS speechRate(float). 0.8 · 1.0 · 1.3에만 대응한다. */
+  public static float speechRate(Object raw) {
+    return Float.parseFloat(normalizeSpeed(raw));
+  }
+
+  /** 속도 칩 라벨: "0.8×" · "1.0×" · "1.3×". */
+  public static String speedLabel(Object raw) {
+    return normalizeSpeed(raw) + "×";
+  }
+
   /**
    * 미리 알림 음성 문구: {@code 곧 하차합니다. <구간>. <미리 알림 문구>.}
    * 미리 알림 문구가 비었거나 "없음"이면 덧붙이지 않는다.
    */
   public static String preText(String label, String whenText) {
-    String l = spokenLabel(label);
+    return preText(label, whenText, false);
+  }
+
+  /**
+   * v0.1.21: 짧게 읽기({@code brief})면 구간 이름을 빼고 목적지 역과 시점만 읽는다.
+   * 예: {@code 곧 하차합니다. 노포. 시간 기준 약 1정거장 전.}
+   */
+  public static String preText(String label, String whenText, boolean brief) {
     String w = clean(whenText);
+    if (brief) {
+      String d = destination(label);
+      String head = PRE_PREFIX + d + ".";
+      if (w.isEmpty() || "없음".equals(w)) return capSpeech(head);
+      return capSpeech(head + " " + w + ".");
+    }
+    String l = spokenLabel(label);
     if (w.isEmpty() || "없음".equals(w)) return capSpeech(PRE_PREFIX + l + ".");
     return capSpeech(PRE_PREFIX + l + ". " + w + ".");
   }
 
   /** 하차 시점 음성 문구: {@code 하차할 역입니다. <구간>.} */
   public static String alightText(String label) {
+    return alightText(label, false);
+  }
+
+  /** v0.1.21: 짧게 읽기 — {@code 하차할 역입니다. <목적지>.} */
+  public static String alightText(String label, boolean brief) {
+    if (brief) return capSpeech(ALIGHT_PREFIX + destination(label) + ".");
     return capSpeech(ALIGHT_PREFIX + spokenLabel(label) + ".");
   }
 
   /** 환승역 알림 음성 문구: {@code 곧 환승역입니다. <역>.} */
   public static String transferText(String station) {
+    return transferText(station, false);
+  }
+
+  /** v0.1.21: 짧게 읽기 — {@code 환승역입니다. <역>.} */
+  public static String transferText(String station, boolean brief) {
     String s = clean(station);
     if (s.isEmpty()) s = "환승역";
-    return capSpeech(TRANSFER_PREFIX + s + ".");
+    return capSpeech((brief ? "환승역입니다. " : TRANSFER_PREFIX) + s + ".");
+  }
+
+  /**
+   * v0.1.21: 짧게 읽기용 목적지 이름 — 구간 이름 {@code 1호선 · 서면 → 노포}에서 화살표 뒤
+   * 목적지를 꺼낸다. 화살표가 없으면 마지막 가운데점 뒤 조각, 그것도 없으면 읽기 정리한 이름.
+   */
+  public static String destination(String label) {
+    String s = clean(label);
+    int arrow = s.lastIndexOf('→');
+    if (arrow >= 0) {
+      String d = s.substring(arrow + 1).trim();
+      if (!d.isEmpty()) return d;
+    }
+    int dot = s.lastIndexOf('·');
+    if (dot >= 0) {
+      String d = s.substring(dot + 1).trim();
+      if (!d.isEmpty()) return d;
+    }
+    return spokenLabel(label);
   }
 
   /**
@@ -61,7 +157,13 @@ public final class VoiceGuide {
    * {@code 곧 하차합니다. 1호선, 서면에서 노포. 시간 기준 약 1정거장 전.}
    */
   public static String previewText() {
-    return preText("1호선 · 서면 → 노포", StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10));
+    return previewText(false);
+  }
+
+  /** v0.1.21: 짧게 읽기 설정에 맞는 미리 듣기 문구. */
+  public static String previewText(boolean brief) {
+    return preText(
+        "1호선 · 서면 → 노포", StopEstimate.preAlertLabel(RideCountdown.MODE_STOPS, 1, 10), brief);
   }
 
   /**

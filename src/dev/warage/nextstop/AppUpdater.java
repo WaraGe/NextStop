@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.20";
+  public static final String VERSION = "0.1.21";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /** Connect/read timeout for the release check. */
@@ -584,7 +584,11 @@ public final class AppUpdater {
     if (!isVersionToken(version)) return null;
     String name = str(map.get("name"));
     String body = str(map.get("body"));
+    // v0.1.21 audit: html_url comes from remote JSON and is stored for display/opening, so it must
+    // be a safe https GitHub URL (no other host/scheme, user-info, unusual port, backslash or
+    // invisible character). Anything else becomes "".
     String htmlUrl = str(map.get("html_url"));
+    if (!isAllowedCheckUrl(htmlUrl)) htmlUrl = "";
     boolean prerelease = bool(map.get("prerelease"));
     boolean draft = bool(map.get("draft"));
     List<Asset> assets = new ArrayList<>();
@@ -1281,7 +1285,10 @@ public final class AppUpdater {
     StringBuilder sb = new StringBuilder();
     String[] lines = body.replace("\r\n", "\n").replace('\r', '\n').split("\n");
     for (String raw : lines) {
-      String line = raw.trim();
+      // v0.1.21 audit (cross-patch PadCTS v1.2.8): release notes are remote text shown in the update
+      // dialog. Clean every line with the same DiagnosticLog rule as diagnostic output (ANSI/VT
+      // escapes, C0/C1 controls, bidi/zero-width FORMAT characters, Unicode whitespace) first.
+      String line = DiagnosticLog.clean(raw);
       if (line.isEmpty()) continue;
       // v0.1.12: 릴리스 노트의 표 구분선(|:--|--:|)과 가로줄(---)은 팝업 본문에 그대로 보이지 않게 건너뛴다.
       if (isMarkdownRule(line)) continue;
@@ -1373,30 +1380,48 @@ public final class AppUpdater {
 
   private static CheckResult fetchLatestApi(String apiUrl) {
     HttpURLConnection conn = null;
+    // v0.1.21 audit: follow redirects manually (at most 5 hops) and require every hop to stay on
+    // https api.github.com / github.com — HttpURLConnection's built-in follower would silently
+    // chase a tampered Location to any server or scheme.
+    String target = apiUrl;
     try {
-      URL url = new URL(apiUrl);
-      conn = (HttpURLConnection) url.openConnection();
-      conn.setConnectTimeout(TIMEOUT_MS);
-      conn.setReadTimeout(TIMEOUT_MS);
-      conn.setRequestMethod("GET");
-      conn.setRequestProperty("User-Agent", USER_AGENT);
-      conn.setRequestProperty("Accept", "application/vnd.github+json");
-      conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-      conn.setRequestProperty("Cache-Control", "no-cache");
-      conn.setUseCaches(false);
-      conn.setInstanceFollowRedirects(true);
-      int code = conn.getResponseCode();
-      if (code != HttpURLConnection.HTTP_OK) {
-        return CheckResult.error("HTTP " + code);
+      for (int hop = 0; hop < 5; hop++) {
+        URL url = new URL(target);
+        conn = (HttpURLConnection) url.openConnection();
+        conn.setConnectTimeout(TIMEOUT_MS);
+        conn.setReadTimeout(TIMEOUT_MS);
+        conn.setRequestMethod("GET");
+        conn.setRequestProperty("User-Agent", USER_AGENT);
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+        conn.setRequestProperty("Cache-Control", "no-cache");
+        conn.setUseCaches(false);
+        conn.setInstanceFollowRedirects(false);
+        int code = conn.getResponseCode();
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+          String loc = conn.getHeaderField("Location");
+          if (loc == null) loc = conn.getHeaderField("location");
+          conn.disconnect();
+          conn = null;
+          if (loc == null || loc.isEmpty()) return CheckResult.error("HTTP " + code);
+          URL next = new URL(url, loc);
+          if (!isAllowedCheckUrl(next.toString())) return CheckResult.error("blocked redirect");
+          target = next.toString();
+          continue;
+        }
+        if (code != HttpURLConnection.HTTP_OK) {
+          return CheckResult.error("HTTP " + code);
+        }
+        String body = readText(conn.getInputStream());
+        ReleaseInfo info = parseReleaseJson(body);
+        if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
+        if (info.draft) return CheckResult.error("draft release");
+        // v0.0.6: /releases/latest는 사전 릴리스(pre-release)를 돌려주지 않는 게 정상이다. 응답이
+        // prerelease=true면 받아들이지 않고 웹 태그 폴백으로 넘긴다.
+        if (info.prerelease) return CheckResult.error("prerelease release");
+        return CheckResult.ok(info);
       }
-      String body = readText(conn.getInputStream());
-      ReleaseInfo info = parseReleaseJson(body);
-      if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
-      if (info.draft) return CheckResult.error("draft release");
-      // v0.0.6: /releases/latest는 사전 릴리스(pre-release)를 돌려주지 않는 게 정상이다. 응답이
-      // prerelease=true면 받아들이지 않고 웹 태그 폴백으로 넘긴다.
-      if (info.prerelease) return CheckResult.error("prerelease release");
-      return CheckResult.ok(info);
+      return CheckResult.error("too many redirects");
     } catch (Exception e) {
       String msg = e.getMessage();
       return CheckResult.error(msg == null ? e.getClass().getSimpleName() : msg);
@@ -1423,7 +1448,12 @@ public final class AppUpdater {
       int code = c.getResponseCode();
       String location = c.getHeaderField("Location");
       if (location == null) location = c.getHeaderField("location");
-      String tag = tagFromReleaseLocation(location);
+      // v0.1.21 audit: a redirect to another host/scheme (or a backslash/control trick) is not a
+      // GitHub release-tag location. Only root-relative or https GitHub /releases/tag/ URLs pass.
+      String tag =
+          location != null && isAllowedTagLocation(location)
+              ? tagFromReleaseLocation(location)
+              : null;
       if (tag != null && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
         return tag;
       }
@@ -1444,6 +1474,55 @@ public final class AppUpdater {
 
   /** v0.0.7: HTML 릴리스 페이지에서 태그를 찾을 때 읽는 최대 바이트 수. */
   public static final int HTML_SCAN_MAX_BYTES = 2 * 1024 * 1024;
+
+  /**
+   * v0.1.21 audit (cross-patch PadCTS v1.2.8): release metadata and API redirects may only use
+   * https on GitHub's two API/web hosts (api.github.com, github.com) — no user-info, unusual port,
+   * other host/scheme, whitespace, control/format character, or backslash. Browsers treat a
+   * backslash as a slash, so "https://github.com\\@evil" could parse as another host; reject it.
+   */
+  public static boolean isAllowedCheckUrl(String url) {
+    if (url == null || url.isEmpty()) return false;
+    for (int i = 0; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c <= 0x20 || c == 0x7f || c == '\\' || Character.isWhitespace(c)
+          || Character.isSpaceChar(c) || Character.getType(c) == Character.FORMAT) {
+        return false;
+      }
+    }
+    try {
+      URL u = new URL(url);
+      if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+      if (u.getUserInfo() != null) return false;
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = u.getHost();
+      if (host == null || host.isEmpty()) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      return host.equals("api.github.com") || host.equals("github.com");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.1.21 audit: a /releases/latest redirect Location must be root-relative or an https GitHub
+   * release-tag URL. Rejects other hosts, http, backslashes and invisible/whitespace characters.
+   */
+  static boolean isAllowedTagLocation(String location) {
+    if (location == null) return false;
+    String l = location;
+    if (l.isEmpty()) return false;
+    for (int i = 0; i < l.length(); i++) {
+      char c = l.charAt(i);
+      if (c <= 0x20 || c == 0x7f || c == '\\' || Character.isWhitespace(c)
+          || Character.isSpaceChar(c) || Character.getType(c) == Character.FORMAT) {
+        return false;
+      }
+    }
+    if (l.startsWith("/")) return l.indexOf("/releases/tag/") >= 0;
+    return isAllowedCheckUrl(l) && l.indexOf("/releases/tag/") >= 0;
+  }
   /**
    * v0.1.4: {@link InputStream#read(byte[])}가 데이터 없이 0을 연달아 돌려주는 깨진 스트림에서 멈추는 횟수.
    * 64번 연속 0까지는 참고, 65번째 연속 0에서 읽기를 그만둔다(무한 루프 차단).

@@ -41,6 +41,21 @@ public final class NarrowLayout {
   /** Full-width tablet layout threshold, the same 600 dp used by {@code Views.wide()}. */
   public static final int WIDE_MIN_DP = 600;
 
+  /** v0.1.21: 최대 읽기 폭(dp) — {@code Views.page}의 960dp 상한과 같은 값. */
+  public static final int READABLE_WIDTH_DP = 960;
+
+  /**
+   * v0.1.21 landscape/wide audit: left x (dp) where page content (and now the top bar) begins on a
+   * centred, width-capped page. On a 1280 dp landscape tablet the page is capped at 960 dp and
+   * centred (160 dp each side) + 24 dp side padding = 184 dp; at 800 dp it is 24 dp; at 360 dp
+   * (narrow padding 16 dp) it is 16 dp. Mirrors {@code Views.clamped} + {@code Views.page}.
+   */
+  public static float contentLeftDp(int screenWidthDp) {
+    float pageWidth = Math.min(READABLE_WIDTH_DP, screenWidthDp);
+    float side = screenWidthDp >= WIDE_MIN_DP ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
+    return (screenWidthDp - pageWidth) / 2f + side;
+  }
+
   /** Narrow (multi-window) range checked by the tests: 360 dp … 480 dp. */
   public static final int NARROW_MIN_DP = 360;
   public static final int NARROW_MAX_DP = 480;
@@ -72,9 +87,9 @@ public final class NarrowLayout {
    */
   public static final int STACK_PILL_BELOW_DP = WIDE_MIN_DP;
 
-  /** Horizontal padding of the page body for the given screen width (Views.page: 16 / 28 dp). */
+  /** Horizontal padding of the page body for the given screen width (Views.page: 16 / 24 dp). */
   public static int pageSideDp(int screenWidthDp) {
-    return screenWidthDp >= WIDE_MIN_DP ? 28 : 16;
+    return screenWidthDp >= WIDE_MIN_DP ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
   }
 
   /** Width of a card's inner content area (page side padding + card 20 dp padding on both sides, v1.2). */

@@ -189,7 +189,10 @@ final class UpdateCenter {
   }
 
   static String latestUrl(Context c) {
-    return safe(c).getString(KEY_LATEST_URL, "");
+    String url = safe(c).getString(KEY_LATEST_URL, "");
+    // v0.1.21 audit: older builds stored html_url without validation; re-check on read so only an
+    // https GitHub release page URL is ever returned.
+    return AppUpdater.isAllowedCheckUrl(url) ? url : "";
   }
 
   /**

@@ -1,5 +1,40 @@
 # NextStop — Changelog
 
+## v0.1.21 — 2026-12-29
+
+`versionCode 31` · `versionName 0.1.21` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (31번째 릴리스: 알림 종류별 액션 확장([+5분 연장]·[도착 완료]·[일시정지/재개], 하차 알림 [확인]·[다시 타기]) · 미확인 시 한 번 더 진동(기본 꺼짐·10/20/30초·1회) · 음성 안내 세부(속도 0.8×/1.0×/1.3×·짧게 읽기·알림 종류별 토글) · 모든 숫자 입력칸 통일(`Views.numberBox`: −/+ 1단위 스텝 · 숫자 직접 입력 · 휠 피커 · "잘못된 값입니다 (허용 범위: …)" 즉시 오류, 조용한 클램프 없음) · 교차 감사(AppUpdater 리다이렉트·html_url 검증·릴리스 본문 정제 · 크리스탈 유리 alpha 배율 · 가로모드 상단 바 정렬 · 큰 글꼴 줄바꿈))
+
+### 필수 구현 1 — 알림 종류별 액션 확장 · [다시 타기] · [확인] (`NextStopService` · `AlightRunner`, 새 권한 0)
+1. **미리 알림·환승역 알림에도 탑승 액션 3개**: 상시 알림에만 있던 `[+5분 연장]`·`[도착 완료]`·`[일시정지/재개]`를 미리 알림(`NOTI_PRE_ID`)·환승역 알림(`NOTI_TRANSFER_ID`)에도 붙였습니다. 같은 `NextStopService.tripActionFor`(명시적 앱 전용 서비스 Intent + `PendingIntent.getForegroundService` + `FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE`, requestCode 61~64 공유)를 쓰고, 진행 중인 탑승이 없으면(`tripActive()` false) 붙이지 않습니다.
+2. **하차 알림 [확인] · [다시 타기]**: 하차 알림에 `[확인]`(requestCode 65 → 새 `ACTION_ALERT_ACK`, 한 번 더 진동 예약을 폐기하고 알림창을 비움)과, 마지막 탑승이 저장돼 있을 때 `[다시 타기]`(requestCode 66 → 새 `ACTION_TRIP_AGAIN`)를 붙입니다. 탑승을 시작할 때마다 `last_trip_label`·`last_trip_minutes`·`last_trip_stops`·`last_trip_pre_mode`·`last_trip_pre_value`를 저장하고, `[다시 타기]`는 진행 중인 다른 탑승이 있으면 덮어쓰지 않으며 저장된 값이 1~600분 밖이면 무시합니다.
+
+### 필수 구현 2 — 미확인 시 한 번 더 진동 (`AlertFollowUp`, 이슈 #1 3차 검수 제안)
+1. **선택형 1회 재진동**: 하차 알림을 확인하지 않으면 지정한 시간(10 · 20 · 30초, 기본 20초) 뒤 **진동만 한 번 더** 울립니다(`KEY_FOLLOW_UP` 기본 꺼짐 · `KEY_FOLLOW_UP_DELAY`). 영상 정지·소리·음성은 반복하지 않습니다(`MediaPause`·`VoiceAnnouncer` 미호출).
+2. **폐기 경로**: `[확인]` · 앱 열기(`MainActivity.onResume`) · 탑승 취소 · 새 출발 · 도착 완료 때 `cancelFollowUp()`이 예약을 지웁니다. `AlertFollowUp`은 `shouldSchedule`(설정 ∧ 진동 + 알림 팝업)·`stillPending`(예약 번호)·`delayMs`(5~60초 클램프)·`statusLine`(꺼짐 / 진동 꺼짐 / 알림 권한 없음 — 진동만 / 정상)을 순수 Java로 담습니다.
+
+### 필수 구현 3 — 음성 안내 세부 선택 (`VoiceGuide` · `VoiceAnnouncer`)
+1. **속도 0.8× · 1.0× · 1.3×**(`KEY_VOICE_SPEED`, 기본 1.0): `VoiceGuide.normalizeSpeed`·`speechRate`·`speedLabel`, `VoiceAnnouncer.utter`가 발화 직전 `setSpeechRate`로 적용하고 [미리 듣기]에도 같은 속도를 씁니다.
+2. **짧게 읽기**(`KEY_VOICE_BRIEF`, 기본 꺼짐): 구간 이름을 빼고 목적지 역과 시점만 읽습니다 — `곧 하차합니다. 노포. 시간 기준 약 1정거장 전.` / `하차할 역입니다. 노포.` / `환승역입니다. 연산.`(전체 문장은 그대로 유지).
+3. **알림 종류별 토글**(`KEY_VOICE_PRE` · `KEY_VOICE_TRANSFER` · `KEY_VOICE_ALIGHT`, 기본 모두 켜짐): `VoiceGuide.allows(kind, …)`로 각 알림에서만 읽습니다. 문구를 만드는 곳도 `AlightRunner.briefVoice(ctx)`·`VoiceGuide.preText/alightText/transferText(…, brief)`로 통일했습니다.
+
+### 필수 구현 4 — 모든 숫자 입력칸 통일 (`NumericInput` · `Views.numberBox`)
+1. **대상**: 미리 알림 정거장 수(1~2정거장 전) · 미리 알림 N분 전(1~30분) · 정거장 수 미상 노선의 미리 알림 분(1~30분) · 버스 노선 예상 소요 시간(1~600분) · 트리거 서버 포트(1024~65535) — 5곳 모두 `Views.numberBox`로 통일했습니다(날짜·시간 입력칸은 NextStop에 없습니다).
+2. **세 가지 입력 방식**: ① `[선택]`을 누르면 `NumberPicker` 휠 피커 패널이 열려 스크롤로 고르고 [적용], ② `[−]`/`[+]`가 1단위 스텝(범위 끝에서 멈춤), ③ 숫자 칸을 탭하면 숫자 키패드(`TYPE_CLASS_NUMBER`)로 직접 편집(편집을 막는 `FOCUS_BLOCK_DESCENDANTS` 없음 — Android NumberPicker의 내부 EditText만 조용한 클램프를 막기 위해 포커스 차단).
+3. **범위 밖 직접 입력은 명시적 오류**: `NumericInput.validate`가 ASCII 0~9만 허용하고 빈 칸·비숫자·범위 밖(0 · 31+ · 99999999999999999 · 13월 · 32일 · 24시 · 60분 같은 값)을 **조용히 클램프하지 않고** `잘못된 값입니다 (허용 범위: 1~30분)` 형식으로 거절합니다. 입력하는 즉시 인라인 오류(접근성 라이브 리전 assertive)를 띄우고, [정거장 저장]·[분 저장]·[저장]·[포트 저장]은 `validate()`가 실패하면 토스트와 함께 적용을 거절합니다.
+
+### 5종 심층 감사 (`reference-skills/README.md`) · 교차 패치 (PadCTS v1.2.8 · SmoothOS v0.3.8)
+1. **AppUpdater**: `isAllowedCheckUrl`(https `api.github.com` / `github.com`만 · user-info · 443 외 포트 · 백슬래시 · 공백/제어/FORMAT 문자 거부), API 리다이렉트를 수동 5홉으로 따라가며 호스트 밖 홉을 `blocked redirect`로 차단, `fetchLatestTag`의 `Location`을 `isAllowedTagLocation`으로 검증, `parseReleaseJson`의 `html_url` 검증(다른 호스트·user-info·보이지 않는 문자 → 빈 값), `UpdateCenter.latestUrl` 재검증, `summarizeBody`가 각 줄을 `DiagnosticLog.clean`으로 정제(ANSI/VT 이스케이프 고정점 제거 · C0/C1 · FORMAT · 짝 없는 서로게이트 제거 · 공백 접기)하고 서로게이트 안전 절단 유지.
+2. **크리스탈 유리 alpha**: `LiquidGlassDrawable.setAlpha`가 이미 `scaled()`로 알파를 배율 적용하고 있었음을 확인하고 계산을 `UiSpec.scaleAlpha`(반올림 0~255)로 단일화했습니다 — 보기 alpha가 반투명 fill·rim·lens·pill 알파를 덮어쓰지 않고 `setAlpha(255)`가 원래 값을 복원합니다. 탭바는 `setAlpha`를 호출하지 않습니다.
+3. **DiagnosticLog.clean**: `isUnsafe`(C0/C1 · Character.FORMAT)와 ESC CSI/OSC/두 글자 이스케이프 제거를 추가해 화면·릴리스 노트에 제어 문자가 남지 않게 했습니다. `Diagnostics.tail`에 해당하는 메서드는 NextStop에 없으며(`BackupCodec.cap`은 max ≤ 0에서 빈 문자열, `RideBook.sanitizeHistoryText`의 1자 바닥, `summarizeBody(body, 0)` 무제한을 경계 테스트로 고정).
+4. **가로모드·큰 글꼴·접근성**: `NarrowLayout.READABLE_WIDTH_DP = 960`·`contentLeftDp`를 추가하고 `MainActivity.topBar()`를 `Views.clamped(this)` 960dp 상한 컨테이너로 감싸 가운데 정렬 페이지와 왼쪽 시작선을 맞췄습니다. 큰 글꼴(1.3×~2.0×)에서 체크 행·언어/선택 셀·아이콘 셀·접이식 제목이 3줄까지, 상단 부제가 2줄까지 줄바꿈합니다. `?` 도움말 UI는 NextStop에 없어 해당 없음으로 확인했습니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4404 체크** 통과 (v0.1.20 4340 + v0.1.21 `v0121Features`·`v0121Audit`·`v0121Release`).
+- `zipalign -c 4` · `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`) · `aapt dump badging`(versionCode 31, versionName 0.1.21, 권한 8개).
+- APK `NextStop-0.1.21.apk` (621,723 bytes · SHA-256 `477b1cb69e63adc42a7cbc54a1e81790360c89dc6a65551803fd68dfc8b45b4e`).
+- 실기기(OPD2515·iPhone·360dp 폰) 미검증: 미리/환승/하차 알림 액션 버튼 표시·탭 전달, [다시 타기] 재시작, 미확인 재진동 타이밍, 음성 속도·짧게 읽기·종류별 토글, 휠 피커·스텝·직접 입력과 오류 표시, 인앱 업데이트 설치.
+- v0.1.22 후보는 [docs/releases/v0.1.21.md](docs/releases/v0.1.21.md) 참고(실시간 열차 도착·환승 안내 · 환승 두 구간 이어 타기 · 알림 [다시 타기]에 지연 보정 프리셋).
+
 ## v0.1.20 — 2026-12-29
 
 `versionCode 30` · `versionName 0.1.20` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (30번째 릴리스: 탑승 중 알림 액션 버튼([+5분 연장]·[도착 완료]·[일시정지/재개]) · 음성 안내 [미리 듣기]와 이어폰·블루투스 연결 시에만 말하기 · `reference-skills/README.md` 5종 감사 수정 · v0.1.19 크리스탈 유리 UI 유지)

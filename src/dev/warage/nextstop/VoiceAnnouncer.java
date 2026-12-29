@@ -32,12 +32,23 @@ final class VoiceAnnouncer {
   private static TextToSpeech engine;
   private static boolean ready;
   private static String pending;
+  private static float pendingRate = 1.0f;
 
   /** 설정(음성 안내 · 이어폰 전용)까지 확인하고 문구를 읽는다. 알림 흐름을 막지 않도록 메인 스레드에 올려 실행한다. */
   static void announce(Context context, String text) {
+    announce(context, text, VoiceGuide.KIND_ALIGHT);
+  }
+
+  /**
+   * v0.1.21: 알림 종류별 음성 안내 — 종류 토글(미리·환승역·하차)과 속도(0.8×·1.0×·1.3×)를 따른다.
+   * 이어폰 전용 모드·기본 토글은 기존과 같다. 문구는 호출부에서 짧게 읽기 설정까지 마쳐 넘긴다.
+   */
+  static void announce(Context context, String text, int kind) {
     if (context == null || text == null || text.trim().isEmpty()) return;
     final boolean voiceGuideOn;
     final boolean earphoneOnly;
+    final boolean kindOn;
+    final float rate;
     try {
       voiceGuideOn = AlightSettings.parseBool(
           AlightRunner.prefText(context, AlightSettings.KEY_VOICE_GUIDE),
@@ -47,9 +58,22 @@ final class VoiceAnnouncer {
       earphoneOnly = AlightSettings.parseBool(
           AlightRunner.prefText(context, AlightSettings.KEY_VOICE_EARPHONE_ONLY),
           AlightSettings.DEFAULT_VOICE_EARPHONE_ONLY);
+      // v0.1.21: 알림 종류별 토글 — 미리 알림·환승역·하차 알림 각각 켜고 끌 수 있다(기본 모두 켜짐).
+      boolean preOn = AlightSettings.parseBool(
+          AlightRunner.prefText(context, AlightSettings.KEY_VOICE_PRE),
+          AlightSettings.DEFAULT_VOICE_PRE);
+      boolean transferOn = AlightSettings.parseBool(
+          AlightRunner.prefText(context, AlightSettings.KEY_VOICE_TRANSFER),
+          AlightSettings.DEFAULT_VOICE_TRANSFER);
+      boolean alightOn = AlightSettings.parseBool(
+          AlightRunner.prefText(context, AlightSettings.KEY_VOICE_ALIGHT),
+          AlightSettings.DEFAULT_VOICE_ALIGHT);
+      kindOn = VoiceGuide.allows(kind, preOn, transferOn, alightOn);
+      rate = VoiceGuide.speechRate(AlightRunner.prefText(context, AlightSettings.KEY_VOICE_SPEED));
     } catch (RuntimeException ignored) {
       return;
     }
+    if (!kindOn) return;
     final Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
     final String msg = text.trim();
     MAIN.post(
@@ -58,7 +82,7 @@ final class VoiceAnnouncer {
           public void run() {
             boolean personal = earphoneOnly && personalAudioConnected(app);
             if (!VoiceRoute.announceAllowed(voiceGuideOn, earphoneOnly, personal)) return;
-            speak(app, msg);
+            speak(app, msg, rate);
           }
         });
   }
@@ -71,11 +95,18 @@ final class VoiceAnnouncer {
     if (context == null || text == null || text.trim().isEmpty()) return;
     final Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
     final String msg = text.trim();
+    // v0.1.21: 미리 듣기에는 현재 선택한 속도를 그대로 적용한다(토글·이어폰 설정은 무시).
+    final float rate;
+    try {
+      rate = VoiceGuide.speechRate(AlightRunner.prefText(context, AlightSettings.KEY_VOICE_SPEED));
+    } catch (RuntimeException e) {
+      return;
+    }
     MAIN.post(
         new Runnable() {
           @Override
           public void run() {
-            speak(app, msg);
+            speak(app, msg, rate);
           }
         });
   }
@@ -90,7 +121,12 @@ final class VoiceAnnouncer {
   }
 
   private static void speak(Context app, String msg) {
+    speak(app, msg, 1.0f);
+  }
+
+  private static void speak(Context app, String msg, float rate) {
     try {
+      float r = Math.max(0.5f, Math.min(2.0f, rate));
       if (engine == null) {
         // v0.1.19 감사 ①: TTS 엔진이 하나도 없는 기기에서는 TextToSpeech 생성자가
         // initTts() 안에서 onInit(ERROR)를 **동기로** 불러 준다. 예전에는 holder[0]이 아직 null일 때
@@ -115,17 +151,19 @@ final class VoiceAnnouncer {
         holder[0] = t;
         engine = t;
         pending = msg;
+        pendingRate = r;
         MAIN.removeCallbacks(SHUTDOWN);
         MAIN.postDelayed(SHUTDOWN, IDLE_SHUTDOWN_MS);
         if (earlyDone[0]) onInit(t, earlyStatus[0]);
         return;
       }
       if (ready) {
-        utter(msg);
+        utter(msg, r);
       } else {
         // v0.1.19 감사 ②: 엔진이 아직 초기화 중일 때 새 문구가 오면 대기 문구만 바꾸고
         // 8초 유휴 타이머를 다시 잡지 않아, 초기화가 길면 문구가 사라질 수 있었습니다.
         pending = msg;
+        pendingRate = r;
         MAIN.removeCallbacks(SHUTDOWN);
         MAIN.postDelayed(SHUTDOWN, IDLE_SHUTDOWN_MS);
       }
@@ -154,14 +192,21 @@ final class VoiceAnnouncer {
     }
     ready = true;
     String queued = pending;
+    float queuedRate = pendingRate;
     pending = null;
-    if (queued != null) utter(queued);
+    if (queued != null) utter(queued, queuedRate);
   }
 
   private static void utter(String msg) {
+    utter(msg, 1.0f);
+  }
+
+  private static void utter(String msg, float rate) {
     TextToSpeech t = engine;
     if (t == null) return;
     try {
+      // v0.1.21: 설정한 속도(0.8×·1.0×·1.3×)를 발화 직전에 적용한다.
+      t.setSpeechRate(Math.max(0.5f, Math.min(2.0f, rate)));
       t.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "nextstop_voice");
       MAIN.removeCallbacks(SHUTDOWN);
       MAIN.postDelayed(SHUTDOWN, IDLE_SHUTDOWN_MS);
@@ -175,6 +220,7 @@ final class VoiceAnnouncer {
     engine = null;
     ready = false;
     pending = null;
+    pendingRate = 1.0f;
     if (t != null) {
       try {
         t.shutdown();

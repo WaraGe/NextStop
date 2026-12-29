@@ -343,9 +343,10 @@ public final class LiquidGlassDrawable extends Drawable {
   /** Multiplies a colour's alpha by this drawable's {@link #setAlpha(int)} factor (255 = unchanged). */
   private int scaled(int argb) {
     if (alpha >= 255) return argb;
-    int a = Color.alpha(argb);
-    int na = Math.round(a * (alpha / 255f));
-    return (Math.max(0, Math.min(255, na)) << 24) | (argb & 0x00FFFFFF);
+    // v0.1.21: the same rounded multiplier as UiSpec.scaleAlpha — never replaces the baked
+    // translucent fill/pill alpha with the view alpha (crystal glass stays see-through).
+    int na = UiSpec.scaleAlpha(Color.alpha(argb), alpha);
+    return (na << 24) | (argb & 0x00FFFFFF);
   }
 
   // ---------------------------------------------------------------- sliding indicator

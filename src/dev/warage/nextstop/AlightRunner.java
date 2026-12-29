@@ -147,7 +147,12 @@ final class AlightRunner {
     }
 
     // v0.1.18: 음성 안내(설정이 켜져 있을 때만) — 이어폰으로 듣는 중에도 하차를 놓치지 않게.
-    VoiceAnnouncer.announce(ctx, VoiceGuide.alightText(safeLabel));
+    // v0.1.21: 알림 종류별 토글(KIND_ALIGHT) · 짧게 읽기 설정을 따른다.
+    VoiceAnnouncer.announce(
+        ctx, VoiceGuide.alightText(safeLabel, briefVoice(ctx)), VoiceGuide.KIND_ALIGHT);
+
+    // v0.1.21 (이슈 #1 3차 검수): 미확인 시 한 번 더 진동 — 확인·취소·다음 출발 전까지 1회.
+    scheduleFollowUp(ctx, safeLabel);
 
     // 4) 앱 내 팝업/카드 갱신용 브로드캐스트
     Intent event = new Intent(NextStopService.BROADCAST_ALIGHT);
@@ -177,8 +182,9 @@ final class AlightRunner {
     event.putExtra(NextStopService.EXTRA_LABEL, safeLabel);
     event.putExtra(NextStopService.EXTRA_MESSAGE, text);
     ctx.sendBroadcast(event);
-    // v0.1.18: 음성 안내(설정이 켜져 있을 때만).
-    VoiceAnnouncer.announce(ctx, VoiceGuide.preText(safeLabel, whenText));
+    // v0.1.18: 음성 안내(설정이 켜져 있을 때만). v0.1.21: 알림 종류별 토글 · 짧게 읽기.
+    VoiceAnnouncer.announce(
+        ctx, VoiceGuide.preText(safeLabel, whenText, briefVoice(ctx)), VoiceGuide.KIND_PRE);
   }
 
   /** v0.1.16: 환승역 알림 — 환승역 1정거장 전에 짧은 진동 + 알림 한 번(도착 알림과 별개, 새 권한 없음). */
@@ -193,7 +199,66 @@ final class AlightRunner {
       }
     }
     // v0.1.18: 음성 안내는 진동·알림 설정과 별개(자기 설정이 켜져 있을 때만).
-    VoiceAnnouncer.announce(ctx, VoiceGuide.transferText(station));
+    // v0.1.21: 알림 종류별 토글(KIND_TRANSFER) · 짧게 읽기.
+    VoiceAnnouncer.announce(
+        ctx, VoiceGuide.transferText(station, briefVoice(ctx)), VoiceGuide.KIND_TRANSFER);
+  }
+
+  /** v0.1.21: 하차 알림 짧게 읽기 설정(기본 꺼짐 — 전체 문장). */
+  static boolean briefVoice(Context c) {
+    return AlightSettings.parseBool(
+        prefText(c, AlightSettings.KEY_VOICE_BRIEF), AlightSettings.DEFAULT_VOICE_BRIEF);
+  }
+
+  // ---------------------------------------------------------------- v0.1.21 follow-up nudge
+
+  /**
+   * v0.1.21: 미확인 시 한 번 더 진동 예약. 하차 알림 뒤 설정된 시간(10/20/30초)에 진동만 한 번
+   * 더 울린다(미디어 정지·소리·음성은 반복하지 않음). 확인·취소·새 출발·도착 완료·앱 열기 때
+   * {@link #cancelFollowUp(Context)}가 예약을 폐기한다. 예약과 실행 모두 메인 스레드 핸들러에서만
+   * 다룬다.
+   */
+  private static Runnable followUpTask;
+
+  static void scheduleFollowUp(Context context, String label) {
+    if (context == null) return;
+    final Context ctx = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    cancelFollowUp(ctx);
+    boolean enabled = AlightSettings.parseBool(
+        prefText(ctx, AlightSettings.KEY_FOLLOW_UP), AlightSettings.DEFAULT_FOLLOW_UP);
+    if (!AlertFollowUp.shouldSchedule(enabled, vibratePopupEnabled(ctx))) return;
+    int delaySec = AlertFollowUp.parseDelay(prefText(ctx, AlightSettings.KEY_FOLLOW_UP_DELAY));
+    followUpTask =
+        new Runnable() {
+          @Override
+          public void run() {
+            followUpTask = null;
+            // 진동만 한 번 — 영상 정지·소리·음성은 반복하지 않는다.
+            vibrateShort(ctx);
+          }
+        };
+    MAIN.postDelayed(followUpTask, AlertFollowUp.delayMs(delaySec));
+  }
+
+  /** 예약된 한 번 더 진동을 폐기한다(확인·취소·새 출발·도착 완료·앱 열기). */
+  static void cancelFollowUp(Context context) {
+    if (followUpTask != null) {
+      MAIN.removeCallbacks(followUpTask);
+      followUpTask = null;
+    }
+  }
+
+  /** 지금 한 번 더 진동 예약이 살아 있는지(진단·테스트용). */
+  static boolean followUpPending() {
+    return followUpTask != null;
+  }
+
+  /** v0.1.21: 알림 [확인] — 예약을 폐기하고 알림창의 하차·미리·환승 알림을 지운다. */
+  static void acknowledgeAlert(Context context) {
+    if (context == null) return;
+    Context ctx = context.getApplicationContext() == null ? context : context.getApplicationContext();
+    cancelFollowUp(ctx);
+    clearNotifications(ctx);
   }
 
   private static void vibrate(Context ctx) {
@@ -260,6 +325,12 @@ final class AlightRunner {
         .setCategory(Notification.CATEGORY_ALARM)
         .setPriority(Notification.PRIORITY_HIGH)
         .setVisibility(Notification.VISIBILITY_PUBLIC);
+    // v0.1.21: 하차 알림에서 바로 [확인](한 번 더 진동 취소) · [다시 타기](마지막 구간 재시작).
+    // 새 권한·새 리시버 없이 앱 전용 서비스로 가는 불변 PendingIntent만 쓴다.
+    b.addAction(NextStopService.tripActionFor(ctx, "확인", 65, NextStopService.ACTION_ALERT_ACK, 0));
+    if (NextStopService.hasLastTrip(ctx)) {
+      b.addAction(NextStopService.tripActionFor(ctx, "다시 타기", 66, NextStopService.ACTION_TRIP_AGAIN, 0));
+    }
     if (Build.VERSION.SDK_INT < 26) b.setDefaults(sound ? Notification.DEFAULT_SOUND : 0);
     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) {
@@ -274,8 +345,9 @@ final class AlightRunner {
     }
   }
 
-  /** v0.1.9: 하차 알림·미리 알림 알림을 알림창에서 지운다(알림 취소·새 출발 때). */
+  /** v0.1.9: 하차 알림·미리 알림 알림을 알림창에서 지운다(알림 취소·새 출발 때). v0.1.21: 예약된 한 번 더 진동도 폅기한다. */
   static void clearNotifications(Context ctx) {
+    cancelFollowUp(ctx);
     try {
       NotificationManager nm = (NotificationManager) ctx.getApplicationContext().getSystemService(Context.NOTIFICATION_SERVICE);
       if (nm == null) return;
@@ -300,6 +372,8 @@ final class AlightRunner {
         .setAutoCancel(true)
         .setCategory(Notification.CATEGORY_REMINDER)
         .setPriority(Notification.PRIORITY_HIGH);
+    // v0.1.21: 미리 알림·환승역 알림에도 탑승 중 알림과 같은 액션 3개를 붙인다(카카오지하철·Transit).
+    addTripActions(ctx, b);
     if (Build.VERSION.SDK_INT < 26) b.setDefaults(sound ? Notification.DEFAULT_SOUND : 0);
     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
     if (nm != null) {
@@ -308,6 +382,23 @@ final class AlightRunner {
       } catch (RuntimeException ignored) {
       }
     }
+  }
+
+  /**
+   * v0.1.21: 미리 알림·환승역 알림의 탑승 중 액션 — 상시 알림([+5분 연장]·[도착 완료]·[일시정지/재개])과
+   * 같은 requestCode(61~64)라 같은 PendingIntent를 공유한다. 진행 중인 탑승이 없으면 붙이지 않는다.
+   */
+  private static void addTripActions(Context ctx, Notification.Builder b) {
+    if (!NextStopService.tripActive()) return;
+    b.addAction(
+        NextStopService.tripActionFor(
+            ctx, "+5분 연장", 61, NextStopService.ACTION_TRIP_ADJUST,
+            NextStopService.NOTIFY_EXTEND_MINUTES));
+    b.addAction(NextStopService.tripActionFor(ctx, "도착 완료", 62, NextStopService.ACTION_TRIP_COMPLETE, 0));
+    b.addAction(
+        NextStopService.tripPaused()
+            ? NextStopService.tripActionFor(ctx, "재개", 63, NextStopService.ACTION_TRIP_RESUME, 0)
+            : NextStopService.tripActionFor(ctx, "일시정지", 64, NextStopService.ACTION_TRIP_PAUSE, 0));
   }
 
   static boolean notificationsAllowed(Context ctx) {
