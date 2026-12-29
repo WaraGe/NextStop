@@ -83,7 +83,14 @@ final class AlightRunner {
    * ClassCastException으로 하차 알림 도중 앱을 죽일 수 있다.
    */
   static String prefText(Context c, String key) {
-    Object v = prefs(c).getAll().get(key);
+    Object v;
+    try {
+      // v0.1.32 감사: 손상된 설정 prefs에서 getAll()이 RuntimeException을 던져도 하차 알림 루프가
+      // 죽지 않게 기본값(null → 호출부 기본값)으로 흡수한다.
+      v = prefs(c).getAll().get(key);
+    } catch (RuntimeException e) {
+      return null;
+    }
     return AlightSettings.prefText(v);
   }
 

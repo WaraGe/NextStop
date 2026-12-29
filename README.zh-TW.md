@@ -6,7 +6,9 @@
 
 在釜山或梁山搭車時，NextStop 會在下車前暫停影片，並以震動和彈出通知提醒你。
 
-[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.31 發行說明](docs/releases/v0.1.31.md) · [v0.1.30 發行說明](docs/releases/v0.1.30.md) · [v0.1.29 發行說明](docs/releases/v0.1.29.md) · [v0.1.28 發行說明](docs/releases/v0.1.28.md) · [v0.1.27 發行說明](docs/releases/v0.1.27.md) · [v0.1.26 發行說明](docs/releases/v0.1.26.md) · [v0.1.25 發行說明](docs/releases/v0.1.25.md) · [v0.1.24 發行說明](docs/releases/v0.1.24.md) · [v0.1.23 發行說明](docs/releases/v0.1.23.md) · [v0.1.22 發行說明](docs/releases/v0.1.22.md) · [v0.1.21 發行說明](docs/releases/v0.1.21.md)
+[最新 APK](https://github.com/WaraGe/NextStop/releases/latest) · [更新紀錄](CHANGELOG.md) · [v0.1.32 發行說明](docs/releases/v0.1.32.md) · [v0.1.31 發行說明](docs/releases/v0.1.31.md) · [v0.1.30 發行說明](docs/releases/v0.1.30.md) · [v0.1.29 發行說明](docs/releases/v0.1.29.md) · [v0.1.28 發行說明](docs/releases/v0.1.28.md) · [v0.1.27 發行說明](docs/releases/v0.1.27.md) · [v0.1.26 發行說明](docs/releases/v0.1.26.md) · [v0.1.25 發行說明](docs/releases/v0.1.25.md) · [v0.1.24 發行說明](docs/releases/v0.1.24.md) · [v0.1.23 發行說明](docs/releases/v0.1.23.md) · [v0.1.22 發行說明](docs/releases/v0.1.22.md) · [v0.1.21 發行說明](docs/releases/v0.1.21.md)
+
+**v0.1.32** 讓更新卡片的檢查紀錄可以**摺疊與展開**，點按失敗列可檢視**失敗詳情**——紀錄達 3 筆以上時只保留最新 1 筆，並以**[查看全部]**展開（`UpdateHistory.collapsible`、`visibleRecords`、`toggleLabel`），展開狀態保存在 `AccordionPrefs` 白名單內的 `ui` 偏好 **`open.update_history`**，重啟後仍保留。點按失敗列會用現有共用對話框顯示經過權杖遮蔽的**原始原因（最多 400 字，`MAX_DETAIL_CHARS`·`Record.detail`·`sanitizeDetail`）**、耗時 ms、分類與下一步行動，並提供**[複製]**按鈕。**[分享診斷]** 帶有主旨 **`NextStop v0.1.32 진단`**（`EXTRA_SUBJECT`）與頁首（`NextStop v0.1.32 업데이트 진단 · 필터 선택: … · 최근 성공률`，`diagShareBody`）；沒有可分享的應用時改為複製並提示 `공유 앱이 없어 복사했습니다`。`AppUpdater.storeVerifiedApk` 在 `mkdirs` 前拒絕符號連結快取目錄，`.part` 僅在一般檔案時刪除（`deletePart`），並與 `cleanupAfterVerified` 共用清理範圍，保留無關的 `*.part`。深度稽核修正了損壞偏好中未受保護的 `getAll()`（`intSetting`、`stringSetting`、`AlightRunner.prefText`、`Views.disclosure`、`LiquidGlassDrawable`、`GlassDock`）、`isSymlink` 的 fail-open，以及待安裝偏好寫入例外導致已驗證下載被判為失敗的問題。
 
 **v0.1.31** 為應用內下載加入**重試進度提示（重試 1/2）與取消**——重試時進度列顯示 `重試 1/2`（`UpdateProgress.retryLabel`），下載期間卡片出現**[取消下載]**按鈕（`UpdateCenter.cancelDownload` 中斷工作執行緒：重試等待立即結束，正文傳輸在下一個區塊停止，只刪除 `.part` 並保留待安裝 APK）。檢查紀錄擴展到**最新 5 筆**（`MAX_RECORDS = 5`），失敗原因由 **`maskTokens`** 遮罩（冪等——GitHub 權杖、Authorization/X-Api-Key 標頭、Bearer 權杖、URL 憑證與祕密查詢參數），逾時原因附上檢查預算 **`시간 초과 (16초 예산)`**，整個下載受 **3 分鐘預算**（`DOWNLOAD_TOTAL_MS = 180000`）與奈秒精確的 `UpdateCheck.expired` 約束。`startCheck` 防止靜默自動檢查搶占手動回呼，`execute()`/`MAIN.post` 被拒絕時重設 `SingleFlight` 槽位。
 
@@ -62,7 +64,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk（使用 ANDROID_HOME 或 /workspace/.cache/toolchain/sdk）
-sh tests/run-tests.sh      # 桌面 JVM 單元測試（4962 項檢查）
+sh tests/run-tests.sh      # 桌面 JVM 單元測試（5046 項檢查）
 ```
 
 </div>
@@ -95,7 +97,7 @@ GPL-3.0-only。見 `LICENSE` 與 `THIRD_PARTY_NOTICES.md`。
 <details>
 <summary>其他連結</summary>
 
-[v0.1.31](docs/releases/v0.1.31.md) · [v0.1.30](docs/releases/v0.1.30.md) · [v0.1.29](docs/releases/v0.1.29.md) · [v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.32](docs/releases/v0.1.32.md) · [v0.1.31](docs/releases/v0.1.31.md) · [v0.1.30](docs/releases/v0.1.30.md) · [v0.1.29](docs/releases/v0.1.29.md) · [v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [競品分析](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

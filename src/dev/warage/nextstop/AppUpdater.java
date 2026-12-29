@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.31";
+  public static final String VERSION = "0.1.32";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -516,13 +516,17 @@ public final class AppUpdater {
   /** v0.1.3: 이만큼 오래된 고아 NextStop-*.apk.part(쓰다 중단된 찌꺼기)만 정리한다(6시간). */
   public static final long STALE_PART_AGE_MS = 6L * 60L * 60L * 1000L;
 
-  /** v0.1.3: 심볼릭 링크 자체인지 확인한다(대상을 따라가지 않음). */
+  /**
+   * v0.1.3: 심볼릭 링크 자체인지 확인한다(대상을 따라가지 않음).
+   * v0.1.32 감사 (PadCTS v1.3.12 패리티): 검사 자체가 예외(SecurityException 등)로 실패하면
+   * 보안 검사는 fail-closed — 링크로 본다(예전에는 false로 통과시켰다).
+   */
   public static boolean isSymlink(File f) {
     if (f == null) return false;
     try {
       return java.nio.file.Files.isSymbolicLink(f.toPath());
     } catch (RuntimeException e) {
-      return false;
+      return true;
     }
   }
 
@@ -1387,9 +1391,10 @@ public final class AppUpdater {
       throws IOException {
     if (dir == null || !isSafeApkName(fileName)) throw new IOException("unsafe update file name");
     if (bytes == null || bytes.length == 0) throw new IOException("empty update");
-    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
     // v0.1.3: cache/updates 자체가 심볼릭 링크면 다른 곳에 APK를 쓰게 되므로 거절한다.
+    // v0.1.32: mkdirs보다 먼저 본다(링크 디렉터리를 만들거나 따라가지 않게).
     if (isSymlink(dir)) throw new IOException("cache dir");
+    if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("cache dir");
     File tmp = new File(dir, fileName + ".part");
     File dest = new File(dir, fileName);
     // v0.1.3: 미리 만들어 둔 링크인 .part를 따라 FileOutputStream이 그 대상 파일에 쓰지 않도록,
@@ -1415,26 +1420,24 @@ public final class AppUpdater {
         out.getFD().sync();
       }
     } catch (IOException e) {
-      //noinspection ResultOfMethodCallIgnored
-      tmp.delete();
+      // v0.1.32 감사: 남은 .part는 일반 파일(NOFOLLOW_LINKS)일 때만 지운다(링크·디렉터리·특수 파일은
+      // 건드리지 않는다 — 링크는 대상이 아니라 링크 자체만 unlink).
+      deletePart(tmp);
       throw e;
     } catch (RuntimeException | Error e) {
       // v1.1.6: an unchecked failure while writing/syncing/closing (e.g. an OOM or a ROM storage
       // wrapper throwing RuntimeException) also leaves no partial file behind.
-      //noinspection ResultOfMethodCallIgnored
-      tmp.delete();
+      deletePart(tmp);
       throw e;
     }
     if (!tmp.renameTo(dest)) {
       // rename(2) replaces dest atomically on Android; fall back only if the rename refused.
       if (dest.exists() && !dest.delete()) {
-        //noinspection ResultOfMethodCallIgnored
-        tmp.delete();
+        deletePart(tmp);
         throw new IOException("old file");
       }
       if (!tmp.renameTo(dest)) {
-        //noinspection ResultOfMethodCallIgnored
-        tmp.delete();
+        deletePart(tmp);
         throw new IOException("rename failed");
       }
     }
@@ -1446,26 +1449,9 @@ public final class AppUpdater {
       }
       throw new IOException("rename failed");
     }
-    File[] old = dir.listFiles();
-    if (old != null) {
-      for (File f : old) {
-        String n = f.getName();
-        if (n.equals(fileName) || n.equals(fileName + ".idsig")) continue;
-        boolean link = isSymlink(f);
-        // v0.1.3: 디렉터리·특수 파일은 건드리지 않는다. 링크는 링크만 지운다(대상 무변경).
-        if (!link && !isRegularNoFollow(f)) continue;
-        // v0.1.0: 정리 범위를 NextStop- 접두 파일(.apk · .part · .idsig)로 한정해 다른 앱의
-        // 파일은 남긴다. 예전에는 끝이 .part인 파일을 접두와 무관하게 지웠다.
-        boolean own = n.startsWith(APK_PREFIX);
-        boolean oldApk = own && n.endsWith(APK_SUFFIX);
-        boolean stalePart = own && n.endsWith(APK_SUFFIX + ".part");
-        boolean staleIdsig = own && n.endsWith(APK_SUFFIX + ".idsig");
-        if (oldApk || stalePart || staleIdsig) {
-          //noinspection ResultOfMethodCallIgnored
-          f.delete();
-        }
-      }
-    }
+    // v0.1.32: 정리 범위를 한 함수로 묶는다 — NextStop- 접두 파일(.apk · .part · .idsig)만 지우고
+    // 무관한 *.part 파일은 보존한다(downloadVerified와 같은 규칙).
+    cleanupAfterVerified(dir, fileName);
     return dest;
   }
 
@@ -3428,7 +3414,8 @@ public final class AppUpdater {
     }
   }
 
-  /** 새 APK가 자리를 잡은 뒤에만 예전 NextStop-*.apk/.idsig/.part 찌꺼기를 치운다(storeVerifiedApk와 같은 범위). */
+  /** 새 APK가 자리를 잡은 뒤에만 예전 NextStop-*.apk/.idsig/.part 찌꺼기를 치운다(storeVerifiedApk · downloadVerified 공통).
+   * v0.1.32: NextStop- 접두가 아닌 무관한 *.part 파일과 디렉터리·특수 파일은 건드리지 않는다(링크는 링크 자체만 unlink). */
   private static void cleanupAfterVerified(File dir, String fileName) {
     File[] old = dir.listFiles();
     if (old == null) return;

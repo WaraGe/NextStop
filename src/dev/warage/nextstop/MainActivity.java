@@ -181,6 +181,13 @@ public final class MainActivity extends Activity {
    * [기록 비우기]를 누르면 전체로 되돌린다. 기록이 0건이면 칩 자체를 그리지 않는다.
    */
   private String historyFilter = UpdateHistory.FILTER_ALL;
+  /**
+   * v0.1.32: 확인 기록 접이식의 펼침 상태 키 — 공유 "ui" 저장소의 {@code open.update_history}
+   * (AccordionPrefs 허용 목록 안). 회전·재시작에도 유지되고, 기록이 3건 미만이거나
+   * [기록 비우기] 뒤에는 지운다.
+   */
+  private static final String KEY_HISTORY_OPEN =
+      AccordionPrefs.openPref(AccordionPrefs.UPDATE_HISTORY);
   /** v0.1.11: 내려받기 진행률을 200ms마다 갱신할 진행 줄·막대(업데이트 카드가 열려 있을 때만). */
   private TextView updateBusyView;
   private ProgressBar updateBusySpinner;
@@ -257,6 +264,9 @@ public final class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    // v0.1.32: drop accordion state left over from removed sections (open.*/help.* whitelist) and
+    // wrong-typed values under a real key — theme, glass, dock, update and other prefs are untouched.
+    cleanOrphanAccordionPrefs();
     if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
     frame = new FrameLayout(this);
     // 단색 무채색 배경만 사용한다 (#F5F6F8 라이트 / #0E1014 다크). 그라데이션·오브 없음.
@@ -593,13 +603,26 @@ public final class MainActivity extends Activity {
    * boolSetting을 v0.0.2에서 getAll()로 바꿔 둔 것과 같은 이유다.
    */
   private int intSetting(String key, int fallback) {
-    Object v = settings().getAll().get(key);
+    Object v;
+    try {
+      // v0.1.32 감사: boolSetting(v0.1.28)과 같은 기준 — 손상된 설정 prefs에서 getAll() 자체가
+      // RuntimeException을 던져도 화면 렌더가 죽지 않게 기본값으로 흡수한다.
+      v = settings().getAll().get(key);
+    } catch (RuntimeException e) {
+      return fallback;
+    }
     return AlightSettings.intPref(v, fallback);
   }
 
   /** v0.1.1: 문자열 설정값을 getAll()로 읽는다(타입이 어긋난 값은 String.valueOf로 넘긴다). */
   private String stringSetting(String key, String fallback) {
-    Object v = settings().getAll().get(key);
+    Object v;
+    try {
+      // v0.1.32 감사: intSetting·boolSetting과 같은 손상 prefs 가드.
+      v = settings().getAll().get(key);
+    } catch (RuntimeException e) {
+      return fallback;
+    }
     return v == null ? fallback : String.valueOf(v);
   }
 
@@ -5439,8 +5462,53 @@ public final class MainActivity extends Activity {
         if (shownHistory.isEmpty()) {
           Views.caption(card, UpdateHistory.emptyFilterText(currentFilter));
         }
-        for (UpdateHistory.Record rec : shownHistory) {
-          Views.caption(card, "• " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+        // v0.1.32: collapsible history — three or more shown rows collapse to the newest one and
+        // expand on request. The open state lives in ui prefs open.update_history (whitelisted in
+        // AccordionPrefs) and is dropped as soon as the full history can no longer collapse, so
+        // the next history starts collapsed again.
+        if (!UpdateHistory.collapsible(history)) {
+          try {
+            if (uiPrefs().containsKey(KEY_HISTORY_OPEN)) {
+              getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                  .edit().remove(KEY_HISTORY_OPEN).apply();
+            }
+          } catch (RuntimeException ignored) {
+          }
+        }
+        final boolean historyCollapsible = UpdateHistory.collapsible(shownHistory);
+        // v0.1.32 감사: 같은 이름의 필드(최근 하차 기록 아코디언)를 가리지 않도록 지역 변수는 histOpen.
+        final boolean histOpen =
+            historyCollapsible && AccordionPrefs.bool(uiPrefs(), KEY_HISTORY_OPEN, false);
+        // v0.1.32 audit: a list shorter than the collapse threshold (e.g. a filter with 2 hits) is
+        // always shown in full — passing the collapsed flag there would hide the second row with
+        // no toggle to bring it back.
+        List<UpdateHistory.Record> visibleHistory =
+            UpdateHistory.visibleRecords(shownHistory, !historyCollapsible || histOpen);
+        for (UpdateHistory.Record rec : visibleHistory) {
+          if (rec == null) continue;
+          final String recTime = formatHistoryTime(rec.atMs);
+          final String recLine = "• " + UpdateHistory.line(rec, recTime);
+          if (!rec.ok) {
+            // v0.1.32: tapping a failed line opens the token-masked failure-detail dialog.
+            final UpdateHistory.Record detailRec = rec;
+            Views.tapCaption(card, recLine, UpdateHistory.detailA11y(rec, recTime),
+                () -> showHistoryDetail(detailRec, recTime));
+          } else {
+            Views.caption(card, recLine);
+          }
+        }
+        if (historyCollapsible) {
+          LinearLayout toggleRow = Views.actions(card);
+          Button histToggle = Views.button(toggleRow, UpdateHistory.toggleLabel(histOpen), () -> {
+            try {
+              getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                  .edit().putBoolean(KEY_HISTORY_OPEN, !histOpen).apply();
+            } catch (RuntimeException ignored) {
+            }
+            render();
+          });
+          histToggle.setContentDescription(
+              UpdateHistory.toggleA11y(shownHistory, histOpen));
         }
         historyAction = UpdateHistory.nextAction(history.get(0));
         // v0.1.29 감사: 마지막 확인은 실패인데 그 기록 쓰기가 prefs 예외로 실패해 남은 옛 성공
@@ -5626,18 +5694,62 @@ public final class MainActivity extends Activity {
    * v0.1.28: [진단 공유] — 최근 확인 기록이 담긴 진단 로그(토큰·URL·경로 가림)를 ACTION_SEND
    * text/plain으로 공유한다. 새 권한은 없고, 공유 창을 열지 못하면(RuntimeException) 같은 보고서를
    * 클립보드에 복사하고 토스트로 알린다.
+   * v0.1.32 (PadCTS v1.3.12 · PayCal v0.5.7 · SmoothOS v0.5.2 교차 패치): 제목은
+   * {@code NextStop v0.1.32 진단}(EXTRA_SUBJECT), 본문에는 머리말 한 줄(버전 · 필터 선택: … ·
+   * 최근 성공률)을 붙인다(UpdateHistory.diagShareBody). 공유 앱이 없으면 클립보드로 대신하고
+   * {@code 공유 앱이 없어 복사했습니다}를 알린다. [진단 복사]는 맨 보고서 그대로다.
    */
   private void shareDiagnosticLog() {
-    final String log = buildDiagnosticLog();
+    final String report = buildDiagnosticLog();
+    final String curVersion = UpdateCenter.currentVersion(this);
+    final List<UpdateHistory.Record> shareHist = UpdateCenter.checkHistory(this);
+    final String body = UpdateHistory.diagShareBody(curVersion, report,
+        UpdateHistory.normalizeFilter(historyFilter), shareHist);
+    if (body.isEmpty()) {
+      toast("공유할 진단 정보가 없습니다");
+      return;
+    }
+    final String subject = UpdateHistory.diagShareSubject(curVersion);
     try {
       Intent send = new Intent(Intent.ACTION_SEND);
       send.setType("text/plain");
-      send.putExtra(Intent.EXTRA_TEXT, log);
+      send.putExtra(Intent.EXTRA_SUBJECT, subject);
+      send.putExtra(Intent.EXTRA_TEXT, body);
       startActivity(Intent.createChooser(send, "진단 로그 공유"));
     } catch (RuntimeException e) {
-      copyWithToast(log,
-          "공유 창을 열지 못해 진단 로그를 복사했습니다",
-          "진단 로그를 공유하지도 복사하지도 못했습니다");
+      boolean copied = copyToClipboard(body);
+      toast(UpdateHistory.shareFallbackMessage(copied));
+    }
+  }
+
+  /**
+   * v0.1.32: 확인 기록의 실패 줄을 탭했을 때 — 토큰을 가린 원문 사유(최대 400자), 소요 시간,
+   * 분류, 다음 행동을 기존 공용 다이얼로그로 보여 주고 [복사] 버튼으로 같은 본문을 클립보드에
+   * 넣는다(새 다이얼로그 0개). 성공 기록은 열지 않는다.
+   */
+  private void showHistoryDetail(final UpdateHistory.Record rec, final String timeText) {
+    if (!alive() || rec == null || rec.ok) return;
+    final String title = UpdateHistory.detailTitle(rec);
+    final String message = UpdateHistory.detailMessage(rec, timeText);
+    showGlassDialog(title, message, "복사", "닫기", () -> {
+      if (copyToClipboard(message)) toast("실패 상세를 복사했습니다");
+      else toast("실패 상세를 복사하지 못했습니다");
+    }, null, false);
+  }
+
+  /**
+   * v0.1.32: 공유 "ui" 저장소의 아코디언 open.* 와 help.* 키 중 허용 목록 밖의 고아 키와 Boolean이
+   * 아닌 손상 키만 지운다(AccordionPrefs). 테마·유리 투명도·독·언어·업데이트 pref는 건드리지 않는다.
+   */
+  private void cleanOrphanAccordionPrefs() {
+    try {
+      SharedPreferences p = getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE);
+      List<String> stale = AccordionPrefs.staleKeys(p.getAll());
+      if (stale.isEmpty()) return;
+      SharedPreferences.Editor ed = p.edit();
+      for (String k : stale) ed.remove(k);
+      ed.apply();
+    } catch (RuntimeException ignored) {
     }
   }
 
@@ -5663,6 +5775,12 @@ public final class MainActivity extends Activity {
           UpdateCenter.clearCheckHistory(this);
           // v0.1.28: 기록을 비우면 필터도 전체로 돌아간다(실패/성공 필터가 남아 빈 목록을 가리지 않게).
           historyFilter = UpdateHistory.FILTER_ALL;
+          // v0.1.32: 기록을 비우면 접이식 펼침 상태도 지운다(다음 기록은 접힌 채로 시작).
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                .edit().remove(KEY_HISTORY_OPEN).apply();
+          } catch (RuntimeException ignored) {
+          }
           toast("업데이트 확인 기록을 비웠습니다");
           render();
         }, null, false);

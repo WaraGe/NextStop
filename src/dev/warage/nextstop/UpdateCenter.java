@@ -879,11 +879,16 @@ final class UpdateCenter {
                           dlRetry = retryNumber;
                         }
                       });
-                  prefs(app)
-                      .edit()
-                      .putString(KEY_PENDING_APK, fileName)
-                      .putString(KEY_PENDING_SHA, expected)
-                      .apply();
+                  // v0.1.32 audit (PadCTS v1.3.12 parity): a damaged prefs file throwing on edit()
+                  // must not turn a verified, already-committed download into a reported failure.
+                  try {
+                    prefs(app)
+                        .edit()
+                        .putString(KEY_PENDING_APK, fileName)
+                        .putString(KEY_PENDING_SHA, expected)
+                        .apply();
+                  } catch (RuntimeException ignored) {
+                  }
                   ok = true;
                   outFile = fileName;
                   sha = expected;

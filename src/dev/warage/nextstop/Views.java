@@ -292,6 +292,36 @@ final class Views {
     return t;
   }
 
+  /**
+   * v0.1.32: 탭 가능한 확인 기록 한 줄 — 실패 줄과 같은 보조 글자 모양에 48dp 최소 터치 높이,
+   * 리울 피드백, 포커스 가능, TalkBack 설명을 붙인다. 줄 전체가 하나의 터치 대상이다.
+   * (360dp· 1.15×에서 긴 사유는 저절로 줄바꿈되고 singleLine을 쓰지 않는다.)
+   */
+  static TextView tapCaption(LinearLayout parent, String value, String description, Runnable onClick) {
+    Context c = parent.getContext();
+    TextView t = new TextView(c);
+    t.setText(value);
+    t.setTextSize(CAPTION);
+    t.setTextColor(color(c, R.color.op_text_muted));
+    t.setLineSpacing(0, 1.18f);
+    t.setMinHeight(dp(c, UiSpec.TOUCH_MIN));
+    t.setGravity(Gravity.CENTER_VERTICAL);
+    t.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
+    t.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(color(c, R.color.op_outline)),
+            null,
+            rounded(c, 0xffffffff, UiSpec.INNER_RADIUS)));
+    t.setClickable(true);
+    t.setFocusable(true);
+    if (description != null && !description.isEmpty()) t.setContentDescription(description);
+    t.setOnClickListener(v -> onClick.run());
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+    p.setMargins(0, 0, 0, dp(c, UiSpec.GROUP_GAP));
+    parent.addView(t, p);
+    return t;
+  }
+
   /** Small all-caps label above a heading. */
   static TextView overline(LinearLayout parent, String value) {
     TextView t = styled(parent, value, LABEL, R.color.op_primary, true);
@@ -1111,7 +1141,14 @@ final class Views {
     LinearLayout content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
     // v0.1.3: getAll() 스냅샷 + SafePrefs — 저장 타입이 어긋나도 ClassCastException 없이 기본값.
-    boolean open = SafePrefs.of(prefs.getAll()).getBoolean(pref, openByDefault);
+    // v0.1.32 감사: 손상된 ui prefs에서 getAll() 자체가 RuntimeException을 던져도 화면 렌더가
+    // 죽지 않도록 기본값으로 흡수한다(MainActivity.uiPrefs와 같은 기준).
+    boolean open;
+    try {
+      open = SafePrefs.of(prefs.getAll()).getBoolean(pref, openByDefault);
+    } catch (RuntimeException e) {
+      open = openByDefault;
+    }
     content.setVisibility(open ? View.VISIBLE : View.GONE);
     chevron.setRotation(open ? 180 : 0);
     row.setContentDescription(
@@ -1123,7 +1160,11 @@ final class Views {
           chevron.animate().rotation(show ? 180 : 0).setDuration(150).start();
           row.setContentDescription(
               show ? Lang.f("a11y_expanded", title) : Lang.f("a11y_collapsed", title));
-          prefs.edit().putBoolean(pref, show).apply();
+          try {
+            prefs.edit().putBoolean(pref, show).apply();
+          } catch (RuntimeException ignored) {
+            // v0.1.32 감사: 손상된 prefs에 펼침 상태를 쓰지 못해도 펼침/접기는 그대로 동작한다.
+          }
         });
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
     rp.setMargins(0, dp(c, 8), 0, 0);

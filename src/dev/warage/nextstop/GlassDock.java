@@ -65,8 +65,13 @@ final class GlassDock {
     DockScroll(ScrollView page, FrameLayout dock, android.content.Context c) {
       this.dock = dock;
       this.d = c.getResources().getDisplayMetrics().density;
-      java.util.Map<String, ?> all =
-          c.getSharedPreferences(GlassOpacity.PREFS, android.content.Context.MODE_PRIVATE).getAll();
+      java.util.Map<String, ?> all;
+      try {
+        // v0.1.32 감사: 손상된 ui prefs에서 getAll()이 던져도 스크롤 독이 죽지 않게 기본값으로.
+        all = c.getSharedPreferences(GlassOpacity.PREFS, android.content.Context.MODE_PRIVATE).getAll();
+      } catch (RuntimeException e) {
+        all = java.util.Collections.emptyMap();
+      }
       this.autoHide = DockMotion.autoHideFrom(all);
       this.speed = DockMotion.speedFrom(all);
     }

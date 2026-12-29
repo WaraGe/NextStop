@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.31 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 5건)·토큰 마스킹·(16초 예산) 시간 초과 라벨·실패별 다음 행동 안내·전체/성공/실패 필터·건수 배지·최근 성공률 — 순수 Java(Android 의존 없음).
+// NextStop v0.1.32 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 5건)·토큰 마스킹·(16초 예산) 시간 초과 라벨·실패별 다음 행동 안내·전체/성공/실패 필터·건수 배지·최근 성공률·접이식 기록·실패 상세(최대 400자)·진단 공유 템플릿 — 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -48,6 +48,17 @@ import java.util.regex.Pattern;
  *       카드·진단·저장 기록 어디에도 자격 증명이 남지 않는다.
  *       {@link #timeoutBudgetLabel()} — 시간 초과 사유는 확인 전체 예산을 붙인
  *       {@code 시간 초과 (16초 예산)}으로 분류한다({@link UpdateCheck#TOTAL_MS}).</li>
+ *   <li>v0.1.32 (PadCTS v1.3.11 · PayCal v0.5.7 · SmoothOS v0.5.2 교차 패치):
+ *       {@link Record#detail} — 카드 120자 상한과 별개로 보관하는 토큰 가린 원문 사유(최대
+ *       {@link #MAX_DETAIL_CHARS} = 400자, JSON {@code "detail"}, 카드 상한을 넘을 때만 저장).
+ *       {@link #sanitizeDetail(String)} · {@link #collapsible(List)} · {@link #visibleRecords(List, boolean)}
+ *       — 3건({@link #MIN_COLLAPSE_RECORDS}) 이상이면 최신 1건만 남기고 접는다({@link #toggleLabel(boolean)},
+ *       {@link #toggleA11y(List, boolean)}). {@link #detailTitle(Record)} · {@link #detailMessage(Record, String)}
+ *       · {@link #detailA11y(Record, String)} — 실패 줄 탭 시 보여 줄 확인 실패 상세 다이얼로그.
+ *       {@link #diagShareSubject(String)} · {@link #diagShareBody(String, String, String, List)} ·
+ *       {@link #filterStateLine(String, List)} · {@link #shareFallbackMessage(boolean)} — [진단 공유]
+ *       {@code EXTRA_SUBJECT}({@code NextStop v<버전> 진단})와 머리말({@code 필터 선택: … · 요약: …}),
+ *       공유 앱이 없을 때의 안내({@code 공유 앱이 없어 복사했습니다}).</li>
  *   <li>v0.1.29 (PadRemote v0.1.26 · PadFont v1.3.7 · SmoothOS v0.4.8 교차 패치): {@link #httpStatus(String)}은
  *       단어 경계의 {@code HTTP 400~599}만 읽고({@code myhttp 500} 거부), 실패 분류는 HTTP를
  *       오프라인·시간 초과보다 먼저 본다({@code HTTP 403 / timed out} → HTTP 403). 호스트 이름만
@@ -66,6 +77,10 @@ public final class UpdateHistory {
   public static final int MAX_RAW_CHARS = 8192;
   /** v0.1.30 (PadCTS v1.3.10 패리티): 확인 소요 시간으로 저장·표시할 수 있는 최대 ms(60초). */
   public static final long MAX_ELAPSED_MS = 60000L;
+  /** v0.1.32: 실패 상세 다이얼로그에 보여 줄 토큰 가린 원문 사유의 최대 글자 수(400자, 서로게이트 안전). */
+  public static final int MAX_DETAIL_CHARS = 400;
+  /** v0.1.32: 확인 기록을 최신 1건만 남기고 접을 수 있는 최소 표시 건수. */
+  public static final int MIN_COLLAPSE_RECORDS = 3;
 
   /** v0.1.27: 오프라인(호스트 해석·연결 실패)일 때의 한 줄 다음 행동. */
   public static final String ACTION_OFFLINE =
@@ -96,17 +111,30 @@ public final class UpdateHistory {
     public final String error;
     /** v0.1.30: 확인에 걸린 시간(ms). 0 = 기록 없음(옛 기록) 또는 손상된 값. */
     public final long elapsedMs;
+    /**
+     * v0.1.32: 실패 상세 다이얼로그용 토큰 가린 원문 사유(최대 {@link #MAX_DETAIL_CHARS}자).
+     * 옛 기록(JSON에 {@code "detail"} 없음)과 직접 만든 기록에서는 {@link #error}(120자 상한)와 같다.
+     * 성공 기록은 항상 빈 문자열.
+     */
+    public final String detail;
 
     Record(boolean ok, long atMs, String error) {
-      this(ok, atMs, error, 0L);
+      this(ok, atMs, error, 0L, "");
     }
 
     /** v0.1.30: 확인 소요 시간(ms)을 함께 담은 기록. */
     Record(boolean ok, long atMs, String error, long elapsedMs) {
+      this(ok, atMs, error, elapsedMs, "");
+    }
+
+    /** v0.1.32: 긴 실패 사유(detail)까지 담은 기록. detail이 비면 error로 대체한다. */
+    Record(boolean ok, long atMs, String error, long elapsedMs, String detail) {
       this.ok = ok;
       this.atMs = atMs;
       this.error = error == null ? "" : error;
       this.elapsedMs = cleanElapsed(elapsedMs);
+      String d = detail == null ? "" : detail;
+      this.detail = ok ? "" : (d.isEmpty() ? this.error : d);
     }
 
     /** 실패했고 사유가 있을 때만 참. */
@@ -133,13 +161,27 @@ public final class UpdateHistory {
    * {@link #MAX_ERROR_CHARS} 상한(…).
    */
   public static String sanitizeError(String raw) {
+    return cleanMaskClip(raw, MAX_ERROR_CHARS);
+  }
+
+  /**
+   * v0.1.32: 실패 상세 다이얼로그에 보여 줄 긴 사유 — {@link #sanitizeError(String)}와 같은 정리
+   * (ANSI/제어 제거 · 공백 접기 · 토큰 마스킹)를 거쳐 {@link #MAX_DETAIL_CHARS}(400자) 상한으로
+   * 자릅니다(서로게이트 안전, 자르면 말줄임 …). null·빈 값은 "".
+   */
+  public static String sanitizeDetail(String raw) {
+    return cleanMaskClip(raw, MAX_DETAIL_CHARS);
+  }
+
+  /** v0.1.32: 정리 → 마스킹 → 상한 자르기(공통). 원문은 4,096자까지만 본다. */
+  private static String cleanMaskClip(String raw, int maxChars) {
     if (raw == null) return "";
     String bounded = raw.length() > 4096 ? raw.substring(0, 4096) : raw;
     String clean = DiagnosticLog.clean(bounded);
     if (clean.isEmpty()) return "";
     String s = maskTokens(RouteCodec.stripLoneSurrogates(clean));
-    if (s.length() > MAX_ERROR_CHARS) {
-      int end = MAX_ERROR_CHARS - 1;
+    if (s.length() > maxChars) {
+      int end = maxChars - 1;
       if (end > 0 && Character.isHighSurrogate(s.charAt(end - 1))) end--;
       s = s.substring(0, end).trim() + "\u2026";
     }
@@ -468,6 +510,170 @@ public final class UpdateHistory {
     return "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
   }
 
+  // ---------------------------------------------------------------- v0.1.32 접이식 기록 · 실패 상세
+
+  /**
+   * v0.1.32: 표시 중인 기록이 접을 수 있을 만큼({@link #MIN_COLLAPSE_RECORDS}건 이상) 있는지.
+   * null 목록·null 기록은 건너뛴다.
+   */
+  public static boolean collapsible(List<Record> shown) {
+    if (shown == null) return false;
+    int n = 0;
+    for (Record r : shown) {
+      if (r != null && ++n >= MIN_COLLAPSE_RECORDS) return true;
+    }
+    return false;
+  }
+
+  /**
+   * v0.1.32: 화면에 그릴 기록 — 접힘({@code expanded=false})이면 최신 1건만, 펼침이면 전체(최대
+   * {@link #MAX_RECORDS}건)를 최신 순으로 돌려준다. null 목록·null 기록은 안전하게 건너뛴다.
+   */
+  public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
+    List<Record> out = new ArrayList<>();
+    if (shown == null) return Collections.unmodifiableList(out);
+    for (Record r : shown) {
+      if (r == null) continue;
+      out.add(r);
+      if (!expanded || out.size() >= MAX_RECORDS) break;
+    }
+    return Collections.unmodifiableList(out);
+  }
+
+  /** v0.1.32: 접이식 토글 버튼 이름 — 펼쳤으면 "접기", 접혀 있으면 "자세히 보기". */
+  public static String toggleLabel(boolean expanded) {
+    return expanded ? "접기" : "자세히 보기";
+  }
+
+  /** v0.1.32: 접이식 토글의 TalkBack 설명 — {@code 확인 기록 5건 자세히 보기}. */
+  public static String toggleA11y(List<Record> shown, boolean expanded) {
+    int n = 0;
+    if (shown != null) {
+      for (Record r : shown) {
+        if (r != null) n++;
+      }
+    }
+    return "확인 기록 " + n + "건 " + toggleLabel(expanded);
+  }
+
+  /**
+   * v0.1.32: 실패 상세 다이얼로그 제목 — {@code 확인 실패 상세 · HTTP 403 (한도 초과·접근 거부)}
+   * (분류되면), 아니면 {@code 확인 실패 상세}. null·성공 기록도 기본 제목.
+   */
+  public static String detailTitle(Record rec) {
+    if (rec == null || rec.ok) return "확인 실패 상세";
+    String why = failureReason(rec.error);
+    return why.isEmpty() ? "확인 실패 상세" : "확인 실패 상세 · " + why;
+  }
+
+  /**
+   * v0.1.32: 실패 상세 다이얼로그 본문 — 시각(+ 소요 ms), 결과, 토큰을 가린 원문 사유
+   * ({@link Record#detail}, 없으면 error, 최대 400자)와 분류된 다음 행동(오프라인 · HTTP 403 ·
+   * 시간 초과만). null은 "".
+   */
+  public static String detailMessage(Record rec, String timeText) {
+    if (rec == null) return "";
+    String t = timeText == null ? "" : timeText.trim();
+    StringBuilder sb = new StringBuilder();
+    sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
+    String elapsed = elapsedText(rec.elapsedMs);
+    if (!elapsed.isEmpty()) sb.append(" · ").append(elapsed);
+    sb.append('\n').append("결과 · ").append(rec.ok ? "성공" : "실패");
+    if (!rec.ok) {
+      String reason = sanitizeDetail(rec.detail);
+      if (reason.isEmpty()) reason = sanitizeDetail(rec.error);
+      sb.append("\n\n").append("오류 사유").append('\n')
+          .append(reason.isEmpty() ? "기록된 사유가 없습니다" : reason);
+      String next = nextAction(rec);
+      if (!next.isEmpty()) sb.append("\n\n").append("다음 행동").append('\n').append(next);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.32: 실패 기록 줄의 TalkBack 설명 — 보이는 줄 그대로에 "탭하여 오류 사유를 자세히 봅니다"
+   * (다음 행동이 있으면 "…와 다음 행동을")를 붙인다. 성공 기록은 줄 그대로
+   */
+  public static String detailA11y(Record rec, String timeText) {
+    if (rec == null) return "";
+    String line = line(rec, timeText);
+    if (rec.ok) return line;
+    String tail = nextAction(rec).isEmpty()
+        ? "탭하여 오류 사유를 자세히 봅니다"
+        : "탭하여 오류 사유와 다음 행동을 자세히 봅니다";
+    return line + ". " + tail;
+  }
+
+  // ---------------------------------------------------------------- v0.1.32 진단 공유 템플릿
+
+  /**
+   * v0.1.32: [진단 공유]가 공유 앱을 열지 못해 클립보드로 대신할 때의 안내 — 복사했으면
+   * {@code 공유 앱이 없어 복사했습니다}.
+   */
+  public static String shareFallbackMessage(boolean copied) {
+    return copied ? "공유 앱이 없어 복사했습니다" : "공유 앱이 없고 진단 정보도 복사하지 못했습니다";
+  }
+
+  /** v0.1.32: 진단 공유 제목(EXTRA_SUBJECT) — {@code NextStop v0.1.32 진단}. 버전이 없으면 {@code ?}. */
+  public static String diagShareSubject(String version) {
+    String v = safeShareVersion(version);
+    return "NextStop v" + (v.isEmpty() ? "?" : v) + " 진단";
+  }
+
+  /**
+   * v0.1.32: 지금 선택된 필터 칩과 건수 한 줄 — {@code 필터 선택: 전체 5}. 기록이 없으면 빈 문자열.
+   * 진단 보고서는 필터와 무관하게 전체 기록을 담고, 이 줄은 선택 상태만 알린다.
+   */
+  public static String filterStateLine(String filter, List<Record> records) {
+    if (records == null) return "";
+    int valid = 0;
+    for (Record r : records) {
+      if (r != null) valid++;
+    }
+    if (valid == 0) return "";
+    return "필터 선택: " + chipLabel(normalizeFilter(filter), records);
+  }
+
+  /**
+   * v0.1.32: 진단 공유 본문 — 보고서 위에 머리말 한 줄({@code NextStop v0.1.32 업데이트 진단 ·
+   * 필터 선택: 전체 5 · 최근 5건 중 성공 3건 (60%)})을 붙인다. 보고서가 비면 빈 문자열(빈 공유를\n   * 열지 않는다). 기록이 없으면 필터·요약 조각은 뺀다. 결과는 토큰·서명을 가진 보고서를 그대로 둔
+   * 뒤 머리말만 정리한다.
+   */
+  public static String diagShareBody(String version, String report, String filter, List<Record> records) {
+    String rep = report == null ? "" : report.trim();
+    if (rep.isEmpty()) return "";
+    String v = safeShareVersion(version);
+    StringBuilder header =
+        new StringBuilder(DiagnosticLog.clean("NextStop v" + (v.isEmpty() ? "?" : v) + " 업데이트 진단"));
+    if (records != null) {
+      boolean any = false;
+      for (Record r : records) {
+        if (r != null) {
+          any = true;
+          break;
+        }
+      }
+      if (any) {
+        String fs = filterStateLine(filter, records);
+        if (!fs.isEmpty()) header.append(" \u00b7 ").append(DiagnosticLog.clean(fs));
+        String sum = summaryLine(records);
+        if (!sum.isEmpty()) header.append(" \u00b7 ").append(DiagnosticLog.clean(sum));
+      }
+    }
+    return header + "\n\n" + rep;
+  }
+
+  /** v0.1.32: 공유 제목·머리말에 넣는 짧고 안전한 버전 문자열(24자 상한, 서로게이트 안전). */
+  private static String safeShareVersion(String version) {
+    String v = DiagnosticLog.clean(version == null ? "" : version.trim());
+    if (v.length() > 24) {
+      int end = 23;
+      if (end > 0 && Character.isHighSurrogate(v.charAt(end - 1))) end--;
+      v = v.substring(0, end).trim();
+    }
+    return v;
+  }
+
   /** 저장된 이력 문자열을 최신 순 목록으로 읽는다. 손상된 값은 빈 목록. */
   public static List<Record> parse(String raw) {
     List<Record> out = new ArrayList<>();
@@ -494,7 +700,11 @@ public final class UpdateHistory {
       long elapsedMs = 0L;
       Object msVal = m.get("ms");
       if (msVal instanceof Long) elapsedMs = cleanElapsed((Long) msVal);
-      out.add(new Record(ok, at, ok ? "" : sanitizeError(err), elapsedMs));
+      // v0.1.32: the optional full failure detail (string only, cleaned + token-masked, 400 max);
+      // an old record without "detail" or with a wrong-typed value falls back to the card error.
+      Object detailVal = m.get("detail");
+      String detail = !ok && detailVal instanceof String ? sanitizeDetail((String) detailVal) : "";
+      out.add(new Record(ok, at, ok ? "" : sanitizeError(err), elapsedMs, detail));
     }
     return out;
   }
@@ -515,7 +725,10 @@ public final class UpdateHistory {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
     if (atMs > 0L && atMs <= BackupStamp.MAX_AT_MS) {
-      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs));
+      // v0.1.32: the card error stays capped at 120 chars; the detail keeps up to 400 chars and
+      // is stored only when it adds something over the card error.
+      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs,
+          ok ? "" : sanitizeDetail(error)));
     }
     for (Record r : prev) {
       if (r == null) continue;
@@ -530,6 +743,9 @@ public final class UpdateHistory {
       b.append("{\"ok\":").append(r.ok).append(",\"at\":").append(r.atMs)
           .append(",\"error\":").append(quote(r.error));
       if (r.elapsedMs > 0L) b.append(",\"ms\":").append(r.elapsedMs);
+      if (!r.ok && !r.detail.isEmpty() && !r.detail.equals(r.error)) {
+        b.append(",\"detail\":").append(quote(r.detail));
+      }
       b.append('}');
     }
     return b.append(']').toString();

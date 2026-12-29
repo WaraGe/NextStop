@@ -1,5 +1,38 @@
 # NextStop — Changelog
 
+## v0.1.32 — 2026-12-29
+
+`versionCode 42` · `versionName 0.1.32` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (42번째 릴리스: 확인 기록 접기/펼치기(`MIN_COLLAPSE_RECORDS = 3` · `collapsible` · `visibleRecords` · `toggleLabel` `자세히 보기`/`접기` · `toggleA11y`, 접힘 = 최신 1건) + 실패 줄 탭 상세 다이얼로그(`Record.detail` 최대 `MAX_DETAIL_CHARS = 400` · `sanitizeDetail` · `detailTitle` · `detailMessage` · `detailA11y` · 기존 `showGlassDialog` + `[복사]`) + `AccordionPrefs`(ui prefs `open.update_history` 허용 목록 · `staleKeys` · `bool`, `onCreate` 고아 정리, 3건 미만·기록 비우기 시 삭제) + 교차 패치(PadCTS v1.3.12 · PayCal v0.5.7 · SmoothOS v0.5.2: `[진단 공유]` `EXTRA_SUBJECT` `NextStop v0.1.32 진단` · `diagShareBody` 머리말 `필터 선택: … · 요약: …` · `filterStateLine` · `shareFallbackMessage` `공유 앱이 없어 복사했습니다` · `storeVerifiedApk`/`.part` 캐시 디렉터리 심링크 거부 · 일반 파일만 `deletePart` · `cleanupAfterVerified` 공유로 무관한 `*.part` 보존 · `Error` 시에도 `.part` 미잔존 · 검증된 다운로드 뒤 pending prefs 쓰기 `try/catch (RuntimeException)` 분리) + 5종 심층 감사(손상 prefs `getAll()` 무가드 6곳 · `isSymlink` fail-open · pending prefs 예외로 성공 다운로드가 실패로 뒤집힘 · `storeVerifiedApk` 맨 `tmp.delete()`와 중복 정리 루프 · 지역 변수 `historyExpanded` 필드 가림) · 회귀 테스트 5046체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 확인 기록 접기/펼치기 + 실패 상세 다이얼로그 (`UpdateHistory` · `AccordionPrefs` · `Views` · `MainActivity`)
+1. **접이식 기록**: `UpdateHistory.MIN_COLLAPSE_RECORDS = 3` · `collapsible(List)` · `visibleRecords(List, boolean)`(접힘 = 최신 1건, 펼침 = 최대 5건) · `toggleLabel(expanded)`(`자세히 보기`/`접기`) · `toggleA11y(List, boolean)`(`확인 기록 5건 자세히 보기`). 필터로 표시 행이 2건 이하이면 토글 없이 전체를 그립니다.
+2. **실패 상세**: `UpdateHistory.MAX_DETAIL_CHARS = 400` · `Record.detail`(JSON `detail`, 카드 120자 상한을 넘을 때만 저장, 옛 기록·잘못된 타입은 `error`로 대체) · `sanitizeDetail(raw)`(정리 → `maskTokens` → 400자, 서로게이트 안전) · `detailTitle`(`확인 실패 상세 · HTTP 403 (한도 초과·접근 거부)` 등) · `detailMessage`(시각 · 소요 ms / 결과 / 오류 사유 / 다음 행동) · `detailA11y`. `MainActivity.showHistoryDetail`이 기존 공용 `showGlassDialog`로 보여 주고 `[복사]`·`[닫기]` 버튼을 둡니다(`copyToClipboard(message)`).
+3. **저장·재시작 보존**: 신규 `AccordionPrefs`(순수 Java) — `KEYS = {trip_details, trip_estimate, update_history}`, `openPref`, `isKnownPref`, `staleKeys`, `bool`. `ui` prefs `open.update_history`에 펼침 상태를 저장하고 `cleanOrphanAccordionPrefs()`가 `onCreate`에서 고아·손상 키만 지웁니다. 기록이 3건 미만이거나 `[기록 비우기]` 뒤에는 키를 지웁니다. 실패 줄은 신규 `Views.tapCaption`(48dp 최소 터치 · 리플 · 포커스 · TalkBack 설명)으로 탭합니다.
+
+### 필수 구현 2 — 교차 패치: `[진단 공유]` 템플릿 · `storeVerifiedApk`/`.part` 정리 · pending prefs 가드 (`UpdateHistory` · `MainActivity` · `AppUpdater` · `UpdateCenter`)
+1. **진단 공유 템플릿**: `diagShareSubject(version)` = `NextStop v0.1.32 진단`(`EXTRA_SUBJECT`) · `filterStateLine(filter, records)` = `필터 선택: 전체 5` · `diagShareBody(version, report, filter, records)` 머리말 `NextStop v0.1.32 업데이트 진단 · 필터 선택: 전체 5 · 최근 5건 중 성공 3건 (60%)` · `shareFallbackMessage(copied)` = `공유 앱이 없어 복사했습니다` / `공유 앱이 없고 진단 정보도 복사하지 못했습니다`. 보고서가 비면 빈 공유를 열지 않고, 버전은 24자 상한·줄바꿈 접기.
+2. **`storeVerifiedApk`/`.part`**: 캐시 디렉터리 심링크를 `mkdirs` 전에 거부, `deletePart(tmp)`(일반 파일·비링크만)로 네 오류 경로 정리, `cleanupAfterVerified`를 `downloadVerified`와 공유해 `NextStop-*.apk`/`.apk.part`/`.apk.idsig`만 지우고 무관한 `*.part`는 보존. `Error`·`IOException` 뒤 `.part` 미잔존.
+3. **pending prefs 가드**: `UpdateCenter.downloadAndVerify`가 `downloadVerified` 성공 뒤 `pending_apk`·`pending_sha` 쓰기를 자체 `try/catch (RuntimeException)`로 감싸 검증된 다운로드를 실패로 보고하지 않습니다.
+4. **실제 GitHub 302 `Location`(서명 쿼리 ~949자) 통과 라이브 검증** 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)에서 재현·수정한 결함
+1. **손상 prefs `getAll()` 무가드** (`MainActivity.intSetting`·`stringSetting`, `AlightRunner.prefText`, `Views.disclosure` 읽기/쓰기, `LiquidGlassDrawable.uiPrefs`, `GlassDock.DockScroll`) → `try/catch (RuntimeException)` 기본값 흡수(v0.1.28 `boolSetting`과 같은 기준).
+2. **`AppUpdater.isSymlink` fail-open** → 검사 예외 시 `true`(fail-closed).
+3. **검증된 다운로드가 pending prefs 예외로 실패로 뒤집힘** → 자체 `try/catch (RuntimeException)`.
+4. **`storeVerifiedApk` 맨 `tmp.delete()`·중복 정리 루프** → `deletePart` + `cleanupAfterVerified` 하나로.
+5. **지역 변수 `historyExpanded`가 최근 하차 기록 아코디언 필드 가림** → `histOpen`으로 이름 변경.
+
+### v0.1.33 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: `[자세히 보기]` 토글·실패 상세 다이얼로그·`[복사]`·`[진단 공유]` 제목/머리말을 실기기에서 확인합니다.
+3. **받기 이력 필터·`[받기 이력 비우기]`**(SmoothOS v0.5.2 교차 패치): 최근 다운로드 결과(시도 횟수·경과 ms·실패 분류)를 성공/실패 칩으로 보고 비우는 확인 창을 둡니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **5046 체크** 통과 (v0.1.31 4962 + v0.1.32 84체크: `v0132Features` · `v0132Audit` · `v0132Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 42` · `versionName 0.1.32` · 권한 8개(추가 없음) · 리시버 0개.
+- 라이브 `AppUpdater.fetchLatest()`·실제 302 `Location` 통과·`downloadVerified` 실다운로드 결과는 `docs/releases/v0.1.32.md` 검증 절에 기록.
+
 ## v0.1.31 — 2026-12-29
 
 `versionCode 41` · `versionName 0.1.31` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (41번째 릴리스: 업데이트 다운로드 재시도 진행 안내(`다시 시도 1/2` — `ProgressListener.onRetry` · `UpdateProgress.retryLabel`/`withRetry` · `dlRetry`/`dlRetryMax`) + 사용자 취소(`[다운로드 취소]` → `UpdateCenter.cancelDownload` 작업 스레드 인터럽트 · `downloadCancelRequested` 선취소 기억 · `interrupted` 재시도 없음 · `.part` 정리 · 대기 APK 보존) + 교차 패치(PadCTS v1.3.11 · PayCal v0.5.6 · SmoothOS v0.5.0: 확인 기록 5건 `MAX_RECORDS = 5` · `MAX_RAW_CHARS = 8192` · 토큰 마스킹 `maskTokens` 멱등 · `시간 초과 (16초 예산)` 라벨 · 다운로드 전체 3분 예산 `DOWNLOAD_TOTAL_MS = 180000` · `downloadDeadline` · 나노초 정확 `UpdateCheck.expired` · `hopTimeout` 읽기/연결 축소 · `startCheck` 조용한 자동 확인 보호 · `execute()`/`MAIN.post` 거절 시 `CHECK`/`DOWNLOAD` `SingleFlight` 리셋) + 5종 심층 감사(취소한 워커의 인터럽트 플래그가 단일 스레드 `NET` 실행기를 오염 · 워커 시작 전 취소 유실 · 실패 직후 취소가 네트워크 오류로 덮임 · 리스너 `onRetry` 예외 · `sanitizeError` 마스킹 순서) · 회귀 테스트 4962체크 PASS·문서 6개 언어 갱신)
