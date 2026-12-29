@@ -96,6 +96,33 @@ final class UpdateCenter {
   private static final SingleFlight<CheckCallback> CHECK = new SingleFlight<>();
   /** True when the in-flight check came from a screen that showed the busy state (manual). */
   private static boolean checkAdoptable;
+  /**
+   * v0.1.29 (SmoothOS v0.4.8 방식): 확인이 도는 동안 도착한 비-adoptable 호출자의 콜백 큐.
+   * 최대 {@link UpdateCheck#MAX_QUEUED_CALLBACKS}(4)개 — 가득 차면 오래된 것부터 버린다.
+   * CHECK_LOCK이 지킨다.
+   */
+  private static Runnable[] checkQueue;
+  /** v0.1.29: 방금 끝난 확인의 결과 — 같은 메인 스레드 실행 안에서 큐에 쌓인 콜백들이 읽는다. */
+  private static CheckOutcome lastOutcome;
+
+  /** v0.1.29: 확인 결과 한 묶음 — 기본 콜백과 큐에 쌓인 콜백에 같은 결과를 보낸다. */
+  private static final class CheckOutcome {
+    final boolean ok;
+    final AppUpdater.ReleaseInfo release;
+    final boolean newer;
+    final String error;
+
+    CheckOutcome(boolean ok, AppUpdater.ReleaseInfo release, boolean newer, String error) {
+      this.ok = ok;
+      this.release = release;
+      this.newer = newer;
+      this.error = error;
+    }
+
+    void send(CheckCallback cb) {
+      if (cb != null) cb.onChecked(ok, release, newer, error);
+    }
+  }
 
   interface CheckCallback {
     /** Called on the main thread. {@code release} is null when the check failed. */
@@ -274,13 +301,18 @@ final class UpdateCenter {
    * True when the latest known release is still newer than the installed version. v1.1.2: once
    * the update has been installed the stale flag is cleared here, instead of the card claiming
    * "new version v1.1.2 available (current v1.1.2)" until the next daily check (up to 24h).
+   * v0.1.29 audit: the clearing write is guarded — this runs on every card render, so a damaged
+   * prefs file that throws on edit() must not crash the UPDATE card.
    */
   static boolean available(Context c) {
     if (!safe(c).getBoolean(KEY_AVAILABLE, false)) return false;
     String latest = latestVersion(c);
     if (latest.isEmpty()) return false;
     if (!AppUpdater.isNewer(currentVersion(c), latest)) {
-      prefs(c).edit().putBoolean(KEY_AVAILABLE, false).apply();
+      try {
+        prefs(c).edit().putBoolean(KEY_AVAILABLE, false).apply();
+      } catch (RuntimeException ignored) {
+      }
       return false;
     }
     return true;
@@ -293,7 +325,10 @@ final class UpdateCenter {
 
   /** Persisted so returning from Settings still continues the install after the activity was recreated. */
   static void setWaitingInstallPermission(Context c, boolean waiting) {
-    prefs(c).edit().putBoolean(KEY_WAIT_INSTALL, waiting).apply();
+    try {
+      prefs(c).edit().putBoolean(KEY_WAIT_INSTALL, waiting).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   static String lastError(Context c) {
@@ -306,11 +341,14 @@ final class UpdateCenter {
 
   /** [나중에]: holds back the automatic prompt for this version for 24 hours. */
   static void snoozeVersion(Context c, String version) {
-    prefs(c)
-        .edit()
-        .putString(KEY_SNOOZE_VERSION, version == null ? "" : version)
-        .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + AppUpdater.SNOOZE_MS)
-        .apply();
+    try {
+      prefs(c)
+          .edit()
+          .putString(KEY_SNOOZE_VERSION, version == null ? "" : version)
+          .putLong(KEY_SNOOZE_UNTIL, System.currentTimeMillis() + AppUpdater.SNOOZE_MS)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   static boolean isSnoozed(Context c, String version) {
@@ -346,7 +384,10 @@ final class UpdateCenter {
   }
 
   static void setPopupEnabled(Context c, boolean enabled) {
-    prefs(c).edit().putString(UpdatePopup.KEY_ENABLED, UpdatePopup.store(enabled)).apply();
+    try {
+      prefs(c).edit().putString(UpdatePopup.KEY_ENABLED, UpdatePopup.store(enabled)).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** Installed app versionName, e.g. "1.0.0" (never null; "" when unreadable). */
@@ -377,7 +418,10 @@ final class UpdateCenter {
     // safe name is forgotten together with its SHA key — not only the stale installed version.
     int state = AppUpdater.pendingState(name, safe, exists, intact, currentVersion(c));
     if (state == AppUpdater.PENDING_CLEAR) {
-      prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      try {
+        prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+      } catch (RuntimeException ignored) {
+      }
       // v0.0.8: 손상되었거나 이미 설치된 버전의 APK · 지난 다운로드 찌꺼기를 함께 정리한다.
       AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
       return "";
@@ -405,7 +449,10 @@ final class UpdateCenter {
 
   /** v0.1.25: remembers the SHA-256 전문 보기/접기 state so a re-render or app restart keeps it. */
   static void setShaOpen(Context c, boolean open) {
-    prefs(c).edit().putBoolean(KEY_SHA_OPEN, open).apply();
+    try {
+      prefs(c).edit().putBoolean(KEY_SHA_OPEN, open).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** v0.1.26: 최근 업데이트 확인 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
@@ -478,7 +525,10 @@ final class UpdateCenter {
 
   /** v0.1.24: remembers the 더 보기/접기 state so a re-render or app restart keeps it. */
   static void setNotesOpen(Context c, boolean open) {
-    prefs(c).edit().putBoolean(KEY_NOTES_OPEN, open).apply();
+    try {
+      prefs(c).edit().putBoolean(KEY_NOTES_OPEN, open).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   // ---------------------------------------------------------------- check
@@ -513,9 +563,24 @@ final class UpdateCenter {
     final Context app = c.getApplicationContext();
     synchronized (CHECK_LOCK) {
       if (!CHECK.begin(cb)) {
-        // A check is already running: the newest caller takes the result over.
-        CHECK.adopt(cb);
-        checkAdoptable = adoptable;
+        // A check is already running.
+        if (adoptable) {
+          // v0.1.29 연타 가드: a manual tap / recreated screen takes the result over (the newest
+          // screen wins; repeated taps never start a second fetch or queue duplicate dialogs).
+          CHECK.adopt(cb);
+          checkAdoptable = true;
+        } else {
+          // v0.1.29 (SmoothOS v0.4.8 방식): other callers wait in a bounded queue (max 4, oldest
+          // dropped) — repeated callers can never build an unbounded callback chain.
+          final CheckCallback queued = cb;
+          checkQueue = UpdateCheck.enqueue(checkQueue, new Runnable() {
+            @Override
+            public void run() {
+              final CheckOutcome out = lastOutcome;
+              if (out != null && queued != null) out.send(queued);
+            }
+          });
+        }
         return;
       }
       checkAdoptable = adoptable;
@@ -604,11 +669,26 @@ final class UpdateCenter {
                   @Override
                   public void run() {
                     final CheckCallback target;
+                    final Runnable[] queued;
                     synchronized (CHECK_LOCK) {
                       target = CHECK.take();
                       checkAdoptable = false;
+                      queued = checkQueue;
+                      checkQueue = null;
                     }
-                    if (target != null) target.onChecked(fOk, fRelease, fNewer, fError);
+                    final CheckOutcome out = new CheckOutcome(fOk, fRelease, fNewer, fError);
+                    lastOutcome = out;
+                    Runnable primary = null;
+                    if (target != null) {
+                      primary = new Runnable() {
+                        @Override
+                        public void run() {
+                          out.send(target);
+                        }
+                      };
+                    }
+                    // v0.1.29: iterative runner isolates each callback in its own try/catch.
+                    UpdateCheck.runAll(primary, queued);
                   }
                 });
           }

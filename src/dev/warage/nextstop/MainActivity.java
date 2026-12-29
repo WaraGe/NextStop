@@ -5405,13 +5405,17 @@ public final class MainActivity extends Activity {
       String historyAction = "";
       if (!history.isEmpty()) {
         Views.caption(card, "확인 기록 (최근 " + history.size() + "건)");
+        // v0.1.29: 최근 3건 성공률 한 줄 — 기록이 0건이면 summaryLine이 빈 문자열이라 그리지 않는다.
+        String historySummary = UpdateHistory.summaryLine(history);
+        if (!historySummary.isEmpty()) Views.caption(card, historySummary);
         // v0.1.28: 확인 기록 필터 칩(전체/성공/실패) — 기록이 0건이면 이 블록을 그리지 않아 칩도 숨는다.
+        // v0.1.29: 칩 글자에 건수를 붙인다(전체 3 · 성공 2 · 실패 1) — chipLabel.
         // 선택한 필터는 회전·재생성에도 유지되고 [기록 비우기] 때 전체로 돌아간다.
         LinearLayout filterRow = chipRow();
         String[] historyFilters = {UpdateHistory.FILTER_ALL, UpdateHistory.FILTER_SUCCESS, UpdateHistory.FILTER_FAILURE};
         final String currentFilter = UpdateHistory.normalizeFilter(historyFilter);
         for (String hf : historyFilters) {
-          filterRow.addView(choiceChip(UpdateHistory.filterLabel(hf), hf.equals(currentFilter), () -> {
+          filterRow.addView(choiceChip(UpdateHistory.chipLabel(hf, history), hf.equals(currentFilter), () -> {
             if (hf.equals(UpdateHistory.normalizeFilter(historyFilter))) return;
             historyFilter = hf;
             render();
@@ -5428,6 +5432,9 @@ public final class MainActivity extends Activity {
           Views.caption(card, "• " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
         }
         historyAction = UpdateHistory.nextAction(history.get(0));
+        // v0.1.29 감사: 마지막 확인은 실패인데 그 기록 쓰기가 prefs 예외로 실패해 남은 옛 성공
+        // 기록이 맨 앞에 있으면 [다음 행동]이 사라졌습니다 → 마지막 오류로도 한 번 더 계산합니다.
+        if (historyAction.isEmpty() && !lastCheckOk) historyAction = UpdateHistory.nextAction(err);
       } else if (last > 0L && !UpdateCenter.lastCheckOk(this)) {
         historyAction = UpdateHistory.nextAction(err);
       }
@@ -5689,6 +5696,7 @@ public final class MainActivity extends Activity {
   }
 
   private void onUpdateCheckClick() {
+    // v0.1.29 연타 가드: busy 플래그를 렌더보다 먼저 세워 연속 탭이 확인을 두 번 시작하지 않는다.
     if (updateBusy || updateChecking) return;
     lastUpdateAction = "check";
     updateChecking = true;
@@ -5718,6 +5726,7 @@ public final class MainActivity extends Activity {
   }
 
   private void onUpdateInstallClick() {
+    // v0.1.29 연타 가드: 확인·내려받기가 진행 중이면 두 번째 탭을 무시한다.
     if (updateBusy || updateChecking) return;
     lastUpdateAction = "install";
     String pending = UpdateCenter.pendingApk(this);

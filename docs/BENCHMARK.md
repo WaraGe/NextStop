@@ -369,3 +369,13 @@
 - **감사 수정**: `startCheck` 실패 경로 오류 덮어쓰기·성공 뒤집힘 · 손상 prefs `getAll()` 예외로 화면 렌더·진단 보고서 중단 · 비-SHA-256 digest 보관.
 - **v0.1.29 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 필터 칩 건수 표시 + 최근 3건 성공률 한 줄.
 - **검증**: `sh tests/run-tests.sh` 4797 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 38, versionName 0.1.28, 권한 8개). APK `NextStop-0.1.28.apk` (650,395 bytes · SHA-256 `db4d29f0e39fcace2adee5713459341aeabbcfbd3c6726659ea5cb4a394bc33a`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.27과 같은 한계).
+
+## 40. v0.1.29 필터 칩 건수 배지·최근 성공률 한 줄·UpdateCheck 16초 예산·교차 패치·심층 감사 (2026-12-29)
+
+- **벤치마크**: ① v0.1.28 후보 ③(필터 칩 건수 배지 + 최근 3건 성공률 한 줄) — 실패가 잦은 날에도 어느 필터에 몇 건이 있고 최근 성공률이 얼마인지 카드에서 바로 읽혀야 함. ② SmoothOS v0.4.8 `UpdateCheck` — 업데이트 확인 한 번을 16초 총 예산(5초 첫 시도 + 1초 쉼 + 10초 폴백)으로 묶고 홉별 남은 예산 축소·버튼 연타 방어·콜백 큐 상한 4를 적용. ③ PadRemote v0.1.26 · PadFont v1.3.7 교차 패치 — `httpStatus` 단어 경계, HTTP 우선 분류, `isHostOnlyOffline` 호스트-only 가드. ④ Material/Cupertino 칩 관례 — 칩 글자에 건수를 함께 표시.
+- **반영 1 — 건수 배지·성공률 (`UpdateHistory` · `MainActivity`)**: `count` · `chipLabel`(`전체 3` · `성공 2` · `실패 1`) · `summaryLine`(`최근 3건 중 성공 2건 (67%)`) · UPDATE 카드 `choiceChip` 칩 글자 + `Views.caption` 성공률 한 줄 · TalkBack `a11y_chip_selected`에 건수 포함.
+- **반영 2 — `UpdateCheck` 16초 예산·큐 상한 (`UpdateCheck` · `AppUpdater` · `UpdateCenter` · `MainActivity`)**: `TOTAL_MS = 16000` · `MAX_QUEUED_CALLBACKS = 4` · `deadline` · `remainingMs` · `canRetry` · `hopTimeout` · `enqueue` · `runAll` · `fetchLatestFromUrls(api, web, deadline)` · `readText(in, deadline)` · `fetchLatestTag(web, RETRY_WAIT_MS, deadline)` · `readHtmlTag(in, max, deadline)` · 연타 가드 `if (updateBusy || updateChecking) return;` · adopt 규칙 유지.
+- **반영 3 — 교차 패치 (`UpdateHistory` · `AppUpdater` · `UpdateCenter`)**: `httpStatus` 단어 경계 · HTTP 우선 분류 · `isHostOnlyOffline` · `reconcileSha` 불일치 거부 확인.
+- **감사 수정**: 손상 prefs 쓰기 가드(`available`·`pendingApk`·토글/스누즈/펼침 setter) · 묵은 기록 뒤 `[다음 행동]` 누락 · `hopTimeout` 올림 오버플로 · `myhttp 500`·`HTTP 403 / timed out` 오분류.
+- **v0.1.30 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 업데이트 다운로드 재시도(최대 3회, 800/1600 ms) + `.part` 정리.
+- **검증**: `sh tests/run-tests.sh` 4855 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 39, versionName 0.1.29, 권한 8개). APK `NextStop-0.1.29.apk` (654,491 bytes · SHA-256 `448c6845ae5318dcc5d5e33e6edbcc6c9a7d2e26834c84987dddc6e06150119c`). 라이브 `AppUpdater.fetchLatest()` + 실제 302 `Location` 통과. 실기기 미검증(v0.1.19~v0.1.28과 같은 한계).

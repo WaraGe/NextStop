@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.28 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건)·실패별 다음 행동 안내·전체/성공/실패 필터 — 순수 Java(Android 의존 없음).
+// NextStop v0.1.29 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건)·실패별 다음 행동 안내·전체/성공/실패 필터·건수 배지·최근 성공률 — 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -31,6 +31,14 @@ import java.util.Map;
  *       {@link #normalizeFilter} · {@link #filterLabel} · {@link #filter(List, String)} ·
  *       {@link #emptyFilterText} — 확인 기록 카드의 전체/성공/실패 필터 칩(기록이 0건이면 칩 자체를
  *       그리지 않고, 비우면 전체로 되돌린다).</li>
+ *   <li>v0.1.29: {@link #count} · {@link #chipLabel(String, List)} — 필터 칩에 건수를 붙인다
+ *       ({@code 전체 3} · {@code 성공 2} · {@code 실패 1}). {@link #summaryLine(List)} — 최근 3건의
+ *       성공률을 한 줄로 요약한다({@code 최근 3건 중 성공 2건 (67%)}).</li>
+ *   <li>v0.1.29 (PadRemote v0.1.26 · PadFont v1.3.7 · SmoothOS v0.4.8 교차 패치): {@link #httpStatus(String)}은
+ *       단어 경계의 {@code HTTP 400~599}만 읽고({@code myhttp 500} 거부), 실패 분류는 HTTP를
+ *       오프라인·시간 초과보다 먼저 본다({@code HTTP 403 / timed out} → HTTP 403). 호스트 이름만
+ *       남은 DNS 실패({@code api.github.com})는 GitHub 호스트가 실제로 있을 때만 오프라인으로
+ *       본다(구분자만 있는 문자열은 오프라인이 아니다).</li>
  * </ul>
  */
 public final class UpdateHistory {
@@ -59,6 +67,11 @@ public final class UpdateHistory {
   public static final String FILTER_SUCCESS = "success";
   /** v0.1.28: 확인 기록 필터 칩 — 실패한 확인만. */
   public static final String FILTER_FAILURE = "failure";
+
+  /** v0.1.29: 호스트 이름만 남은 DNS 실패(UnknownHostException)로 오프라인으로 볼 수 있는 GitHub 호스트. */
+  private static final String[] GITHUB_HOSTS = {
+    "api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"
+  };
 
   /** 확인 결과 한 건. */
   public static final class Record {
@@ -100,20 +113,25 @@ public final class UpdateHistory {
    * 실패 사유 분류 라벨 — {@code 오프라인} · {@code 시간 초과} · {@code HTTP 403 (한도 초과·접근 거부)} ·
    * {@code HTTP 5xx} · {@code 보안 연결 실패} · {@code 응답 형식 오류} · {@code 리다이렉트 차단}.
    * 분류할 수 없으면 빈 문자열(카드는 정제한 원문을 보여 준다).
+   *
+   * <p>v0.1.29 (PadRemote v0.1.26 · PadFont v1.3.7 cross-patch): HTTP 상태를 가장 먼저 본다.
+   * {@code fetchLatestFromUrls}는 API 오류와 웹 폴백 오류를 " / "로 이어 붙이므로
+   * {@code HTTP 403 / timed out}은 요청 한도에 걸린 API가 먼저 원인이다(예전에는 시간 초과로 분류).
    */
   public static String failureReason(String rawError) {
     String error = sanitizeError(rawError);
     if (error.isEmpty()) return "";
     String lower = error.toLowerCase(Locale.ROOT);
+    int code = httpStatusLower(lower);
+    if (code == 403) return "HTTP 403 (한도 초과·접근 거부)";
+    if (code > 0) return "HTTP " + code;
     if (containsAny(lower, "unable to resolve host", "unknownhost", "no address associated",
         "failed to connect", "network is unreachable", "network unreachable", "no route to host",
-        "enetcunnreach", "enetunreach", "errname not resolved", "could not resolve host")) {
+        "enetcunnreach", "enetunreach", "errname not resolved", "could not resolve host")
+        || isHostOnlyOffline(lower)) {
       return "오프라인";
     }
     if (containsAny(lower, "timed out", "timeout", "time out")) return "시간 초과";
-    int code = httpCode(lower);
-    if (code == 403) return "HTTP 403 (한도 초과·접근 거부)";
-    if (code > 0) return "HTTP " + code;
     if (containsAny(lower, "ssl", "handshake", "certificate", "trust anchor")) return "보안 연결 실패";
     if (containsAny(lower, "invalid release json", "bad release tag", "not found in page",
         "invalid json", "draft release", "prerelease release")) {
@@ -126,6 +144,25 @@ public final class UpdateHistory {
     return "";
   }
 
+  /**
+   * v0.1.29: 정제한 오류가 이 프로젝트의 GitHub 호스트 이름만으로 이루어졌는지(데스크톱 JVM의
+   * UnknownHostException 메시지 {@code api.github.com}). GitHub 호스트가 하나도 없으면 false —
+   * 구분자("/", ",", 공백)만 있는 문자열을 오프라인으로 잘못 분류하지 않는다.
+   */
+  private static boolean isHostOnlyOffline(String lower) {
+    boolean anyHost = false;
+    String rest = lower;
+    for (String host : GITHUB_HOSTS) {
+      if (rest.contains(host)) {
+        anyHost = true;
+        rest = rest.replace(host, " ");
+      }
+    }
+    if (!anyHost) return false;
+    rest = rest.replace("/", " ").replace(",", " ").replace(" ", "");
+    return rest.isEmpty();
+  }
+
   private static boolean containsAny(String text, String... needles) {
     for (String n : needles) {
       if (n != null && !n.isEmpty() && text.contains(n)) return true;
@@ -133,12 +170,28 @@ public final class UpdateHistory {
     return false;
   }
 
-  /** 첫 "HTTP <3자리>" 상태 코드(400~599)를 찾는다. 없으면 0. */
-  private static int httpCode(String lower) {
+  /**
+   * v0.1.29 (PadRemote v0.1.26 · PadFont v1.3.7 cross-patch): 정제한 실패 사유에서 첫
+   * {@code HTTP <3자리>} 상태 코드(400~599, 단어 경계)를 찾는다 — 리다이렉트 확인의
+   * {@code redirect HTTP 404} 문구도 찾는다. 없으면 0. {@code myhttp 500}·{@code http_403}처럼
+   * 더 긴 단어 안의 {@code http }는 상태 코드가 아니다.
+   */
+  public static int httpStatus(String rawError) {
+    return httpStatusLower(sanitizeError(rawError).toLowerCase(Locale.ROOT));
+  }
+
+  /** 소문자로 정제된 사유에서 상태 코드를 찾는다(failureReason과 httpStatus가 함께 쓴다). */
+  private static int httpStatusLower(String lower) {
     int from = 0;
     while (from < lower.length()) {
       int i = lower.indexOf("http ", from);
       if (i < 0) return 0;
+      // v0.1.29: "http "가 더 긴 단어 안에 있으면("myhttp 500") 상태 코드가 아니다.
+      boolean wordStart = i == 0 || !isWordChar(lower.charAt(i - 1));
+      if (!wordStart) {
+        from = i + 5;
+        continue;
+      }
       int p = i + 5;
       if (p + 3 <= lower.length()) {
         char a = lower.charAt(p);
@@ -154,6 +207,10 @@ public final class UpdateHistory {
       from = i + 5;
     }
     return 0;
+  }
+
+  private static boolean isWordChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
   }
 
   /**
@@ -230,6 +287,51 @@ public final class UpdateHistory {
     if (FILTER_SUCCESS.equals(f)) return "성공 기록이 없습니다.";
     if (FILTER_FAILURE.equals(f)) return "실패 기록이 없습니다.";
     return "";
+  }
+
+  /**
+   * v0.1.29: 필터(전체/성공/실패)에 맞는 기록 수 — null 목록·null 기록은 세지 않는다. 알 수 없는
+   * 필터는 전체로 본다.
+   */
+  public static int count(List<Record> source, String filter) {
+    if (source == null) return 0;
+    String f = normalizeFilter(filter);
+    int n = 0;
+    for (Record r : source) {
+      if (r == null) continue;
+      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
+      if (FILTER_FAILURE.equals(f) && r.ok) continue;
+      n++;
+    }
+    return n;
+  }
+
+  /** v0.1.29: 필터 칩 글자에 건수를 붙인다 — {@code 전체 3} · {@code 성공 2} · {@code 실패 1}. */
+  public static String chipLabel(String filter, List<Record> history) {
+    String f = normalizeFilter(filter);
+    return filterLabel(f) + " " + count(history, f);
+  }
+
+  /**
+   * v0.1.29: 최근 기록(최신 순, 최대 {@link #MAX_RECORDS}건)의 성공률 한 줄 —
+   * {@code 최근 3건 중 성공 2건 (67%)}. 기록이 없으면 빈 문자열(null 기록은 건너뜀).
+   * 퍼센트는 반올림한 정수({@code 1/3 → 33%}, {@code 2/3 → 67%}).
+   */
+  public static String summaryLine(List<Record> history) {
+    if (history == null) return "";
+    int total = 0;
+    int ok = 0;
+    for (Record r : history) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (r.ok) ok++;
+    }
+    if (total == 0) return "";
+    int pct = (int) Math.round(ok * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return "최근 " + total + "건 중 성공 " + ok + "건 (" + pct + "%)";
   }
 
   /** 저장된 이력 문자열을 최신 순 목록으로 읽는다. 손상된 값은 빈 목록. */

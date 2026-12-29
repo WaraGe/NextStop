@@ -1,5 +1,49 @@
 # NextStop — Changelog
 
+## v0.1.29 — 2026-12-29
+
+`versionCode 39` · `versionName 0.1.29` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (39번째 릴리스: 확인 기록 필터 칩 건수 배지(`UpdateHistory.count`·`chipLabel` — 전체 3 · 성공 2 · 실패 1) · 최근 성공률 한 줄(`summaryLine` — 최근 3건 중 성공 2건 (67%)) + 업데이트 확인 총 시간 예산 16초(`UpdateCheck.TOTAL_MS = 16000`·홉별 남은 예산 축소·버튼 연타 가드·콜백 큐 상한 4 `MAX_QUEUED_CALLBACKS`) + 교차 패치(`httpStatus` 단어 경계·HTTP 우선 분류·`isHostOnlyOffline`·API digest/.sha256 불일치 거부 확인) + 5종 심층 감사(손상 prefs 쓰기 가드·묵은 기록 뒤 `[다음 행동]` 누락·`hopTimeout` 올림 오버플로) · 회귀 테스트 4855체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 칩 건수 배지 + 최근 성공률 한 줄 (`UpdateHistory` · `MainActivity`)
+1. **필터 칩 건수 배지**: `UpdateHistory.count(List, filter)`(전체/성공/실패별 건수, null 안전, 알 수 없는 필터는 전체)와 `chipLabel(filter, history)`가 `choiceChip` 글자에 건수를 붙입니다 — `전체 3` · `성공 2` · `실패 1`. 선택된 칩 TalkBack 설명(`a11y_chip_selected`)도 건수를 함께 읽습니다. 기록이 0건이면 v0.1.28대로 칩 자체를 그리지 않습니다.
+2. **최근 3건 성공률 한 줄**: `UpdateHistory.summaryLine(history)`가 `최근 3건 중 성공 2건 (67%)`을 반환하고, 카드의 `확인 기록 (최근 N건)` 아래 `Views.caption` 한 줄로 표시합니다(최신 순 최대 `MAX_RECORDS`=3건, null 건너뜀, 반올림 정수 33%/50%/67%/100%, 기록 없으면 빈 문자열).
+
+### 필수 구현 2 — UpdateCheck 16초 총 예산 · 홉별 남은 예산 · 연타 가드 · 콜백 큐 상한 4 (`UpdateCheck` · `AppUpdater` · `UpdateCenter` · `MainActivity`)
+1. **`UpdateCheck`(순수 Java, SmoothOS v0.4.8 방식)**: `FIRST_WAIT_MS = 5000` · `RETRY_PAUSE_MS = 1000` · `RETRY_WAIT_MS = 10000` · `TOTAL_MS = 16000` · `MAX_QUEUED_CALLBACKS = 4` · `NO_DEADLINE` · `deadline` · `remainingMs` · `canRetry` · `hopTimeout` · `enqueue`(오래된 것부터 버림) · `runAll`(반복문 + 콜백별 try/catch).
+2. **`AppUpdater` 홉별 남은 예산 축소**: `fetchLatestFromUrls(api, web, UpdateCheck.deadline(System.nanoTime()))` 아래에서 API 5홉 리다이렉트와 `readText(in, deadline)`, 웹 폴백 `fetchLatestTag(web, RETRY_WAIT_MS, deadline)`와 `readHtmlTag(in, max, deadline)`이 홉마다 `UpdateCheck.hopTimeout`만큼만 기다립니다. `canRetry`가 거짓이면 새 연결을 열지 않고 timeout으로 끝납니다(예산 소진 시 최대 16초).
+3. **버튼 연타 가드**: `onUpdateCheckClick` · `onUpdateInstallClick`이 렌더보다 먼저 busy 플래그를 세우고 `if (updateBusy || updateChecking) return;`로 두 번째 탭을 무시합니다. `UpdateCenter.startCheck`는 수동/화면 호출을 기존 adopt 규칙으로 교체만 하고 두 번째 가져오기를 시작하지 않습니다.
+4. **콜백 큐 상한 4**: 확인 중 도착한 비-adoptable 호출자를 `UpdateCheck.enqueue`로 최대 4개까지 쌓고(가득 차면 오래된 것부터 버림), 결과 전달은 `UpdateCheck.runAll(primary, queued)`로 기본 콜백과 큐를 격리 실행합니다.
+
+### 필수 구현 3 — 교차 패치 (PadRemote v0.1.26 · PadFont v1.3.7 · SmoothOS v0.4.8)
+1. **`httpStatus` 단어 경계**: `UpdateHistory.httpStatus(rawError)`은 단어 시작의 `HTTP 400~599` 세 자리만 읽습니다 — `myhttp 500`·`xhttp 403`·`http_403`·`HTTPS 403`·`HTTP 4030`은 0, `redirect HTTP 404`·`fetch http 403`은 코드를 반환.
+2. **HTTP 우선 분류**: `failureReason`이 HTTP를 오프라인·시간 초과보다 먼저 봐서 `HTTP 403 / timed out`을 HTTP 403으로 분류하고 `nextAction`도 15분 뒤 재시도 안내를 돌려줍니다.
+3. **`isHostOnlyOffline`**: GitHub 호스트 이름만 남은 오류(`api.github.com`)만 오프라인으로 보고, ` / `·`,,,` 같은 구분자만 있는 문자열이나 `notgithub.com`은 오프라인이 아닙니다.
+4. **API digest/.sha256 불일치 거부 확인**: `reconcileSha`가 두 출처가 모두 있고 다르면 null, `UpdateCenter.downloadAndVerify`는 `update_sha_failed`로 설치하지 않습니다.
+5. **실제 GitHub 302 `Location`(약 953자) 통과 라이브 검증** 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+- **ponytail**: 건수·성공률 규칙을 `UpdateHistory` 순수 Java에 모으고 기존 `choiceChip`·`Views.caption`만 재사용(새 다이얼로그 0개, 다이얼로그 계약 4/4/4/1/4/4 유지). 시간 예산·큐 규칙을 `UpdateCheck` 한 파일로 공유.
+- **security-audit-skill**: 같은 뿌리(v0.1.28 startCheck prefs 가드)의 다른 진입점 `available()`·`pendingApk()`·토글/스누즈/펼침 setter 쓰기를 모두 가드. `httpStatus` 단어 경계·HTTP 우선 분류·호스트-only 오프라인으로 실패 분류 오류를 막음.
+- **impeccable · taste-skill**: 새 색·그라데이션·장식 타일 없이 칩 글자에 숫자만 더하고, 성공률은 기록 바로 아래 캡션 한 줄. 360dp·1.15×·600dp 폭 예산 통과.
+- **ECC**: `v0129Features` · `v0129Audit` · `v0129Release` 회귀 테스트 · `docs/releases/v0.1.29.md` · `docs/SOURCES.md §44` · `docs/BENCHMARK.md §40` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **손상 prefs에서 `available()`·`pendingApk()` 쓰기가 렌더를 죽임** (`UpdateCenter`): `available()`(매 카드 렌더)·`pendingApk()`의 PENDING_CLEAR 삭제 쓰기와 `setWaitingInstallPermission`·`snoozeVersion`·`setPopupEnabled`·`setNotesOpen`·`setShaOpen`이 무가드 `edit()…apply()`라 `RuntimeException`을 던졌습니다 → try/catch로 흡수.
+2. **마지막 확인 실패인데 기록 쓰기가 실패하면 `[다음 행동]` 누락** (`MainActivity.buildUpdateCard`): `history.get(0)`이 옛 성공 기록이면 `nextAction`이 비었습니다 → `historyAction`이 비었고 `!lastCheckOk`이면 `lastError`로 한 번 더 계산.
+3. **`hopTimeout` 올림 나눗셈 오버플로** (`UpdateCheck.hopTimeout`): `leftNanos + 999_999L`이 `Long.MAX_VALUE` 근처에서 음수로 넘쳐 타임아웃이 1ms로 축소됐습니다 → 몫+나머지 올림으로 수정.
+4. **교차 패치 오분류** (`UpdateHistory`): `myhttp 500`을 HTTP 500으로, `HTTP 403 / timed out`을 시간 초과로 읽던 문제 → `httpStatus` 단어 경계 + HTTP 우선 분류.
+
+### v0.1.30 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다. 키가 없으면 지금의 시간 비례 추정을 유지합니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 건수 배지 칩·성공률 한 줄·16초 예산 타임아웃·자산 바인딩 인앱 업데이트 다운로드를 실기기에서 확인합니다.
+3. **업데이트 다운로드 재시도(최대 3회, 800/1600 ms) + `.part` 정리**: 한 번 실패하면 다시 눌러야 하는 다운로드에 재시도 경계를 더하고 로컬 가짜 서버 테스트로 검증합니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4855 체크** 통과 (v0.1.28 4797 + v0.1.29 58체크: `v0129Features` · `v0129Audit` · `v0129Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 39` · `versionName 0.1.29` · 권한 8개(추가 없음).
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.29`, 실제 302 `Location` 통과 · `NextStop-0.1.29.apk` 654,491 bytes · SHA-256 `448c6845ae5318dcc5d5e33e6edbcc6c9a7d2e26834c84987dddc6e06150119c`.
+
 ## v0.1.28 — 2026-12-29
 
 `versionCode 38` · `versionName 0.1.28` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (38번째 릴리스: 확인 기록 전체/성공/실패 필터 칩(`UpdateHistory.FILTER_ALL`·`FILTER_SUCCESS`·`FILTER_FAILURE`) · 진단 로그 `[진단 공유]`(`shareDiagnosticLog` — `ACTION_SEND` text/plain, 새 권한 0개, 실패 시 클립보드 폴백) + 교차 패치(`parseDigestSha256` digest 알고리즘 엄격 검증 · `MAX_DEPTH = 64` JSON 중첩 깊이 상한 · `startCheck` prefs 쓰기 `RuntimeException` 가드) + 5종 심층 감사(`startCheck` 실패 경로 오류 덮어쓰기 방지 · 손상 prefs의 `getAll()` 예외 가드) · 회귀 테스트 4797체크 PASS·문서 6개 언어 갱신)

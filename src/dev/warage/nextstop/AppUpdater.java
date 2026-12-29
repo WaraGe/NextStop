@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.28";
+  public static final String VERSION = "0.1.29";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -1675,13 +1675,34 @@ public final class AppUpdater {
     return fetchLatestFromUrls(API_LATEST, RELEASES_LATEST);
   }
 
-  /** Test seam for {@link #fetchLatest()}: the API URL and web redirect URL are injectable. */
+  /**
+   * Test seam for {@link #fetchLatest()}: the API URL and web redirect URL are injectable.
+   * v0.1.29 (SmoothOS v0.4.8 cross-patch): one monotonic deadline ({@link UpdateCheck#TOTAL_MS})
+   * bounds the whole check — the API attempt, the pause and the web fallback.
+   */
   static CheckResult fetchLatestFromUrls(final String apiUrl, final String webLatestUrl) {
-    CheckResult api = fetchLatestApi(apiUrl);
+    return fetchLatestFromUrls(apiUrl, webLatestUrl, UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  /** v0.1.29: the same check under an explicit deadline (tests pass a tiny budget to prove the cap). */
+  static CheckResult fetchLatestFromUrls(
+      final String apiUrl, final String webLatestUrl, final long deadlineNanos) {
+    CheckResult api = fetchLatestApi(apiUrl, UpdateCheck.FIRST_WAIT_MS, deadlineNanos);
     if (api.ok && api.release != null && !api.release.version.isEmpty()) return api;
     String apiError = api.error == null || api.error.isEmpty() ? "API failed" : api.error;
+    // v0.1.29: a spent budget (or one that cannot outlive the retry pause) stops here — no
+    // further connection is opened, so a black-holed network cannot stretch the check past 16 s.
+    if (!UpdateCheck.canRetry(UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()))) {
+      return CheckResult.error(apiError + " / timeout");
+    }
     try {
-      String tag = fetchLatestTag(webLatestUrl);
+      Thread.sleep(UpdateCheck.RETRY_PAUSE_MS);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      return CheckResult.error(apiError + " / timeout");
+    }
+    try {
+      String tag = fetchLatestTag(webLatestUrl, UpdateCheck.RETRY_WAIT_MS, deadlineNanos);
       ReleaseInfo rel = fallbackRelease(tag);
       if (rel == null) throw new IOException("bad release tag");
       return CheckResult.ok(rel);
@@ -1694,7 +1715,9 @@ public final class AppUpdater {
     }
   }
 
-  private static CheckResult fetchLatestApi(String apiUrl) {
+  /** v0.1.29: per-hop timeout capped by the check deadline ({@link UpdateCheck#hopTimeout}). */
+  private static CheckResult fetchLatestApi(
+      String apiUrl, int waitMs, long deadlineNanos) {
     HttpURLConnection conn = null;
     // v0.1.21 audit: follow redirects manually (at most 5 hops) and require every hop to stay on
     // https api.github.com / github.com — HttpURLConnection's built-in follower would silently
@@ -1702,10 +1725,14 @@ public final class AppUpdater {
     String target = apiUrl;
     try {
       for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+        // v0.1.29: the wait of each hop shrinks to the time left in the whole-check budget — a
+        // 5-hop redirect chain can no longer spend TIMEOUT_MS on every hop.
+        final int hopWait = UpdateCheck.hopTimeout(waitMs, deadlineNanos, System.nanoTime());
+        if (hopWait <= 0) return CheckResult.error("timeout");
         URL url = new URL(target);
         conn = (HttpURLConnection) url.openConnection();
-        conn.setConnectTimeout(TIMEOUT_MS);
-        conn.setReadTimeout(TIMEOUT_MS);
+        conn.setConnectTimeout(hopWait);
+        conn.setReadTimeout(hopWait);
         conn.setRequestMethod("GET");
         conn.setRequestProperty("User-Agent", USER_AGENT);
         conn.setRequestProperty("Accept", "application/vnd.github+json");
@@ -1740,7 +1767,7 @@ public final class AppUpdater {
         if (code != HttpURLConnection.HTTP_OK) {
           return CheckResult.error("HTTP " + code);
         }
-        String body = readText(conn.getInputStream());
+        String body = readText(conn.getInputStream(), deadlineNanos);
         ReleaseInfo info = parseReleaseJson(body);
         if (info == null || info.version.isEmpty()) return CheckResult.error("invalid release JSON");
         if (info.draft) return CheckResult.error("draft release");
@@ -1763,11 +1790,21 @@ public final class AppUpdater {
    * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/NextStop/releases/tag/v1.1.2}.
    */
   static String fetchLatestTag(String webLatestUrl) throws IOException {
+    return fetchLatestTag(webLatestUrl, TIMEOUT_MS, UpdateCheck.NO_DEADLINE);
+  }
+
+  /**
+   * v0.1.29: the same web fallback under the check deadline — its connect/read timeouts and the
+   * HTML tag scan are all capped by the time left ({@link UpdateCheck#hopTimeout}).
+   */
+  static String fetchLatestTag(String webLatestUrl, int waitMs, long deadlineNanos) throws IOException {
     HttpURLConnection c = null;
     try {
+      final int hopWait = UpdateCheck.hopTimeout(waitMs, deadlineNanos, System.nanoTime());
+      if (hopWait <= 0) throw new IOException("timeout");
       c = (HttpURLConnection) new URL(webLatestUrl).openConnection();
-      c.setConnectTimeout(TIMEOUT_MS);
-      c.setReadTimeout(TIMEOUT_MS);
+      c.setConnectTimeout(hopWait);
+      c.setReadTimeout(hopWait);
       c.setRequestMethod("GET");
       c.setInstanceFollowRedirects(false);
       c.setRequestProperty("User-Agent", USER_AGENT);
@@ -1790,7 +1827,7 @@ public final class AppUpdater {
         // v0.0.7: read the body with a byte-incremental scanner (readHtmlTag) so the tag is found
         // even when the marker or tag is split across arbitrary 1..N-byte read chunks, and without
         // buffering the whole (possibly multi-megabyte) page in memory.
-        String htmlTag = readHtmlTag(c.getInputStream(), HTML_SCAN_MAX_BYTES);
+        String htmlTag = readHtmlTag(c.getInputStream(), HTML_SCAN_MAX_BYTES, deadlineNanos);
         if (htmlTag != null) return htmlTag;
         throw new IOException("latest release tag not found in page");
       }
@@ -2192,6 +2229,14 @@ public final class AppUpdater {
    * 인용부호 안 글자로 처리하므로 주석/CDATA/선언으로 오인해 canonical을 삼키지 않는다(회귀 테스트).
    */
   static String readHtmlTag(InputStream in, int maxBytes) throws IOException {
+    return readHtmlTag(in, maxBytes, UpdateCheck.NO_DEADLINE);
+  }
+
+  /**
+   * v0.1.29: the same HTML scan with the whole-check deadline — checked between reads so a slow
+   * drip of page bytes cannot stretch the fallback past the 16 s budget (IOException "timeout").
+   */
+  static String readHtmlTag(InputStream in, int maxBytes, long deadlineNanos) throws IOException {
     if (in == null || maxBytes <= 0) return null;
     final int m = RELEASE_TAG_MARKER.length;
     final int MAX_TAG_CHARS = 4096;
@@ -2238,6 +2283,9 @@ public final class AppUpdater {
     StringBuilder currentTag = new StringBuilder();
 
     while (true) {
+      if (deadlineNanos != UpdateCheck.NO_DEADLINE && System.nanoTime() >= deadlineNanos) {
+        throw new IOException("timeout");
+      }
       int n = in.read(buf);
       if (n < 0) break;
       if (n == 0) {
@@ -3135,13 +3183,16 @@ public final class AppUpdater {
     }
   }
 
-  private static String readText(InputStream in) throws IOException {
+  private static String readText(InputStream in, long deadlineNanos) throws IOException {
     try {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       byte[] buf = new byte[8 * 1024];
       int n;
       int zeros = 0;
       while ((n = in.read(buf)) >= 0) {
+        if (deadlineNanos != UpdateCheck.NO_DEADLINE && System.nanoTime() >= deadlineNanos) {
+          throw new IOException("timeout");
+        }
         if (n == 0) {
           if (++zeros > ZERO_READ_LIMIT) throw new IOException("stream stalled");
           continue;
