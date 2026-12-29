@@ -179,9 +179,16 @@ final class UpdateCenter {
    * v0.1.3: typed reads go through {@link SafePrefs} over an {@code getAll()} snapshot, so a
    * stored value of another type (corrupted prefs XML, restored file) falls back to the default
    * instead of throwing ClassCastException in the updater UI.
+   * v0.1.27 (SmoothOS v0.4.6 · PadGuard v0.3.0 · PayCal v0.5.1 cross-patch): the snapshot itself
+   * is taken inside try/catch — a broken prefs file that makes getAll() throw must not crash the
+   * update card or a background check; the read falls back to an empty snapshot (defaults).
    */
   private static SafePrefs safe(Context c) {
-    return SafePrefs.of(prefs(c).getAll());
+    try {
+      return SafePrefs.of(prefs(c).getAll());
+    } catch (RuntimeException e) {
+      return SafePrefs.of(null);
+    }
   }
 
   // ---------------------------------------------------------------- state
@@ -329,7 +336,12 @@ final class UpdateCenter {
   /** v1.2: the "update popup on launch" toggle (stored under UpdatePopup.KEY_ENABLED, default ON). */
   static boolean popupEnabled(Context c) {
     // getAll() is type-safe: a stray non-string value can never throw ClassCastException here.
-    Object value = prefs(c).getAll().get(UpdatePopup.KEY_ENABLED);
+    // v0.1.27 교차 패치: getAll() 자체가 던지는 손상 prefs 예외도 기본값(ON)으로 흡수한다.
+    Object value = null;
+    try {
+      value = prefs(c).getAll().get(UpdatePopup.KEY_ENABLED);
+    } catch (RuntimeException ignored) {
+    }
     return UpdatePopup.enabled(value == null ? null : String.valueOf(value));
   }
 

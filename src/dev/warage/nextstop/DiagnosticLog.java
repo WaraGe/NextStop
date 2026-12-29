@@ -2,6 +2,8 @@
 // NextStop v0.1.18 — 개인정보를 가린 진단 로그 한 장(순수 Java, Android 의존 없음).
 package dev.warage.nextstop;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +50,11 @@ public final class DiagnosticLog {
     public boolean dockAutoHide = true;
     public int dockSpeed = DockMotion.DEFAULT_SPEED;
     public String updateState = "";
+    /**
+     * v0.1.27: 최근 업데이트 확인 기록(최신 3건)을 한 줄씩 개행으로 이은 글자. 빈 값이면 보고서에
+     * 넣지 않는다. 각 줄은 {@link #build}가 한 줄로 접고 민감 정보를 가린 뒤 최대 3줄까지만 적는다.
+     */
+    public String updateHistory = "";
   }
 
   public static String build(Report r) {
@@ -85,7 +92,30 @@ public final class DiagnosticLog {
     if (x.updateState != null && !x.updateState.trim().isEmpty()) {
       sb.append("update: ").append(text(x.updateState)).append('\n');
     }
+    // v0.1.27: 최근 확인 기록 3건 — 각 줄은 한 줄로 접고 민감 정보를 가린 뒤(MAX_FIELD_CHARS)
+    // 최대 UpdateHistory.MAX_RECORDS줄까지만 적는다.
+    List<String> history = updateHistoryLines(x.updateHistory);
+    if (!history.isEmpty()) {
+      sb.append("update history: ").append(history.size()).append(" entries\n");
+      for (String line : history) sb.append("  - ").append(line).append('\n');
+    }
     return sb.toString();
+  }
+
+  /** v0.1.27: 진단 보고서에 넣을 확인 기록 줄 — 빈 줄을 건너뛰고 앞의 3줄만, 각 줄은 clean()으로
+   * ANSI/제어·FORMAT 문자를 걷어 낸 뒤 text()로 한 줄·마스킹·상한을 적용한다. */
+  static List<String> updateHistoryLines(String raw) {
+    List<String> out = new ArrayList<>();
+    if (raw == null || raw.trim().isEmpty()) return out;
+    String[] lines = raw.split("\n", -1);
+    for (String ln : lines) {
+      if (out.size() >= UpdateHistory.MAX_RECORDS) break;
+      if (ln == null) continue;
+      String cleaned = clean(ln);
+      if (cleaned.isEmpty()) continue;
+      out.add(text(cleaned));
+    }
+    return out;
   }
 
   private static String appLine(Report x) {

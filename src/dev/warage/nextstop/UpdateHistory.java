@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// NextStop v0.1.26 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건) — 순수 Java(Android 의존 없음).
+// NextStop v0.1.27 — 업데이트 확인 결과 이력(성공/실패·시각·사유, 최신 3건)과 실패별 다음 행동 안내 — 순수 Java(Android 의존 없음).
 package dev.warage.nextstop;
 
 import java.util.ArrayList;
@@ -24,6 +24,8 @@ import java.util.Map;
  *       HTTP 403 · 보안 연결 실패 · 응답 형식 오류). 분류할 수 없으면 빈 문자열.</li>
  *   <li>{@link #line(Record, String)} — 카드 한 줄 {@code 성공 · 12-29 17:40} 또는
  *       {@code 실패 · 12-29 17:40 — 오프라인}.</li>
+ *   <li>v0.1.27: {@link #nextAction(String)} / {@link #nextAction(Record)} — 마지막 확인이 실패했을 때
+ *       원인(오프라인 · HTTP 403 · 시간 초과)에 맞는 한 줄 다음 행동을 돌려준다(그 밖은 빈 문자열).</li>
  * </ul>
  */
 public final class UpdateHistory {
@@ -35,6 +37,16 @@ public final class UpdateHistory {
   public static final int MAX_ERROR_CHARS = 120;
   /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. */
   public static final int MAX_RAW_CHARS = 4096;
+
+  /** v0.1.27: 오프라인(호스트 해석·연결 실패)일 때의 한 줄 다음 행동. */
+  public static final String ACTION_OFFLINE =
+      "인터넷 연결을 확인한 뒤 [업데이트 확인]을 다시 누르세요.";
+  /** v0.1.27: HTTP 403(요청 한도·접근 거부)일 때의 한 줄 다음 행동. */
+  public static final String ACTION_FORBIDDEN =
+      "GitHub 요청 한도일 수 있습니다. 15분 뒤 다시 확인하거나 [릴리스 페이지 열기]를 누르세요.";
+  /** v0.1.27: 시간 초과일 때의 한 줄 다음 행동. */
+  public static final String ACTION_TIMEOUT =
+      "네트워크가 느립니다. 연결을 확인한 뒤 [업데이트 확인]을 다시 누르세요.";
 
   /** 확인 결과 한 건. */
   public static final class Record {
@@ -148,6 +160,24 @@ public final class UpdateHistory {
       if (!why.isEmpty()) sb.append(" \u2014 ").append(why);
     }
     return sb.toString();
+  }
+
+  /**
+   * v0.1.27: 실패 사유(정제한 원문)에 맞는 한 줄 다음 행동. 오프라인 · HTTP 403 · 시간 초과만
+   * 안내하고 다른 사유는 빈 문자열(카드에 별도 안내를 만들지 않는다).
+   */
+  public static String nextAction(String rawError) {
+    String reason = failureReason(rawError);
+    if ("오프라인".equals(reason)) return ACTION_OFFLINE;
+    if (reason.startsWith("HTTP 403")) return ACTION_FORBIDDEN;
+    if ("시간 초과".equals(reason)) return ACTION_TIMEOUT;
+    return "";
+  }
+
+  /** v0.1.27: 마지막 확인 결과가 실패일 때만 그 사유에 맞는 다음 행동을 돌려준다. */
+  public static String nextAction(Record rec) {
+    if (rec == null || rec.ok) return "";
+    return nextAction(rec.error);
   }
 
   /** 저장된 이력 문자열을 최신 순 목록으로 읽는다. 손상된 값은 빈 목록. */

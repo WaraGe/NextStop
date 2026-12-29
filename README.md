@@ -6,7 +6,9 @@
 
 부산·양산에서 지하철이나 버스를 탈 때 내릴 시간을 알려 주는 Android 앱입니다. 설정한 시간이 되면 재생 중인 영상을 일시정지하고 진동과 팝업으로 알려 줍니다.
 
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.26 릴리스 노트](docs/releases/v0.1.26.md) · [v0.1.25 릴리스 노트](docs/releases/v0.1.25.md) · [v0.1.24 릴리스 노트](docs/releases/v0.1.24.md) · [v0.1.23 릴리스 노트](docs/releases/v0.1.23.md) · [v0.1.22 릴리스 노트](docs/releases/v0.1.22.md) · [v0.1.21 릴리스 노트](docs/releases/v0.1.21.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.27 릴리스 노트](docs/releases/v0.1.27.md) · [v0.1.26 릴리스 노트](docs/releases/v0.1.26.md) · [v0.1.25 릴리스 노트](docs/releases/v0.1.25.md) · [v0.1.24 릴리스 노트](docs/releases/v0.1.24.md) · [v0.1.23 릴리스 노트](docs/releases/v0.1.23.md) · [v0.1.22 릴리스 노트](docs/releases/v0.1.22.md) · [v0.1.21 릴리스 노트](docs/releases/v0.1.21.md)
+
+**v0.1.27**는 업데이트 카드의 확인 기록을 **진단 로그**와 잇고 **실패별 다음 행동**을 제안합니다 — 최근 확인 3건이 `DiagnosticLog` 보고서(`update history`)에 들어가고(`[진단 복사]` 버튼으로 바로 복사, 성공/실패 토스트 분리), 마지막 확인이 실패면 그 사유에 맞는 한 줄을 `[다음 행동]` 콜아웃으로 보여 줍니다(`UpdateHistory.nextAction` — 오프라인 → 인터넷 연결 확인 · HTTP 403 → 15분 뒤 재시도 또는 `[릴리스 페이지 열기]` · 시간 초과 → 연결 확인 후 재시도). `AppUpdater`는 `api.github.com` 다운로드 경로를 이 저장소 `releases` 하위로만 좁히고(`isAllowedReleasesApiPath`), 자산 선택을 릴리스 자기 버전의 정확한 `NextStop-<ver>.apk`·`.apk.sha256`에 묶었으며(`pickApkAsset`·`pickShaAsset`), 오류 문구 정제(`cleanUpdateError`)·실패 뒤 묵은 "최신 버전입니다" 제거·`fallbackRelease` 태그 규칙 일치를 고쳤습니다.
 
 **v0.1.26**는 업데이트 카드에 **확인 기록 3줄**을 더했습니다 — 최근 확인 성공/실패 3건과 시각, 그리고 실패 사유를 **오프라인 · 시간 초과 · HTTP 403 · 응답 형식 오류** 등으로 분류해 보여 줍니다(`UpdateHistory`). 기록은 `[기록 비우기]`(확인 창)로 지우고, 새 버전·대기 APK가 바뀌면 지난 펼침 상태(`update_notes_open`·`update_sha_open`)를 정리합니다. `AppUpdater`는 GitHub 릴리스 다운로드 경로를 정확히 `<tag>/<asset>` 두 칸(`v<ver>/NextStop-<ver>.apk`·`.apk.sha256`)으로 묶는 **자산 경로 바인딩**(`releaseDownloadPath`)을 적용하고, 빈 클립보드 거부·재시도 성공 뒤 잔존 오류 문구 정리·확인 예외 `last_ok=false` 기록을 더했습니다. 심층 감사로 연결 목록 편집을 첫 구간 키로 하도록 고치고(`moveFirst`·`dropThirdFirst`), 미래 시각으로 복원된 환승 대기 보정·6시간 만료 대기 탑승 차단·복원 뒤 서비스 알림 재개(`resumeTransferWait`)·3구간 대기 TalkBack 문구를 바로잡았습니다.
 
@@ -66,7 +68,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4707 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (4746 체크)
 ```
 
 </div>
@@ -80,7 +82,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.26.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.27.apk nextstop-unsigned.apk
 ```
 
 </div>
@@ -158,7 +160,7 @@ docs/releases/             버전별 릴리스 노트
 <details>
 <summary>추가 링크</summary>
 
-[v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
+[v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
 
 </details>
 

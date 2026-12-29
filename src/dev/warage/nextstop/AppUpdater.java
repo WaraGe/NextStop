@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.26";
+  public static final String VERSION = "0.1.27";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -926,27 +926,26 @@ public final class AppUpdater {
 
   // ---------------------------------------------------------------- assets
 
-  /** Picks the NextStop APK asset for a release, preferring the exact "NextStop-<version>.apk". */
+  /**
+   * Picks the NextStop APK asset for a release: the exact "NextStop-<version>.apk" asset only.
+   *
+   * <p>v0.1.27 (SmoothOS v0.4.6 · PadGuard v0.3.0 · PayCal v0.5.1 cross-patch): the asset is bound
+   * to this release's own version — the requested version (normalized) must equal the release's
+   * version and only the exact {@code NextStop-<version>.apk} name with a non-empty URL is
+   * accepted. Before, any {@code NextStop-*.apk} whose name normalized to the same version (for
+   * example {@code NextStop-v0.1.27.apk}) was taken as a fallback, and a caller could ask for a
+   * different version's asset from the same release; both are refused now.
+   */
   public static Asset pickApkAsset(ReleaseInfo release, String version) {
     if (release == null) return null;
-    String expected = apkFileName(version == null || version.isEmpty() ? release.version : version);
+    String asked = version == null || version.isEmpty() ? release.version : version;
+    String askedNorm = normalizeVersion(asked);
+    String expected = apkFileName(askedNorm);
     if (expected.isEmpty()) return null;
-    Asset fallback = null;
+    if (!release.version.isEmpty() && !release.version.equals(askedNorm)) return null;
     for (Asset a : release.assets) {
       // v0.1.18 감사: URL이 빈 자산은 고르지 않는다(예전에는 URL 누락 자산을 골라 다운로드가 "no url"로 실패).
       if (a.name.equals(expected) && !a.url.isEmpty()) return a;
-      if (fallback == null
-          && a.name.startsWith(APK_PREFIX)
-          && a.name.endsWith(APK_SUFFIX)
-          && !a.url.isEmpty()) {
-        fallback = a;
-      }
-    }
-    // v0.0.3: 이름만 비슷한 다른 버전의 APK를 대신 고르지 않는다(버전이 정확히 같을 때만 대체).
-    if (fallback != null && !fallback.url.isEmpty()) {
-      String expectedVersion = normalizeVersion(version == null || version.isEmpty() ? release.version : version);
-      String assetVersion = normalizeVersion(versionFromApkName(fallback.name));
-      if (expectedVersion.equals(assetVersion)) return fallback;
     }
     return null;
   }
@@ -956,13 +955,15 @@ public final class AppUpdater {
    * v0.1.19 감사: pickApkAsset과 같은 규칙으로 URL이 빈 자산은 건너뛴다. 예전에는 URL이 빈 sha256 자산을
    * 먼저 골라(다음에 유효한 자산이 있어도) 다운로드를 건너뛰고, API digest도 없는 폴백 경로에서
    * "no usable SHA-256"으로 실패했습니다.
+   * v0.1.27 (SmoothOS v0.4.6 · PadGuard v0.3.0 · PayCal v0.5.1 cross-patch): only the exact
+   * {@code <apk>.sha256} name (e.g. {@code NextStop-0.1.27.apk.sha256}) is bound — the alt
+   * {@code NextStop-<ver>.sha256} spelling is no longer accepted.
    */
   public static Asset pickShaAsset(ReleaseInfo release, Asset apk) {
     if (release == null || apk == null) return null;
     String want = apk.name + ".sha256";
-    String alt = apk.name.replace(APK_SUFFIX, SHA_SUFFIX);
     for (Asset a : release.assets) {
-      if ((a.name.equals(want) || a.name.equals(alt)) && !a.url.isEmpty()) return a;
+      if (a.name.equals(want) && !a.url.isEmpty()) return a;
     }
     return null;
   }
@@ -1078,6 +1079,10 @@ public final class AppUpdater {
     String version = normalizeVersion(t);
     // v0.1.16: 빈 정규화 버전("v")·숫자 없는 태그("vv"→"v", "v-", "v.")는 폴백 릴리스로도 받지 않는다.
     if (!isVersionToken(version)) return null;
+    // v0.1.27 감사: 폴백 자산 URL은 다운로드 허용 규칙(releaseDownloadPath)과 같은 모양이어야 한다.
+    // 대문자 V · 프리릴리스 꼬리 · 5마디 버전 태그는 여기서 릴리스를 만들면 받을 수 없는 자산
+    // (/download/<tag>/NextStop-<ver>.apk)이 되어 다운로드가 "disallowed download url"로 실패했다.
+    if (!version.equals(releaseTagVersion(t))) return null;
     String apkName = apkFileName(version);
     String base = RELEASES_DOWNLOAD_BASE + t + "/";
     List<Asset> assets = new ArrayList<>();
@@ -1928,13 +1933,28 @@ public final class AppUpdater {
         return releaseDownloadPath(path);
       }
       if (host.equals("api.github.com")) {
-        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+        // v0.1.27 (SmoothOS v0.4.6 · PadGuard v0.3.0 · PayCal v0.5.1 cross-patch): the API branch
+        // used to allow every path under /repos/WaraGe/NextStop/ (issues, pulls, contents, bare
+        // repo). Downloads may only use this repository's releases endpoints — releases,
+        // releases/latest, releases/tags/<tag>, releases/assets/<id> — nothing else.
+        return isAllowedReleasesApiPath(path);
       }
       return host.equals("objects.githubusercontent.com")
           || host.equals("release-assets.githubusercontent.com");
     } catch (Exception e) {
       return false;
     }
+  }
+
+  /**
+   * v0.1.27 (SmoothOS v0.4.6 · PadGuard v0.3.0 · PayCal v0.5.1 cross-patch): true only for this
+   * repository's GitHub REST releases paths — {@code /repos/WaraGe/NextStop/releases} and its
+   * sub-paths. Update downloads never touch issues, pulls, contents or the bare repository API.
+   */
+  static boolean isAllowedReleasesApiPath(String path) {
+    if (path == null) return false;
+    String base = "/repos/" + REPO + "/releases";
+    return path.equals(base) || path.startsWith(base + "/");
   }
 
   /**

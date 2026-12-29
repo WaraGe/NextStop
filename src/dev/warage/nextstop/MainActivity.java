@@ -4181,6 +4181,13 @@ public final class MainActivity extends Activity {
     if (checked <= 0L) r.updateState = "not checked";
     else r.updateState = (UpdateCenter.lastCheckOk(this) ? "check ok" : "check failed")
         + (latest.isEmpty() ? "" : " · latest v" + latest);
+    // v0.1.27: 최근 확인 기록 3건을 진단 보고서에 싣는다(성공/실패·시각·분류한 실패 사유).
+    StringBuilder histText = new StringBuilder();
+    for (UpdateHistory.Record rec : UpdateCenter.checkHistory(this)) {
+      if (histText.length() > 0) histText.append('\n');
+      histText.append(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+    }
+    r.updateHistory = histText.toString();
     return DiagnosticLog.build(r);
   }
 
@@ -5365,20 +5372,37 @@ public final class MainActivity extends Activity {
     if (last <= 0L) {
       Views.body(card, "아직 업데이트를 확인하지 않았습니다.");
     } else {
+      // v0.1.27 감사: 마지막 확인이 실패했으면, 예전에 성공해 둔 latest가 남아 있어도 "최신 버전입니다"라고
+      // 적지 않는다(확인 실패 사실과 다음 행동을 먼저 보여 준다).
+      final boolean lastCheckOk = UpdateCenter.lastCheckOk(this);
       if (hasNewer) Views.body(card, "새 버전 v" + latest + " 있음 (현재 " + cur + ")");
+      else if (!lastCheckOk) Views.body(card, "확인 실패: " + cleanUpdateError(err));
       else if (!latest.isEmpty()) Views.body(card, "최신 버전입니다 (" + cur + ")");
-      else if (!err.isEmpty()) Views.body(card, "확인 실패: " + err);
+      else if (!err.isEmpty()) Views.body(card, "확인 실패: " + cleanUpdateError(err));
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
       // v0.1.26: 최근 확인 결과 3줄 — 성공/실패·시각·(실패 시) 분류한 사유(오프라인·HTTP 403 등).
       List<UpdateHistory.Record> history = UpdateCenter.checkHistory(this);
+      // v0.1.27: 마지막 확인이 실패면 그 사유(오프라인·HTTP 403·시간 초과)에 맞는 한 줄 다음 행동을 제안한다.
+      String historyAction = "";
       if (!history.isEmpty()) {
         Views.caption(card, "확인 기록 (최근 " + history.size() + "건)");
         for (UpdateHistory.Record rec : history) {
           Views.caption(card, "• " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
         }
+        historyAction = UpdateHistory.nextAction(history.get(0));
+      } else if (last > 0L && !UpdateCenter.lastCheckOk(this)) {
+        historyAction = UpdateHistory.nextAction(err);
+      }
+      if (!historyAction.isEmpty()) {
+        Views.callout(card, Views.Tone.WARNING, "다음 행동", historyAction);
+      }
+      if (!history.isEmpty()) {
         LinearLayout histRow = Views.actions(card);
         Button clearHistory = Views.button(histRow, "기록 비우기", this::confirmClearCheckHistory);
         clearHistory.setContentDescription("업데이트 확인 기록 " + history.size() + "건 비우기");
+        // v0.1.27: 최근 확인 기록이 담긴 진단 로그를 카드에서 바로 복사한다(복사 성공/실패 토스트 구분).
+        Button copyDiag = Views.button(histRow, "진단 복사", this::copyDiagnosticLog);
+        copyDiag.setContentDescription("최근 확인 기록이 담긴 진단 로그 복사");
       }
       // v0.1.22 (교차 패치 PadCTS v1.3.0): 새 버전이 있으면 릴리스 노트 요약과 APK 크기(십진 MB)를 보여 준다.
       // v0.1.24 (교차 패치 PadCTS v1.3.2 · PadRemote v0.1.21): 긴 릴리스 노트는 [더 보기]/[접기]로 펼치고
@@ -5529,6 +5553,26 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.27: [진단 복사] — 최근 확인 기록 3건이 담긴 진단 로그를 업데이트 카드에서 바로 복사한다.
+   * 복사 성공과 실패 토스트를 구분한다(빈 글자는 copyToClipboard가 먼저 거절).
+   */
+  private void copyDiagnosticLog() {
+    copyWithToast(buildDiagnosticLog(),
+        "진단 로그를 복사했습니다 — 토큰·URL·경로는 가렸습니다",
+        "진단 로그를 복사하지 못했습니다");
+  }
+
+  /**
+   * v0.1.27 감사: 원격·예외에서 온 업데이트 오류 문구를 화면·TalkBack·토스트에 보여 주기 전에
+   * 정제한다(ANSI/제어·양방향 문자 제거, 공백 접기, 120자 서로게이트 안전 상한). 빈 값이면
+   * "알 수 없는 오류".
+   */
+  private String cleanUpdateError(String raw) {
+    String s = UpdateHistory.sanitizeError(raw);
+    return s.isEmpty() ? "알 수 없는 오류" : s;
+  }
+
+  /**
    * v0.1.26: [기록 비우기] — 저장된 확인 기록만 지우는 확인 창(기존 공용 다이얼로그, 새 다이얼로그 0개).
    */
   private void confirmClearCheckHistory() {
@@ -5596,7 +5640,7 @@ public final class MainActivity extends Activity {
       updateBusy = false;
       updateBusyText = "";
       if (!ok) {
-        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNotice = "업데이트 확인 실패: " + cleanUpdateError(error);
         updateNoticeError = true;
         render();
       } else if (newer && release != null) {
@@ -5630,7 +5674,7 @@ public final class MainActivity extends Activity {
       updateBusy = false;
       updateBusyText = "";
       if (!ok || release == null) {
-        updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+        updateNotice = "업데이트 확인 실패: " + cleanUpdateError(error);
         updateNoticeError = true;
         render();
       } else if (newer) {
@@ -5674,7 +5718,7 @@ public final class MainActivity extends Activity {
     updateNotice = null;
     updateNoticeError = false;
     if (!ok) {
-      updateNotice = "업데이트 확인 실패: " + (error == null ? "" : error);
+      updateNotice = "업데이트 확인 실패: " + cleanUpdateError(error);
       updateNoticeError = true;
       render();
     } else if (newer && release != null) {
@@ -5704,7 +5748,7 @@ public final class MainActivity extends Activity {
     if (!ok) {
       updateNotice = "update_sha_failed".equals(reasonKey)
           ? "SHA-256 검증 실패 — 설치하지 않았습니다"
-          : "다운로드 실패: " + (detail == null ? "" : detail);
+          : "다운로드 실패: " + cleanUpdateError(detail);
       updateNoticeError = true;
       render();
       return;

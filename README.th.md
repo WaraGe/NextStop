@@ -6,7 +6,9 @@
 
 เมื่อใกล้ถึงจุดลงรถในปูซานหรือยางซาน NextStop จะหยุดวิดีโอชั่วคราว พร้อมสั่นและแสดงการแจ้งเตือน
 
-[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.26](docs/releases/v0.1.26.md) · [บันทึกรุ่น v0.1.25](docs/releases/v0.1.25.md) · [บันทึกรุ่น v0.1.24](docs/releases/v0.1.24.md) · [บันทึกรุ่น v0.1.23](docs/releases/v0.1.23.md) · [บันทึกรุ่น v0.1.22](docs/releases/v0.1.22.md) · [บันทึกรุ่น v0.1.21](docs/releases/v0.1.21.md)
+[APK ล่าสุด](https://github.com/WaraGe/NextStop/releases/latest) · [บันทึกการเปลี่ยนแปลง](CHANGELOG.md) · [บันทึกรุ่น v0.1.27](docs/releases/v0.1.27.md) · [บันทึกรุ่น v0.1.26](docs/releases/v0.1.26.md) · [บันทึกรุ่น v0.1.25](docs/releases/v0.1.25.md) · [บันทึกรุ่น v0.1.24](docs/releases/v0.1.24.md) · [บันทึกรุ่น v0.1.23](docs/releases/v0.1.23.md) · [บันทึกรุ่น v0.1.22](docs/releases/v0.1.22.md) · [บันทึกรุ่น v0.1.21](docs/releases/v0.1.21.md)
+
+**v0.1.27** เชื่อมประวัติการตรวจสอบในการ์ดอัปเดตเข้ากับ**บันทึกการวินิจฉัย** และแนะนำ**ขั้นตอนถัดไปตามสาเหตุความล้มเหลว** — ผลการตรวจสอบล่าสุด 3 ครั้งจะอยู่ในรายงาน `DiagnosticLog` (`update history`) และคัดลอกจากปุ่ม[คัดลอกการวินิจฉัย]บนการ์ดได้ทันที (แยกข้อความสำเร็จ/ล้มเหลว) เมื่อการตรวจสอบล่าสุดล้มเหลว จะมีกล่อง[ขั้นตอนถัดไป]แสดงหนึ่งบรรทัดตามสาเหตุ (`UpdateHistory.nextAction` — ออฟไลน์ → ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต · HTTP 403 → ลองใหม่ใน 15 นาทีหรือ[เปิดหน้ารีลีส] · หมดเวลา → ตรวจสอบการเชื่อมต่อแล้วลองใหม่) `AppUpdater` จำกัดเส้นทางดาวน์โหลด `api.github.com` ไว้เฉพาะใต้ `releases` ของที่เก็บนี้ (`isAllowedReleasesApiPath`) ผูกการเลือกไฟล์กับ `NextStop-<ver>.apk` · `.apk.sha256` เวอร์ชันของรีลีสนั้นโดยตรง (`pickApkAsset` · `pickShaAsset`) และแก้ข้อความข้อผิดพลาด (`cleanUpdateError`) ข้อความ "เป็นเวอร์ชันล่าสุด" ที่ค้างหลังล้มเหลว และความสอดคล้องของแท็ก `fallbackRelease` กับกฎการดาวน์โหลด
 
 **v0.1.26** เพิ่ม**ประวัติการตรวจสอบ 3 บรรทัด**ในการ์ดอัปเดต — ผลการตรวจสอบล่าสุด 3 ครั้งพร้อมเวลา และจำแนกสาเหตุความล้มเหลวเป็น**ออฟไลน์ · หมดเวลา · HTTP 403 · รูปแบบการตอบสนองผิดพลาด** เป็นต้น (`UpdateHistory`) ล้างได้ด้วย[ล้างประวัติ] (หน้าต่างยืนยัน) และเมื่อเวอร์ชันใหม่หรือ APK ที่รอเปลี่ยนแปลงจะล้างสถานะการขยายเดิม (`update_notes_open` · `update_sha_open`) `AppUpdater` ผูกพาธดาวน์โหลดรีลีส GitHub ให้เป็น `<tag>/<asset>` สองส่วนพอดี (`v<ver>/NextStop-<ver>.apk` · `.apk.sha256`, `releaseDownloadPath`) และเพิ่มการปฏิเสธคลิปบอร์ดว่าง การล้างข้อความข้อผิดพลาดที่ค้างหลังลองใหม่สำเร็จ และการบันทึก `last_ok=false` เมื่อการตรวจสอบเกิดข้อยกเว้น การตรวจสอบเชิงลึกแก้การแก้ไขลิงก์เปลี่ยนเส้นทางให้ค้นด้วยคีย์ท่อนแรก (`moveFirst` · `dropThirdFirst`) แก้เวลารอที่กู้คืนเป็นอนาคต บล็อกการขึ้นรถเมื่อรอเกิน 6 ชั่วโมง ปลุกบริการแจ้งเตือนหลังกู้คืน (`resumeTransferWait`) และแก้ข้อความ TalkBack ของการรอท่อนที่ 3
 
@@ -52,7 +54,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ใช้ ANDROID_HOME หรือ /workspace/.cache/toolchain/sdk)
-sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4707 การตรวจสอบ)
+sh tests/run-tests.sh      # ทดสอบหน่วย JVM บนเดสก์ท็อป (4746 การตรวจสอบ)
 ```
 
 </div>
@@ -85,7 +87,7 @@ GPL-3.0-only ดู `LICENSE` และ `THIRD_PARTY_NOTICES.md`
 <details>
 <summary>ลิงก์เพิ่มเติม</summary>
 
-[v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
+[v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [การเปรียบเทียบแอป](docs/BENCHMARK.md) · [docs/SOURCES.md](docs/SOURCES.md)
 
 </details>
 

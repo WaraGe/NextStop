@@ -210,6 +210,9 @@ public final class NextStopTest {
     v0126Features();
     v0126Audit();
     v0126Release();
+    v0127Features();
+    v0127Audit();
+    v0127Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -670,7 +673,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports version 0.1.24", ping.response.body.contains("\"version\":\"0.1.26\""));
+    ok("ping body reports the current version", ping.response.body.contains("\"version\":\"0.1.27\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -952,7 +955,7 @@ public final class NextStopTest {
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
     ok("package is dev.warage.nextstop / versionName 0.1.18 / versionCode 28",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.26\"") && manifest.contains("android:versionCode=\"36\""));
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.27\"") && manifest.contains("android:versionCode=\"37\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -987,8 +990,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.25", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.25", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -1849,7 +1852,8 @@ public final class NextStopTest {
     AppUpdater.ReleaseInfo vPrefixAsset = new AppUpdater.ReleaseInfo(
         "v0.0.3", "0.0.3", "NextStop v0.0.3", "", "",
         Arrays.asList(new AppUpdater.Asset("NextStop-v0.0.3.apk", "https://example.invalid/NextStop-v0.0.3.apk", 1L, null)));
-    ok("pickApkAsset accepts v-prefixed same version asset", AppUpdater.pickApkAsset(vPrefixAsset, "0.0.3") != null);
+    ok("pickApkAsset uses only the exact own-version asset name (fallbacks like v-prefixed names are refused)",
+        AppUpdater.pickApkAsset(vPrefixAsset, "0.0.3") == null);
     ok("UpdatePopup disabled by 'no'", !UpdatePopup.enabled("no"));
     ok("UpdatePopup enabled by ' YES '", UpdatePopup.enabled(" YES "));
     ok("UpdatePopup launch check runs when clock moved back", UpdatePopup.shouldCheckOnLaunch(true, 5000L, true, 1000L));
@@ -9640,9 +9644,9 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
     ok("manifest tracks the current versionCode 29 · versionName 0.1.19 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.26 (User-Agent NextStop/0.1.21)", "0.1.26", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.27 (User-Agent NextStop/0.1.21)", "0.1.27", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -9914,9 +9918,9 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.26 (User-Agent NextStop/0.1.21)", "0.1.26", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.27 (User-Agent NextStop/0.1.21)", "0.1.27", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -9957,10 +9961,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.26 (User-Agent NextStop/0.1.21)", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27 (User-Agent NextStop/0.1.21)", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -10874,10 +10878,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.15 release hygiene: versionCode 25 / 0.1.15 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.26 (User-Agent NextStop/0.1.21)", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27 (User-Agent NextStop/0.1.21)", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11236,10 +11240,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.16 release hygiene: versionCode 26 / 0.1.16 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.26 (User-Agent NextStop/0.1.21)", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27 (User-Agent NextStop/0.1.21)", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11573,10 +11577,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.17 release hygiene: versionCode 27 / 0.1.17 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.26 (User-Agent NextStop/0.1.21)", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27 (User-Agent NextStop/0.1.21)", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11913,10 +11917,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.18 release hygiene: versionCode 28 / 0.1.18 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -12383,14 +12387,14 @@ public final class NextStopTest {
     final String apkSha = "a69617e6a32ceb74b12f82bb01673762616779766d9063f7c1ebe7ea42c65738";
     final String apkBytes = "613,531";
     final String checkCount = "4289 체크";
-    final String checkNum = "4707";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.19 release hygiene: versionCode 29 / 0.1.19 / same 8 permissions / pure white-black solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 28)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"28\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -12663,14 +12667,14 @@ public final class NextStopTest {
     final String apkSha = "a4ce1873f2864785857df1494951ae177f84013e857d5690a762be0a7887a837";
     final String apkBytes = "613,531";
     final String checkCount = "4340 체크";
-    final String checkNum = "4707";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.20 release hygiene: versionCode 30 / 0.1.20 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 30 · versionName 0.1.20 (and no stale 29)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"29\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver/exported component was added for the notification actions; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -13055,14 +13059,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.21.md");
     final String checkCount = "4404 체크";
-    final String checkNum = "4707";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.21 release hygiene: versionCode 32 / 0.1.22 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 32 · versionName 0.1.22 (and no stale 31)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"30\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -13456,15 +13460,15 @@ public final class NextStopTest {
     String manifest = read("AndroidManifest.xml");
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.22.md");
-    final String checkCount = "4707 체크";
-    final String checkNum = "4707";
+    final String checkCount = "4746 체크";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.22 release hygiene: versionCode 32 / 0.1.22 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 32 · versionName 0.1.22 (and no stale 31)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"31\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -13868,9 +13872,9 @@ public final class NextStopTest {
         service.contains("if (w == null || TransferLink.waitExpired(w.startedAtMs, now)) {\n      clearTransferWaitSaved(c);\n      return;\n    }")
             && service.contains("transferWait = w.segment;\n    transferWaitAt = w.startedAtMs;"));
     ok("version constants agree: manifest versionCode 34 / 0.1.24, AppUpdater 0.1.24, isNewer(0.1.23→0.1.24)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"32\"")
-            && "0.1.26".equals(AppUpdater.VERSION) && "NextStop/0.1.26".equals(AppUpdater.USER_AGENT)
+            && "0.1.27".equals(AppUpdater.VERSION) && "NextStop/0.1.27".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.23", "0.1.24") && !AppUpdater.isNewer("0.1.24", "0.1.24")
             && "NextStop-0.1.24.apk".equals(AppUpdater.apkFileName("0.1.24")));
     ok("360dp/big-font: the waiting hero can wrap to 2 lines and every new caption is a normal wrapping TextView",
@@ -13916,15 +13920,15 @@ public final class NextStopTest {
     String manifest = read("AndroidManifest.xml");
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.23.md");
-    final String checkCount = "4707 체크";
-    final String checkNum = "4707";
+    final String checkCount = "4746 체크";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.23 release hygiene: versionCode 34 / 0.1.24 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 34 · versionName 0.1.24 (and no stale 32)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"32\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -14352,9 +14356,9 @@ public final class NextStopTest {
             && main.contains("startBtn.setContentDescription(TransferLink.describe(link) + \" 첫 구간부터 이어 타기 시작\");")
             && main.contains("notesToggle.setContentDescription(expanded ? \"릴리스 노트 접기\" : \"릴리스 노트 전체 더 보기\");"));
     ok("version constants agree: manifest versionCode 34 / 0.1.24, AppUpdater 0.1.24, isNewer(0.1.23→0.1.24)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"33\"")
-            && "0.1.26".equals(AppUpdater.VERSION) && "NextStop/0.1.26".equals(AppUpdater.USER_AGENT)
+            && "0.1.27".equals(AppUpdater.VERSION) && "NextStop/0.1.27".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.23", "0.1.24") && !AppUpdater.isNewer("0.1.24", "0.1.24")
             && "NextStop-0.1.24.apk".equals(AppUpdater.apkFileName("0.1.24")));
   }
@@ -14364,15 +14368,15 @@ public final class NextStopTest {
     String manifest = read("AndroidManifest.xml");
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.24.md");
-    final String checkCount = "4707 체크";
-    final String checkNum = "4707";
+    final String checkCount = "4746 체크";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.24 release hygiene: versionCode 34 / 0.1.24 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 34 · versionName 0.1.24 (and no stale 33)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"33\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -14747,9 +14751,9 @@ public final class NextStopTest {
             && main.contains("showAliasDialog(line, ride, \"환승 연결 이름\",")
             && main.contains("rideBook().setAlias(line.id, ride.from, ride.to, clean);"));
     ok("version constants agree: manifest versionCode 35 / 0.1.25, AppUpdater 0.1.25, isNewer(0.1.24→0.1.25)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"34\"")
-            && "0.1.26".equals(AppUpdater.VERSION) && "NextStop/0.1.26".equals(AppUpdater.USER_AGENT)
+            && "0.1.27".equals(AppUpdater.VERSION) && "NextStop/0.1.27".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.24", "0.1.25") && !AppUpdater.isNewer("0.1.25", "0.1.25")
             && "NextStop-0.1.25.apk".equals(AppUpdater.apkFileName("0.1.25")));
   }
@@ -14759,15 +14763,15 @@ public final class NextStopTest {
     String manifest = read("AndroidManifest.xml");
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.25.md");
-    final String checkCount = "4707 체크";
-    final String checkNum = "4707";
+    final String checkCount = "4746 체크";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.25 release hygiene: versionCode 35 / 0.1.25 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 35 · versionName 0.1.25 (and no stale 34)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"34\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -15157,10 +15161,10 @@ public final class NextStopTest {
         main.contains("clearHistory.setContentDescription(\"업데이트 확인 기록 \" + history.size() + \"건 비우기\");")
             && main.contains("board.setContentDescription(TransferLink.boardDescription(next, boardOrder));")
             && main.contains("elapsed.setContentDescription(\"환승 대기 경과 시간 · \" + elapsed.getText());"));
-    ok("version constants agree: manifest versionCode 36 / 0.1.26, AppUpdater 0.1.26, isNewer(0.1.25→0.1.26)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+    ok("version constants agree: manifest versionCode 37 / 0.1.27, AppUpdater 0.1.27, isNewer(0.1.25→0.1.26)",
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"35\"")
-            && "0.1.26".equals(AppUpdater.VERSION) && "NextStop/0.1.26".equals(AppUpdater.USER_AGENT)
+            && "0.1.27".equals(AppUpdater.VERSION) && "NextStop/0.1.27".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.25", "0.1.26") && !AppUpdater.isNewer("0.1.26", "0.1.26")
             && "NextStop-0.1.26.apk".equals(AppUpdater.apkFileName("0.1.26")));
   }
@@ -15170,15 +15174,15 @@ public final class NextStopTest {
     String manifest = read("AndroidManifest.xml");
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.26.md");
-    final String checkCount = "4707 체크";
-    final String checkNum = "4707";
+    final String checkCount = "4746 체크";
+    final String checkNum = "4746";
 
     System.out.println("== v0.1.26 release hygiene: versionCode 36 / 0.1.26 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 36 · versionName 0.1.26 (and no stale 35)",
-        manifest.contains("android:versionCode=\"36\"") && manifest.contains("android:versionName=\"0.1.26\"")
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
             && !manifest.contains("android:versionCode=\"35\""));
-    eq("AppUpdater.VERSION is 0.1.26", "0.1.26", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.26", "NextStop/0.1.26", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -15214,7 +15218,7 @@ public final class NextStopTest {
             && rel.contains("reference-skills/README.md")
             && rel.contains("ponytail") && rel.contains("security-audit-skill") && rel.contains("impeccable")
             && rel.contains("taste-skill") && rel.contains("ECC") && rel.contains("실기기 미검증")
-            && rel.contains(checkCount)
+            && rel.contains("4707 체크")
             && !rel.contains("MiB") && !rel.contains("GiB"));
     ok("release notes list 3 v0.1.27 candidates",
         rel.contains("v0.1.27") && rel.contains("후보") && rel.contains("실시간 열차 도착") && rel.contains("실기기 검증")
@@ -15256,6 +15260,314 @@ public final class NextStopTest {
         && read("README.ja.md").contains("アセットパスバインディング")
         && read("README.th.md").contains("ประวัติการตรวจสอบ") && read("README.th.md").contains("[ล้างประวัติ]")
         && read("README.th.md").contains("releaseDownloadPath");
+  }
+
+  // ---------------------------------------------------------------- v0.1.27 — 진단 연동 · 실패별 다음 행동 · 교차 패치 · 감사
+
+  private static void v0127Features() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String updater = read("src/dev/warage/nextstop/AppUpdater.java");
+    String center = read("src/dev/warage/nextstop/UpdateCenter.java");
+    String history = read("src/dev/warage/nextstop/UpdateHistory.java");
+    String diagnostic = read("src/dev/warage/nextstop/DiagnosticLog.java");
+    String safePrefs = read("src/dev/warage/nextstop/SafePrefs.java");
+    final long ht = 1798530000000L;
+
+    System.out.println("== v0.1.27 feature 1: 확인 기록 진단 연동 · 실패별 다음 행동 안내 · [진단 복사]");
+    String offlineErr = "Unable to resolve host \"api.github.com\": No address associated with hostname";
+    String forbiddenErr = "HTTP 403";
+    String timeoutErr = "java.net.SocketTimeoutException: timeout";
+    ok("nextAction gives one-line guidance for offline · HTTP 403 · timeout and nothing for other failures",
+        UpdateHistory.ACTION_OFFLINE.equals(UpdateHistory.nextAction(offlineErr))
+            && UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction(forbiddenErr))
+            && UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction("HTTP 403 / latest release tag not found in page"))
+            && UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction("HTTP 403 (한도 초과·접근 거부)"))
+            && UpdateHistory.ACTION_TIMEOUT.equals(UpdateHistory.nextAction(timeoutErr))
+            && UpdateHistory.ACTION_TIMEOUT.equals(UpdateHistory.nextAction("Connection timed out"))
+            && "".equals(UpdateHistory.nextAction("HTTP 500"))
+            && "".equals(UpdateHistory.nextAction("HTTP 404"))
+            && "".equals(UpdateHistory.nextAction("invalid release JSON"))
+            && "".equals(UpdateHistory.nextAction("some odd failure"))
+            && "".equals(UpdateHistory.nextAction((String) null))
+            && "".equals(UpdateHistory.nextAction("   "))
+            && UpdateHistory.ACTION_OFFLINE.contains("[업데이트 확인]")
+            && UpdateHistory.ACTION_FORBIDDEN.contains("[릴리스 페이지 열기]")
+            && UpdateHistory.ACTION_TIMEOUT.contains("[업데이트 확인]"));
+    List<UpdateHistory.Record> naRecs = UpdateHistory.parse(UpdateHistory.append(
+        UpdateHistory.append(null, false, ht, offlineErr), true, ht + 1000L, ""));
+    ok("nextAction(Record) advises only when that record itself failed; a newer success gives none",
+        UpdateHistory.ACTION_OFFLINE.equals(UpdateHistory.nextAction(naRecs.get(1)))
+            && !naRecs.get(1).ok && "".equals(UpdateHistory.nextAction(naRecs.get(0)))
+            && "".equals(UpdateHistory.nextAction((UpdateHistory.Record) null))
+            && UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction(
+                UpdateHistory.parse(UpdateHistory.append(null, false, ht, forbiddenErr)).get(0)))
+            && UpdateHistory.ACTION_TIMEOUT.equals(UpdateHistory.nextAction(
+                UpdateHistory.parse(UpdateHistory.append(null, false, ht, timeoutErr)).get(0))));
+    DiagnosticLog.Report hr = new DiagnosticLog.Report();
+    hr.updateHistory = "성공 · 12-29 17:40\n\n실패 · 12-29 17:40 — 오프라인\n실패 · 12-29 17:38 — HTTP 403 (한도 초과·접근 거부)\n실패 · 12-29 17:30 — 시간 초과";
+    String hrep = DiagnosticLog.build(hr);
+    ok("DiagnosticLog report carries up to 3 recent check-history lines (blank lines skipped, absent when empty)",
+        hrep.contains("update history: 3 entries\n")
+            && hrep.contains("  - 성공 · 12-29 17:40\n")
+            && hrep.contains("  - 실패 · 12-29 17:40 — 오프라인\n")
+            && hrep.contains("  - 실패 · 12-29 17:38 — HTTP 403 (한도 초과·접근 거부)\n")
+            && !hrep.contains("시간 초과")
+            && !DiagnosticLog.build(new DiagnosticLog.Report()).contains("update history")
+            && !DiagnosticLog.build(null).contains("update history")
+            && DiagnosticLog.updateHistoryLines(null).isEmpty()
+            && DiagnosticLog.updateHistoryLines("  \n\t\n").isEmpty()
+            && DiagnosticLog.updateHistoryLines("a\nb\nc\nd").size() == UpdateHistory.MAX_RECORDS);
+    DiagnosticLog.Report hrx = new DiagnosticLog.Report();
+    hrx.updateHistory = "실패 · 12-29 17:40 — see https://evil.example/x?token=abc123 now\n실패 · 12-29 17:39 — \u001b[31mboom\u202E\n" + repeat("가", 200);
+    String hx = DiagnosticLog.build(hrx);
+    ok("DiagnosticLog cleans and masks each history line (URLs redacted, ANSI/bidi removed, 80-char field cap)",
+        hx.contains("  - 실패 · 12-29 17:40 — see [url] now\n")
+            && hx.contains("  - 실패 · 12-29 17:39 — boom\n")
+            && !hx.contains("evil.example") && !hx.contains("[31m") && !hx.contains("\u202E")
+            && !hx.contains(repeat("가", 80))
+            && hx.contains("…"));
+    ok("buildDiagnosticLog attaches the check history; the update card proposes next action + [진단 복사]",
+        main.contains("StringBuilder histText = new StringBuilder();\n    for (UpdateHistory.Record rec : UpdateCenter.checkHistory(this)) {\n      if (histText.length() > 0) histText.append('\\n');\n      histText.append(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));\n    }\n    r.updateHistory = histText.toString();")
+            && diagnostic.contains("public String updateHistory = \"\";")
+            && diagnostic.contains("sb.append(\"update history: \").append(history.size()).append(\" entries\\n\");")
+            && main.contains("String historyAction = \"\";")
+            && main.contains("historyAction = UpdateHistory.nextAction(history.get(0));")
+            && main.contains("} else if (last > 0L && !UpdateCenter.lastCheckOk(this)) {\n        historyAction = UpdateHistory.nextAction(err);\n      }")
+            && main.contains("if (!historyAction.isEmpty()) {\n        Views.callout(card, Views.Tone.WARNING, \"다음 행동\", historyAction);\n      }")
+            && main.contains("Button copyDiag = Views.button(histRow, \"진단 복사\", this::copyDiagnosticLog);")
+            && main.contains("copyDiag.setContentDescription(\"최근 확인 기록이 담긴 진단 로그 복사\");")
+            && main.contains("private void copyDiagnosticLog() {\n    copyWithToast(buildDiagnosticLog(),\n        \"진단 로그를 복사했습니다 — 토큰·URL·경로는 가렸습니다\",\n        \"진단 로그를 복사하지 못했습니다\");\n  }")
+            && main.contains("private String cleanUpdateError(String raw) {\n    String s = UpdateHistory.sanitizeError(raw);\n    return s.isEmpty() ? \"알 수 없는 오류\" : s;\n  }"));
+
+    System.out.println("== v0.1.27 feature 2: 교차 패치 — api.github.com 다운로드 releases 한정 · 자기 버전 자산만 · 타입 안전 pref");
+    ok("cross-patch: api.github.com download paths are limited to this repository's releases endpoints",
+        AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/releases")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/releases/latest")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/releases/tags/v0.1.27")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/releases/assets/123")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/issues/1")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/pulls/1")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/contents/README.md")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/releasesevil")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/NextStop/releases/../issues/1")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/Other/Repo/releases/assets/1")
+            && !AppUpdater.isAllowedDownloadUrl("http://api.github.com/repos/WaraGe/NextStop/releases/assets/1")
+            && updater.contains("static boolean isAllowedReleasesApiPath(String path) {")
+            && updater.contains("return isAllowedReleasesApiPath(path);"));
+    AppUpdater.ReleaseInfo strictRel = new AppUpdater.ReleaseInfo(
+        "v0.1.27", "0.1.27", "NextStop v0.1.27", "", "",
+        Arrays.asList(
+            new AppUpdater.Asset("NextStop-v0.1.27.apk", "https://x/v.apk", 1L, null),
+            new AppUpdater.Asset("NextStop-0.1.26.apk", "https://x/old.apk", 1L, null),
+            new AppUpdater.Asset("NextStop-0.1.27.sha256", "https://x/alt.sha256", 70L, null),
+            new AppUpdater.Asset("NextStop-0.1.27.apk.sha256", "https://x/NextStop-0.1.27.apk.sha256", 86L, null),
+            new AppUpdater.Asset("NextStop-0.1.27.apk", "", 1L, null),
+            new AppUpdater.Asset("NextStop-0.1.27.apk", "https://x/NextStop-0.1.27.apk", 650395L, "sha256:" + sha256("k27"))));
+    AppUpdater.Asset strictApk = AppUpdater.pickApkAsset(strictRel, "0.1.27");
+    ok("cross-patch: pickApkAsset/pickShaAsset bind only the release's own exact NextStop-<ver>.apk(.sha256)",
+        strictApk != null && strictApk.url.equals("https://x/NextStop-0.1.27.apk")
+            && AppUpdater.pickApkAsset(strictRel, "0.1.26") == null
+            && AppUpdater.pickApkAsset(strictRel, "v") == null
+            && AppUpdater.pickApkAsset(strictRel, "0.1.28") == null
+            && AppUpdater.pickShaAsset(strictRel, strictApk) != null
+            && AppUpdater.pickShaAsset(strictRel, strictApk).url.equals("https://x/NextStop-0.1.27.apk.sha256")
+            && AppUpdater.pickShaAsset(new AppUpdater.ReleaseInfo("v0.1.27", "0.1.27", "", "", "",
+                Arrays.asList(new AppUpdater.Asset("NextStop-0.1.27.sha256", "https://x/alt.sha256", 70L, null))),
+                new AppUpdater.Asset("NextStop-0.1.27.apk", "https://x/a.apk", 1L, null)) == null
+            && AppUpdater.pickApkAsset(new AppUpdater.ReleaseInfo("v0.1.27", "0.1.27", "", "", "",
+                Arrays.asList(new AppUpdater.Asset("NextStop-v0.1.27.apk", "https://x/v.apk", 1L, null))), "0.1.27") == null
+            && AppUpdater.pickApkAsset(new AppUpdater.ReleaseInfo("v0.1.27", "0.1.27", "", "", "",
+                Arrays.asList(new AppUpdater.Asset("NextStop-0.1.27.apk", "https://x/a.apk", 1L, null))), "0.1.27") != null
+            && updater.contains("if (!release.version.isEmpty() && !release.version.equals(askedNorm)) return null;")
+            && !updater.contains("Asset fallback = null;")
+            && !updater.contains("String alt = apk.name.replace(APK_SUFFIX, SHA_SUFFIX);"));
+    ok("cross-patch: SafePrefs instanceof reads and guarded getAll() snapshots prevent ClassCastException",
+        safePrefs.contains("return v instanceof String ? (String) v : def;")
+            && safePrefs.contains("return v instanceof Integer ? ((Integer) v).intValue() : def;")
+            && safePrefs.contains("return v instanceof Boolean ? ((Boolean) v).booleanValue() : def;")
+            && safePrefs.contains("return v instanceof Long ? ((Long) v).longValue() : def;")
+            && center.contains("try {\n      return SafePrefs.of(prefs(c).getAll());\n    } catch (RuntimeException e) {\n      return SafePrefs.of(null);\n    }")
+            && center.contains("try {\n      value = prefs(c).getAll().get(UpdatePopup.KEY_ENABLED);\n    } catch (RuntimeException ignored) {\n    }")
+            && "d".equals(SafePrefs.of(null).getString("k", "d"))
+            && SafePrefs.of(null).getInt("k", 7) == 7
+            && SafePrefs.of(null).getLong("k", 9L) == 9L
+            && !SafePrefs.of(null).contains("k")
+            && !history.contains("import android") && !diagnostic.contains("import android"));
+  }
+
+  private static void v0127Audit() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String updater = read("src/dev/warage/nextstop/AppUpdater.java");
+    String center = read("src/dev/warage/nextstop/UpdateCenter.java");
+    String manifest = read("AndroidManifest.xml");
+    String diagnostic = read("src/dev/warage/nextstop/DiagnosticLog.java");
+
+    System.out.println("== v0.1.27 audit: 5-skill checklist · sanitized errors · fallback/download policy parity · 360dp/1.15× · TalkBack");
+    String rawErr = "\u001b[31mHTTP 403\u202E\r\n  retry\t";
+    ok("audit fix: remote/exception error text shown on the card body, notices and toasts is cleaned first",
+        "HTTP 403 retry".equals(UpdateHistory.sanitizeError(rawErr))
+            && UpdateHistory.sanitizeError(repeat("가", 200)).length() == UpdateHistory.MAX_ERROR_CHARS
+            && main.contains("private String cleanUpdateError(String raw) {\n    String s = UpdateHistory.sanitizeError(raw);\n    return s.isEmpty() ? \"알 수 없는 오류\" : s;\n  }")
+            && main.contains("\"업데이트 확인 실패: \" + cleanUpdateError(error)")
+            && main.contains("\"다운로드 실패: \" + cleanUpdateError(detail)")
+            && main.contains("\"확인 실패: \" + cleanUpdateError(err)")
+            && !main.contains("\"업데이트 확인 실패: \" + (error == null ? \"\" : error)")
+            && !main.contains("\"다운로드 실패: \" + (detail == null ? \"\" : detail)")
+            && !main.contains("\"확인 실패: \" + err)"));
+    ok("audit fix: a failed latest check no longer shows the stale '최신 버전입니다' from an earlier success",
+        main.contains("final boolean lastCheckOk = UpdateCenter.lastCheckOk(this);\n      if (hasNewer) Views.body(card, \"새 버전 v\" + latest + \" 있음 (현재 \" + cur + \")\");\n      else if (!lastCheckOk) Views.body(card, \"확인 실패: \" + cleanUpdateError(err));\n      else if (!latest.isEmpty()) Views.body(card, \"최신 버전입니다 (\" + cur + \")\");"));
+    AppUpdater.ReleaseInfo f27 = AppUpdater.fallbackRelease("v0.1.27");
+    AppUpdater.ReleaseInfo f4 = AppUpdater.fallbackRelease("v1.2.3.4");
+    ok("audit fix: fallbackRelease only builds canonical v<ver> tags whose download URLs pass releaseDownloadPath",
+        f27 != null && f27.assets.size() == 2
+            && AppUpdater.isAllowedDownloadUrl(f27.assets.get(0).url)
+            && AppUpdater.isAllowedDownloadUrl(f27.assets.get(1).url)
+            && f4 != null && AppUpdater.isAllowedDownloadUrl(f4.assets.get(0).url)
+            && AppUpdater.fallbackRelease("V0.1.27") == null
+            && AppUpdater.fallbackRelease("v0.1.27-beta") == null
+            && AppUpdater.fallbackRelease("v0.1.27.1.2") == null
+            && AppUpdater.fallbackRelease("v1") == null
+            && updater.contains("if (!version.equals(releaseTagVersion(t))) return null;"));
+    ok("audit: failureReason/nextAction stay consistent with classified labels, ANSI text and long inputs",
+        UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction("HTTP 403 (한도 초과·접근 거부)"))
+            && UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction("\u001b[31mHTTP 403\u202E"))
+            && "".equals(UpdateHistory.nextAction("HTTP 4030"))
+            && "".equals(UpdateHistory.nextAction("HTTP 200"))
+            && "".equals(UpdateHistory.nextAction(repeat("x", 500)))
+            && "".equals(UpdateHistory.nextAction(repeat("a", 5000) + " Unable to resolve host"))
+            && UpdateHistory.ACTION_FORBIDDEN.equals(UpdateHistory.nextAction("HTTP 403 " + repeat("가", 200)))
+            && UpdateHistory.ACTION_OFFLINE.equals(UpdateHistory.nextAction("HTTP 403 / Unable to resolve host \"api.github.com\"")));
+    ok("no new permission, receiver, exported component or mutable PendingIntent was added",
+        count(manifest, "<uses-permission") == 8 && !manifest.contains("<receiver")
+            && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\"")
+            && !main.contains("FLAG_MUTABLE"));
+    ok("dialog contract stays at 4 (next-action callout and [진단 복사] reuse existing components)",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && !main.contains("new AlertDialog")
+            && count(main, "showGlassDialog(") >= 9);
+    ok("pure solid white/black backgrounds, no gradient or frost blur",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient") && !main.contains("RenderEffect"));
+    int cardInner360 = 360 - 2 * UiSpec.PAGE_SIDE_NARROW - 2 * UiSpec.CARD_PADDING;
+    int calloutText360 = cardInner360 - 2 * UiSpec.TWO - UiSpec.ICON_INLINE - UiSpec.GROUP_GAP;
+    ok("360dp/1.15×: next-action callout text fits within 4 lines; [기록 비우기] + [진단 복사] fit vertical and 420dp rows",
+        UiScale.textWidthDp(UpdateHistory.ACTION_OFFLINE, UiScale.CAPTION_SP + 1, 1.15f) <= 4 * calloutText360
+            && UiScale.textWidthDp(UpdateHistory.ACTION_FORBIDDEN, UiScale.CAPTION_SP + 1, 1.15f) <= 4 * calloutText360
+            && UiScale.textWidthDp(UpdateHistory.ACTION_TIMEOUT, UiScale.CAPTION_SP + 1, 1.15f) <= 4 * calloutText360
+            && UiScale.textWidthDp("다음 행동", UiScale.BODY_SP, 1.15f) <= calloutText360
+            && UiScale.textWidthDp("진단 복사", UiScale.BUTTON_SP, 1.15f) + 2f * UiScale.BUTTON_SIDE_PAD_DP <= cardInner360
+            && UiScale.textWidthDp("기록 비우기", UiScale.BUTTON_SP, 1.15f) + 2f * UiScale.BUTTON_SIDE_PAD_DP <= cardInner360
+            && UiScale.textWidthDp("기록 비우기", UiScale.BUTTON_SP, 1.15f)
+                + UiScale.textWidthDp("진단 복사", UiScale.BUTTON_SP, 1.15f)
+                + 4f * UiScale.BUTTON_SIDE_PAD_DP + UiSpec.BUTTON_GAP <= UiScale.ACTION_ROW_MAX_DP);
+    ok("TalkBack: [진단 복사] speaks its action and the next-action callout is a plain caption/body pair",
+        main.contains("copyDiag.setContentDescription(\"최근 확인 기록이 담긴 진단 로그 복사\");")
+            && main.contains("Views.callout(card, Views.Tone.WARNING, \"다음 행동\", historyAction);")
+            && main.contains("clearHistory.setContentDescription(\"업데이트 확인 기록 \" + history.size() + \"건 비우기\");")
+            && diagnostic.contains("static List<String> updateHistoryLines(String raw) {"));
+    ok("UpdateHistory and DiagnosticLog stay pure Java; no Java 8+ lambda in the pure core",
+        !diagnostic.contains("import android") && !updater.contains("import android")
+            && UpdateHistory.nextAction(UpdateHistory.parse(UpdateHistory.append(null, false, 1798530000000L, "HTTP 403")).get(0))
+                .equals(UpdateHistory.ACTION_FORBIDDEN));
+    ok("version constants agree: manifest versionCode 37 / 0.1.27, AppUpdater 0.1.27, isNewer(0.1.26→0.1.27)",
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
+            && !manifest.contains("android:versionCode=\"36\"")
+            && "0.1.27".equals(AppUpdater.VERSION) && "NextStop/0.1.27".equals(AppUpdater.USER_AGENT)
+            && AppUpdater.isNewer("0.1.26", "0.1.27") && !AppUpdater.isNewer("0.1.27", "0.1.27")
+            && "NextStop-0.1.27.apk".equals(AppUpdater.apkFileName("0.1.27")));
+  }
+
+  private static void v0127Release() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.27.md");
+    final String checkCount = "4746 체크";
+    final String checkNum = "4746";
+
+    System.out.println("== v0.1.27 release hygiene: versionCode 37 / 0.1.27 / same 8 permissions / no new receiver / crystal UI kept");
+    ok("manifest is versionCode 37 · versionName 0.1.27 (and no stale 36)",
+        manifest.contains("android:versionCode=\"37\"") && manifest.contains("android:versionName=\"0.1.27\"")
+            && !manifest.contains("android:versionCode=\"36\""));
+    eq("AppUpdater.VERSION is 0.1.27", "0.1.27", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.27", "NextStop/0.1.27", AppUpdater.USER_AGENT);
+    eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
+    ok("no receiver was added; service stays exported=false",
+        !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
+    ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
+        Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
+    ok("AppUpdater recognizes 0.1.27 as newer than 0.1.26 (and not newer than itself)",
+        AppUpdater.isNewer("0.1.26", "0.1.27") && AppUpdater.isNewer("0.1.26", "v0.1.27")
+            && !AppUpdater.isNewer("0.1.27", "0.1.27") && AppUpdater.compareVersions("0.1.27", "0.1.26") > 0);
+    ok("apkFileName(0.1.27) is NextStop-0.1.27.apk", "NextStop-0.1.27.apk".equals(AppUpdater.apkFileName("0.1.27")));
+    ok("dialog count contract unchanged: 4 dialogs · 4 DialogBox · 4 presentDialog · 1 dialog.show",
+        count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && count(main, "trackDialogBackground(box);") == 4 && count(main, "resetDialogPaletteHooks();") == 4);
+
+    System.out.println("== v0.1.27 docs: CHANGELOG + release notes + 6-language READMEs + SOURCES §42 / BENCHMARK §38 + v0.1.28 candidates");
+    ok("CHANGELOG has a v0.1.27 section before v0.1.26",
+        changelog.indexOf("## v0.1.27 —") >= 0 && changelog.indexOf("## v0.1.27 —") < changelog.indexOf("## v0.1.26 —"));
+    ok("CHANGELOG v0.1.27 names versionCode 37, the modules, the audit fixes and the check count",
+        changelog.contains("versionCode 37") && changelog.contains("UpdateHistory") && changelog.contains("DiagnosticLog")
+            && changelog.contains("nextAction") && changelog.contains("ACTION_OFFLINE")
+            && changelog.contains("ACTION_FORBIDDEN") && changelog.contains("ACTION_TIMEOUT")
+            && changelog.contains("진단 복사") && changelog.contains("updateHistory")
+            && changelog.contains("isAllowedReleasesApiPath") && changelog.contains("pickApkAsset")
+            && changelog.contains("pickShaAsset") && changelog.contains("fallbackRelease")
+            && changelog.contains("cleanUpdateError") && changelog.contains(checkCount));
+    ok("docs/releases/v0.1.27.md names versionCode 37, modules, 5 skills, 8 permissions, APK name/bytes/sha; no MiB/GiB",
+        rel.contains("versionCode 37") && rel.contains("v0.1.27") && rel.contains("UpdateHistory")
+            && rel.contains("DiagnosticLog") && rel.contains("nextAction") && rel.contains("updateHistory")
+            && rel.contains("진단 복사") && rel.contains("isAllowedReleasesApiPath")
+            && rel.contains("pickApkAsset") && rel.contains("fallbackRelease") && rel.contains("cleanUpdateError")
+            && rel.contains("8개") && rel.contains("NextStop-0.1.27.apk")
+            && rel.contains("650,395") && rel.contains("5f841c69195be83c975c316d290d2dd29b6bb1a504f8c550b3ebca377ef56be1")
+            && rel.contains("reference-skills/README.md")
+            && rel.contains("ponytail") && rel.contains("security-audit-skill") && rel.contains("impeccable")
+            && rel.contains("taste-skill") && rel.contains("ECC") && rel.contains("실기기 미검증")
+            && rel.contains(checkCount)
+            && !rel.contains("MiB") && !rel.contains("GiB"));
+    ok("release notes list 3 v0.1.28 candidates",
+        rel.contains("v0.1.28") && rel.contains("후보") && rel.contains("실시간 열차 도착")
+            && rel.contains("실기기 검증") && rel.contains("실패만 보기"));
+    ok("all 6 concise READMEs link v0.1.27 release notes in the archive and keep recent ones",
+        allReadmesLink("0.1.27") && allReadmesLink("0.1.26") && allReadmesLink("0.1.25") && readmeH2ShapeOk());
+    ok("all 6 READMEs mention v0.1.27 and the new check count", allReadmesContain("0.1.27") && allReadmesContain(checkNum));
+    ok("all 6 READMEs describe the v0.1.27 diagnostic linkage + next action in their own language", readmeV0127InEachLanguage());
+    ok("docs/SOURCES.md §42 and docs/BENCHMARK.md §38 record v0.1.27",
+        read("docs/SOURCES.md").contains("## 42. v0.1.27") && read("docs/BENCHMARK.md").contains("## 38. v0.1.27")
+            && read("docs/SOURCES.md").contains("nextAction")
+            && read("docs/BENCHMARK.md").contains("진단 복사"));
+    ok("no MiB/GiB unit anywhere in CHANGELOG v0.1.27 section, release notes or the 6 READMEs",
+        !changelog.substring(0, changelog.indexOf("## v0.1.26 —")).contains("MiB")
+            && !changelog.substring(0, changelog.indexOf("## v0.1.26 —")).contains("GiB")
+            && !rel.contains("MiB") && !rel.contains("GiB")
+            && !read("README.md").contains("MiB") && !read("README.en.md").contains("MiB"));
+    ok("release notes carry the v0.1.27 item tokens (versionCode 37, UpdateHistory, DiagnosticLog, AppUpdater)",
+        releaseNoteHas("0.1.27", "versionCode 37", "UpdateHistory", "DiagnosticLog", "UpdateCenter", "AppUpdater", "nextAction"));
+    ok("run-tests.sh compiles the pure-Java modules including UpdateHistory, DiagnosticLog and AppUpdater",
+        read("tests/run-tests.sh").contains("src/dev/warage/nextstop/UpdateHistory.java")
+            && read("tests/run-tests.sh").contains("src/dev/warage/nextstop/DiagnosticLog.java")
+            && read("tests/run-tests.sh").contains("src/dev/warage/nextstop/AppUpdater.java"));
+  }
+
+  private static boolean readmeV0127InEachLanguage() {
+    return read("README.md").contains("다음 행동") && read("README.md").contains("[진단 복사]")
+        && read("README.md").contains("isAllowedReleasesApiPath") && read("README.md").contains("nextAction")
+        && read("README.en.md").contains("Next action") && read("README.en.md").contains("[Copy diagnostics]")
+        && read("README.en.md").contains("isAllowedReleasesApiPath") && read("README.en.md").contains("nextAction")
+        && read("README.zh-CN.md").contains("下一步") && read("README.zh-CN.md").contains("[复制诊断]")
+        && read("README.zh-CN.md").contains("isAllowedReleasesApiPath")
+        && read("README.zh-TW.md").contains("下一步") && read("README.zh-TW.md").contains("[複製診斷]")
+        && read("README.zh-TW.md").contains("isAllowedReleasesApiPath")
+        && read("README.ja.md").contains("次の行動") && read("README.ja.md").contains("[診断をコピー]")
+        && read("README.ja.md").contains("isAllowedReleasesApiPath")
+        && read("README.th.md").contains("ขั้นตอนถัดไป") && read("README.th.md").contains("[คัดลอกการวินิจฉัย]")
+        && read("README.th.md").contains("isAllowedReleasesApiPath");
   }
 
   private static boolean readmeV0125InEachLanguage() {

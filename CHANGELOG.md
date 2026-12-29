@@ -1,5 +1,43 @@
 # NextStop — Changelog
 
+## v0.1.27 — 2026-12-29
+
+`versionCode 37` · `versionName 0.1.27` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (37번째 릴리스: 확인 기록 3건 진단 로그 연동(`DiagnosticLog.updateHistory`) · 실패별 다음 행동 안내(`UpdateHistory.nextAction`) · `[진단 복사]` 버튼 + 교차 패치(`api.github.com` 다운로드 `releases` 한정 `isAllowedReleasesApiPath` · 자기 버전 자산만 바인딩 `pickApkAsset`/`pickShaAsset` · `SafePrefs`·guarded `getAll()` 타입 안전 pref) + 5종 심층 감사(정제 안 한 오류 문구 `cleanUpdateError` · 실패 뒤 묵은 "최신 버전입니다" · `fallbackRelease` 다운로드 규칙 불일치) · 회귀 테스트 4746체크 PASS·문서 6개 언어 갱신)
+
+### 필수 구현 1 — 확인 기록 진단 연동 + 실패별 다음 행동 안내 (`UpdateHistory` · `DiagnosticLog` · `MainActivity`)
+1. **진단 로그에 확인 기록 3건**: `DiagnosticLog.Report.updateHistory` 필드를 추가하고 `build()`가 `update history: N entries` 아래 최대 `UpdateHistory.MAX_RECORDS`(3)줄을 적습니다. 각 줄은 `clean()`으로 ANSI/제어·FORMAT 문자를 걷어 내고 `text()`로 한 줄·민감 정보 마스킹·80자 상한을 거칩니다(`DiagnosticLog.updateHistoryLines`). 빈 줄·빈 값은 건너뛰고 기록이 없으면 줄 자체를 넣지 않습니다. `MainActivity.buildDiagnosticLog()`가 `UpdateCenter.checkHistory(this)`의 최신 3건을 `UpdateHistory.line(rec, formatHistoryTime(rec.atMs))`로 이어 넣습니다 — `[진단 로그 내보내기]`와 `[진단 복사]` 모두 같은 보고서를 씁니다.
+2. **실패별 한 줄 다음 행동 `UpdateHistory.nextAction`**: `ACTION_OFFLINE`("인터넷 연결을 확인한 뒤 [업데이트 확인]을 다시 누르세요.") · `ACTION_FORBIDDEN`("GitHub 요청 한도일 수 있습니다. 15분 뒤 다시 확인하거나 [릴리스 페이지 열기]를 누르세요.") · `ACTION_TIMEOUT`("네트워크가 느립니다. 연결을 확인한 뒤 [업데이트 확인]을 다시 누르세요."). `failureReason` 분류 결과로 오프라인·HTTP 403·시간 초과만 안내하고 나머지는 빈 문자열입니다. `nextAction(Record)`는 그 기록이 실패일 때만 안내합니다.
+3. **UPDATE 카드**: 마지막 확인 기록(`history.get(0)`)이 실패면 `[다음 행동]` 경고 콜아웃(기존 `Views.callout` · 새 다이얼로그 0개)으로 그 한 줄을 제안하고, 기록이 비어 있으면 `last_ok=false`와 마지막 오류로 같은 안내를 계산합니다.
+4. **[진단 복사]**: 기록 줄 아래 `[기록 비우기]` 옆에 `[진단 복사]` 버튼(TalkBack `최근 확인 기록이 담긴 진단 로그 복사`)을 더하고 `copyDiagnosticLog()`가 `copyWithToast(buildDiagnosticLog(), 성공/실패 토스트)`로 복사합니다(빈 글자는 `copyToClipboard`가 먼저 거절).
+
+### 필수 구현 2 — 교차 패치 (SmoothOS v0.4.6 · PadGuard v0.3.0 · PayCal v0.5.1)
+1. **`api.github.com` 다운로드 `releases` 한정**: `AppUpdater.isAllowedReleasesApiPath(path)` — `/repos/WaraGe/NextStop/releases` 와 그 하위(`releases/latest` · `releases/tags/<tag>` · `releases/assets/<id>`)만 다운로드 URL로 허용합니다. 예전에는 `/repos/WaraGe/NextStop/…` 아래 issues·pulls·contents·저장소 루트까지 다운로드 대상이었습니다. `isAllowedCheckUrl`(메타·리다이렉트 확인)의 저장소 경로 규칙은 그대로입니다.
+2. **자기 버전 자산만 바인딩(형제 앱 `parseLatestRelease` 자산 바인딩에 해당)**: `pickApkAsset(release, version)`은 요청 버전(정규화)이 릴리스 버전과 같고 이름이 정확히 `NextStop-<ver>.apk`인 URL 있는 자산만 고릅니다(`NextStop-v0.1.27.apk` 같은 대체 이름 폴백 제거). `pickShaAsset`은 정확히 `<apk>.sha256`만 — `NextStop-<ver>.sha256` 대체 이름을 뺐습니다.
+3. **타입 안전 pref 읽기**: `SafePrefs`의 `getAll()` 스냅샷 + `instanceof` 검사 문자열·정수·불리언·롱 읽기를 유지하고, `UpdateCenter.safe(c)`·`popupEnabled(c)`의 `getAll()` 자체가 손상 prefs로 예외를 던져도 빈 스냅샷(기본값)으로 흡수하도록 `try/catch`를 더했습니다.
+4. **실제 GitHub 302 `Location`(서명 쿼리 ~949자) 통과 라이브 검증** 유지.
+
+### 5종 심층 감사 (`reference-skills/README.md`)
+- **ponytail**: 다음 행동·진단 줄 규칙을 순수 Java `UpdateHistory.nextAction`·`DiagnosticLog.updateHistoryLines`에 모으고 기존 `Views.callout`·`Views.button`·`copyWithToast`만 재사용했습니다(새 다이얼로그 0개). `pickApkAsset`의 대체 자산 폴백·`pickShaAsset`의 대체 이름을 삭제했습니다.
+- **security-audit-skill**: 다운로드 허용 경로를 `api.github.com` releases 하위로 좁히고, 자산 선택을 릴리스 버전·정확한 이름에 묶었으며, 화면·토스트에 나가는 원격/예외 오류 문구를 `UpdateHistory.sanitizeError`로 정제합니다. 진단 기록 줄도 `clean` + `text` 마스킹을 거칩니다.
+- **impeccable · taste-skill**: 새 색·그라데이션·장식 타일 없이 기존 경고 콜아웃·캡션·버튼만 썼고, `[다음 행동]` 문구는 결과(실패 기록) 바로 아래에, `[진단 복사]`는 기록 옆에 두었습니다. 360dp·1.15× 폭 예산 안.
+- **ECC**: `v0127Features` · `v0127Audit` · `v0127Release` 회귀 테스트 · `docs/releases/v0.1.27.md` · `docs/SOURCES.md §42` · `docs/BENCHMARK.md §38` · README 6개 언어 갱신.
+
+### 감사에서 재현·수정한 결함
+1. **화면·토스트에 정제하지 않은 원격·예외 오류 문구** (`MainActivity` `buildUpdateCard`·`onUpdateCheckClick`·`onUpdateInstallClick`·`handleAdoptedCheckResult`·`handleUpdateDownloadResult`): `UpdateCenter.lastError`의 예외 메시지가 ANSI/제어·양방향 문자·줄바꿈을 그대로 담고 카드 본문·`업데이트 확인 실패…`·`다운로드 실패…` 문구로 나갔습니다 → `cleanUpdateError` (`UpdateHistory.sanitizeError`, 빈 값은 `알 수 없는 오류`)로 120자 상한·정제 후 표시합니다.
+2. **마지막 확인이 실패해도 예전에 성공해 둔 latest가 남아 있으면 "최신 버전입니다"** (`MainActivity.buildUpdateCard`): 확인은 실패했는데 이전 성공의 `latest`로 "최신 버전입니다 (v…)"를 표시해 사실과 달랐습니다 → `lastCheckOk`가 false면 `확인 실패: …`를 먼저 표시합니다(`hasNewer`면 새 버전 안내 유지).
+3. **`fallbackRelease`가 다운로드 허용 규칙과 다른 모양의 자산 URL을 만듦** (`AppUpdater.fallbackRelease`): 대문자 `V`·프리릴리스 꼬리·5마디 태그는 릴리스를 만들 수는 있지만 `/releases/download/<tag>/NextStop-<ver>.apk`가 `releaseDownloadPath`(`v<2~4마디 숫자>`)에서 거부되어 폴백 확인은 성공하고 다운로드만 `disallowed download url`로 실패했습니다 → `version.equals(releaseTagVersion(t))`가 아니면 폴백 릴리스를 만들지 않습니다.
+
+### v0.1.28 후보 (다음 버전)
+1. **실시간 열차 도착·환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다. 키가 없으면 지금의 시간 비례 추정을 유지합니다.
+2. **실기기 검증 1차(OPD2515·iPhone·360dp 폰)**: 확인 기록 3줄·`[다음 행동]` 콜아웃·`[진단 복사]`·`[기록 비우기]` 확인 창·자산 바인딩된 인앱 업데이트 다운로드·환승 대기 복원 뒤 알림 재개를 실기기에서 확인합니다.
+3. **확인 기록 실패만 보기 필터 + 진단 로그 [공유]**: 최근 3건 중 실패만 골라 보는 필터와 `ACTION_SEND` 공유(가린 보고서 그대로)를 더합니다.
+
+### 검증
+- `sh tests/run-tests.sh`: **4746 체크** 통과 (v0.1.26 4707 + v0.1.27 39체크: `v0127Features` · `v0127Audit` · `v0127Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 37` · `versionName 0.1.27` · 권한 8개(추가 없음).
+- 라이브 `AppUpdater.fetchLatest()`: `ok=true`, `v0.1.27`, 실제 302 `Location`(약 949자) 통과 · `NextStop-0.1.27.apk` 650,395 bytes · SHA-256 `5f841c69195be83c975c316d290d2dd29b6bb1a504f8c550b3ebca377ef56be1`.
+
 ## v0.1.26 — 2026-12-29
 
 `versionCode 36` · `versionName 0.1.26` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (36번째 릴리스: 업데이트 확인 기록 3줄 `UpdateHistory` · 실패 사유 분류(오프라인·HTTP 403 등) · `[기록 비우기]` 확인 창 + 교차 패치(릴리스 경로 자산 바인딩 `<tag>/<asset>` · `update_notes_open`/`update_sha_open` 위생 · 빈 클립보드 거부 · 재시도 성공 뒤 잔존 오류 문구 정리 · 확인 예외 `last_ok=false` 기록) + 5종 심층 감사)
