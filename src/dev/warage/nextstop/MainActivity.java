@@ -1000,7 +1000,6 @@ public final class MainActivity extends Activity {
       int mode = MeasureSpec.getMode(heightMeasureSpec);
       int windowSize = mode == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(heightMeasureSpec);
       int budget = DialogFit.measureCapPx(dialogAvailableHeightPx(), windowSize);
-      int cappedSpec = MeasureSpec.makeMeasureSpec(budget, MeasureSpec.AT_MOST);
       // 1) 고정 영역(패딩 + 제목 + 오류 줄 + 버튼 줄)의 자연 높이를 먼저 잰다. 예산에 맞춰 잘라 재면
       //    버튼 줄이 줄어든 채로 크롬에 들어가 스크롤 예산을 잘못 계산하므로, 높이는 UNSPECIFIED로 잰다.
       int padVertical = getPaddingTop() + getPaddingBottom();
@@ -1009,10 +1008,16 @@ public final class MainActivity extends Activity {
       int naturalHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
       for (int i = 0; i < getChildCount(); i++) {
         View child = getChildAt(i);
-        if (child == scroll || child.getVisibility() == View.GONE) continue;
+        if (child.getVisibility() == View.GONE) continue;
         LinearLayout.LayoutParams lp = child.getLayoutParams() instanceof LinearLayout.LayoutParams
             ? (LinearLayout.LayoutParams) child.getLayoutParams()
             : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (child == scroll) {
+          // v0.1.39(PadCTS v1.3.21 감사 파리티): 스크롤 영역 자신의 위아래 여백도 스크롤 밖 고정 높이로
+          // 센다 — 스크롤 상자가 예산을 넘기지 않게 한다.
+          used += lp.topMargin + lp.bottomMargin;
+          continue;
+        }
         int childWidthSpec = getChildMeasureSpec(widthMeasureSpec,
             padHorizontal + lp.leftMargin + lp.rightMargin, lp.width);
         int childHeightSpec = getChildMeasureSpec(naturalHeight,
@@ -1022,11 +1027,18 @@ public final class MainActivity extends Activity {
       }
       int chromeHeight = DialogFit.chromeHeightPx(padVertical, used - padVertical);
       // 2) 예산에서 고정 영역을 뺀 나머지만 스크롤 본문에 준다(남는 높이가 없을 때만 72dp 바닥값).
+      int scrollMax = 0;
       if (scroll != null) {
-        scroll.setMaxHeight(DialogFit.scrollMaxHeightPx(budget, chromeHeight, dp(DialogFit.MIN_SCROLL_DP)));
+        scrollMax = DialogFit.scrollMaxHeightPx(budget, chromeHeight, dp(DialogFit.MIN_SCROLL_DP));
+        scroll.setMaxHeight(scrollMax);
       }
-      // 3) ScrollView는 weight 0 · WRAP_CONTENT라 자연 높이(최대 scrollMaxHeightPx)로 잰다.
-      super.onMeasure(widthMeasureSpec, cappedSpec);
+      // 3) v0.1.39: 버튼이 5개 이상 세로로 쌓인 [기록 요약]처럼 고정 영역 + 최소 스크롤 높이가 85%
+      // 예산을 넘으면, 예산에서 상자를 자르면 하단 버튼이 화면 밖으로 밀린다 — 그때만 상자 상한을
+      // 고정 영역 + 최소 스크롤까지 늘려 버튼을 지킨다(DialogFit.boxCapPx). 내용이 짧으면 AT_MOST라
+      // 상자는 자연 높이까지만 커진다.
+      int boxCap = DialogFit.boxCapPx(budget, chromeHeight, scrollMax);
+      // ScrollView는 weight 0 · WRAP_CONTENT라 자연 높이(최대 scrollMaxHeightPx)로 잰다.
+      super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(boxCap, MeasureSpec.AT_MOST));
     }
   }
 
@@ -5563,19 +5575,24 @@ public final class MainActivity extends Activity {
       String historyAction = "";
       if (!recordsCompressed) {
       if (!history.isEmpty()) {
-        Views.caption(card, "확인 기록 (최근 " + history.size() + "건)");
-        // v0.1.29: 최근 3건 성공률 한 줄 — 기록이 0건이면 summaryLine이 빈 문자열이라 그리지 않는다.
+        // v0.1.39(PayCal v0.6.6 · DownloadHistory v0.1.38 파리티): 저장된 실패 분류 필터의 기록이 최근
+        // 10건 창에서 사라졌으면 전체로 돌아가고(새 기록을 숨기지 않는다), 전체·성공 칩은 선택을 유지한다.
+        final String currentFilter = UpdateHistory.effectiveFilter(historyFilter, history);
+        // v0.1.39: 전체는 기존 제목 그대로, 분류 필터면 '확인 기록 · HTTP 403 1건 / 전체 10건'.
+        Views.caption(card, UpdateHistory.filteredTitle(currentFilter, history));
+        // v0.1.29: 최근 기록 성공률 한 줄 — 기록이 0건이면 summaryLine이 빈 문자열이라 그리지 않는다.
         String historySummary = UpdateHistory.summaryLine(history);
         if (!historySummary.isEmpty()) Views.caption(card, historySummary);
-        // v0.1.28: 확인 기록 필터 칩(전체/성공/실패) — 기록이 0건이면 이 블록을 그리지 않아 칩도 숨는다.
-        // v0.1.29: 칩 글자에 건수를 붙인다(전체 3 · 성공 2 · 실패 1) — chipLabel.
+        // v0.1.28 → v0.1.39: 확인 기록 필터 칩 — 전체·성공은 항상, 1건 이상 있는 실패 분류(HTTP 403 ·
+        // HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패)와 선택된 칩만 그린다(visibleFilters · 빈 기록
+        // 에서는 분류 칩 없음). 기록이 0건이면 이 블록을 그리지 않아 칩도 숨는다.
+        // 칩 글자에 건수를 붙인다(전체 10 · 성공 7 · HTTP 403 1) — chipLabel.
         // 선택한 필터는 회전·재생성에도 유지되고 [기록 비우기] 때 전체로 돌아간다.
         LinearLayout filterRow = chipRow();
-        String[] historyFilters = {UpdateHistory.FILTER_ALL, UpdateHistory.FILTER_SUCCESS, UpdateHistory.FILTER_FAILURE};
-        final String currentFilter = UpdateHistory.normalizeFilter(historyFilter);
+        List<String> historyFilters = UpdateHistory.visibleFilters(history, currentFilter);
         for (String hf : historyFilters) {
           filterRow.addView(choiceChip(UpdateHistory.chipLabel(hf, history), hf.equals(currentFilter), () -> {
-            if (hf.equals(UpdateHistory.normalizeFilter(historyFilter))) return;
+            if (hf.equals(UpdateHistory.effectiveFilter(historyFilter, history))) return;
             historyFilter = hf;
             render();
           }));
@@ -5792,7 +5809,8 @@ public final class MainActivity extends Activity {
       deletePendingBtn.setEnabled(pendingDeleteEnabled);
       deletePendingBtn.setAlpha(pendingDeleteEnabled ? 1f : 0.45f);
       // v0.1.22: 대기 APK의 버전·버전 코드·minSdk·크기를 함께 보여 준다(못 읽은 값은 ?).
-      UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
+      // v0.1.39: 대기 APK 메타는 PendingMetaCache가 기억하고, 서명 캐시와 한 번의 아카이브 읽기를 나눠 쓴다.
+      AppUpdater.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
       if (meta != null) {
         Views.caption(card, AppUpdater.pendingMetaLine(meta.versionName, meta.versionCode, meta.minSdk, meta.sizeBytes));
       }
@@ -5930,8 +5948,10 @@ public final class MainActivity extends Activity {
     final List<UpdateHistory.Record> shareHist = UpdateCenter.checkHistory(this);
     // v0.1.37 (v0.1.37 후보 3): 다운로드 기록 통계(최근 성공률·평균 소요 ms)도 머리말에 포함한다.
     final List<DownloadHistory.Record> shareDl = UpdateCenter.downloadHistory(this);
+    // v0.1.39 감사: 저장된 분류 필터의 기록이 최근 10건 창에서 사라졌으면 카드처럼 전체로 되돌려
+    // 공유 머리말이 카드와 어긋나지 않게 한다("필터 선택: HTTP 403 0"이 아니라 "전체 N").
     final String body = UpdateHistory.diagShareBody(curVersion, report,
-        UpdateHistory.normalizeFilter(historyFilter), shareHist, shareDl);
+        UpdateHistory.effectiveFilter(historyFilter, shareHist), shareHist, shareDl);
     if (body.isEmpty()) {
       toast("공유할 진단 정보가 없습니다");
       return;

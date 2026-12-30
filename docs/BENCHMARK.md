@@ -466,3 +466,13 @@
 - **감사 수정**: 사라진 분류 필터가 새 기록을 숨김 · 옛 `failure` 필터 pref · 지난 실패 `[다시 받기]` · 같은 ms 체크섬 실패 SHA 미비교 · 빈 지문 캐시 · 아카이브 2회 조회 · `validCount` 불일치 · `MAX_RAW_CHARS` 6144 불일치.
 - **v0.1.39 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 확인 기록 필터 확장·진단 공유 머리말 확장.
 - **검증**: `sh tests/run-tests.sh` 5539 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 48, versionName 0.1.38, 권한 8개, 리시버 0개). APK `NextStop-0.1.38.apk` (687,259 bytes · SHA-256 `df082bf756da2a9025a5cf837f6b0247b22e7889e849a44867b3f14937de9811`). 실기기 미검증(v0.1.19~v0.1.37과 같은 한계).
+
+## 50. v0.1.39 확인 기록 10건·실패 분류 필터 칩(failureClassOf·visibleFilters·effectiveFilter)·[진단 공유] 다운로드 실패 분류·추세(categoryCountsLine·diagShareDownloadLine)·대기 APK 메타 캐시(PendingMetaCache·readPendingArchive)·요약 다이얼로그 스크롤 상한(boxCapPx) (2026-12-30)
+
+- **벤치마크**: ① v0.1.38 후보 ③(확인 기록 필터 확장 · 진단 공유 머리말 확장) ② PayCal v0.6.6 — 확인 기록 실패 분류 필터 칩(HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패 · `effectiveFilter` · 10건 창 정합) · 확인 실패 분류 건수 · `PendingMetaCache` · `FormDialogBox` 높이 예산. ③ PadCTS v1.3.21 — `PendingMetaCache`(matches/meta/store/clear) · `readPendingArchive` 한 번 읽기 공유 · `GlassDialogBox` 스크롤 상한(스크롤 여백도 크롬에 포함) · `categoryCountsLine` · `diagShareDownloadLine`. ④ PadFont v1.3.18 — PendingMetaCache. ⑤ PadGuard v0.3.12 — 같은 날 패치.
+- **반영 1 — 확인 기록 10건 + 실패 분류 필터 (`UpdateHistory` · `MainActivity`)**: `MAX_RECORDS = 10` · `MAX_RAW_CHARS = 16384` · `toJson` drop-oldest · 7키 필터 · `failureClassOf` · `visibleFilters`/`effectiveFilter`/`filteredTitle` · 10건 창 정합.
+- **반영 2 — [진단 공유] 머리말 둘째 줄 (`DownloadHistory` · `UpdateHistory`)**: `categoryCountsLine` · `diagShareDownloadLine`.
+- **반영 3 — 패리티 (`AppUpdater` · `UpdateCenter` · `DialogFit` · `MainActivity`)**: `PendingMeta`/`PendingMetaCache` · `readPendingArchive`/`PendingArchive` 1회 읽기 · `boxCapPx` · 스크롤 여백 크롬 포함.
+- **감사 수정**: 공유 머리말 사라진 분류 필터 · 10건 창 밖 집계 · 빈 기록 고아 칩 · 일시 실패 메타 캐시 · 5버튼 다이얼로그 버튼 잘림 · `MAX_RAW_CHARS` 초과 이력 폐기 · 잘못된 결과만 있는 분류 건수 · 아카이브 두 번 읽기.
+- **v0.1.40 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 기록 되돌리기·요약 확장.
+- **검증**: `sh tests/run-tests.sh` 5618 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 49, versionName 0.1.39, 권한 8개, 리시버 0개). APK `NextStop-0.1.39.apk` (687,259 bytes · SHA-256 `747b85cbef5abfb7f0df8951d136dd2b6420ae9895acac4260ea6368ca9a6e3f`). 실기기 미검증(v0.1.19~v0.1.38과 같은 한계).

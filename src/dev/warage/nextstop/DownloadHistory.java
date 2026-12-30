@@ -714,19 +714,42 @@ public final class DownloadHistory {
 
   /**
    * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 파리티): 카드에 그릴 칩 — 전체·성공은 항상, 실패 분류는
-   * 1건 이상 있는 것만(0건 분류 배지로 카드를 채우지 않는다). 지금 선택된 칩은 0건이 돼도 남겨 항상
-   * 보이게 하고 사용자가 다른 칩으로 바꿀 수 있게 한다.
+   * 1건 이상 있는 것만(0건 분류 배지로 카드를 채우지 않는다). 지금 선택된 칩은 1건 이상 있는
+   * 기록이 있을 때만 남긴다.
+   * v0.1.39 감사: 기록이 비었거나 유효한 기록이 없으면 복원된 분류 필터가 있어도 분류 칩을 넣지
+   * 않는다 — 0건 목록에서 고아 칩으로 보이던 것을 막는다(전체·성공 두 칩만).
    */
   public static List<String> visibleFilters(List<Record> records, String selected) {
     List<String> out = new ArrayList<>();
     String current = normalizeFilter(selected);
     out.add(FILTER_ALL);
     out.add(FILTER_SUCCESS);
+    boolean any = validCount(records) > 0;
     for (int i = 2; i < FILTER_KEYS.length; i++) {
       String k = FILTER_KEYS[i];
-      if (k.equals(current) || countFilter(records, k) > 0) out.add(k);
+      if (countFilter(records, k) > 0 || (any && k.equals(current))) out.add(k);
     }
     return out;
+  }
+
+  /**
+   * v0.1.39(PayCal v0.6.6 · PadCTS v1.3.21 파리티): [진단 공유]·[기록 요약]에 쓰는 받기 실패 분류별
+   * 건수 한 줄 — {@code HTTP 403 1 · HTTP 5xx 1 · 시간 초과 0 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0}.
+   * 유효한 기록이 없으면 ""(잘못된 결과 코드만 있는 목록도 ""), 실패가 하나도 없으면 {@code 실패 없음}.
+   */
+  public static String categoryCountsLine(List<Record> records) {
+    if (filter(records, FILTER_ALL).isEmpty()) return "";
+    int failures = 0;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      failures += countFilter(records, FILTER_KEYS[i]);
+    }
+    if (failures == 0) return "실패 없음";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(filterLabel(FILTER_KEYS[i])).append(' ').append(countFilter(records, FILTER_KEYS[i]));
+    }
+    return sb.toString();
   }
 
   /**

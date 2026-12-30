@@ -1,5 +1,50 @@
 # NextStop — Changelog
 
+## v0.1.39 — 2026-12-30
+
+`versionCode 49` · `versionName 0.1.39` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (49번째 릴리스: **확인 기록 최근 10건** 보관(`UpdateHistory.MAX_RECORDS = 10` · `MAX_RAW_CHARS = 16384` · drop-oldest 가드 `toJson` · 기존 5건 데이터 호환) + **확인 기록 실패 분류 필터 칩**(`HTTP 403` · `HTTP 5xx` · `시간 초과` · `오프라인` · `그 밖의 실패`, `FILTER_HTTP_403` · `FILTER_HTTP_5XX` · `FILTER_TIMEOUT` · `FILTER_OFFLINE` · `FILTER_OTHER` · `failureClassOf` · `filterCount` · `filterKeyAt` · `isValidFilterKey` · `visibleFilters` · `effectiveFilter` · `filteredTitle` · `emptyFilterText`, 옛 `failure` 필터는 전체로) + **[진단 공유] 머리말 둘째 줄**(`DownloadHistory.categoryCountsLine` · `UpdateHistory.diagShareDownloadLine` — 다운로드 실패 분류별 건수 · 성공률 추세) + 동료 앱 패리티(**대기 APK 메타 캐시** `AppUpdater.PendingMeta` · `PendingMetaCache` · `UpdateCenter.readPendingArchive`/`PendingArchive`로 서명 캐시와 아카이브 1회 읽기 공유 · **요약 다이얼로그 스크롤 상한** `DialogFit.boxCapPx`로 버튼 5개 세로 열에서도 버튼을 밀어내지 않음 · **빈 기록 고아 칩 방지** `visibleFilters` 정합) + 교차 패치(PadCTS v1.3.21 · PayCal v0.6.6 · PadFont v1.3.18 · PadGuard v0.3.12) + 심층 감사(공유 머리말의 사라진 분류 필터 · 10건 창 밖을 세던 `count`/`toggleA11y`/`filterStateLine` · 빈 기록 고아 칩 · 일시적인 아카이브 읽기 실패 메타 캐시 · 5버튼 요약 다이얼로그 하단 버튼 잘림 · `MAX_RAW_CHARS` 초과 시 이력 전체 폐기 · 잘못된 결과만 있는 목록의 분류 건수) · 회귀 테스트 5618 체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 확인 기록 10건 보관 + 실패 분류 필터 칩 (`UpdateHistory` · `MainActivity`)
+
+1. **`UpdateHistory.MAX_RECORDS = 10` · `MAX_RAW_CHARS = 16384` · `toJson` drop-oldest 가드** — 최근 5건만 남기던 확인 기록을 최근 10건으로 늘렸습니다(기존 5건 이하 저장 JSON은 그대로 읽힘). 직렬화를 `toJson(List<Record>)` 한 곳으로 모으고, 정제 덕분에 10건 최악치가 상한 안에 넉넉히 들어가지만 예외적으로 넘치면 `while (json.length() > MAX_RAW_CHARS && all.size() > 1)`로 오래된 기록부터 하나씩 떨어뜨려 `parse`가 이력 전체를 버리던 문제를 막습니다.
+2. **`failureClassOf(Record)` · `FILTER_HTTP_403`("http403") · `FILTER_HTTP_5XX`("http5xx") · `FILTER_TIMEOUT`("timeout") · `FILTER_OFFLINE`("offline") · `FILTER_OTHER`("other")** — 확인 기록 필터 칩을 `전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패` 7키로 넓혔습니다(`filterCount` · `filterKeyAt` · `isValidFilterKey` · `normalizeFilter` · `filterLabel` · `filter` · `count` · `countFilter` · `chipLabel` · `validCount`). 이름 붙은 분류 밖의 모든 실패(보안 연결 실패 · 응답 형식 오류 · 리다이렉트 차단 · 403 아닌 4xx · 알 수 없는 오류)는 `그 밖의 실패`로 보내 실패가 어느 칩에도 속하지 않는 일을 막고, 옛 3번째 칩 값 `failure`는 알 수 없는 값과 같이 `전체`로 봅니다. 모든 집계는 최신 `MAX_RECORDS`(10)건 창만 봅니다.
+3. **`visibleFilters(records, selected)` · `effectiveFilter(saved, records)` · `filteredTitle(filter, records)` · `emptyFilterText`** — 카드에는 `전체 · 성공`과 1건 이상 있는 실패 분류(그리고 기록이 1건 이상일 때 선택된 칩)만 그리고, 저장된 분류 필터의 기록이 최근 10건 창에서 사라지면 `전체`로 돌아가 새 기록을 숨기지 않습니다. 빈 기록에서는 복원된 분류 필터가 있어도 분류 칩을 넣지 않아 고아 칩이 보이지 않습니다. 제목은 전체면 `확인 기록 (최근 N건)`, 분류 필터면 `확인 기록 · HTTP 403 1건 / 전체 10건`입니다.
+4. **[진단 공유] 머리말 둘째 줄 — `DownloadHistory.categoryCountsLine(records)` · `UpdateHistory.diagShareDownloadLine(downloads)`** — `다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 0 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 1 · 성공률 추세 · 이전 4건 0% → 최신 1건 100% (상승)` 줄을 첫 머리말 아래에 붙입니다(다운로드 기록이 없으면 생략 · 실패가 없으면 `실패 없음` · 추세는 2건 미만이면 생략). 빈 목록·잘못된 결과만 있는 목록은 빈 문자열입니다.
+
+### 필수 구현 2 — 동료 앱 패리티 (`AppUpdater` · `UpdateCenter` · `DialogFit` · `MainActivity`)
+
+1. **`AppUpdater.PendingMeta` · `PendingMetaCache`** — 대기 APK의 매니페스트 메타(버전 이름·버전 코드·minSdk·바이트 크기)를 경로 · NOFOLLOW 크기 · 수정 시각 키로 기억합니다(`matches` · `meta` · `store` · `clear`, `hits`/`misses`). 링크·디렉터리·특수 파일·0바이트와 파싱된 값이 없는 메타(일시적 읽기 실패)는 캐시하지 않고 기억한 값을 지웁니다.
+2. **`UpdateCenter.readPendingArchive` · `PendingArchive`** — `PackageManager.getPackageArchiveInfo(..., GET_SIGNING_CERTIFICATES)` **한 번**으로 서명 지문 · 서명 일치 상태 · 매니페스트 메타를 함께 읽어 `pendingSignerCache`와 `pendingMetaCache`가 나눠 씁니다. 카드 한 번 그리기에 아카이브를 두 번 읽던 경로가 **렌더 첫 회 1회, 이후 재그리기 0회**로 줄었고, `PENDING_CLEAR` · SHA 불일치 삭제 · `[파일 지우기]` · 다운로드 성공에서 두 캐시를 함께 비웁니다.
+3. **`DialogFit.boxCapPx(measureCapPx, chromePx, scrollMaxPx)` · `DialogBox.onMeasure`** — 상자 높이 상한을 예산(85%)과 (고정 영역 + 스크롤 최대 높이) 중 큰 쪽으로 잡습니다. 버튼이 5개 이상 세로로 쌓이는 `[기록 요약]` 다이얼로그처럼 고정 영역 + 최소 스크롤(72dp 바닥)이 85% 예산을 넘으면 예산에서 상자를 자르면 하단 버튼이 밀리므로, 그때만 고정 영역 + 최소 스크롤까지 늘려 버튼을 지키고 본문만 스크롤합니다. 스크롤 영역 자신의 위아래 여백도 고정 높이에 포함합니다.
+4. **기존 UI 규칙 유지** — 아코디언 헤더 전체 48dp 터치(원래 `?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 새 다이얼로그 0개(계약 4/4/4/1/4/4 유지).
+
+### 교차 패치 (`PadCTS v1.3.21` · `PayCal v0.6.6` · `PadFont v1.3.18` · `PadGuard v0.3.12`)
+
+- 확인 기록 실패 분류 필터 칩(HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패 · `failureClassOf` · `visibleFilters` · `effectiveFilter`) · 확인 기록 10건(`MAX_RECORDS` · `MAX_RAW_CHARS` · drop-oldest) · `[진단 공유]` 머리말 다운로드 실패 분류별 건수 · 성공률 추세(`categoryCountsLine` · `diagShareDownloadLine`) · 대기 APK 메타 캐시(`PendingMetaCache` · `readPendingArchive` 공유) · 요약 다이얼로그 스크롤 상한(`boxCapPx`) · 빈 기록 고아 칩 방지(`visibleFilters` 정합).
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **공유 머리말이 사라진 분류 필터를 그대로 적던 것** (`MainActivity.shareDiagnosticLog`): 카드는 `effectiveFilter`로 전체로 돌아갔는데 `[진단 공유]`는 저장된 `historyFilter`를 정규화만 해 넘겨 `필터 선택: HTTP 403 0`이 적혔습니다 → `effectiveFilter(historyFilter, shareHist)`를 넘깁니다. 테스트: 사라진 분류 → 전체 2.
+2. **10건 창 밖을 세던 확인 기록 집계** (`UpdateHistory.count` · `countFilter` · `toggleA11y` · `filterStateLine`): `filter`는 새 창에서 세는데 나머지 집계는 12건 목록의 창 밖 기록까지 세 칩 건수·접기 안내·필터 선택 줄이 어긋났습니다 → 모두 최신 `MAX_RECORDS`(10)건만 봅니다. 테스트: 12건 목록에서 전체 10 · HTTP 5xx 0 · 토글 10건 · `필터 선택: 전체 10`.
+3. **빈 기록에서 복원된 분류 필터의 고아 칩** (`DownloadHistory.visibleFilters` · `UpdateHistory.visibleFilters`): 기록이 비었거나 잘못된 결과만 있을 때 선택된 분류 칩이 `HTTP 403 0`으로 남았습니다 → 유효 기록이 1건 이상일 때만 선택 칩을 넣습니다(기록이 있으면 유지). 테스트: 빈 목록·잘못된 결과만 있는 목록 → `[all, success]`.
+4. **일시적인 아카이브 읽기 실패 메타가 캐시에 굳을 수 있던 것** (`AppUpdater.PendingMetaCache.store` · `PendingMeta.parsed`): 아카이브를 잠깐 읽지 못한 결과(0 / "")가 기억되면 다음 렌더에서도 버전·minSdk가 `?`로 남았습니다 → 파싱된 값이 하나도 없는 메타는 캐시하지 않습니다. 테스트: 미파싱 메타 `misses=0` · `meta()` null.
+5. **5버튼 요약 다이얼로그 하단 버튼이 85% 예산에서 잘리던 것** (`DialogBox.onMeasure`): 고정 영역(5버튼 세로 열) + 최소 스크롤 높이가 85% 예산을 넘으면 상자를 예산에서 잘라 마지막 버튼이 화면 밖으로 밀렸습니다 → `DialogFit.boxCapPx`로 그때만 고정 영역 + 최소 스크롤까지 늘립니다. 또 스크롤 영역의 위아래 여백을 고정 높이에 넣었습니다. 테스트: `boxCapPx(252, 304, 72)=376` · 360dp 세로 화면에서 5버튼 크롬 > 예산.
+6. **`MAX_RAW_CHARS`를 넘는 이력이 통째로 버려지던 것** (`UpdateHistory.append`): 10건 저장 문자열이 상한을 넘으면 다음 `parse`가 손상으로 보고 이력 전체를 버렸습니다 → `toJson` + drop-oldest 가드로 오래된 기록부터 떨어뜨립니다. 테스트: 10건 최악치(따옴표·역슬래시 300회 원문) 왕복 · 길이 ≤ 16,384.
+7. **잘못된 결과만 있는 목록을 `실패 없음`으로 보내던 것** (`DownloadHistory.categoryCountsLine`): 결과 코드가 알 수 없는 항목만 있는 목록이 `실패 없음`으로 보였습니다 → 유효한 기록이 없으면 빈 문자열입니다. 테스트: `bogus` 1건 → `""` · 창 밖 시간 초과 0.
+8. **대기 APK 카드 한 번 그리기에 아카이브 두 번 읽기** (`UpdateCenter.pendingSignerInfo` · `pendingMeta`): 서명 지문·일치 상태용과 메타용으로 `getPackageArchiveInfo`를 각각 불렀습니다 → `readPendingArchive` 한 번 + `PendingMetaCache`. 테스트: 소스 계약(각 함수에 `getPackageArchiveInfo`·`archiveSignerInfo` 0회 · `readPendingArchive` 1회 호출).
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5618 체크** 통과 (v0.1.38 5539 + v0.1.39 79체크: `v0139Features` · `v0139Audit` · `v0139Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 49` · `versionName 0.1.39` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.39.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.39.md` 검증 절에 기록.
+
+### v0.1.40 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 확인 기록 실패 분류 필터 칩 · 10건 기록 카드 · `[진단 공유]` 둘째 줄 · `[기록 요약]` 스크롤 상한 · 대기 APK 메타 캐시를 실기기에서 확인합니다.
+3. **확인·다운로드 기록 되돌리기와 요약 확장**: `[기록 비우기]` 직후 한 번만 되돌리기(`[되돌리기]`/`[닫기]`)와 `[기록 요약]` 본문에 확인·다운로드 실패 분류별 건수 줄을 더합니다.
+
 ## v0.1.38 — 2026-12-30
 
 `versionCode 48` · `versionName 0.1.38` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (48번째 릴리스: 다운로드 기록 **최근 10건** 보관(`DownloadHistory.MAX_RECORDS = 10` · `MAX_RAW_CHARS = 16384`, 기존 3건 데이터 호환) + **실패 분류별 필터 칩** 확장(`HTTP 403` · `HTTP 5xx` · `시간 초과` · `체크섬 불일치` · `체크섬 파일 손상` · `저장 공간 부족` · `그 밖의 실패`, `FILTER_HTTP_5XX` · `failureClassOf` · `visibleFilters` · `effectiveFilter` · `filteredTitle`, 최근 실패만 `[다시 받기]` · `newestFailure` · `isNewestFailure`) + **최근 4초 구간 남은 시간**(`UpdateProgress.EtaWindow` · `ETA_WINDOW_MS` · `nowElapsedMs`로 멈춤 반영 · `progressBody`) + **대기 APK 서명 키 캐시**(`AppUpdater.SignerCache` · `isShortFingerprint` · `UpdateCenter.pendingSignerInfo` · 빈 지문 미캐시 · NOFOLLOW) + **[기록 요약] 지우기 바로가기·성공률 추세**(`showGlassDialogExtras` · `[복사]`·`[확인 기록 지우기]`·`[다운로드 기록 지우기]`·`[공유]`·`[확인]` · `DownloadHistory.trendLine` · `UpdateHistory.checkTrendLine` · `summaryDialogBody`) + 교차 패치(PadCTS v1.3.20 · PayCal v0.6.4 · PadGuard v0.3.11 · PadFont v1.3.17) + 심층 감사(사라진 분류 필터가 새 기록을 숨기던 것 · 옛 `failure` 필터 pref · 최신 실패가 아닌 줄의 `[다시 받기]` · 같은 ms 체크섬 실패의 SHA 미비교 · 빈 서명 지문 캐시 · 렌더마다 아카이브 두 번 조회 · `validCount` 일관성) · 회귀 테스트 5539 체크 PASS · 문서 6개 언어 갱신)

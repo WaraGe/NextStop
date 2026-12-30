@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.38";
+  public static final String VERSION = "0.1.39";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -745,6 +745,95 @@ public final class AppUpdater {
       } catch (RuntimeException e) {
         return "";
       }
+    }
+  }
+
+  /**
+   * v0.1.39(PadCTS v1.3.21 · PadFont v1.3.18 파리티): 대기 APK 아카이브에서 읽은 매니페스트 메타 —
+   * 버전 이름·버전 코드·minSdk·바이트 크기. 플랫폼이 읽지 못한 값은 지어내지 않고 0 / ""로 둔다.
+   */
+  public static final class PendingMeta {
+    public final int minSdk;
+    public final long versionCode;
+    public final String versionName;
+    public final long sizeBytes;
+
+    public PendingMeta(int minSdk, long versionCode, String versionName, long sizeBytes) {
+      this.minSdk = Math.max(0, minSdk);
+      this.versionCode = Math.max(0L, versionCode);
+      String v = versionName == null ? "" : versionName.trim();
+      this.versionName = v;
+      this.sizeBytes = Math.max(0L, sizeBytes);
+    }
+
+    /** 아카이브에서 버전·minSdk를 하나라도 읽었는지 — 하나도 없으면 일시적인 읽기 실패로 보고 캐시하지 않는다. */
+    public boolean parsed() {
+      return versionCode > 0L || minSdk > 0 || !versionName.isEmpty();
+    }
+  }
+
+  /**
+   * v0.1.39(PadCTS v1.3.21 · PadFont v1.3.18 PendingMetaCache 파리티): 대기 APK의 매니페스트 메타
+   * ({@link PendingMeta})를 경로 · 크기 · 수정 시각 키({@link SignerCache#cacheKey})로 기억해, 카드
+   * 재그리기·성공 상세·진단 보고서가 PackageManager 아카이브를 다시 읽지 않고 기억한 버전·minSdk·
+   * 크기를 다시 쓴다. 심볼릭 링크·디렉터리·특수 파일·빈 파일은 캐시하지 않고 기억한 값을 지운다.
+   * 파싱된 값이 하나도 없는 메타(일시적 읽기 실패)도 캐시하지 않는다. {@link #hits}는 캐시로 답한
+   * 횟수, {@link #misses}는 새로 저장한 횟수다.
+   */
+  public static final class PendingMetaCache {
+    private String key = "";
+    private PendingMeta meta;
+    /** 캐시로 답한 횟수(아카이브 재읽기 없음). */
+    public int hits;
+    /** 새로 읽은 메타를 저장한 횟수. */
+    public int misses;
+
+    /**
+     * 기억한 메타가 이 파일을 그대로 설명하는지. 다른 파일(경로·크기·수정 시각)이나 유효하지 않은
+     * 경로(링크·디렉터리·없는 파일·0바이트)는 기억한 값을 지우고 거짓을 돌려준다 — 거짓을 돌려준
+     * 뒤에는 {@link #meta()}가 null이라 옛 값이 읽히지 않는다.
+     */
+    public synchronized boolean matches(File file) {
+      String k = SignerCache.cacheKey(file);
+      if (k.isEmpty()) {
+        key = "";
+        meta = null;
+        return false;
+      }
+      if (k.equals(key) && meta != null) {
+        hits++;
+        return true;
+      }
+      key = "";
+      meta = null;
+      return false;
+    }
+
+    /** 기억한 메타 — 현재 파일에 맞는 값이 없으면 null. */
+    public synchronized PendingMeta meta() {
+      return meta;
+    }
+
+    /**
+     * 새로 읽은 메타를 파일 키 아래 기억한다. null · 파싱된 값이 없는 메타 · 유효하지 않은 파일은
+     * 기억하지 않고 기존 값을 지운다.
+     */
+    public synchronized void store(File file, PendingMeta value) {
+      String k = SignerCache.cacheKey(file);
+      if (k.isEmpty() || value == null || !value.parsed()) {
+        key = "";
+        meta = null;
+        return;
+      }
+      misses++;
+      key = k;
+      meta = value;
+    }
+
+    /** 기억한 메타를 버린다(새 대기 APK · PENDING_CLEAR · [파일 지우기] · SHA 불일치 삭제 뒤). */
+    public synchronized void clear() {
+      key = "";
+      meta = null;
     }
   }
 

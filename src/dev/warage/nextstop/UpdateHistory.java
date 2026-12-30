@@ -69,12 +69,18 @@ import java.util.regex.Pattern;
 public final class UpdateHistory {
   private UpdateHistory() {}
 
-  /** 카드에 남기는 최대 기록 수(v0.1.31: 5줄 — PadCTS v1.3.11 · SmoothOS v0.5.0 교차 패치). */
-  public static final int MAX_RECORDS = 5;
+  /**
+   * 카드에 남기는 최대 기록 수 — v0.1.39(PayCal v0.6.6 · PadCTS v1.3.21 파리티): 최근 5건에서
+   * 10건으로 늘렸다(기존 5건 이하 저장 JSON은 그대로 읽힌다).
+   */
+  public static final int MAX_RECORDS = 10;
   /** 실패 사유 한 줄의 최대 글자 수(서로게이트 안전, 자르면 말줄임 …). */
   public static final int MAX_ERROR_CHARS = 120;
-  /** 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. v0.1.31: 5건이 왕복하도록 8,192자. */
-  public static final int MAX_RAW_CHARS = 8192;
+  /**
+   * 저장된 이력 문자열의 최대 길이 — 이보다 길면 손상된 값으로 보고 읽지 않는다. v0.1.39: 10건
+   * 최악치(따옴표 120/400자 · ms 포함)가 왕복하도록 16,384자(PayCal v0.6.6 · PadCTS v1.3.21 패리티).
+   */
+  public static final int MAX_RAW_CHARS = 16384;
   /** v0.1.30 (PadCTS v1.3.10 패리티): 확인 소요 시간으로 저장·표시할 수 있는 최대 ms(60초). */
   public static final long MAX_ELAPSED_MS = 60000L;
   /** v0.1.32: 실패 상세 다이얼로그에 보여 줄 토큰 가린 원문 사유의 최대 글자 수(400자, 서로게이트 안전). */
@@ -108,8 +114,25 @@ public final class UpdateHistory {
   public static final String FILTER_ALL = "all";
   /** v0.1.28: 확인 기록 필터 칩 — 성공한 확인만. */
   public static final String FILTER_SUCCESS = "success";
-  /** v0.1.28: 확인 기록 필터 칩 — 실패한 확인만. */
+  /**
+   * v0.1.28: v0.1.38까지 쓰던 3번째 칩 값(실패 전체). v0.1.39부터 실패를 분류별 칩으로 나누므로
+   * 이 값은 알 수 없는 값과 같이 전체로 본다(옛 상태·손상 값은 {@link #normalizeFilter}가 전체로 돌려준다).
+   */
   public static final String FILTER_FAILURE = "failure";
+  /** v0.1.39(PayCal v0.6.6 파리티): HTTP 403(요청 한도·접근 거부) 실패만. */
+  public static final String FILTER_HTTP_403 = "http403";
+  /** v0.1.39: HTTP 5xx(500~599) 서버 오류 실패만. */
+  public static final String FILTER_HTTP_5XX = "http5xx";
+  /** v0.1.39: 시간 초과(16초 예산) 실패만. */
+  public static final String FILTER_TIMEOUT = "timeout";
+  /** v0.1.39: 오프라인(호스트 해석·연결 실패) 실패만. */
+  public static final String FILTER_OFFLINE = "offline";
+  /** v0.1.39: 이름 붙은 분류 밖의 모든 실패(보안 연결 실패·응답 형식 오류·리다이렉트 차단·403 아닌 4xx·알 수 없는 오류). */
+  public static final String FILTER_OTHER = "other";
+  private static final String[] FILTER_KEYS = {
+    FILTER_ALL, FILTER_SUCCESS, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE,
+    FILTER_OTHER
+  };
 
   /** v0.1.29: 호스트 이름만 남은 DNS 실패(UnknownHostException)로 오프라인으로 볼 수 있는 GitHub 호스트. */
   private static final String[] GITHUB_HOSTS = {
@@ -459,67 +482,175 @@ public final class UpdateHistory {
     return nextAction(rec.error);
   }
 
-  /** v0.1.28: 알 수 없는 필터 값(null 포함)은 전체로 본다. */
+  // ---------------------------------------------------------------- v0.1.39 확인 기록 실패 분류 필터 (PayCal v0.6.6 · PadCTS v1.3.21 · DownloadHistory v0.1.38 패리티)
+
+  /**
+   * v0.1.39(PayCal v0.6.6 파리티): 실패한 확인 기록 한 건의 분류 — {@link #FILTER_HTTP_403} ·
+   * {@link #FILTER_HTTP_5XX} · {@link #FILTER_TIMEOUT} · {@link #FILTER_OFFLINE} · {@link #FILTER_OTHER}.
+   * 성공 기록·null은 "". 이름 붙은 분류 밖의 모든 실패는 {@link #FILTER_OTHER}로 보내 실패가 어느 칩에도
+   * 속하지 않는 일을 막는다(DownloadHistory.failureClassOf와 같은 규칙).
+   */
+  public static String failureClassOf(Record rec) {
+    if (rec == null || rec.ok) return "";
+    String raw = rec.error == null ? "" : rec.error;
+    String why = failureReason(raw);
+    int code = httpStatus(raw);
+    if (why.startsWith("HTTP 403") || code == 403) return FILTER_HTTP_403;
+    if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
+    if (code >= 500 && code <= 599) return FILTER_HTTP_5XX;
+    if ("오프라인".equals(why)) return FILTER_OFFLINE;
+    return FILTER_OTHER;
+  }
+
+  /** v0.1.39: 확인 기록 필터 키 수(전체·성공·HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패 = 7). */
+  public static int filterCount() {
+    return FILTER_KEYS.length;
+  }
+
+  /** v0.1.39: index번째 필터 키, 범위 밖이면 "". */
+  public static String filterKeyAt(int index) {
+    return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
+  }
+
+  /** v0.1.39: 저장된 값이 지금 쓰는 확인 기록 필터 키인지(옛 "failure"·손상 값은 거짓 — 정리에 쓴다). */
+  public static boolean isValidFilterKey(String raw) {
+    if (raw == null) return false;
+    String v = raw.trim();
+    for (String k : FILTER_KEYS) {
+      if (k.equals(v)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * v0.1.39: 알 수 없는 필터 값(null · 옛 "failure" 포함)은 전체로 본다. 앞뒤 공백은 다듬는다.
+   */
   public static String normalizeFilter(String filter) {
-    if (FILTER_SUCCESS.equals(filter)) return FILTER_SUCCESS;
-    if (FILTER_FAILURE.equals(filter)) return FILTER_FAILURE;
+    if (filter == null) return FILTER_ALL;
+    String v = filter.trim();
+    for (String k : FILTER_KEYS) {
+      if (k.equals(v)) return k;
+    }
     return FILTER_ALL;
   }
 
-  /** v0.1.28: 필터 칩 이름 — 전체 · 성공 · 실패. */
+  /**
+   * v0.1.39: 필터 칩 이름 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패.
+   */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
     if (FILTER_SUCCESS.equals(f)) return "성공";
-    if (FILTER_FAILURE.equals(f)) return "실패";
+    if (FILTER_HTTP_403.equals(f)) return "HTTP 403";
+    if (FILTER_HTTP_5XX.equals(f)) return "HTTP 5xx";
+    if (FILTER_TIMEOUT.equals(f)) return "시간 초과";
+    if (FILTER_OFFLINE.equals(f)) return "오프라인";
+    if (FILTER_OTHER.equals(f)) return "그 밖의 실패";
     return "전체";
   }
 
   /**
-   * v0.1.28: 필터(전체/성공/실패)에 맞는 기록만 원래 순서(최신 순)대로 돌려준다. null 목록·null 기록은
-   * 건너뛰고, 알 수 없는 필터는 전체로 본다.
+   * v0.1.39: 필터에 맞는 확인 기록만 원래 순서(최신 순)대로 돌려준다. null 항목은 건너뛰고
+   * 최신 {@link #MAX_RECORDS}건 창 밖은 세지 않는다(칩·통계·목록이 같은 창을 본다). 성공 칩은 ok만,
+   * 분류 칩은 {@link #failureClassOf}가 같은 실패만 고른다. 알 수 없는 필터는 전체로 본다.
    */
   public static List<Record> filter(List<Record> source, String filter) {
     List<Record> out = new ArrayList<>();
     if (source == null) return Collections.unmodifiableList(out);
     String f = normalizeFilter(filter);
+    int seen = 0;
     for (Record r : source) {
       if (r == null) continue;
-      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
-      if (FILTER_FAILURE.equals(f) && r.ok) continue;
+      if (seen >= MAX_RECORDS) break;
+      seen++;
+      if (FILTER_SUCCESS.equals(f)) {
+        if (!r.ok) continue;
+      } else if (!FILTER_ALL.equals(f)) {
+        if (!f.equals(failureClassOf(r))) continue;
+      }
       out.add(r);
     }
     return Collections.unmodifiableList(out);
   }
 
-  /** v0.1.28: 필터에 맞는 기록이 없을 때 카드에 보여 줄 한 줄(전체는 빈 문자열 — 카드가 따로 문구를 만들지 않는다). */
+  /** v0.1.39: 필터에 맞는 기록이 없을 때 카드에 보여 줄 한 줄(전체는 빈 문자열). */
   public static String emptyFilterText(String filter) {
     String f = normalizeFilter(filter);
-    if (FILTER_SUCCESS.equals(f)) return "성공 기록이 없습니다.";
-    if (FILTER_FAILURE.equals(f)) return "실패 기록이 없습니다.";
-    return "";
+    if (FILTER_ALL.equals(f)) return "";
+    return "\u2022 " + filterLabel(f) + " 기록이 없습니다.";
   }
 
   /**
-   * v0.1.29: 필터(전체/성공/실패)에 맞는 기록 수 — null 목록·null 기록은 세지 않는다. 알 수 없는
-   * 필터는 전체로 본다.
+   * v0.1.39: 필터에 맞는 확인 기록 수 — null 목록·null 기록은 세지 않고 최신 10건 창만 본다.
+   * 알 수 없는 필터는 전체로 본다.
    */
   public static int count(List<Record> source, String filter) {
-    if (source == null) return 0;
-    String f = normalizeFilter(filter);
-    int n = 0;
-    for (Record r : source) {
-      if (r == null) continue;
-      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
-      if (FILTER_FAILURE.equals(f) && r.ok) continue;
-      n++;
-    }
-    return n;
+    return filter(source, filter).size();
   }
 
-  /** v0.1.29: 필터 칩 글자에 건수를 붙인다 — {@code 전체 3} · {@code 성공 2} · {@code 실패 1}. */
+  /** v0.1.39: {@link #count}의 다른 이름(DownloadHistory.countFilter 패리티). */
+  public static int countFilter(List<Record> source, String filter) {
+    return filter(source, filter).size();
+  }
+
+  /** v0.1.39: 필터 칩 글자에 건수를 붙인다 — {@code 전체 10} · {@code 성공 2} · {@code HTTP 403 1} · {@code 그 밖의 실패 1}. */
   public static String chipLabel(String filter, List<Record> history) {
     String f = normalizeFilter(filter);
-    return filterLabel(f) + " " + count(history, f);
+    return filterLabel(f) + " " + countFilter(history, f);
+  }
+
+  /**
+   * v0.1.39(PayCal v0.6.6 · DownloadHistory v0.1.38 패리티): 카드에 그릴 확인 기록 필터 칩 —
+   * 전체·성공은 항상, 실패 분류는 1건 이상 있는 것만 그린다(0건 분류 배지로 카드를 채우지 않는다).
+   * 지금 선택된 분류 칩은 기록이 1건 이상 있을 때만 남긴다 — 빈 기록에서 복원된 분류 필터가
+   * 고아 칩으로 보이지 않게 한다(기록이 없으면 전체·성공 두 칩만).
+   */
+  public static List<String> visibleFilters(List<Record> records, String selected) {
+    List<String> out = new ArrayList<>();
+    String current = normalizeFilter(selected);
+    out.add(FILTER_ALL);
+    out.add(FILTER_SUCCESS);
+    boolean any = validCount(records) > 0;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      String k = FILTER_KEYS[i];
+      if (countFilter(records, k) > 0 || (any && k.equals(current))) out.add(k);
+    }
+    return out;
+  }
+
+  /**
+   * v0.1.39(PayCal v0.6.6 · DownloadHistory v0.1.38 패리티): 실제로 보여 줄 필터 — 저장된 실패 분류
+   * 필터의 기록이 최근 {@link #MAX_RECORDS}건 창에서 모두 밀려나면 전체로 돌아가 새 기록을 숨기지
+   * 않는다. 항상 보이는 전체·성공 칩은 사용자의 선택을 유지하고(성공 0건은 빈 안내를 정직하게 보여
+   * 준다), 기록이 하나도 없으면 견줄 기록이 없으므로 복원된 필터를 그대로 둔다.
+   */
+  public static String effectiveFilter(String saved, List<Record> records) {
+    String f = normalizeFilter(saved);
+    if (FILTER_ALL.equals(f) || FILTER_SUCCESS.equals(f)) return f;
+    if (validCount(records) == 0) return f;
+    if (countFilter(records, f) > 0) return f;
+    return FILTER_ALL;
+  }
+
+  /**
+   * v0.1.39: 확인 기록 제목 — 전체면 {@code 확인 기록 (최근 10건)}, 분류 필터면
+   * {@code 확인 기록 · HTTP 403 1건 / 전체 10건}.
+   */
+  public static String filteredTitle(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    if (FILTER_ALL.equals(f)) return "확인 기록 (최근 " + validCount(records) + "건)";
+    return "확인 기록 · " + filterLabel(f) + " " + countFilter(records, f) + "건 / 전체 "
+        + validCount(records) + "건";
+  }
+
+  /** v0.1.39: 유효 확인 기록 수(널 아님, 최신 {@link #MAX_RECORDS}건 창) — 요약·압축 판단·제목에 쓴다. */
+  public static int validCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (++n >= MAX_RECORDS) break;
+    }
+    return n;
   }
 
   /**
@@ -579,15 +710,9 @@ public final class UpdateHistory {
     return expanded ? "접기" : "자세히 보기";
   }
 
-  /** v0.1.32: 접이식 토글의 TalkBack 설명 — {@code 확인 기록 5건 자세히 보기}. */
+  /** v0.1.32: 접이식 토글의 TalkBack 설명 — {@code 확인 기록 5건 자세히 보기}(최신 10건 창 기준). */
   public static String toggleA11y(List<Record> shown, boolean expanded) {
-    int n = 0;
-    if (shown != null) {
-      for (Record r : shown) {
-        if (r != null) n++;
-      }
-    }
-    return "확인 기록 " + n + "건 " + toggleLabel(expanded);
+    return "확인 기록 " + validCount(shown) + "건 " + toggleLabel(expanded);
   }
 
   /**
@@ -640,17 +765,6 @@ public final class UpdateHistory {
 
   // ---------------------------------------------------------------- v0.1.37 기록 3건 이상 압축 · 통합 요약 다이얼로그
 
-  /** v0.1.37: null이 아닌 유효 확인 기록 수(최대 {@link #MAX_RECORDS}건). */
-  private static int validCheckCount(List<Record> checks) {
-    if (checks == null) return 0;
-    int n = 0;
-    for (Record r : checks) {
-      if (r == null) continue;
-      if (++n >= MAX_RECORDS) break;
-    }
-    return n;
-  }
-
   /**
    * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.18 · PadGuard v0.3.9 파리티): 확인 기록과 다운로드 기록이
    * 둘 다 {@link #MIN_COMPRESS_RECORDS}(3)건 이상이면 카드의 기록 영역을 한 줄 요약으로 접을 수 있다.
@@ -658,7 +772,7 @@ public final class UpdateHistory {
    */
   public static boolean recordsCompressible(
       List<Record> checks, List<DownloadHistory.Record> downloads) {
-    return validCheckCount(checks) >= MIN_COMPRESS_RECORDS
+    return validCount(checks) >= MIN_COMPRESS_RECORDS
         && DownloadHistory.validCount(downloads) >= MIN_COMPRESS_RECORDS;
   }
 
@@ -711,7 +825,7 @@ public final class UpdateHistory {
   /** v0.1.37: 기록 영역 토글 TalkBack — {@code 기록 요약, 확인 5건 · 다운로드 3건, 기록 펼치기}. */
   public static String recordsToggleA11y(
       List<Record> checks, List<DownloadHistory.Record> downloads, boolean expanded) {
-    return "기록 요약, 확인 " + validCheckCount(checks) + "건 · 다운로드 "
+    return "기록 요약, 확인 " + validCount(checks) + "건 · 다운로드 "
         + DownloadHistory.validCount(downloads) + "건, " + recordsToggleLabel(expanded);
   }
 
@@ -833,12 +947,7 @@ public final class UpdateHistory {
    * 진단 보고서는 필터와 무관하게 전체 기록을 담고, 이 줄은 선택 상태만 알린다.
    */
   public static String filterStateLine(String filter, List<Record> records) {
-    if (records == null) return "";
-    int valid = 0;
-    for (Record r : records) {
-      if (r != null) valid++;
-    }
-    if (valid == 0) return "";
+    if (validCount(records) == 0) return "";
     return "필터 선택: " + chipLabel(normalizeFilter(filter), records);
   }
 
@@ -886,7 +995,26 @@ public final class UpdateHistory {
         header.append(" \u00b7 다운로드 ").append(DiagnosticLog.clean(dlStats));
       }
     }
+    // v0.1.39(PayCal v0.6.6 · PadCTS v1.3.21 파리티): 머리말 둘째 줄에 다운로드 실패 분류별 건수와
+    // 성공률 추세를 붙인다 — 다운로드 기록이 없으면 빈 문자열이라 4인자 머리말 그대로다.
+    String dlLine = diagShareDownloadLine(downloads);
+    if (!dlLine.isEmpty()) header.append('\n').append(DiagnosticLog.clean(dlLine));
     return header + "\n\n" + rep;
+  }
+
+  /**
+   * v0.1.39(PayCal v0.6.6 · PadCTS v1.3.21 파리티): [진단 공유] 머리말 둘째 줄 —
+   * {@code 다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 0 · 오프라인 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}.
+   * 다운로드 기록이 없거나 유효한 기록이 없으면 ""이고, 실패가 없으면 {@code 실패 없음}이며
+   * 추세는 기록이 2건 미만이면 생략한다.
+   */
+  public static String diagShareDownloadLine(List<DownloadHistory.Record> downloads) {
+    String counts = DownloadHistory.categoryCountsLine(downloads);
+    if (counts.isEmpty()) return "";
+    String line = "다운로드 실패 분류: " + counts;
+    String trend = DownloadHistory.trendLine(downloads);
+    if (!trend.isEmpty()) line += " \u00b7 " + trend;
+    return line;
   }
 
   /** v0.1.32: 공유 제목·머리말에 넣는 짧고 안전한 버전 문자열(24자 상한, 서로게이트 안전). */
@@ -962,6 +1090,19 @@ public final class UpdateHistory {
       all.add(r);
     }
     if (all.isEmpty()) return "";
+    // v0.1.39(PayCal v0.6.6 · PadCTS v1.3.21 파리티): 정제 덕분에 10건이 상한 안에 넉넉히 들어가지만,
+    // 예외적으로 저장 문자열 상한을 넘으면 오래된 기록부터 하나씩 떨어뜨린다(drop-oldest 가드) —
+    // parse가 상한 초과를 손상으로 보고 이력 전체를 버리던 문제를 막는다.
+    String json = toJson(all);
+    while (json.length() > MAX_RAW_CHARS && all.size() > 1) {
+      all.remove(all.size() - 1);
+      json = toJson(all);
+    }
+    return json.length() <= MAX_RAW_CHARS ? json : "";
+  }
+
+  /** v0.1.39: 정제된 확인 기록 목록을 저장용 JSON 배열 문자열로 만든다(append의 직렬화 한 곳 — 테스트에서 직접 잰다). */
+  static String toJson(List<Record> all) {
     StringBuilder b = new StringBuilder("[");
     for (int i = 0; i < all.size(); i++) {
       Record r = all.get(i);

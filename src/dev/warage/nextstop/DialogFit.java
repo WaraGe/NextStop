@@ -127,4 +127,22 @@ public final class DialogFit {
     long out = room > 0 ? room : Math.max(0, minScrollPx);
     return (int) Math.min(Integer.MAX_VALUE, out);
   }
+
+  // ---------------------------------------------------------------- v0.1.39 요약 다이얼로그 스크롤 상한
+
+  /**
+   * v0.1.39(PadCTS v1.3.21 · PayCal v0.6.6 다이얼로그 높이 예산 패리티): 다이얼로그 상자에 허용하는
+   * 높이 상한(px) = 예산(85%)과 (고정 영역 + 스크롤 최대 높이) 중 <b>큰 쪽</b>.
+   *
+   * <p>{@code DialogBox.onMeasure}는 이 값을 {@code AT_MOST}로 넘긴다. 버튼이 5개 이상 세로로 쌓이는
+   * [기록 요약] 다이얼로그처럼 고정 영역(제목·버튼 열) + 최소 스크롤 높이(72dp 바닥)가 85% 예산을
+   * 넘으면, 예산에서 상자를 자르면 하단 버튼이 화면 밖으로 밀린다. 그때만 상자를 고정 영역 + 최소
+   * 스크롤까지 늘려 버튼을 지키고 본문만 스크롤한다. 내용이 짧으면 {@code AT_MOST} 측정이라 상자는
+   * 자연 높이까지만 커진다. 음수는 0으로 보고 int 범위로 포화한다.
+   */
+  public static int boxCapPx(int measureCapPx, int chromePx, int scrollMaxPx) {
+    long need = (long) Math.max(0, chromePx) + Math.max(0, scrollMaxPx);
+    long cap = Math.max(0, measureCapPx);
+    return (int) Math.min(Integer.MAX_VALUE, Math.max(cap, need));
+  }
 }
