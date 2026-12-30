@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * NextStop v0.1.33 (PadCTS v1.3.14 · PayCal v0.5.9 · SmoothOS v0.5.3 패리티): 앱 업데이트를
- * 내려받은 마지막 {@link #MAX_RECORDS}(3)건의 결과를 구조화해 보관한다.
+ * 내려받은 마지막 {@link #MAX_RECORDS}(10)건의 결과를 구조화해 보관한다.
  *
  * <ul>
  *   <li>{@link Record#result} — {@link #RESULT_OK}({@code ok}) · {@link #RESULT_CANCELED}
@@ -28,7 +28,7 @@ import java.util.Map;
  * <p>{@link #line(Record, String)}이 카드 한 줄 — {@code 성공 · 12-29 22:40 · 시도 1회 · 376 ms ·
  * NextStop-0.1.33.apk} / {@code 취소 · 12-29 22:40 · 시도 1회 · 120 ms} / {@code 실패 · 12-29 22:40 ·
  * 시도 3회 · 2,400 ms — HTTP 503} — 을 만들고, {@link #append} · {@link #parse}는 손상·조작된 값을
- * 예외 없이 버리며 3건이 최악의 크기(따옴표 200자)여도 {@link #MAX_RAW_CHARS} 안에 왕복한다.
+ * 예외 없이 버리며 10건이 최악의 크기(따옴표 200자)여도 {@link #MAX_RAW_CHARS} 안에 왕복한다.
  * 성공/실패 필터({@link #FILTER_ALL} · {@link #FILTER_SUCCESS} · {@link #FILTER_FAILURE})와
  * 건수 배지({@link #chipLabel}) · 요약({@link #summaryLine}) · 빈 필터 문구({@link #emptyFilterText})를
  * 제공한다. 실패 분류는 {@link UpdateHistory#failureReason(String)}를 그대로 재사용한다.
@@ -42,10 +42,16 @@ import java.util.Map;
 public final class DownloadHistory {
   private DownloadHistory() {}
 
-  /** 카드·진단 보고서에 남기는 최대 기록 수(최근 3건). */
-  public static final int MAX_RECORDS = 3;
-  /** 저장된 이력 문자열의 최대 길이 — 넘으면 손상된 값으로 보고 읽지 않는다(3건 최악치 왕복). */
-  public static final int MAX_RAW_CHARS = 6144;
+  /**
+   * v0.1.38: 카드·진단 보고서에 남기는 최대 기록 수 — 최근 3건에서 10건으로 늘렸다(PayCal v0.6.4 10건
+   * 기록 한도 패리티, 기존 3건 데이터는 그대로 읽힌다).
+   */
+  public static final int MAX_RECORDS = 10;
+  /**
+   * v0.1.38: 저장된 이력 문자열의 최대 길이 — 넘으면 손상된 값으로 보고 읽지 않는다.
+   * 10건 최악치(따옴표 80/200자, 시도·ms·SHA 앞부분 포함)가 왕복하도록 16,384자(PayCal v0.6.4 패리티).
+   */
+  public static final int MAX_RAW_CHARS = 16384;
   /** 한 기록에 남기는 파일 이름의 최대 글자 수(서로게이트 안전). */
   public static final int MAX_FILE_CHARS = 80;
   /** 한 기록에 남기는 취소·실패 원문의 최대 글자 수(서로게이트 안전). */
@@ -117,11 +123,34 @@ public final class DownloadHistory {
   /** v0.1.37 (PayCal v0.6.3 파리티): [파일 지우기] 확인 창 제목. */
   public static final String DELETE_CONFIRM_TITLE = "대기 파일 지우기";
 
+  // ---------------------------------------------------------------- v0.1.38 필터 칩 확장 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 패리티)
+
   /** 받기 이력 필터 칩 — 전체(알 수 없는 값도 전체로 본다). */
   public static final String FILTER_ALL = "all";
-  /** 받기 이력 필터 칩 — 성공만. */
+  /** 받기 이력 필터 칩 — 성공만(기존 값 유지). */
   public static final String FILTER_SUCCESS = "success";
-  /** 받기 이력 필터 칩 — 실패(취소·저장 공간 부족·SHA·실패)만. */
+  /** v0.1.38: HTTP 403(요청 한도·접근 거부) 실패만. */
+  public static final String FILTER_HTTP_403 = "http403";
+  /** v0.1.38: HTTP 5xx(500~599) 서버 오류 실패만. */
+  public static final String FILTER_HTTP_5XX = "http5xx";
+  /** v0.1.38: 시간 초과 실패만. */
+  public static final String FILTER_TIMEOUT = "timeout";
+  /** v0.1.38: 체크섬 불일치(받은 파일 해시 불일치·API 다이제스트 불일치·해시 검증 실패)만. */
+  public static final String FILTER_CHECKSUM = "checksum";
+  /** v0.1.38: 게시된 체크섬 파일(.sha256) 손상 실패만. */
+  public static final String FILTER_SHA_ASSET = "shaasset";
+  /** v0.1.38: 저장 공간 부족 실패만. */
+  public static final String FILTER_SPACE = "space";
+  /** v0.1.38: 이름 붙은 분류 밖의 모든 실패(오프라인·TLS·403 아닌 4xx·리다이렉트 차단·알 수 없는 오류). */
+  public static final String FILTER_OTHER = "other";
+  private static final String[] FILTER_KEYS = {
+    FILTER_ALL, FILTER_SUCCESS, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,
+    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER
+  };
+  /**
+   * v0.1.38: v0.1.37까지 쓰던 3번째 칩 값. v0.1.38부터는 실패를 분류별 칩으로 나누므로 이 값은
+   * 알 수 없는 값과 같게 전체로 본다(옛 저장값·회전 상태는 normalizeFilter가 전체로 돌려준다).
+   */
   public static final String FILTER_FAILURE = "failure";
 
   /** 다운로드 결과 한 건. */
@@ -361,12 +390,14 @@ public final class DownloadHistory {
     return "알 수 없는 오류";
   }
 
-  /** v0.1.37: 정상 기록 수(널 아님, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다. */
+  /** v0.1.37: 정상 기록 수(널 아님 · 알 수 없는 결과 건너뜀, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다. */
   public static int validCount(List<Record> records) {
     if (records == null) return 0;
     int n = 0;
     for (Record r : records) {
       if (r == null) continue;
+      // v0.1.38 감사: filter·countsLine과 같은 기준 — 알 수 없는 결과 코드는 세지 않는다.
+      if (normalizeResult(r.result).isEmpty()) continue;
       if (++n >= MAX_RECORDS) break;
     }
     return n;
@@ -572,63 +603,227 @@ public final class DownloadHistory {
     return sb.toString();
   }
 
-  // ---------------------------------------------------------------- v0.1.33 필터 · 요약
+  // ---------------------------------------------------------------- v0.1.33 필터 · 요약 · v0.1.38 분류별 칩
 
-  /** 알 수 없는 필터 값(null 포함)은 전체로 본다. */
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 파리티): 실패 기록 한 건의 분류 —
+   * {@link #FILTER_HTTP_403} · {@link #FILTER_HTTP_5XX} · {@link #FILTER_TIMEOUT} · {@link #FILTER_CHECKSUM} ·
+   * {@link #FILTER_SHA_ASSET} · {@link #FILTER_SPACE} · {@link #FILTER_OTHER}. 성공·취소 기록은 "".
+   * 이름 붙은 분류 밖의 모든 실패는 {@link #FILTER_OTHER}로 보내 실패가 어느 칩에도 속하지 않는 일을 막는다.
+   */
+  public static String failureClassOf(Record rec) {
+    if (rec == null) return "";
+    String res = normalizeResult(rec.result);
+    if (res.isEmpty() || RESULT_OK.equals(res) || RESULT_CANCELED.equals(res)) return "";
+    if (RESULT_SPACE.equals(res) || AppUpdater.isSpaceFailure(rec.detail)) return FILTER_SPACE;
+    if (isShaAssetDamaged(rec)) return FILTER_SHA_ASSET;
+    if (isDigestDisagree(rec) || isChecksumMismatch(rec) || RESULT_SHA.equals(res)) return FILTER_CHECKSUM;
+    String detail = cleanDetail(rec.detail);
+    String why = UpdateHistory.failureReason(detail);
+    int status = UpdateHistory.httpStatus(detail);
+    if (why.startsWith("HTTP 403") || status == 403) return FILTER_HTTP_403;
+    if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
+    if (status >= 500 && status <= 599) return FILTER_HTTP_5XX;
+    return FILTER_OTHER;
+  }
+
+  /** v0.1.38: 필터 칩 키 수(전체·성공·HTTP 403·HTTP 5xx·시간 초과·체크섬 불일치·체크섬 파일 손상·저장 공간 부족·그 밖의 실패 = 9). */
+  public static int filterCount() {
+    return FILTER_KEYS.length;
+  }
+
+  /** v0.1.38: index번째 필터 키, 범위 밖이면 "". */
+  public static String filterKeyAt(int index) {
+    return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
+  }
+
+  /** v0.1.38: 저장된 값이 지금 쓰는 필터 키인지(옛 "failure"·손상 값은 거짓 — pref 정리에 쓴다). */
+  public static boolean isValidFilterKey(String raw) {
+    if (raw == null) return false;
+    String v = raw.trim();
+    for (String k : FILTER_KEYS) {
+      if (k.equals(v)) return true;
+    }
+    return false;
+  }
+
+  /** 알 수 없는 필터 값(null · 옛 "failure" 포함)은 전체로 본다. */
   public static String normalizeFilter(String filter) {
-    if (FILTER_SUCCESS.equals(filter)) return FILTER_SUCCESS;
-    if (FILTER_FAILURE.equals(filter)) return FILTER_FAILURE;
+    if (filter == null) return FILTER_ALL;
+    String v = filter.trim();
+    for (String k : FILTER_KEYS) {
+      if (k.equals(v)) return k;
+    }
     return FILTER_ALL;
   }
 
-  /** 필터 칩 이름 — 전체 · 성공 · 실패. */
+  /** 필터 칩 이름 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · 그 밖의 실패. */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
     if (FILTER_SUCCESS.equals(f)) return "성공";
-    if (FILTER_FAILURE.equals(f)) return "실패";
+    if (FILTER_HTTP_403.equals(f)) return "HTTP 403";
+    if (FILTER_HTTP_5XX.equals(f)) return "HTTP 5xx";
+    if (FILTER_TIMEOUT.equals(f)) return "시간 초과";
+    if (FILTER_CHECKSUM.equals(f)) return "체크섬 불일치";
+    if (FILTER_SHA_ASSET.equals(f)) return "체크섬 파일 손상";
+    if (FILTER_SPACE.equals(f)) return "저장 공간 부족";
+    if (FILTER_OTHER.equals(f)) return "그 밖의 실패";
     return "전체";
   }
 
-  /** 필터(전체/성공/실패)에 맞는 기록만 원래 순서(최신 순)대로 돌려준다. */
+  /**
+   * v0.1.38: 필터에 맞는 기록만 원래 순서(최신 순)대로 돌려준다 — null 항목·알 수 없는 결과·
+   * {@link #MAX_RECORDS}건 밖은 건너뛴다. 성공 칩은 ok만, 분류 칩은 {@link #failureClassOf}가 같은 실패만.
+   */
   public static List<Record> filter(List<Record> source, String filter) {
     List<Record> out = new ArrayList<>();
     if (source == null) return Collections.unmodifiableList(out);
     String f = normalizeFilter(filter);
+    int n = 0;
     for (Record r : source) {
       if (r == null) continue;
-      if (FILTER_SUCCESS.equals(f) && !r.ok()) continue;
-      if (FILTER_FAILURE.equals(f) && r.ok()) continue;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (FILTER_SUCCESS.equals(f)) {
+        if (!RESULT_OK.equals(res)) continue;
+      } else if (!FILTER_ALL.equals(f)) {
+        if (!f.equals(failureClassOf(r))) continue;
+      }
       out.add(r);
     }
     return Collections.unmodifiableList(out);
   }
 
-  /** 필터에 맞는 기록 수 — null 목록·null 기록은 세지 않는다. */
+  /** v0.1.38: 필터에 맞는 기록 수(칩 배지). */
   public static int count(List<Record> source, String filter) {
-    if (source == null) return 0;
-    String f = normalizeFilter(filter);
-    int n = 0;
-    for (Record r : source) {
-      if (r == null) continue;
-      if (FILTER_SUCCESS.equals(f) && !r.ok()) continue;
-      if (FILTER_FAILURE.equals(f) && r.ok()) continue;
-      n++;
-    }
-    return n;
+    return filter(source, filter).size();
   }
 
-  /** 필터 칩 글자에 건수를 붙인다 — {@code 전체 3} · {@code 성공 2} · {@code 실패 1}. */
+  /** v0.1.38: 필터에 맞는 기록 수의 다른 이름(PadCTS v1.3.19·PadFont v1.3.17 패리티). */
+  public static int countFilter(List<Record> source, String filter) {
+    return filter(source, filter).size();
+  }
+
+  /** 필터 칩 글자에 건수를 붙인다 — {@code 전체 10} · {@code 성공 1} · {@code HTTP 403 2}. */
   public static String chipLabel(String filter, List<Record> history) {
     String f = normalizeFilter(filter);
-    return filterLabel(f) + " " + count(history, f);
+    return filterLabel(f) + " " + countFilter(history, f);
   }
 
-  /** 필터에 맞는 기록이 없을 때의 한 줄(전체는 빈 문자열). */
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 파리티): 카드에 그릴 칩 — 전체·성공은 항상, 실패 분류는
+   * 1건 이상 있는 것만(0건 분류 배지로 카드를 채우지 않는다). 지금 선택된 칩은 0건이 돼도 남겨 항상
+   * 보이게 하고 사용자가 다른 칩으로 바꿀 수 있게 한다.
+   */
+  public static List<String> visibleFilters(List<Record> records, String selected) {
+    List<String> out = new ArrayList<>();
+    String current = normalizeFilter(selected);
+    out.add(FILTER_ALL);
+    out.add(FILTER_SUCCESS);
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      String k = FILTER_KEYS[i];
+      if (k.equals(current) || countFilter(records, k) > 0) out.add(k);
+    }
+    return out;
+  }
+
+  /**
+   * v0.1.38 (PadFont v1.3.17 · PadCTS v1.3.20 패리티): 실제로 보여 줄 필터 — 저장된 실패 분류 필터의
+   * 기록이 최근 {@link #MAX_RECORDS}건 창에서 모두 밀려나면 전체로 돌아가 새 기록을 숨기지 않는다.
+   * 항상 보이는 전체·성공 칩은 사용자의 선택을 유지하고(성공 0건은 빈 안내를 정직하게 보여 준다),
+   * 기록이 하나도 없으면 견줄 기록이 없으므로 복원된 필터를 그대로 둔다.
+   */
+  public static String effectiveFilter(String saved, List<Record> records) {
+    String f = normalizeFilter(saved);
+    if (FILTER_ALL.equals(f) || FILTER_SUCCESS.equals(f)) return f;
+    if (validCount(records) == 0) return f;
+    if (countFilter(records, f) > 0) return f;
+    return FILTER_ALL;
+  }
+
+  /** v0.1.38: 필터에 맞는 기록이 없을 때의 한 줄(전체는 빈 문자열). */
   public static String emptyFilterText(String filter) {
     String f = normalizeFilter(filter);
-    if (FILTER_SUCCESS.equals(f)) return "성공 기록이 없습니다.";
-    if (FILTER_FAILURE.equals(f)) return "실패 기록이 없습니다.";
-    return "";
+    if (FILTER_ALL.equals(f)) return "";
+    return "\u2022 " + filterLabel(f) + " 기록이 없습니다.";
+  }
+
+  /**
+   * v0.1.38: 받기 이력 제목 — 전체면 {@code 받기 이력 (최근 10건)}, 분류 필터면
+   * {@code 받기 이력 · HTTP 403 1건 / 전체 10건}.
+   */
+  public static String filteredTitle(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    if (FILTER_ALL.equals(f)) return "받기 이력 (최근 " + validCount(records) + "건)";
+    return "받기 이력 · " + filterLabel(f) + " " + countFilter(records, f) + "건 / 전체 "
+        + validCount(records) + "건";
+  }
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 패리티): 최근 {@link #MAX_RECORDS}건 창의 성공률 추세 —
+   * 최신 1건의 성공 여부와 그 이전 기록들의 성공률을 비교한다. 예:
+   * {@code 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}. 성공은 {@code ok} 결과만 세고 취소·실패는
+   * 성공 아님으로 센다. 유효 기록이 2건 미만이면 "".
+   */
+  public static String trendLine(List<Record> records) {
+    List<Record> valid = new ArrayList<>();
+    if (records != null) {
+      for (Record r : records) {
+        if (r == null) continue;
+        if (normalizeResult(r.result).isEmpty()) continue;
+        valid.add(r);
+        if (valid.size() >= MAX_RECORDS) break;
+      }
+    }
+    if (valid.size() < 2) return "";
+    int newestPct = RESULT_OK.equals(normalizeResult(valid.get(0).result)) ? 100 : 0;
+    int olderOk = 0;
+    for (int i = 1; i < valid.size(); i++) {
+      if (RESULT_OK.equals(normalizeResult(valid.get(i).result))) olderOk++;
+    }
+    int olderTotal = valid.size() - 1;
+    int olderPct = (int) Math.round(olderOk * 100.0 / olderTotal);
+    if (olderPct < 0) olderPct = 0;
+    if (olderPct > 100) olderPct = 100;
+    String dir = newestPct > olderPct ? "상승" : (newestPct < olderPct ? "하락" : "유지");
+    return "성공률 추세 · 이전 " + olderTotal + "건 " + olderPct + "% → 최신 1건 " + newestPct + "% (" + dir + ")";
+  }
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.19 파리티): 가장 최근의 실패한 받기 기록 — 최신 순서에서
+   * 첫 실패(성공·취소가 아닌 기록)를 돌려주고, 실패가 없으면 null.
+   */
+  public static Record newestFailure(List<Record> records) {
+    if (records == null) return null;
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (isFailure(r)) return r;
+    }
+    return null;
+  }
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.19 파리티): {@code rec}이 최근 창의 가장 최근 실패인지 —
+   * 최신 실패 기록에만 [다시 받기] 바로가기를 붙인다. 결과·시각·소요 ms·파일·사유·SHA 앞부분까지 모두
+   * 같아야 같은 기록으로 본다(같은 ms의 다른 체크섬 실패를 섞지 않는다).
+   */
+  public static boolean isNewestFailure(Record rec, List<Record> records) {
+    if (rec == null) return false;
+    Record newest = newestFailure(records);
+    return newest != null
+        && newest.result.equals(rec.result)
+        && newest.atMs == rec.atMs
+        && newest.elapsedMs == rec.elapsedMs
+        && newest.file.equals(rec.file)
+        && newest.detail.equals(rec.detail)
+        && newest.shaExpected.equals(rec.shaExpected)
+        && newest.shaActual.equals(rec.shaActual);
   }
 
   /**

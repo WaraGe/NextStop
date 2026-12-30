@@ -187,6 +187,17 @@ final class UpdateCenter {
    * 다운로드 성공·PENDING_CLEAR·[파일 지우기]·불일치 뒤에 비운다.
    */
   private static final AppUpdater.ShaMatchCache pendingShaCache = new AppUpdater.ShaMatchCache();
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 패리티): 대기 APK 서명 키 지문·
+   * 일치 상태 캐시 — 경로·NOFOLLOW 크기·수정 시각이 그대로면 아카이브를 다시 읽지 않는다.
+   * 새 다운로드 성공·PENDING_CLEAR·[파일 지우기]·SHA 불일치 삭제 뒤에 비운다.
+   */
+  private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();
+  /**
+   * v0.1.38 (PadGuard v0.3.11 패리티): 최근 4초 구간(ETA_WINDOW_MS) 속도로 남은 시간을 계산하는 표본
+   * 창 — DL_LOCK 안에서 워커가 표본을 더하고 화면이 스냅샷을 읽는다.
+   */
+  private static final UpdateProgress.EtaWindow dlEtaWindow = new UpdateProgress.EtaWindow();
 
   /**
    * v0.1.33: immutable snapshot of the in-flight download for one UI read (PadGuard v0.3.6 ·
@@ -203,16 +214,28 @@ final class UpdateCenter {
     final int attempts;
     /** v0.1.37: 전송·재시도가 시작된 뒤 흘러간 단조 시계 ms(활성일 때만, 아니면 0) — 남은 시간 추정용. */
     final long elapsedMs;
+    /**
+     * v0.1.38 (PadGuard v0.3.11 패리티): 최근 4초 구간 속도의 남은 시간 문구 — 스냅샷을 만드는 같은
+     * DL_LOCK 안에서 계산한 불변 값이다(비었으면 생략, 재시도·취소·검증 중에도 생략).
+     */
+    final String etaText;
 
     DownloadProgress(
         boolean active, boolean canceling, boolean verifying, long done, long total,
         int retry, int retryMax, int attempts) {
-      this(active, canceling, verifying, done, total, retry, retryMax, attempts, 0L);
+      this(active, canceling, verifying, done, total, retry, retryMax, attempts, 0L, "");
     }
 
     DownloadProgress(
         boolean active, boolean canceling, boolean verifying, long done, long total,
         int retry, int retryMax, int attempts, long elapsedMs) {
+      this(active, canceling, verifying, done, total, retry, retryMax, attempts, elapsedMs,
+          active && retry <= 0 ? UpdateProgress.etaText(done, total, elapsedMs) : "");
+    }
+
+    DownloadProgress(
+        boolean active, boolean canceling, boolean verifying, long done, long total,
+        int retry, int retryMax, int attempts, long elapsedMs, String etaText) {
       this.active = active;
       this.canceling = canceling;
       this.verifying = verifying;
@@ -222,6 +245,7 @@ final class UpdateCenter {
       this.retryMax = retryMax;
       this.attempts = attempts;
       this.elapsedMs = elapsedMs;
+      this.etaText = etaText == null ? "" : etaText;
     }
 
     /** 가로 진행 막대 상태 — {@link UpdateProgress#barState}. */
@@ -236,9 +260,14 @@ final class UpdateCenter {
       boolean active = DOWNLOAD.isBusy();
       long started = dlStartedNanos;
       long elapsedMs = active && started > 0L ? UpdateProgress.elapsedMs(started, System.nanoTime()) : 0L;
+      // v0.1.38: 최근 4초 구간 속도로 남은 시간을 계산한다 — 현재 경과 시간(elapsedMs)을 넘겨
+      // 표본이 없는 멈춤 시간도 반영한다(추정이 얼지 않음). 재시도·취소·검증 중에는 생략한다.
+      String eta = active && dlRetry <= 0 && !downloadCancelRequested && !dlVerifying
+          ? dlEtaWindow.etaText(dlTotal, elapsedMs)
+          : "";
       return new DownloadProgress(
           active, downloadCancelRequested, dlVerifying, dlDone, dlTotal,
-          dlRetry, dlRetryMax, dlAttempts, elapsedMs);
+          dlRetry, dlRetryMax, dlAttempts, elapsedMs, eta);
     }
   }
 
@@ -315,12 +344,9 @@ final class UpdateCenter {
     if (p.verifying) return "SHA-256 · APK 검증 중…";
     if (UpdateProgress.isDeterminate(p.total)) {
       String body = "내려받는 중 " + UpdateProgress.format(p.done, p.total);
-      // v0.1.37 (PadCTS v1.3.18 · PayCal v0.6.2 · PadFont v1.3.16 · SmoothOS v0.5.8 파리티): 평균 속도
-      // 기반 남은 시간을 붙인다 — 1초 미만·완료·chunked·1시간 초과·재시도 중에는 생략한다.
-      if (p.retry <= 0) {
-        String eta = UpdateProgress.etaText(p.done, p.total, p.elapsedMs);
-        if (!eta.isEmpty()) return body + " · " + eta;
-      }
+      // v0.1.38 (PadGuard v0.3.11 패리티): 평균 속도 대신 최근 4초 구간 속도로 계산한 남은 시간을 붙인다 —
+      // 스냅샷이 DL_LOCK 안에서 계산한 p.etaText(재시도·취소·검증·1초 미만·1시간 초과·멈춤이면 생략).
+      if (p.retry <= 0 && p.etaText != null && !p.etaText.isEmpty()) return body + " · " + p.etaText;
       return UpdateProgress.withRetry(p.retry, p.retryMax, body);
     }
     // v0.1.36 (PadCTS v1.3.17 · PadFont v1.3.15 · PayCal v0.6.2 파리티): 크기를 모르는(chunked)
@@ -603,6 +629,8 @@ final class UpdateCenter {
       }
       // v0.1.37: 남아 있던 대기 기록을 지운 뒤에는 SHA 캐시도 비운다.
       pendingShaCache.clear();
+      // v0.1.38: 서명 키 캐시도 함께 비운다.
+      pendingSignerCache.clear();
       // v0.0.8: 손상되었거나 이미 설치된 버전의 APK · 지난 다운로드 찌꺼기를 함께 정리한다.
       AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
       return "";
@@ -616,6 +644,7 @@ final class UpdateCenter {
       if (!AppUpdater.isSha256Hex(pendingShaRaw) || !pendingShaCache.matches(file, pendingShaRaw)) {
         AppUpdater.deletePendingFile(file);
         pendingShaCache.clear();
+        pendingSignerCache.clear();
         try {
           prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
         } catch (RuntimeException ignored) {
@@ -701,6 +730,8 @@ final class UpdateCenter {
     if (!removed) return DELETE_FAILED;
     // v0.1.37: 지운 뒤에는 SHA 캐시도 비운다(다음 파일의 오래된 해시 결과를 재사용하지 않는다).
     pendingShaCache.clear();
+    // v0.1.38: 서명 키 캐시도 비운다.
+    pendingSignerCache.clear();
     try {
       prefs(c)
           .edit()
@@ -761,8 +792,18 @@ final class UpdateCenter {
   /** v0.1.33: 저장된 받기 이력 필터(전체/성공/실패) — 손상·타입 불일치는 전체. */
   static String downloadFilter(Context c) {
     try {
-      return DownloadHistory.normalizeFilter(
+      String normalized = DownloadHistory.normalizeFilter(
           safe(c).getString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL));
+      // v0.1.38 감사: v0.1.37까지의 "failure" · 손상 · 모르는 값이 저장돼 있으면 전체로 정리한다
+      // (칩 확장으로 옛 실패 필터는 더 이상 존재하지 않는다).
+      try {
+        String raw = safe(c).getString(KEY_DOWNLOAD_FILTER, "");
+        if (raw != null && !raw.isEmpty() && !DownloadHistory.isValidFilterKey(raw)) {
+          prefs(c).edit().putString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL).apply();
+        }
+      } catch (RuntimeException ignored) {
+      }
+      return normalized;
     } catch (RuntimeException e) {
       return DownloadHistory.FILTER_ALL;
     }
@@ -1101,6 +1142,8 @@ final class UpdateCenter {
       downloadCancelTooLate = false;
       // v0.1.37: 남은 시간 추정의 기준 시각(단조 시계)을 전송 시작에 맞춘다.
       dlStartedNanos = System.nanoTime();
+      // v0.1.38: 새 다운로드는 최근 4초 구간 표본 창을 비운다.
+      dlEtaWindow.reset();
     }
     try {
     NET.execute(
@@ -1143,6 +1186,8 @@ final class UpdateCenter {
               dlRetry = 0;
               dlRetryMax = 0;
               dlAttempts = preCanceled ? 0 : 1;
+              // v0.1.38: 워커가 시작하면 최근 4초 구간 표본을 비운다.
+              dlEtaWindow.reset();
             }
             try {
               final AppUpdater.Asset apk = AppUpdater.pickApkAsset(release, version);
@@ -1213,6 +1258,13 @@ final class UpdateCenter {
                           synchronized (DL_LOCK) {
                             dlDone = bytesRead;
                             dlTotal = total;
+                            // v0.1.38: 최근 4초 구간 남은 시간 표본을 더한다 — 경과는 전송 시작 기준
+                            // 단조 시계로만 잰다.
+                            long etaStart = dlStartedNanos;
+                            if (etaStart > 0L) {
+                              dlEtaWindow.add(bytesRead,
+                                  UpdateProgress.elapsedMs(etaStart, System.nanoTime()));
+                            }
                           }
                         }
 
@@ -1234,6 +1286,8 @@ final class UpdateCenter {
                             dlRetry = retryNumber;
                             dlAttempts = retryNumber + 1;
                             dlStartedNanos = System.nanoTime();
+                            // v0.1.38: 재시도가 시작되면 구간 표본 창도 비운다.
+                            dlEtaWindow.reset();
                           }
                           attempts[0] = retryNumber + 1;
                         }
@@ -1251,6 +1305,8 @@ final class UpdateCenter {
                   }
                   // v0.1.37: 새로 받은 APK는 방금 검증한 해시와 함께 다시 대조해야 하므로 캐시를 비운다.
                   pendingShaCache.clear();
+                  // v0.1.38: 새 대기 APK는 서명 키 지문·일치 상태도 새로 읽어야 한다.
+                  pendingSignerCache.clear();
                   ok = true;
                   outFile = fileName;
                   sha = expected;
@@ -1290,6 +1346,8 @@ final class UpdateCenter {
               dlRetry = 0;
               dlRetryMax = 0;
               dlAttempts = 0;
+              // v0.1.38: 다운로드가 끝나면 구간 표본 창을 비운다.
+              dlEtaWindow.reset();
             }
             appendDownloadRecord(app, ok, reasonKey, detail, outFile, attempts[0], elapsedMs, endedAt,
                 shaWant, shaGot);
@@ -1358,29 +1416,58 @@ final class UpdateCenter {
   // ---------------------------------------------------------------- signer compatibility
 
   /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 파리티): 대기 APK의 서명 일치 상태와
+   * 짧은 서명 키 지문을 {@link AppUpdater.SignerCache}로 한 번에 읽어 기억한다 — 경로·NOFOLLOW 크기·
+   * 수정 시각 키라 카드를 다시 그리거나 성공 상세를 다시 열어도 PackageManager 아카이브를 다시 읽지
+   * 않는다. 캐시 미스에서는 아카이브를 한 번만 읽어 지문과 일치 상태를 함께 계산한다.
+   * 심볼릭 링크·특수 파일·빈 지문은 캐시하지 않는다(NOFOLLOW · PadGuard v0.3.11 감사).
+   */
+  static AppUpdater.SignerCache.Entry pendingSignerInfo(Context c, String fileName) {
+    if (c == null || !UpdateProvider.isSafeName(fileName)) {
+      return new AppUpdater.SignerCache.Entry("", SIGNER_UNKNOWN);
+    }
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) {
+      pendingSignerCache.clear();
+      return new AppUpdater.SignerCache.Entry("", SIGNER_UNKNOWN);
+    }
+    File f = new File(dir, fileName);
+    // v0.1.38 (PadGuard v0.3.11 파리티): 링크를 따라가지 않은 일반 파일만 읽는다(NOFOLLOW).
+    if (!AppUpdater.isRegularNoFollow(f)) {
+      pendingSignerCache.clear();
+      return new AppUpdater.SignerCache.Entry("", SIGNER_UNKNOWN);
+    }
+    AppUpdater.SignerCache.Entry hit = pendingSignerCache.get(f);
+    if (hit != null) return hit;
+    PackageInfo info = archiveSignerInfo(c, f);
+    String[] installed = installedSignerDigests(c);
+    String[] apk = signerDigests(info);
+    int state = SIGNER_UNKNOWN;
+    if (installed != null && apk != null) {
+      // v1.1.3: with signing-key rotation the APK's history (getSigningCertificateHistory) also
+      // lists the previous key that signed the installed app, so the installed set can be a strict
+      // subset of the archive's. Parity with PadFont's InstallCheck.signersCoverInstalled.
+      boolean compatible =
+          AppUpdater.sameSignerSets(installed, apk)
+              || AppUpdater.signerSetCoveredBy(installed, apk);
+      state = compatible ? SIGNER_MATCH : SIGNER_MISMATCH;
+    }
+    String fp = currentSignerFingerprint(info);
+    if (fp.isEmpty()) {
+      // v0.1.38 감사: 아카이브를 읽지 못해 빈 지문이면 캐시하지 않는다(일시적 실패가 굳지 않게).
+      pendingSignerCache.clear();
+      return new AppUpdater.SignerCache.Entry("", SIGNER_UNKNOWN);
+    }
+    pendingSignerCache.put(f, fp, state);
+    return new AppUpdater.SignerCache.Entry(fp.trim().toLowerCase(Locale.ROOT), state);
+  }
+
+  /**
    * Compares the signing certificates of the installed app with a downloaded update APK
-   * (v1.1.1). A different key means Android refuses the overwrite
-   * (INSTALL_FAILED_UPDATE_INCOMPATIBLE), e.g. when a re-signed build was installed; the screen
-   * then explains that the app must be uninstalled and installed fresh instead of failing in the
-   * system installer with a cryptic error.
+   * (v1.1.1) through the one-entry {@link AppUpdater.SignerCache} ({@link #pendingSignerInfo}).
    */
   static int signerState(Context c, String fileName) {
-    if (!UpdateProvider.isSafeName(fileName)) return SIGNER_UNKNOWN;
-    File dir = UpdateProvider.updatesDir(c);
-    if (AppUpdater.isSymlink(dir)) return SIGNER_UNKNOWN;
-    File f = new File(dir, fileName);
-    // v0.1.36 감사: 심볼릭 링크·디렉터리는 서명 비교 대상으로 읽지 않는다(NOFOLLOW).
-    if (!AppUpdater.isRegularNoFollow(f)) return SIGNER_UNKNOWN;
-    String[] installed = installedSignerDigests(c);
-    String[] apk = archiveSignerDigests(c, f);
-    if (installed == null || apk == null) return SIGNER_UNKNOWN;
-    // v1.1.3: with signing-key rotation the APK's history (getSigningCertificateHistory) also
-    // lists the previous key that signed the installed app, so the installed set can be a strict
-    // subset of the archive's. Parity with PadFont's InstallCheck.signersCoverInstalled.
-    boolean compatible =
-        AppUpdater.sameSignerSets(installed, apk)
-            || AppUpdater.signerSetCoveredBy(installed, apk);
-    return compatible ? SIGNER_MATCH : SIGNER_MISMATCH;
+    return pendingSignerInfo(c, fileName).state;
   }
 
   private static String[] installedSignerDigests(Context c) {
@@ -1398,16 +1485,16 @@ final class UpdateCenter {
     }
   }
 
-  private static String[] archiveSignerDigests(Context c, File apk) {
+  /** v0.1.38: 아카이브 APK의 PackageInfo를 한 번 읽는다(서명 지문·일치 상태 공용). */
+  private static PackageInfo archiveSignerInfo(Context c, File apk) {
     try {
       PackageManager pm = c.getPackageManager();
-      PackageInfo info =
+      return
           Build.VERSION.SDK_INT >= 33
               ? pm.getPackageArchiveInfo(
                   apk.getAbsolutePath(),
                   PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
               : pm.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return signerDigests(info);
     } catch (RuntimeException e) {
       return null;
     }
@@ -1464,27 +1551,10 @@ final class UpdateCenter {
     }
   }
 
-  /** v0.1.24: short fingerprint of a verified pending APK's signing certificate, or "". */
+  /** v0.1.24 → v0.1.38: short fingerprint of a verified pending APK's signing certificate, or "" —
+   * read through the {@link AppUpdater.SignerCache} in {@link #pendingSignerInfo}. */
   static String pendingSignerFingerprint(Context c, String fileName) {
-    if (!UpdateProvider.isSafeName(fileName)) return "";
-    File dir = UpdateProvider.updatesDir(c);
-    if (AppUpdater.isSymlink(dir)) return "";
-    File f = new File(dir, fileName);
-    // v0.1.36 감사: 링크를 따라가지 않은 일반 파일만 지문을 읽는다.
-    if (!AppUpdater.isRegularNoFollow(f)) return "";
-    try {
-      PackageManager pm = c.getPackageManager();
-      PackageInfo info =
-          Build.VERSION.SDK_INT >= 33
-              ? pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(),
-                  PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES))
-              : pm.getPackageArchiveInfo(
-                  f.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      return currentSignerFingerprint(info);
-    } catch (RuntimeException e) {
-      return "";
-    }
+    return pendingSignerInfo(c, fileName).fingerprint;
   }
 
   /** The certificate that signed the APK contents (current signer), short fingerprint or "". */

@@ -456,3 +456,13 @@
 - **감사 수정**: 대기 APK SHA-256 미대조(`pendingApk` → `ShaMatchCache` + NOFOLLOW 삭제) · routes/rides prefs `getAll()`/`edit()` 무가드 · NextStopService `edit()` 무가드 · ThemePreference/setBoolSetting/saveDock `edit()` 무가드 · PackageManager 두 번 조회 · 삭제·불일치 뒤 SHA 캐시 잔존.
 - **v0.1.38 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 다운로드 기록 3건 초과 보관·실패 분류 필터 칩 확장.
 - **검증**: `sh tests/run-tests.sh` 5444 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…b38219`), `aapt dump badging`(versionCode 47, versionName 0.1.37, 권한 8개, 리시버 0개). APK `NextStop-0.1.37.apk` (683,163 bytes · SHA-256 `999547112032dc48b1f32699250d04e00309c5b342fb1f2589b29dfb94a9902b`). 실기기 미검증(v0.1.19~v0.1.36과 같은 한계).
+
+## 49. v0.1.38 다운로드 기록 10건 보관·실패 분류별 필터 칩(failureClassOf·visibleFilters·effectiveFilter)·최근 실패만 [다시 받기]·최근 4초 구간 남은 시간(EtaWindow)·대기 APK 서명 키 캐시(SignerCache)·[기록 요약] 지우기·성공률 추세 (2026-12-30)
+
+- **벤치마크**: ① v0.1.37 후보 ③(다운로드 기록 3건 초과 보관 · 실패 분류 필터 칩 확장) ② PadCTS v1.3.20 — `FILTER_KEYS` 9개 · `failureClassOf` · `visibleFilters` · `effectiveFilter` · `filteredTitle` · `trendLine` · `checkTrendLine` · `[기록 요약]` 지우기 바로가기([확인 기록 지우기]·[다운로드 기록 지우기]) · `SignerCache`. ③ PadGuard v0.3.11 — `EtaWindow`(최근 4초 · `ETA_WINDOW_MS` · `nowElapsedMs` 멈춤 반영 · `ETA_WINDOW_MAX_SAMPLES` 32) · 빈 서명 지문 미캐시 · `isNewestFailure` SHA 비교. ④ PayCal v0.6.4 — 기록 10건 한도 · `[기록 요약]` 다이얼로그 중립 버튼 배열.
+- **반영 1 — 다운로드 기록 10건 · 실패 분류별 필터 칩 (`DownloadHistory` · `MainActivity`)**: `MAX_RECORDS = 10` · `MAX_RAW_CHARS = 16384` · `FAILURE` 클래스 7종 · `visibleFilters`(0건 분류 숨김 · 선택 칩 유지) · `effectiveFilter`(사라진 분류만 전체 복귀) · `filteredTitle` · 최근 실패만 `[다시 받기]`.
+- **반영 2 — 최근 4초 구간 남은 시간 (`UpdateProgress` · `UpdateCenter`)**: `EtaWindow.add/reset/size/etaSeconds/etaText` · `progressBody` · `dlEtaWindow` · `DownloadProgress.etaText` · `nowElapsedMs` 멈춤 반영 · 1초 미만·멈춤·1시간 초과 생략.
+- **반영 3 — 대기 APK 서명 키 캐시 · [기록 요약] (`AppUpdater` · `UpdateCenter` · `UpdateHistory` · `MainActivity`)**: `SignerCache`(경로 · NOFOLLOW 크기 · 수정 시각) · `isShortFingerprint` · `pendingSignerInfo` · `archiveSignerInfo` 1회 조회 · `showGlassDialogExtras` · 성공률 추세 줄.
+- **감사 수정**: 사라진 분류 필터가 새 기록을 숨김 · 옛 `failure` 필터 pref · 지난 실패 `[다시 받기]` · 같은 ms 체크섬 실패 SHA 미비교 · 빈 지문 캐시 · 아카이브 2회 조회 · `validCount` 불일치 · `MAX_RAW_CHARS` 6144 불일치.
+- **v0.1.39 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 확인 기록 필터 확장·진단 공유 머리말 확장.
+- **검증**: `sh tests/run-tests.sh` 5539 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 48, versionName 0.1.38, 권한 8개, 리시버 0개). APK `NextStop-0.1.38.apk` (687,259 bytes · SHA-256 `df082bf756da2a9025a5cf837f6b0247b22e7889e849a44867b3f14937de9811`). 실기기 미검증(v0.1.19~v0.1.37과 같은 한계).

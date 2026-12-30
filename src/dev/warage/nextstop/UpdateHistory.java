@@ -742,14 +742,45 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.1.38 (PayCal v0.6.4 · PadCTS v1.3.20 · PadGuard v0.3.11 파리티): 확인 기록 한도(최근
+   * {@link #MAX_RECORDS}건) 안의 성공률 추세 — 최신 확인의 성공 여부와 그 이전 확인들의 성공률을
+   * 비교한 {@code 확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}. 기록이 2건 미만이면 "".
+   */
+  public static String checkTrendLine(List<Record> records) {
+    List<Record> valid = new ArrayList<>();
+    if (records != null) {
+      for (Record r : records) {
+        if (r == null) continue;
+        valid.add(r);
+        if (valid.size() >= MAX_RECORDS) break;
+      }
+    }
+    if (valid.size() < 2) return "";
+    int newestPct = valid.get(0).ok ? 100 : 0;
+    int olderOk = 0;
+    for (int i = 1; i < valid.size(); i++) {
+      if (valid.get(i).ok) olderOk++;
+    }
+    int olderTotal = valid.size() - 1;
+    int olderPct = percentOf(olderOk, olderTotal);
+    String dir = newestPct > olderPct ? "상승" : (newestPct < olderPct ? "하락" : "유지");
+    return "확인 성공률 추세 · 이전 " + olderTotal + "건 " + olderPct + "% → 최신 1건 " + newestPct
+        + "% (" + dir + ")";
+  }
+
+  /**
    * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 확인 기록·다운로드 기록 통합 요약 다이얼로그 본문 —
    * 최근 성공률·평균 소요 ms·건수·최신 실패 분류를 한 화면에 모은다. 기록이 없는 쪽은 "없음"으로 적는다.
+   * v0.1.38 (PadCTS v1.3.20 파리티): 기록이 2건 이상인 쪽에는 통계 줄 바로 아래 성공률 추세 줄
+   * ({@link #checkTrendLine} · {@link DownloadHistory#trendLine})을 덧붙인다.
    *
    * <pre>
    * 확인 기록 · 최근 3건 중 성공 2건 (67%)
+   * 확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)
    * 최신 확인 실패 · 시간 초과 (16초 예산)
    *
    * 다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 447 ms
+   * 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)
    * 최신 다운로드 실패 · 체크섬 파일 손상
    * </pre>
    */
@@ -761,6 +792,8 @@ public final class UpdateHistory {
       sb.append("확인 기록 · 없음");
     } else {
       sb.append("확인 기록 · ").append(checkSummary);
+      String checkTrend = cleanLine(checkTrendLine(checks));
+      if (!checkTrend.isEmpty()) sb.append("\n").append(checkTrend);
       Record fail = newestCheckFailure(checks);
       sb.append("\n최신 확인 실패 · ")
           .append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
@@ -771,6 +804,8 @@ public final class UpdateHistory {
       sb.append("다운로드 기록 · 없음");
     } else {
       sb.append("다운로드 기록 · ").append(dlSummary);
+      String dlTrend = cleanLine(DownloadHistory.trendLine(downloads));
+      if (!dlTrend.isEmpty()) sb.append("\n").append(dlTrend);
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
     }

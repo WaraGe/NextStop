@@ -5503,10 +5503,14 @@ public final class MainActivity extends Activity {
     final String pendingSha = pending.isEmpty() ? "" : UpdateCenter.pendingSha(this);
     final boolean hasPendingApk = !pending.isEmpty();
     final long pendingSize = hasPendingApk ? UpdateCenter.pendingSizeBytes(this, pending) : 0L;
-    // v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 대기 APK 서명 지문·일치 상태를 렌더마다 한 번만 읽어
-    // 카드·성공 상세·롱프레스 복사에 함께 쓴다(아카이브 PackageManager 조회를 두 번 하지 않는다).
-    final String pendingFp = hasPendingApk ? UpdateCenter.pendingSignerFingerprint(this, pending) : "";
-    final int pendingSigner = hasPendingApk ? UpdateCenter.signerState(this, pending) : UpdateCenter.SIGNER_UNKNOWN;
+    // v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 파리티): 대기 APK 서명 지문·일치 상태를
+    // 한 번에 읽는다 — SignerCache가 경로·NOFOLLOW 크기·수정 시각 키로 기억해 렌더마다 아카이브를 다시
+    // 읽지 않는다. 카드·성공 상세·롱프레스 복사에 같은 값을 쓴다.
+    final AppUpdater.SignerCache.Entry pendingSignerEntry = hasPendingApk
+        ? UpdateCenter.pendingSignerInfo(this, pending)
+        : new AppUpdater.SignerCache.Entry("", UpdateCenter.SIGNER_UNKNOWN);
+    final String pendingFp = pendingSignerEntry.fingerprint;
+    final int pendingSigner = pendingSignerEntry.state;
     // v0.1.37: 기록 영역 압축 판단에 쓰도록 확인 블록보다 먼저 받기 이력을 읽는다.
     final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
     // v0.1.37 (PadGuard v0.3.9 · PadCTS v1.3.18 · PayCal v0.6.3 파리티): 확인·다운로드 기록이 둘 다 3건 이상이면
@@ -5699,7 +5703,11 @@ public final class MainActivity extends Activity {
     }
 
     if (!recordsCompressed && !dlHistory.isEmpty()) {
-      Views.caption(card, "받기 이력 (최근 " + dlHistory.size() + "건)");
+      // v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 파리티): 저장된 실패 분류 필터의 기록이 최근
+      // 10건 창에서 사라졌으면 전체로 돌아가고(새 기록을 숨기지 않는다), 전체·성공 칩은 선택을 유지한다.
+      final String currentDlFilter = DownloadHistory.effectiveFilter(downloadFilter, dlHistory);
+      // v0.1.38: 전체는 기존 제목 그대로, 분류 필터면 '받기 이력 · HTTP 403 1건 / 전체 10건'.
+      Views.caption(card, DownloadHistory.filteredTitle(currentDlFilter, dlHistory));
       // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 성공률 + 평균 소요 ms 한 줄.
       String dlStats = DownloadHistory.statsLine(dlHistory);
       if (!dlStats.isEmpty()) Views.caption(card, dlStats);
@@ -5707,9 +5715,11 @@ public final class MainActivity extends Activity {
       // 성공·취소·실패와 실패 사유별 횟수(체크섬 파일 손상 ×1 등).
       String dlCounts = DownloadHistory.countsLine(dlHistory);
       if (!dlCounts.isEmpty()) Views.caption(card, dlCounts);
-      final String currentDlFilter = DownloadHistory.normalizeFilter(downloadFilter);
+      // v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.19·v1.3.20 · PadFont v1.3.17 파리티): 실패 분류별 필터 칩 —
+      // 전체·성공은 항상, 1건 이상 있는 실패 분류(HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 ·
+      // 체크섬 파일 손상 · 저장 공간 부족 · 그 밖의 실패)와 선택된 칩만 그린다(visibleFilters).
       LinearLayout dlFilterRow = chipRow();
-      String[] dlFilters = {DownloadHistory.FILTER_ALL, DownloadHistory.FILTER_SUCCESS, DownloadHistory.FILTER_FAILURE};
+      List<String> dlFilters = DownloadHistory.visibleFilters(dlHistory, currentDlFilter);
       for (String df : dlFilters) {
         dlFilterRow.addView(choiceChip(DownloadHistory.chipLabel(df, dlHistory), df.equals(currentDlFilter), () -> {
           if (df.equals(DownloadHistory.normalizeFilter(downloadFilter))) return;
@@ -5940,21 +5950,37 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): [기록 요약] — 확인 기록과 다운로드 기록의
-   * 최근 성공률·평균 소요 ms·최신 실패 분류를 한 화면에 모아 보여 주고, [복사] · [공유] · [확인]을
-   * 둔다(기존 공용 showGlassDialog — 새 다이얼로그 0개). 공유 창을 열지 못하면 복사 폴백한다.
+   * v0.1.38 (PadCTS v1.3.20 · PayCal v0.6.4 파리티): [기록 요약] — 확인 기록과 다운로드 기록의
+   * 최근 성공률·평균 소요 ms·성공률 추세·최신 실패 분류를 한 화면에 모아 보여 주고, [복사] ·
+   * [확인 기록 지우기] · [다운로드 기록 지우기](기록이 있는 쪽만) · [공유] · [확인]을 둔다
+   * (기존 공용 showGlassDialog — 새 다이얼로그 0개). 기록 지우기는 기존 건수 확인 창을 거친다.
    */
   private void showUpdateSummaryDialog() {
     if (!alive()) return;
-    final String body = UpdateHistory.summaryDialogBody(
-        UpdateCenter.checkHistory(this), UpdateCenter.downloadHistory(this));
+    final List<UpdateHistory.Record> checks = UpdateCenter.checkHistory(this);
+    final List<DownloadHistory.Record> downloads = UpdateCenter.downloadHistory(this);
+    final String body = UpdateHistory.summaryDialogBody(checks, downloads);
     if (body.isEmpty()) return;
     final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
-    showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
-        null, () -> shareSummaryText(subject, body), true, "복사", () -> {
-          if (copyToClipboard(body)) toast("기록 요약을 복사했습니다");
-          else toast("기록 요약을 복사하지 못했습니다");
-        });
+    List<String> extraLabels = new ArrayList<>();
+    List<Runnable> extraActions = new ArrayList<>();
+    extraLabels.add("복사");
+    extraActions.add(() -> {
+      if (copyToClipboard(body)) toast("기록 요약을 복사했습니다");
+      else toast("기록 요약을 복사하지 못했습니다");
+    });
+    if (!checks.isEmpty()) {
+      extraLabels.add("확인 기록 지우기");
+      extraActions.add(this::confirmClearCheckHistory);
+    }
+    if (!downloads.isEmpty()) {
+      extraLabels.add("다운로드 기록 지우기");
+      extraActions.add(this::confirmClearDownloadHistory);
+    }
+    extraLabels.add("공유");
+    extraActions.add(() -> shareSummaryText(subject, body));
+    showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", null,
+        null, null, true, extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));
   }
 
   /** v0.1.37: 기록 요약 공유 — 공유 창을 열지 못하면 같은 본문을 클립보드에 복사하고 토스트로 알린다. */
@@ -6150,9 +6176,13 @@ public final class MainActivity extends Activity {
     if (!DownloadHistory.detailOpenable(rec, hasPending)) return;
     final String pendingShaNow = hasPending ? UpdateCenter.pendingSha(this) : "";
     final long pendingSizeNow = hasPending ? UpdateCenter.pendingSizeBytes(this, pendingName) : 0L;
-    // v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 대기 APK 서명 키 요약 줄을 성공 상세·복사 본문에 붙인다.
-    final String pendingFpNow = hasPending ? UpdateCenter.pendingSignerFingerprint(this, pendingName) : "";
-    final int pendingSignerNow = hasPending ? UpdateCenter.signerState(this, pendingName) : UpdateCenter.SIGNER_UNKNOWN;
+    // v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 파리티): 대기 APK 서명 지문·상태를 SignerCache에서 한 번에
+    // 읽어 성공 상세·복사 본문에 붙인다.
+    final AppUpdater.SignerCache.Entry signerEntry = hasPending
+        ? UpdateCenter.pendingSignerInfo(this, pendingName)
+        : new AppUpdater.SignerCache.Entry("", UpdateCenter.SIGNER_UNKNOWN);
+    final String pendingFpNow = signerEntry.fingerprint;
+    final int pendingSignerNow = signerEntry.state;
     final String title = DownloadHistory.detailTitle(rec);
     final String message =
         DownloadHistory.detailMessage(rec, timeText, pendingName, pendingSizeNow, pendingShaNow,
@@ -6167,7 +6197,10 @@ public final class MainActivity extends Activity {
           "복사", copyDetail);
       return;
     }
-    final boolean canRetry = DownloadHistory.retryable(rec) && UpdateCenter.available(this)
+    // v0.1.38 (PadCTS v1.3.19 · PadGuard v0.3.11 파리티): [다시 받기]는 가장 최근 실패 기록에만 붙인다 —
+    // 지난 실패는 읽기 전용([복사]·[닫기])이다.
+    final boolean canRetry = DownloadHistory.isNewestFailure(rec, UpdateCenter.downloadHistory(this))
+        && DownloadHistory.retryable(rec) && UpdateCenter.available(this)
         && !updateBusy && !updateChecking;
     if (canRetry) {
       // v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 다시 받을 수 있는 실패에도 [복사]를
@@ -6628,6 +6661,19 @@ public final class MainActivity extends Activity {
   private void showGlassDialog(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
       final String extraLabel, final Runnable onExtra) {
+    showGlassDialogExtras(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
+        extraLabel == null ? null : new String[] {extraLabel},
+        onExtra == null ? null : new Runnable[] {onExtra});
+  }
+
+  /**
+   * v0.1.38 (PadCTS v1.3.20 · PayCal v0.6.4 파리티): 같은 공용 다이얼로그에 중립 버튼을 원하는 만큼
+   * 둔다 — extraLabels[i]를 누르면 extraActions[i]가 실행된다(버튼 열에서는 음성·주요 버튼 위에 쌓인다).
+   * null/빈 배열이면 기존 9인자 호출과 같다.
+   */
+  private void showGlassDialogExtras(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
+      final String[] extraLabels, final Runnable[] extraActions) {
     if (!alive()) return;
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
@@ -6662,12 +6708,18 @@ public final class MainActivity extends Activity {
 
     boolean twoButtons = negativeLabel != null;
     LinearLayout row = (twoButtons && !alwaysColumn) ? Views.actions(box) : Views.buttonColumn(box);
-    if (extraLabel != null) {
-      dialogButton(row, extraLabel, () -> {
-        dialog.dismiss();
-        if (!alive()) return;
-        if (onExtra != null) onExtra.run();
-      });
+    if (extraLabels != null) {
+      for (int i = 0; i < extraLabels.length; i++) {
+        final String label = extraLabels[i];
+        if (label == null) continue;
+        final Runnable action =
+            extraActions != null && i < extraActions.length ? extraActions[i] : null;
+        dialogButton(row, label, () -> {
+          dialog.dismiss();
+          if (!alive()) return;
+          if (action != null) action.run();
+        });
+      }
     }
     if (twoButtons) {
       dialogButton(row, negativeLabel, () -> {

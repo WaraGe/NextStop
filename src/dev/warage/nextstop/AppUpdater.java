@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.37";
+  public static final String VERSION = "0.1.38";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -645,6 +645,103 @@ public final class AppUpdater {
         long mtime = file.lastModified();
         if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
         return file.getAbsolutePath() + "|" + len + "|" + mtime + "|" + expectedHex.trim().toLowerCase(Locale.ROOT);
+      } catch (RuntimeException e) {
+        return "";
+      }
+    }
+  }
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 파리티): 지문 요약이 만드는
+   * 8…6 hex 모양(8자 + 말줄임표 + 6자, 모두 소문자/대문자 hex)인지 검사한다.
+   */
+  public static boolean isShortFingerprint(String fp) {
+    if (fp == null) return false;
+    String s = fp.trim();
+    if (s.length() != 15 || s.charAt(8) != '\u2026') return false;
+    for (int i = 0; i < s.length(); i++) {
+      if (i == 8) continue;
+      char c = s.charAt(i);
+      boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+      if (!hex) return false;
+    }
+    return true;
+  }
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 파리티): 대기 APK의 짧은 서명 키
+   * 지문과 일치 상태({@link UpdateCenter#SIGNER_UNKNOWN} · {@link UpdateCenter#SIGNER_MATCH} ·
+   * {@link UpdateCenter#SIGNER_MISMATCH})를 경로·크기·수정 시각 키로 기억한다. 카드를 다시 그릴 때,
+   * 설치 권한 설정에서 돌아올 때, 성공 상세를 다시 열 때 PackageManager 아카이브를 다시 읽지 않고
+   * 기억한 결과를 쓴다. 심볼릭 링크·디렉터리·특수 파일은 캐시하지 않고(기억한 값을 지운다), 빈 지문은
+   * 캐시하지 않는다(일시적인 읽기 실패가 캐시에 굳지 않게 — PadGuard v0.3.11 감사). {@link #hits}는
+   * 캐시로 답한 횟수, {@link #misses}는 새로 저장한 횟수다.
+   */
+  public static final class SignerCache {
+    /** 기억한 한 결과 — 짧은 지문(""이면 모름)과 일치 상태. */
+    public static final class Entry {
+      public final String fingerprint;
+      public final int state;
+
+      public Entry(String fingerprint, int state) {
+        this.fingerprint = fingerprint == null ? "" : fingerprint;
+        this.state = state;
+      }
+    }
+
+    private String key = "";
+    private String fingerprint = "";
+    private int state;
+    private boolean has;
+    /** 캐시로 답한 횟수(아카이브 재읽기 없음). */
+    public int hits;
+    /** 새로 읽은 지문·상태를 저장한 횟수. */
+    public int misses;
+
+    /** 파일 키가 그대로면 기억한 결과, 아니면 null(호출부가 읽고 put한다). */
+    public synchronized Entry get(File file) {
+      String k = cacheKey(file);
+      if (k.isEmpty() || !has || !k.equals(key)) return null;
+      hits++;
+      return new Entry(fingerprint, state);
+    }
+
+    /**
+     * 한 번 읽은 결과를 파일 키 아래 기억한다. 링크·특수·빈 파일과 빈 지문(읽지 못한 값)은
+     * 기억하지 않는다. 지문 모양이 8…6 hex가 아니면 빈 문자열로, 모르는 상태는 0으로 정리한다.
+     */
+    public synchronized void put(File file, String fp, int signerState) {
+      String k = cacheKey(file);
+      if (k.isEmpty()) return;
+      String clean = isShortFingerprint(fp) ? fp.trim().toLowerCase(Locale.ROOT) : "";
+      if (clean.isEmpty()) return;
+      key = k;
+      fingerprint = clean;
+      state = signerState == 1 || signerState == 2 ? signerState : 0;
+      has = true;
+      misses++;
+    }
+
+    /** 기억한 결과를 버린다(새 대기 APK · PENDING_CLEAR · [파일 지우기] · SHA 불일치 뒤). */
+    public synchronized void clear() {
+      key = "";
+      fingerprint = "";
+      state = 0;
+      has = false;
+    }
+
+    /**
+     * 캐시 키 — 절대 경로 · NOFOLLOW 크기 · 수정 시각. 없는 파일·심볼릭 링크·디렉터리·특수 파일·
+     * 빈 파일·64 MB 초과·시각 0 이하는 빈 문자열(캐시 안 함).
+     */
+    static String cacheKey(File file) {
+      if (file == null) return "";
+      try {
+        if (isSymlink(file) || !isRegularNoFollow(file)) return "";
+        long len = regularFileSizeNoFollow(file);
+        long mtime = file.lastModified();
+        if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
+        return file.getAbsolutePath() + "|" + len + "|" + mtime;
       } catch (RuntimeException e) {
         return "";
       }

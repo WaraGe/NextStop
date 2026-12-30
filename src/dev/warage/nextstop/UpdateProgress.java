@@ -174,6 +174,126 @@ public final class UpdateProgress {
     return secs > 0L ? "남은 시간 약 " + secs + "초" : "";
   }
 
+  // ---- v0.1.38: 최근 4초 구간 남은 시간 (PadGuard v0.3.11 패리티)
+
+  /** v0.1.38: 최근 속도 표본 구간(ms) — 평균 속도 대신 최근 4초의 속도로 남은 시간을 낸다. */
+  public static final long ETA_WINDOW_MS = 4_000L;
+  /** v0.1.38: 구간에 보관하는 최대 표본 수(64 KB · 1% 단계 표본). */
+  public static final int ETA_WINDOW_MAX_SAMPLES = 32;
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 패리티): 최근 {@link #ETA_WINDOW_MS}(4초) 구간의 (단조 경과 ms, 받은 바이트)
+   * 표본으로 남은 시간을 추정한다. v0.1.37의 전체 평균은 시작 직후 멈춤·버스트 한 번에 이후 추정이
+   * 모두 왜곡됐다 — 이 구간은 최근 구간의 속도로 계산하고 구간은 최소 {@link #ETA_MIN_ELAPSED_MS}(1초)를
+   * 보장한다. 구간 안에 표본이 모자라면 표본이 1초 이상 쌓일 때까지 오래된 표본을 끌어온다.
+   * 추정이 1시간({@link #ETA_MAX_SECONDS})을 넘거나 구간에서 받은 바이트가 0(멈춤)이거나 전체 크기를
+   * 모르거나 이미 완료면 -1(생략). 표본 추가는 다운로드 워커, 계산은 화면 스레드가 하므로 동기화한다.
+   * 거꾸로 가거나 음수인 표본은 무시하고 최대 {@link #ETA_WINDOW_MAX_SAMPLES}개만 보관한다.
+   */
+  public static final class EtaWindow {
+    private final long[] elapsed = new long[ETA_WINDOW_MAX_SAMPLES];
+    private final long[] done = new long[ETA_WINDOW_MAX_SAMPLES];
+    private int count;
+
+    /** 모든 표본을 지운다(새 다운로드 · 재시도 시작 · 취소). */
+    public synchronized void reset() {
+      count = 0;
+    }
+
+    /** 표본 하나를 더한다. 단조(경과·받은 양이 뒤로 가지 않음)가 아니면 무시한다. */
+    public synchronized void add(long doneBytes, long elapsedMs) {
+      if (doneBytes < 0L || elapsedMs < 0L) return;
+      if (count > 0) {
+        int last = count - 1;
+        if (elapsedMs < elapsed[last] || doneBytes < done[last]) return;
+        if (elapsedMs == elapsed[last] && doneBytes == done[last]) return;
+      }
+      if (count == ETA_WINDOW_MAX_SAMPLES) {
+        System.arraycopy(elapsed, 1, elapsed, 0, count - 1);
+        System.arraycopy(done, 1, done, 0, count - 1);
+        count--;
+      }
+      elapsed[count] = elapsedMs;
+      done[count] = doneBytes;
+      count++;
+    }
+
+    /** 지금 보관 중인 표본 수(0..{@link #ETA_WINDOW_MAX_SAMPLES}). */
+    public synchronized int size() {
+      return count;
+    }
+
+    /**
+     * 최근 구간 속도의 남은 초(올림) 또는 -1(생략). 마지막 표본 시각까지의 시간만 계산한다 — 멈춘
+     * 다운로드의 현재 경과 시간까지 반영하려면 {@link #etaSeconds(long, long)}를 쓴다.
+     */
+    public synchronized long etaSeconds(long total) {
+      return etaSeconds(total, count < 1 ? 0L : elapsed[count - 1]);
+    }
+
+    /**
+     * v0.1.38: 시도 중 현재 경과 시간({@code nowElapsedMs})까지 반영한 최근 구간 남은 초. 새 표본이
+     * 없이 흐른 멈춤 시간이 속도 계산에 들어가 추정이 마지막 표본 값에 얼지 않고 늘어난다(1시간을 넘으면
+     * 생략). 마지막 표본보다 이른 값은 무시한다.
+     */
+    public synchronized long etaSeconds(long total, long nowElapsedMs) {
+      if (count < 1 || total <= 0L) return -1L;
+      int last = count - 1;
+      long dNow = done[last];
+      long eNow = Math.max(elapsed[last], nowElapsedMs);
+      if (dNow <= 0L || dNow >= total) return -1L;
+      int first = last;
+      while (first > 0 && eNow - elapsed[first - 1] <= ETA_WINDOW_MS) first--;
+      while (first > 0 && eNow - elapsed[first] < ETA_MIN_ELAPSED_MS) first--;
+      long span = eNow - elapsed[first];
+      long bytes = dNow - done[first];
+      if (span < ETA_MIN_ELAPSED_MS || bytes <= 0L) return -1L;
+      double rate = (double) bytes / (double) span; // bytes per ms
+      if (!(rate > 0.0) || Double.isNaN(rate) || Double.isInfinite(rate)) return -1L;
+      double remainingMs = (double) (total - dNow) / rate;
+      if (Double.isNaN(remainingMs) || Double.isInfinite(remainingMs) || remainingMs <= 0.0) return -1L;
+      double secs = Math.ceil(remainingMs / 1000.0);
+      if (secs > (double) ETA_MAX_SECONDS) return -1L;
+      long out = (long) secs;
+      return out <= 0L ? 1L : out;
+    }
+
+    /** 최근 구간의 남은 시간 문구({@code 남은 시간 약 2초}) 또는 "". */
+    public synchronized String etaText(long total) {
+      return etaText(total, count < 1 ? 0L : elapsed[count - 1]);
+    }
+
+    /** v0.1.38: 현재 경과 시간을 반영한 남은 시간 문구(멈춤 인식) 또는 "". */
+    public synchronized String etaText(long total, long nowElapsedMs) {
+      long secs = etaSeconds(total, nowElapsedMs);
+      return secs > 0L ? "남은 시간 약 " + secs + "초" : "";
+    }
+  }
+
+  /**
+   * v0.1.38 (PadGuard v0.3.11 패리티): 최근 구간 추정을 쓰는 진행 본문 — 전체 크기를 알면
+   * {@code 45% · 630.00 KB / 1.39 MB · 남은 시간 약 2초}(추정이 없으면 남은 시간 생략), 모르면 받은
+   * 십진 크기만. v0.1.37의 {@link #format} · {@link #size} 문구는 그대로다.
+   */
+  public static String progressBody(long done, long total, EtaWindow window) {
+    if (isDeterminate(total)) {
+      String body = format(done, total);
+      String eta = window == null ? "" : window.etaText(total);
+      return eta.isEmpty() ? body : body + " \u00b7 " + eta;
+    }
+    return size(Math.max(0L, done));
+  }
+
+  /** v0.1.38: 현재 경과 시간({@code nowElapsedMs})을 반영한 최근 구간 진행 본문. */
+  public static String progressBody(long done, long total, EtaWindow window, long nowElapsedMs) {
+    if (isDeterminate(total)) {
+      String body = format(done, total);
+      String eta = window == null ? "" : window.etaText(total, nowElapsedMs);
+      return eta.isEmpty() ? body : body + " \u00b7 " + eta;
+    }
+    return size(Math.max(0L, done));
+  }
+
   /**
    * v0.1.34: TalkBack 낭독 구간 — 진행 줄이 64 KB 단계마다 읽히지 않게 한다. 전체 크기를 알면
    * 10%마다 새 구간(0..10, 100% = 10), 모르면 십진 1 MB마다(0..64, APK 64 MB 상한). 음수는 0으로
