@@ -54,7 +54,8 @@
 - `sh tests/run-tests.sh`: **5894 체크** 통과 (v0.1.42 5839 + v0.1.43 55체크: `v0143Features` · `v0143Audit` · `v0143Release`).
 - `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
 - `aapt dump badging`: `versionCode 53` · `versionName 0.1.43` · 권한 8개(추가 없음) · 리시버 0개.
-- APK `NextStop-0.1.43.apk` 바이트·SHA-256과 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.43.md` 검증 절에 기록.
+- APK `NextStop-0.1.43.apk`: **703,643 바이트**(`703.64 KB` · `0.70 MB`) · SHA-256 `8b6a5796c1d7e48e77ff674457f2c38f3bd5c6a83d77fac17c48f1ede79d5144` · `/workspace/downloads/NextStop-0.1.43.apk`·`.apk.sha256` 복사 · `sha256sum -c` OK.
+- 라이브 실측(2026-12-30): 공개 `releases/latest` = `v0.1.43`(release id `503738601`) · 실제 GitHub 302 `Location` 949자(서명 쿼리 824자) · `fetchLatest` ok(v0.1.43 · 615 ms) · 자산 703,643 B · API digest = `.sha256` = 파일 SHA-256 · `downloadVerified` 703,643 B · 439 ms · 재시도 0회 · 진행 이벤트 44회 → 낭독 키 12구간 · `.part` 미잔존. 상세는 `docs/releases/v0.1.43.md`.
 
 ### v0.1.44 후보 (다음 버전)
 1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다(키 없으면 현 시간 비례 추정 유지).
