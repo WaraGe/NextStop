@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.35";
+  public static final String VERSION = "0.1.36";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -530,6 +530,43 @@ public final class AppUpdater {
     }
   }
 
+  /**
+   * v0.1.36 (PayCal v0.6.2 · PadCTS v1.3.17 파리티): [파일 지우기] — 일반 파일은 지우고, 심볼릭
+   * 링크는 링크 자체만 지운다(대상은 절대 따라가지 않음). 실제 디렉터리·특수 파일은 건드리지 않으며,
+   * 이미 없는 경로는 지워진 것으로 본다. 지우고 나서 경로에 아무것도 남지 않았을 때만 true.
+   */
+  public static boolean deletePendingFile(File f) {
+    if (f == null) return false;
+    try {
+      java.nio.file.Path p = f.toPath();
+      if (java.nio.file.Files.isSymbolicLink(p)
+          || java.nio.file.Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        java.nio.file.Files.deleteIfExists(p);
+      }
+      return !java.nio.file.Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.1.36 감사: 링크를 따라가지 않은 일반 파일의 크기(NOFOLLOW_LINKS) — 심볼릭 링크·디렉터리·특수
+   * 파일·없는 경로는 0. pendingSizeBytes가 링크 대상 파일의 크기를 대기 APK 크기로 읽지 않게 한다.
+   */
+  public static long regularFileSizeNoFollow(File f) {
+    if (f == null) return 0L;
+    try {
+      java.nio.file.attribute.BasicFileAttributes a =
+          java.nio.file.Files.readAttributes(
+              f.toPath(),
+              java.nio.file.attribute.BasicFileAttributes.class,
+              java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      return a.isRegularFile() ? Math.max(0L, a.size()) : 0L;
+    } catch (IOException | RuntimeException e) {
+      return 0L;
+    }
+  }
+
   /** v0.1.3: 링크를 따라가지 않았을 때 실제 일반 파일인지(NOFOLLOW_LINKS). 디렉터리·링크·특수 파일은 false. */
   public static boolean isRegularNoFollow(File f) {
     if (f == null) return false;
@@ -1002,7 +1039,44 @@ public final class AppUpdater {
    * accepted or ignored instead of being refused.
    */
   public static String parseSha256File(String content) {
-    if (content == null || content.isEmpty()) return null;
+    ShaAsset a = parseSha256Asset(content);
+    return a.ok() ? a.digest : null;
+  }
+
+  // ---- v0.1.36 (SmoothOS v0.5.7 · PayCal v0.6.2 · PadCTS v1.3.17 파리티): .sha256 자산 손상 원인
+
+  /** v0.1.36: 실패 사유 토큰의 접두 — 게시된 {@code .sha256} 자산 자체의 내용이 손상된 경우. */
+  public static final String SHA_ASSET = "sha-asset";
+  /** v0.1.36: 손상 원인 코드 — 65자 이상 hex, 파일명 속 해시, 서로 다른 해시 2개, 빈 파일, 그 밖의 형식 오류. */
+  public static final String ASSET_LEN65 = "len65";
+  public static final String ASSET_NAME = "name";
+  public static final String ASSET_TWO = "two";
+  public static final String ASSET_EMPTY = "empty";
+  public static final String ASSET_FORMAT = "format";
+
+  /** v0.1.36: {@link #parseSha256Asset(String)}의 결과 — 유효하면 64-hex 소문자 digest와 빈 cause, 아니면 빈 digest와 원인 코드. */
+  public static final class ShaAsset {
+    public final String digest;
+    public final String cause;
+
+    public ShaAsset(String digest, String cause) {
+      this.digest = digest == null ? "" : digest;
+      this.cause = cause == null ? "" : cause;
+    }
+
+    public boolean ok() {
+      return cause.isEmpty() && !digest.isEmpty();
+    }
+  }
+
+  /**
+   * v0.1.36 (SmoothOS v0.5.7 · PayCal v0.6.2 파리티): {@link #parseSha256File(String)}과 같은 엄격한
+   * 줄 파서이면서, 자산이 거절된 이유를 함께 돌려준다 — 65자 이상 hex 실행(len65), 파일명·다른 위치의
+   * 해시(name), 서로 다른 유효 해시 두 개(two), 빈/공백 파일(empty), 그 밖의 잘못된 줄(format). 원인은
+   * 고정 순서(len65 → name → two → format)로 고르고, 해시가 없는 평범한 줄은 예전처럼 무시한다.
+   */
+  public static ShaAsset parseSha256Asset(String content) {
+    if (content == null || content.isEmpty()) return new ShaAsset("", ASSET_EMPTY);
     String body = content.replace("\uFEFF", "");
     String normalized =
         body.replace("\r\n", "\n")
@@ -1010,10 +1084,16 @@ public final class AppUpdater {
             .replace('\u2028', '\n')
             .replace('\u2029', '\n');
     String found = null;
+    boolean any = false;
     boolean bad = false;
+    boolean len65 = false;
+    boolean name = false;
+    boolean two = false;
+    boolean format = false;
     for (String raw : normalized.split("\n")) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
+      any = true;
       boolean startsHex64 = line.length() >= 64 && isSha256Hex(line.substring(0, 64));
       boolean validLine =
           startsHex64
@@ -1022,33 +1102,56 @@ public final class AppUpdater {
                   || line.charAt(64) == '\t'
                   || line.charAt(64) == '*');
       if (!validLine) {
-        if (startsHex64 || containsSha256HexRun(line)) bad = true;
+        if (startsHex64) {
+          bad = true;
+          if (isHexDigit(line.charAt(64))) len65 = true;
+          else format = true;
+        } else if (containsSha256HexRun(line)) {
+          bad = true;
+          if (containsHexRun(line, 65)) len65 = true;
+          else name = true;
+        }
         continue;
       }
       String rest = line.length() > 64 ? line.substring(65) : "";
       if (containsSha256HexRun(rest)) {
         bad = true;
+        if (containsHexRun(rest, 65)) len65 = true;
+        else name = true;
         continue;
       }
       String hex = line.substring(0, 64).toLowerCase(Locale.ROOT);
-      if (found != null && !found.equals(hex)) return null;
-      found = hex;
+      if (found != null && !found.equals(hex)) {
+        two = true;
+        bad = true;
+      } else if (found == null) {
+        found = hex;
+      }
     }
-    return bad ? null : found;
+    if (!any) return new ShaAsset("", ASSET_EMPTY);
+    if (!bad && found != null) return new ShaAsset(found, "");
+    String cause = len65 ? ASSET_LEN65 : name ? ASSET_NAME : two ? ASSET_TWO : format ? ASSET_FORMAT : ASSET_FORMAT;
+    return new ShaAsset("", cause);
+  }
+
+  private static boolean isHexDigit(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+  }
+
+  /** v0.1.36: true when a run of at least {@code min} consecutive hex characters appears anywhere in {@code s}. */
+  private static boolean containsHexRun(String s, int min) {
+    if (s == null || s.length() < min) return false;
+    int run = 0;
+    for (int i = 0; i < s.length(); i++) {
+      run = isHexDigit(s.charAt(i)) ? run + 1 : 0;
+      if (run >= min) return true;
+    }
+    return false;
   }
 
   /** v0.1.30: true when a run of 64 consecutive hex characters appears anywhere in {@code s}. */
   private static boolean containsSha256HexRun(String s) {
-    if (s == null || s.length() < 64) return false;
-    int run = 0;
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      boolean hex =
-          (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-      run = hex ? run + 1 : 0;
-      if (run >= 64) return true;
-    }
-    return false;
+    return containsHexRun(s, 64);
   }
 
   /**

@@ -99,6 +99,16 @@ public final class DownloadHistory {
       "받기 주소가 차단되었거나 응답 형식이 올바르지 않습니다. 잠시 뒤 [업데이트 확인]을 다시 누르세요.";
   /** v0.1.34: 분류되지 않는 실패일 때의 다음 행동. */
   public static final String ACTION_GENERIC = "잠시 뒤 [다시 받기]를 누르세요.";
+  /** v0.1.36 (PadCTS v1.3.17 · SmoothOS v0.5.7 파리티): API 다이제스트와 .sha256 자산이 다를 때의 다음 행동. */
+  public static final String ACTION_DIGEST =
+      "API 다이제스트와 체크섬 파일의 값이 서로 달라 업데이트를 중단했어요. 잠시 뒤 [다시 받기]를 눌러 보세요.";
+  /** v0.1.36 (SmoothOS v0.5.7 파리티): 게시된 .sha256 자산 자체가 손상되었을 때의 다음 행동. */
+  public static final String ACTION_SHA_ASSET =
+      "게시된 체크섬 파일이 손상되었습니다. 잠시 뒤 [다시 받기]를 눌러 보세요.";
+  /** v0.1.36: 성공 기록의 상세 다이얼로그 제목. */
+  public static final String DETAIL_TITLE_OK = "다운로드 성공 상세";
+  /** v0.1.36: 실패 상세 다이얼로그의 기본 제목. */
+  public static final String DETAIL_TITLE_PLAIN = "받기 실패 상세";
 
   /** 받기 이력 필터 칩 — 전체(알 수 없는 값도 전체로 본다). */
   public static final String FILTER_ALL = "all";
@@ -172,10 +182,16 @@ public final class DownloadHistory {
    */
   public static String resultFor(boolean ok, String reasonKey, String detail) {
     if (ok) return RESULT_OK;
-    if ("update_sha_failed".equals(reasonKey)) return RESULT_SHA;
+    // v0.1.36: API 다이제스트 불일치(update_digest_failed)와 .sha256 자산 손상(sha-asset)도
+    // 체크섬 실패(sha)로 기록한다 — 분류된 제목 · SHA 다음 행동 · [다시 받기]를 받는다.
+    if ("update_sha_failed".equals(reasonKey) || "update_digest_failed".equals(reasonKey)) return RESULT_SHA;
     String d = detail == null ? "" : detail.trim().toLowerCase(Locale.ROOT);
     if (d.equals("interrupted")) return RESULT_CANCELED;
     if (AppUpdater.isSpaceFailure(detail)) return RESULT_SPACE;
+    if (d.equals("digest-disagree") || d.equals("sha-256 mismatch")
+        || d.equals("apk integrity check failed") || d.startsWith("sha-asset")) {
+      return RESULT_SHA;
+    }
     return RESULT_FAILED;
   }
 
@@ -188,15 +204,116 @@ public final class DownloadHistory {
     return "실패";
   }
 
-  /** 실패 원인 분류 — 저장 공간 부족 · SHA-256 검증 실패 · 분류된 사유 · 정제한 원문. 없으면 "". */
+  /**
+   * 실패 원인 분류 — 저장 공간 부족 · 체크섬 불일치 · API 다이제스트 불일치 · 체크섬 파일 손상 ·
+   * SHA-256 검증 실패 · 분류된 사유 · 정제한 원문. 없으면 "".
+   *
+   * <p>v0.1.36 (PadCTS v1.3.17 · PayCal v0.6.2 · SmoothOS v0.5.7 파리티): 예전에는 모든 체크섬 실패를
+   * "SHA-256 검증 실패" 하나로 보여 주어, 받은 파일이 손상된 것(체크섬 불일치) · 두 공개 값이 서로
+   * 다른 것(API 다이제스트 불일치) · 게시된 .sha256 자산 자체가 깨진 것(체크섬 파일 손상)을 구분할 수 없었다.
+   */
   public static String reason(Record rec) {
     if (rec == null) return "";
     if (RESULT_OK.equals(rec.result) || RESULT_CANCELED.equals(rec.result)) return "";
     if (RESULT_SPACE.equals(rec.result)) return "저장 공간 부족";
+    if (isShaAssetDamaged(rec)) return "체크섬 파일 손상";
+    if (isDigestDisagree(rec)) return "API 다이제스트 불일치";
+    if (isChecksumMismatch(rec)) return "체크섬 불일치";
     if (RESULT_SHA.equals(rec.result)) return "SHA-256 검증 실패";
     String why = UpdateHistory.failureReason(rec.detail);
     if (!why.isEmpty()) return why;
     return rec.detail;
+  }
+
+  /** v0.1.36: 두 공개 출처(API 자산 digest 와 .sha256 자산)가 서로 달라 실패한 기록인지. */
+  public static boolean isDigestDisagree(Record rec) {
+    if (rec == null || rec.ok() || RESULT_CANCELED.equals(rec.result)) return false;
+    return "digest-disagree".equalsIgnoreCase(cleanDetail(rec.detail));
+  }
+
+  /** v0.1.36: 게시된 .sha256 자산 자체의 내용이 손상되어 실패한 기록인지 ("sha-asset" / "sha-asset:len65"). */
+  public static boolean isShaAssetDamaged(Record rec) {
+    if (rec == null || rec.ok() || RESULT_CANCELED.equals(rec.result)) return false;
+    String d = cleanDetail(rec.detail).toLowerCase(Locale.ROOT);
+    return d.equals(AppUpdater.SHA_ASSET) || d.startsWith(AppUpdater.SHA_ASSET + ":");
+  }
+
+  /** v0.1.36: 내려받은 파일의 SHA-256 이 기대값과 다르거나 무결성 검사에서 걸린 기록인지. */
+  public static boolean isChecksumMismatch(Record rec) {
+    if (rec == null || rec.ok() || RESULT_CANCELED.equals(rec.result)) return false;
+    String d = cleanDetail(rec.detail);
+    return "SHA-256 mismatch".equalsIgnoreCase(d) || "APK integrity check failed".equalsIgnoreCase(d);
+  }
+
+  /**
+   * v0.1.36 (SmoothOS v0.5.7 파리티): 손상된 {@code .sha256} 자산 실패 토큰("sha-asset:len65")의 원인
+   * 코드 — len65 · name · two · empty, 원인이 없거나 알 수 없으면 format. 다른 오류는 "".
+   */
+  public static String shaAssetCause(String rawError) {
+    String clean = UpdateHistory.sanitizeError(rawError);
+    if (clean.isEmpty()) return "";
+    String lower = clean.toLowerCase(Locale.ROOT);
+    if (!lower.equals(AppUpdater.SHA_ASSET) && !lower.startsWith(AppUpdater.SHA_ASSET + ":")) return "";
+    String rest = lower.substring(AppUpdater.SHA_ASSET.length());
+    if (rest.startsWith(":")) rest = rest.substring(1);
+    if (rest.equals(AppUpdater.ASSET_LEN65) || rest.equals(AppUpdater.ASSET_NAME)
+        || rest.equals(AppUpdater.ASSET_TWO) || rest.equals(AppUpdater.ASSET_EMPTY)) {
+      return rest;
+    }
+    return AppUpdater.ASSET_FORMAT;
+  }
+
+  /** v0.1.36: 손상 원인 코드의 짧은 한국어 이름 — 65자 해시 · 파일명 속 해시 · 서로 다른 해시 2개 · 빈 파일 · 형식 오류. */
+  public static String shaAssetCauseWord(String cause) {
+    if (AppUpdater.ASSET_LEN65.equals(cause)) return "65자 해시";
+    if (AppUpdater.ASSET_NAME.equals(cause)) return "파일명 속 해시";
+    if (AppUpdater.ASSET_TWO.equals(cause)) return "서로 다른 해시 2개";
+    if (AppUpdater.ASSET_EMPTY.equals(cause)) return "빈 파일";
+    if (AppUpdater.ASSET_FORMAT.equals(cause)) return "형식 오류";
+    return "";
+  }
+
+  /** v0.1.36 (SmoothOS v0.5.7 파리티): {@code 체크섬 파일 손상 · 원인: 65자 해시}. 다른 오류면 "". */
+  public static String shaAssetSummaryLine(String rawError) {
+    String cause = shaAssetCause(rawError);
+    if (cause.isEmpty()) return "";
+    String word = shaAssetCauseWord(cause);
+    return word.isEmpty() ? "" : "체크섬 파일 손상 · 원인: " + word;
+  }
+
+  /**
+   * v0.1.36 (SmoothOS v0.5.6 · PadCTS v1.3.17 파리티): API 다이제스트 불일치의 두 공개 값 앞부분 —
+   * {@code API 다이제스트 01234567… · 체크섬 fedcba98…}. 한쪽이라도 비면 "". 파일 해시 불일치의
+   * {@link #shaSummaryLine(String, String)}과 다른 문구다.
+   */
+  public static String shaApiSummaryLine(String apiDigest, String checksumAsset) {
+    String e = shaPrefix(apiDigest);
+    String a = shaPrefix(checksumAsset);
+    if (e.isEmpty() || a.isEmpty()) return "";
+    return "API 다이제스트 " + e + " · 체크섬 " + a;
+  }
+
+  /**
+   * v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 받아 둔 업데이트 파일 한 줄 —
+   * {@code 받아 둔 업데이트 파일 · NextStop-0.1.36.apk · 674.97 KB · SHA-256 6b9dcba340e3…}.
+   * 십진 크기(KB/MB/GB/TB)와 SHA-256 앞 12자(hex 검증 통과 값만)는 모르면 생략하고, 파일 이름이
+   * 비면 "".
+   */
+  public static String pendingSummary(String name, long sizeBytes, String sha256) {
+    String file = cleanFile(name);
+    if (file.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder("받아 둔 업데이트 파일");
+    sb.append(" \u00b7 ").append(file);
+    if (sizeBytes > 0L) {
+      String size = AppUpdater.formatBytes(sizeBytes);
+      if (!size.isEmpty()) sb.append(" \u00b7 ").append(size);
+    }
+    String sha =
+        AppUpdater.isSha256Hex(sha256)
+            ? AppUpdater.shortSha(sha256.trim().toLowerCase(Locale.ROOT))
+            : "";
+    if (!sha.isEmpty()) sb.append(" \u00b7 SHA-256 ").append(sha);
+    return sb.toString();
   }
 
   /** v0.1.33: 안전한 한 줄 파일 이름 — 정리·토큰 마스킹 후 80자 상한. */
@@ -279,16 +396,19 @@ public final class DownloadHistory {
   /**
    * 받기 이력 한 줄: {@code 성공 · 12-29 22:40 · 시도 1회 · 376 ms · NextStop-0.1.33.apk},
    * {@code 취소 · 12-29 22:40 · 시도 1회 · 120 ms}, {@code 실패 · 12-29 22:40 · 시도 3회 ·
-   * 2,400 ms — HTTP 503}. null이면 "". 시각이 비면 시각을 생략한다.
+   * 2,400 ms — HTTP 503}. null이면 "".
+   * v0.1.36 (PadGuard v0.3.8 · PadCTS v1.3.17 파리티): 시각이 비거나 공백뿐이면 빈 문자열 — 읽을 수
+   * 있는 시각이 없는 기록은 {@code " · 275 ms"}처럼 시각 없이 시작하는 줄을 만들지 않는다.
    */
   public static String line(Record rec, String timeText) {
     if (rec == null) return "";
     String label = resultLabel(rec.result);
     if (label.isEmpty()) return "";
     String t = timeText == null ? "" : timeText.trim();
+    if (t.isEmpty()) return "";
     StringBuilder sb = new StringBuilder();
     sb.append(label);
-    if (!t.isEmpty()) sb.append(" · ").append(t);
+    sb.append(" · ").append(t);
     if (rec.attempts > 0) sb.append(" · 시도 ").append(rec.attempts).append("회");
     String el = elapsedText(rec.elapsedMs);
     if (!el.isEmpty()) sb.append(" · ").append(el);
@@ -427,6 +547,8 @@ public final class DownloadHistory {
   public static String nextAction(Record rec) {
     if (!isFailure(rec)) return "";
     if (RESULT_SPACE.equals(rec.result)) return ACTION_SPACE;
+    if (isShaAssetDamaged(rec)) return ACTION_SHA_ASSET;
+    if (isDigestDisagree(rec)) return ACTION_DIGEST;
     if (RESULT_SHA.equals(rec.result)) return ACTION_SHA;
     String why = UpdateHistory.failureReason(rec.detail);
     if ("오프라인".equals(why)) return ACTION_OFFLINE;
@@ -468,12 +590,17 @@ public final class DownloadHistory {
    * {@code 받기 실패 상세}. null·성공·취소 기록도 기본 제목.
    */
   public static String detailTitle(Record rec) {
-    if (!isFailure(rec)) return "받기 실패 상세";
+    // v0.1.36 (PadCTS v1.3.17 파리티): 대기 APK 가 남아 있으면 여는 성공 기록의 상세 제목.
+    if (rec != null && rec.ok()) return DETAIL_TITLE_OK;
+    if (!isFailure(rec)) return DETAIL_TITLE_PLAIN;
     String why;
     if (RESULT_SPACE.equals(rec.result)) why = "저장 공간 부족";
+    else if (isShaAssetDamaged(rec)) why = "체크섬 파일 손상";
+    else if (isDigestDisagree(rec)) why = "API 다이제스트 불일치";
+    else if (isChecksumMismatch(rec)) why = "체크섬 불일치";
     else if (RESULT_SHA.equals(rec.result)) why = "SHA-256 검증 실패";
     else why = UpdateHistory.failureReason(rec.detail);
-    return why.isEmpty() ? "받기 실패 상세" : "받기 실패 상세 · " + why;
+    return why.isEmpty() ? DETAIL_TITLE_PLAIN : DETAIL_TITLE_PLAIN + " · " + why;
   }
 
   /**
@@ -491,13 +618,81 @@ public final class DownloadHistory {
     sb.append('\n').append("결과 · 실패");
     String why = reason(rec);
     if (!why.isEmpty()) sb.append(" — ").append(why);
-    sb.append("\n\n").append("오류 사유").append('\n')
-        .append(rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail);
-    String shaLine = shaSummaryLine(rec.shaExpected, rec.shaActual);
-    if (!shaLine.isEmpty()) sb.append("\n\n").append(shaLine);
+    sb.append("\n\n").append("오류 사유").append('\n').append(reasonBody(rec));
+    // v0.1.36: 해시 실패마다 다른 요약 줄 — API 다이제스트 불일치는 두 공개 값, 받은 파일 해시 불일치는
+    // 기대/실제, .sha256 자산 손상은 원인. 전체 해시나 비hex 문자열은 절대 들어가지 않는다.
+    String shaShown =
+        isDigestDisagree(rec)
+            ? shaApiSummaryLine(rec.shaExpected, rec.shaActual)
+            : shaSummaryLine(rec.shaExpected, rec.shaActual);
+    if (!shaShown.isEmpty()) sb.append("\n\n").append(shaShown);
+    String assetLine = isShaAssetDamaged(rec) ? shaAssetSummaryLine(rec.detail) : "";
+    if (!assetLine.isEmpty()) sb.append("\n\n").append(assetLine);
     String next = nextAction(rec);
     if (!next.isEmpty()) sb.append("\n\n").append("다음 행동").append('\n').append(next);
     return sb.toString();
+  }
+
+  /** v0.1.36: 상세 창의 오류 사유 본문 — 기술 토큰은 화면 라벨로 바꾸고 나머지는 마스킹된 원문 그대로. */
+  private static String reasonBody(Record rec) {
+    if (rec == null) return "";
+    if (isDigestDisagree(rec)) return "API 다이제스트 불일치";
+    if (isShaAssetDamaged(rec)) return "게시된 체크섬 파일(.sha256)의 형식이 올바르지 않습니다";
+    if (isChecksumMismatch(rec)) return "체크섬 불일치";
+    return rec.detail.isEmpty() ? "기록된 사유가 없습니다" : rec.detail;
+  }
+
+  /** v0.1.36: 성공한 받기 기록의 상세 본문(시각 · 소요 ms, 결과, 파일, 안내). */
+  private static String successDetailMessage(Record rec, String timeText) {
+    String t = timeText == null ? "" : timeText.trim();
+    StringBuilder sb = new StringBuilder();
+    sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
+    String elapsed = elapsedText(rec.elapsedMs);
+    if (!elapsed.isEmpty()) sb.append(" · ").append(elapsed);
+    sb.append('\n').append("결과 · 성공");
+    if (!rec.file.isEmpty()) sb.append('\n').append("파일 · ").append(rec.file);
+    sb.append("\n\n").append("SHA-256 검증까지 끝난 업데이트 파일이에요.");
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 대기 APK 요약을 덧붙이는 상세 본문 — 실패 기록은
+   * 기존 실패 상세 뒤에, 대기 APK 가 남아 있는 성공 기록은 {@link #successDetailMessage} 뒤에
+   * {@link #pendingSummary} 블록을 붙인다. 대기 파일 정보가 없으면 2인자 실패 상세와 같다(성공은 "").
+   */
+  public static String detailMessage(
+      Record rec, String timeText, String pendingName, long pendingSizeBytes, String pendingSha256) {
+    if (rec == null) return "";
+    String base = detailMessage(rec, timeText);
+    if (base.isEmpty()) {
+      if (!rec.ok()) return "";
+      base = successDetailMessage(rec, timeText);
+    }
+    String pending = pendingSummary(pendingName, pendingSizeBytes, pendingSha256);
+    if (pending.isEmpty()) return base;
+    return base + "\n\n" + pending;
+  }
+
+  /** v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 상세 창을 열 수 있는 기록인지 — 실패 기록, 또는
+   * 검증된 대기 APK 가 아직 남아 있는 성공 기록. */
+  public static boolean detailOpenable(Record rec, boolean hasPendingApk) {
+    if (rec == null) return false;
+    if (isFailure(rec)) return true;
+    return hasPendingApk && rec.ok();
+  }
+
+  /** v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 탭으로 열 수 있는 받기 줄의 TalkBack 설명 —
+   * 실패 줄은 탭 상세 안내, 대기 APK 가 있는 성공 줄은 받아 둔 파일 상세 안내를 붙이고 둘 다 길게
+   * 눌러 복사 안내를 더한다. 열 수 없는 줄(성공·취소)은 줄 그대로이며, 시각이 비면 "". */
+  public static String rowA11y(Record rec, String timeText, boolean hasPendingApk) {
+    String line = line(rec, timeText);
+    if (line.isEmpty()) return "";
+    if (!detailOpenable(rec, hasPendingApk)) return line;
+    String base =
+        isFailure(rec)
+            ? line + ". 탭하여 받기 실패 사유와 다음 행동을 자세히 봅니다"
+            : line + ". 탭하여 받아 둔 업데이트 파일을 자세히 봅니다";
+    return base + ". 길게 눌러 상세를 복사합니다";
   }
 
   /**
@@ -506,7 +701,7 @@ public final class DownloadHistory {
    */
   public static String detailA11y(Record rec, String timeText) {
     String line = line(rec, timeText);
-    if (!isFailure(rec)) return line;
+    if (line.isEmpty() || !isFailure(rec)) return line;
     return line + ". 탭하여 받기 실패 사유와 다음 행동을 자세히 봅니다";
   }
 
@@ -516,7 +711,7 @@ public final class DownloadHistory {
    */
   public static String detailRowA11y(Record rec, String timeText) {
     String base = detailA11y(rec, timeText);
-    if (!isFailure(rec)) return base;
+    if (!isFailure(rec) || base.isEmpty()) return base;
     return base + ". 길게 눌러 상세를 복사합니다";
   }
 
@@ -539,8 +734,7 @@ public final class DownloadHistory {
       String result = normalizeResult((String) resultVal);
       if (result.isEmpty()) continue;
       Object atVal = m.get("at");
-      if (!(atVal instanceof Long)) continue;
-      long at = (Long) atVal;
+      long at = wholeTime(atVal);
       if (at <= 0L || at > MAX_TIME_MS) continue;
       Object fileVal = m.get("file");
       Object detailVal = m.get("detail");
@@ -550,9 +744,8 @@ public final class DownloadHistory {
         long a = (Long) attemptsVal;
         if (a > 0L && a <= MAX_ATTEMPTS) attempts = (int) a;
       }
-      long elapsedMs = 0L;
-      Object msVal = m.get("ms");
-      if (msVal instanceof Long) elapsedMs = cleanElapsed((Long) msVal);
+      // v0.1.36 (PadGuard v0.3.8 · PadCTS v1.3.17 파리티): JSON 정수 리터럴만 소요 ms로 읽는다.
+      long elapsedMs = wholeElapsed(m.get("ms"));
       Object shaWantVal = m.get("shaWant");
       Object shaGotVal = m.get("shaGot");
       out.add(
@@ -567,6 +760,27 @@ public final class DownloadHistory {
               shaGotVal instanceof String ? (String) shaGotVal : ""));
     }
     return out;
+  }
+
+  /**
+   * v0.1.36 (PadGuard v0.3.8 · PadCTS v1.3.17 파리티): 저장된 {@code ms}는 진짜 JSON 정수 리터럴
+   * (Long/Integer/Short/Byte)이어야 한다 — 지수 표기({@code 1e3} · {@code 1e300}) · 소수({@code 1.9}) ·
+   * 문자열 · 불리언 · NaN 은 모두 0(모름)으로 읽는다. 1..{@link #MAX_ELAPSED_MS} 밖도 0.
+   */
+  public static long wholeElapsed(Object v) {
+    if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
+      return cleanElapsed(((Number) v).longValue());
+    }
+    return 0L;
+  }
+
+  /** v0.1.36: 저장된 {@code at}도 정수 리터럴만 인정한다. 범위 밖이거나 다른 타입이면 -1. */
+  private static long wholeTime(Object v) {
+    if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
+      long n = ((Number) v).longValue();
+      return n <= 0L || n > MAX_TIME_MS ? -1L : n;
+    }
+    return -1L;
   }
 
   /**

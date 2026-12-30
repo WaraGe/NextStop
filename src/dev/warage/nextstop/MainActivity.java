@@ -4267,8 +4267,11 @@ public final class MainActivity extends Activity {
     StringBuilder dlText = new StringBuilder();
     for (DownloadHistory.Record rec : dlRecords) {
       if (rec == null) continue;
+      String dlRow = DownloadHistory.line(rec, formatHistoryTime(rec.atMs));
+      // v0.1.36: 빈 시각으로 만들어진 빈 줄은 진단 보고서에도 넣지 않는다.
+      if (dlRow.isEmpty()) continue;
       if (dlText.length() > 0) dlText.append('\n');
-      dlText.append(DownloadHistory.line(rec, formatHistoryTime(rec.atMs)));
+      dlText.append(dlRow);
     }
     r.downloadHistory = dlText.toString();
     // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 받기 이력의 성공률·평균 소요 ms 한 줄을
@@ -5462,6 +5465,8 @@ public final class MainActivity extends Activity {
     final boolean hasNewer = UpdateCenter.available(this) && !latest.isEmpty();
     final String pending = UpdateCenter.pendingApk(this);
     final String pendingSha = pending.isEmpty() ? "" : UpdateCenter.pendingSha(this);
+    final boolean hasPendingApk = !pending.isEmpty();
+    final long pendingSize = hasPendingApk ? UpdateCenter.pendingSizeBytes(this, pending) : 0L;
     // v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 / SmoothOS v0.4.5 교차 패치): update_notes_open /
     // update_sha_open 위생 — 새 버전·대기 APK가 바뀌거나 없어지면 지난 펼침 상태를 지운다.
     UpdateCenter.hygieneUpdatePrefs(this, hasNewer, latest,
@@ -5635,15 +5640,24 @@ public final class MainActivity extends Activity {
       for (DownloadHistory.Record rec : shownDownloads) {
         if (rec == null) continue;
         final String dlTime = formatHistoryTime(rec.atMs);
-        final String dlLine = "• " + DownloadHistory.line(rec, dlTime);
-        if (DownloadHistory.isFailure(rec)) {
+        // v0.1.36 (PadGuard v0.3.8 · PadCTS v1.3.17 파리티): 빈 시각으로 만들어진 줄은 그리지 않는다.
+        final String dlBody = DownloadHistory.line(rec, dlTime);
+        if (dlBody.isEmpty()) continue;
+        final String dlLine = "• " + dlBody;
+        // v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 실패 줄뿐 아니라 대기 APK 가 남아 있는
+        // 성공 줄도 탭할 수 있다 — 성공 상세에서 대기 파일 요약과 [파일 지우기]를 보여 준다.
+        if (DownloadHistory.detailOpenable(rec, hasPendingApk)) {
           // v0.1.34 (PadCTS v1.3.15 · SmoothOS v0.5.4 패리티): 실패한 받기 줄을 탭하면(48dp · TalkBack)
           // 토큰 가린 전체 사유(최대 200자)·소요 ms·시각·다음 행동을 다이얼로그로 보여 주고 [다시 받기]를 붙인다.
           // v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 길게 누르면 같은 가린 상세 본문을 복사한다.
           final DownloadHistory.Record dlRec = rec;
-          Views.tapCaption(card, dlLine, DownloadHistory.detailRowA11y(rec, dlTime),
+          final String dlPending = hasPendingApk ? pending : "";
+          final long dlPendingSize = hasPendingApk ? pendingSize : 0L;
+          final String dlPendingSha = hasPendingApk ? pendingSha : "";
+          Views.tapCaption(card, dlLine, DownloadHistory.rowA11y(rec, dlTime, hasPendingApk),
               () -> showDownloadHistoryDetail(dlRec, dlTime),
-              () -> copyDownloadDetail(DownloadHistory.detailMessage(dlRec, dlTime)));
+              () -> copyDownloadDetail(
+                  DownloadHistory.detailMessage(dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha), rec.ok()));
         } else {
           Views.caption(card, dlLine);
         }
@@ -5655,6 +5669,16 @@ public final class MainActivity extends Activity {
 
     if (!pending.isEmpty()) {
       Views.caption(card, "받아 둔 업데이트: " + pending);
+      // v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 대기 파일 요약(이름 · 십진 크기 · SHA-256 앞 12자)과
+      // [파일 지우기] — 다운로드 중에는 거부하고, 셔볼릭 링크는 링크만 지운다(NOFOLLOW).
+      String pendingLine = DownloadHistory.pendingSummary(pending, pendingSize, pendingSha);
+      if (!pendingLine.isEmpty()) Views.caption(card, pendingLine);
+      LinearLayout pendingDelRow = Views.actions(card);
+      Button deletePendingBtn = Views.button(pendingDelRow, "파일 지우기", this::deletePendingApkFromCard);
+      deletePendingBtn.setContentDescription("받아 둔 업데이트 파일 지우기");
+      boolean pendingDeleteEnabled = !updateBusy && !updateChecking && !UpdateCenter.isDownloadInFlight();
+      deletePendingBtn.setEnabled(pendingDeleteEnabled);
+      deletePendingBtn.setAlpha(pendingDeleteEnabled ? 1f : 0.45f);
       // v0.1.22: 대기 APK의 버전·버전 코드·minSdk·크기를 함께 보여 준다(못 읽은 값은 ?).
       UpdateCenter.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
       if (meta != null) {
@@ -5981,13 +6005,27 @@ public final class MainActivity extends Activity {
    * [다시 받기]/[닫기](세로 버튼 줄)를, 아니면 확인 기록 상세처럼 [복사]/[닫기]를 둔다(새 다이얼로그 0개).
    */
   private void showDownloadHistoryDetail(final DownloadHistory.Record rec, final String timeText) {
-    if (!alive() || rec == null || !DownloadHistory.isFailure(rec)) return;
+    if (!alive() || rec == null) return;
+    final String pendingName = UpdateCenter.pendingApk(this);
+    final boolean hasPending = !pendingName.isEmpty();
+    if (!DownloadHistory.detailOpenable(rec, hasPending)) return;
+    final String pendingShaNow = hasPending ? UpdateCenter.pendingSha(this) : "";
+    final long pendingSizeNow = hasPending ? UpdateCenter.pendingSizeBytes(this, pendingName) : 0L;
     final String title = DownloadHistory.detailTitle(rec);
-    final String message = DownloadHistory.detailMessage(rec, timeText);
+    final String message =
+        DownloadHistory.detailMessage(rec, timeText, pendingName, pendingSizeNow, pendingShaNow);
     if (message.isEmpty()) return;
+    final boolean okRecord = rec.ok();
+    final Runnable copyDetail = () -> copyDownloadDetail(message, okRecord);
+    if (okRecord) {
+      // v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 대기 APK 가 남아 있는 성공 상세 —
+      // [복사] · [닫기] · [파일 지우기] 세로 버튼 줄.
+      showGlassDialog(title, message, "파일 지우기", "닫기", this::deletePendingApkFromDetail, null, true,
+          "복사", copyDetail);
+      return;
+    }
     final boolean canRetry = DownloadHistory.retryable(rec) && UpdateCenter.available(this)
         && !updateBusy && !updateChecking;
-    final Runnable copyDetail = () -> copyDownloadDetail(message);
     if (canRetry) {
       // v0.1.35 (PadCTS v1.3.16 · PadRemote v0.1.33 패리티): 다시 받을 수 있는 실패에도 [복사]를
       // 함께 둔다(중립 [복사] · [닫기] · 주요 [다시 받기] 세로 버튼 줄, 360dp·1.15×에서 줄바꿈 없음).
@@ -6003,13 +6041,51 @@ public final class MainActivity extends Activity {
    * 상세 창의 [복사] 나 실패 줄 롱프레스로 클립보드에 넣는다. 빈 값은 아무것도 복사하지 않고
    * 복사할 내용이 없다고 정직하게 알리며, 클립보드가 거절하면 실패 토스트를 보여 준다.
    */
+  /** v0.1.36: 대기 APK 카드의 [파일 지우기] / 성공 상세의 [파일 지우기] — 같은 도우미를 쓴다. */
+  private void deletePendingApkFromCard() {
+    deletePendingApkNow();
+  }
+
+  private void deletePendingApkFromDetail() {
+    deletePendingApkNow();
+  }
+
+  /**
+   * v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 받아 둔 업데이트 파일을 지운다 —
+   * 내려받기 중이면 거부하고, 성공·실패를 정직한 토스트로 알린 뒤 다시 그린다.
+   */
+  private void deletePendingApkNow() {
+    int result = UpdateCenter.deletePendingApk(this);
+    if (result == UpdateCenter.DELETE_BUSY) {
+      toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
+      return;
+    }
+    if (result == UpdateCenter.DELETE_OK) {
+      updateNotice = null;
+      updateNoticeError = false;
+      toast("받아 둔 업데이트 파일을 지웠습니다");
+    } else {
+      toast("받아 둔 업데이트 파일을 지우지 못했습니다");
+    }
+    if (alive()) render();
+  }
+
   private void copyDownloadDetail(String text) {
+    copyDownloadDetail(text, false);
+  }
+
+  /** v0.1.36: 성공 상세 복사에는 "받기 상세" 토스트를 쓴다(실패는 "받기 실패 상세"). */
+  private void copyDownloadDetail(String text, boolean okRecord) {
     if (text == null || text.trim().isEmpty()) {
       toast("복사할 내용이 없어요.");
       return;
     }
     boolean copied = copyToClipboard(text);
-    toast(copied ? "받기 실패 상세를 복사했습니다" : "받기 실패 상세를 복사하지 못했습니다");
+    if (okRecord) {
+      toast(copied ? "받기 상세를 복사했습니다" : "받기 상세를 복사하지 못했습니다");
+    } else {
+      toast(copied ? "받기 실패 상세를 복사했습니다" : "받기 실패 상세를 복사하지 못했습니다");
+    }
   }
 
   /**
@@ -6139,8 +6215,16 @@ public final class MainActivity extends Activity {
       return;
     }
     if (!ok) {
-      if ("update_sha_failed".equals(reasonKey)) {
-        updateNotice = "SHA-256 검증 실패 — 설치하지 않았습니다";
+      // v0.1.36 (PadCTS v1.3.17 · PayCal v0.6.2 · SmoothOS v0.5.7 파리티): 체크섬 실패를 서로 다른
+      // 안내로 보여 준다 — API 다이제스트 불일치 · .sha256 자산 손상 · 받은 파일 체크섬 불일치.
+      if ("update_digest_failed".equals(reasonKey) || "digest-disagree".equals(detail)) {
+        updateNotice = "API 다이제스트 불일치 — 설치하지 않았습니다";
+        updateNoticeError = true;
+      } else if (detail != null && detail.startsWith(AppUpdater.SHA_ASSET)) {
+        updateNotice = "체크섬 파일이 손상됐습니다 — 설치하지 않았습니다";
+        updateNoticeError = true;
+      } else if ("update_sha_failed".equals(reasonKey)) {
+        updateNotice = "체크섬 불일치 — 설치하지 않았습니다";
         updateNoticeError = true;
       } else if ("interrupted".equals(detail)) {
         // v0.1.31: 사용자가 [다운로드 취소]로 끊은 경우 — 실패 경고·[다시 시도]가 아니라 중립 안내로

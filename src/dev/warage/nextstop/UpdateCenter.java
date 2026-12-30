@@ -293,7 +293,9 @@ final class UpdateCenter {
     if (UpdateProgress.isDeterminate(p.total)) {
       return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중 " + UpdateProgress.format(p.done, p.total));
     }
-    if (p.done <= 0L) return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중…");
+    // v0.1.36 (PadCTS v1.3.17 · PadFont v1.3.15 · PayCal v0.6.2 파리티): 크기를 모르는(chunked)
+    // 내려받기는 퍼센트를 지어내지 않고 0 B 부터 십진 수신 크기를 보여 준다 — 예전에는 첫 청크 전에
+    // "내려받는 중…"만 보였다.
     return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중 " + UpdateProgress.unknown(p.done));
   }
 
@@ -408,9 +410,12 @@ final class UpdateCenter {
    */
   static PendingMeta pendingMeta(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return null;
-    File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return null;
-    long size = f.length();
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) return null;
+    File f = new File(dir, fileName);
+    // v0.1.36 (SmoothOS v0.5.7 파리티): 링크를 따라가지 않은 실제 일반 파일만 읽는다.
+    if (!AppUpdater.isRegularNoFollow(f)) return null;
+    long size = AppUpdater.regularFileSizeNoFollow(f);
     int minSdk = 0;
     long code = 0L;
     String versionName = "";
@@ -552,8 +557,10 @@ final class UpdateCenter {
     String name = safe(c).getString(KEY_PENDING_APK, "");
     boolean safe = UpdateProvider.isSafeName(name);
     File dir = UpdateProvider.updatesDir(c);
-    File file = safe ? new File(dir, name) : null;
-    boolean exists = file != null && file.isFile();
+    boolean dirLink = AppUpdater.isSymlink(dir);
+    File file = safe && !dirLink ? new File(dir, name) : null;
+    // v0.1.36 감사 (SmoothOS v0.5.7 파리티): 심볼릭 링크를 따라가지 않는다 — 링크는 대기 APK가 아니다.
+    boolean exists = file != null && AppUpdater.isRegularNoFollow(file);
     // v0.0.8: 이름만 남고 내용이 깨진(0바이트·잘린) APK는 설치 화면을 열기 전에 걸러 낸다.
     boolean intact = exists && AppUpdater.isIntactApk(file);
     // v1.1.6: a recorded name whose file is gone (cache cleared, file deleted) or that is not a
@@ -582,6 +589,71 @@ final class UpdateCenter {
     // v0.1.25 (PadCTS v1.3.4 / PayCal v0.4.9 cross-patch): only a real 64-hex digest is reported as
     // "SHA-256 검증 통과" — a stale or corrupted value is not shown as a passed check.
     return AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
+  }
+
+  /**
+   * v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 받아 둔 업데이트 파일의 바이트 크기를 링크를
+   * 따라가지 않고(NOFOLLOW_LINKS) 읽는다 — 없는 파일 · 심볼릭 링크 · 디렉터리는 0. 캐시 디렉터리
+   * 자체가 링크이면 0.
+   */
+  static long pendingSizeBytes(Context c, String fileName) {
+    if (!UpdateProvider.isSafeName(fileName)) return 0L;
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) return 0L;
+    return AppUpdater.regularFileSizeNoFollow(new File(dir, fileName));
+  }
+
+  /** v0.1.36: [파일 지우기] 결과 — 내려받기 중이라 거부. */
+  static final int DELETE_BUSY = 0;
+  /** v0.1.36: [파일 지우기] 결과 — 지웠고 대기 prefs도 정리했다. */
+  static final int DELETE_OK = 1;
+  /** v0.1.36: [파일 지우기] 결과 — 지우지 못했다. */
+  static final int DELETE_FAILED = 2;
+
+  /**
+   * v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): [파일 지우기] — 받아 둔 업데이트 APK를 지우고
+   * 대기 상태(prefs · SHA 접이식)를 정리한다.
+   *
+   * <ul>
+   *   <li>내려받기가 진행 중이면 거부한다({@link #DELETE_BUSY}). {@link #downloadAndVerify}의
+   *       시작({@code DOWNLOAD.begin})과 같은 {@code DL_LOCK} 안에서 확인·삭제를 해, 방금 시작한
+   *       다운로드의 {@code .part}를 정리가 지우거나 대기 파일을 지우는 경합을 막는다.</li>
+   *   <li>심볼릭 링크는 링크만 지우고 대상을 따라가지 않는다({@link AppUpdater#deletePendingFile}).
+   *       실제 디렉터리·특수 파일은 그대로 둔다.</li>
+   *   <li>지운 뒤 남은 오래된 {@code NextStop-*.apk} 찌꺼기를 정리하고 ({@code update_sha_open} ·
+   *       {@code update_sha_apk} · {@code pending_apk} · {@code pending_sha})를 지운다.</li>
+   * </ul>
+   */
+  static int deletePendingApk(Context c) {
+    File dir = UpdateProvider.updatesDir(c);
+    String name = safe(c).getString(KEY_PENDING_APK, "");
+    boolean removed;
+    synchronized (DL_LOCK) {
+      if (DOWNLOAD.isBusy()) return DELETE_BUSY;
+      if (name == null || name.isEmpty()) {
+        removed = true;
+      } else if (!UpdateProvider.isSafeName(name)) {
+        removed = false;
+      } else if (AppUpdater.isSymlink(dir)) {
+        // v0.1.36 감사: 캐시 디렉터리 자체가 링크면 그 안의 파일을 지우지 않는다.
+        removed = false;
+      } else {
+        removed = AppUpdater.deletePendingFile(new File(dir, name));
+        if (removed) AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
+      }
+    }
+    if (!removed) return DELETE_FAILED;
+    try {
+      prefs(c)
+          .edit()
+          .remove(KEY_PENDING_APK)
+          .remove(KEY_PENDING_SHA)
+          .remove(KEY_SHA_OPEN)
+          .remove(KEY_SHA_APK)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
+    return DELETE_OK;
   }
 
   /** v0.1.25: whether the pending APK's full SHA-256 caption is expanded (default collapsed). */
@@ -807,8 +879,8 @@ final class UpdateCenter {
             final long startNanos = System.nanoTime();
             try {
               final AppUpdater.CheckResult r = AppUpdater.fetchLatest();
-              elapsedMs =
-                  UpdateHistory.cleanElapsed((System.nanoTime() - startNanos) / 1_000_000L);
+              // v0.1.36 감사: 확인 소요 ms도 다운로드와 같은 단조 시계 규칙(1 ms 미만 올림 · 상한)을 쓴다.
+              elapsedMs = UpdateProgress.elapsedMs(startNanos, System.nanoTime());
               final long now = System.currentTimeMillis();
               if (!r.ok) {
                 error = r.error;
@@ -851,8 +923,7 @@ final class UpdateCenter {
             } catch (Throwable t) {
               // v0.1.26: the unchecked-failure path is a failed check in every respect — clear the
               // old success state, record last_ok=false, the reason and the history entry.
-              elapsedMs =
-                  UpdateHistory.cleanElapsed((System.nanoTime() - startNanos) / 1_000_000L);
+              elapsedMs = UpdateProgress.elapsedMs(startNanos, System.nanoTime());
               ok = false;
               release = null;
               newer = false;
@@ -961,11 +1032,13 @@ final class UpdateCenter {
     // recreated while it runs can adopt the completion callback (see adoptDownload).
     // v1.1.7: one download at a time — a duplicate request hands its callback over instead of
     // queuing a second transfer that would deliver its result to the wrong callback.
-    if (!DOWNLOAD.begin(cb)) {
-      DOWNLOAD.adopt(cb);
-      return;
-    }
+    // v0.1.36 감사: [파일 지우기]의 진행 확인·삭제({@link #deletePendingApk})와 같은 DL_LOCK 안에서
+    // 슬롯을 잡는다 — 삭제 확인 직후 시작한 다운로드가 같은 파일을 쓰는 창을 막는다.
     synchronized (DL_LOCK) {
+      if (!DOWNLOAD.begin(cb)) {
+        DOWNLOAD.adopt(cb);
+        return;
+      }
       downloadCancelRequested = false;
       downloadCancelTooLate = false;
     }
@@ -1021,7 +1094,12 @@ final class UpdateCenter {
                 // asset are independent; when both exist they must agree before anything is
                 // installed (parity with PadFont v1.1.1). The fallback path has no API digest,
                 // so the .sha256 asset is its only source.
-                String apiDigest = AppUpdater.expectedSha(apk, null);
+                // v0.1.36 (SmoothOS v0.5.7 · PayCal v0.6.2 · PadCTS v1.3.17 파리티): 세 가지 체크섬
+                // 실패를 서로 다른 라벨·토큰으로 나뉜다 — ① API 다이제스트와 .sha256 값이 다름
+                // (digest-disagree · update_digest_failed · API 다이제스트 불일치) ② 게시된 .sha256
+                // 자산 자체가 손상(sha-asset:<원인> · 체크섬 파일 손상) ③ 받은 파일 해시가 다름
+                // (SHA-256 mismatch · 체크섬 불일치, downloadVerified 예외).
+                String apiDigest = AppUpdater.parseDigestSha256(apk.digest);
                 String shaFileText = null;
                 AppUpdater.Asset shaAsset = AppUpdater.pickShaAsset(release, apk);
                 if (shaAsset != null && !shaAsset.url.isEmpty()) {
@@ -1031,20 +1109,33 @@ final class UpdateCenter {
                         new String(shaBytes, java.nio.charset.Charset.forName("UTF-8"));
                   }
                 }
-                String expected = AppUpdater.reconcileSha(apiDigest, shaFileText);
-                if (expected == null) {
-                  reasonKey = "update_sha_failed";
-                  detail = "no usable SHA-256 (missing or sources disagree)";
-                  // v0.1.35: 두 공개 출처(API digest 와 .sha256 자산)가 서로 다를 때 앞부분을 남긴다.
-                  if (apiDigest != null && !apiDigest.isEmpty()) {
-                    String fileSha = AppUpdater.parseSha256File(shaFileText);
-                    if (fileSha != null && !fileSha.isEmpty()
-                        && !apiDigest.equalsIgnoreCase(fileSha)) {
-                      shaWant = apiDigest;
-                      shaGot = fileSha;
-                    }
+                String fromFile = "";
+                String shaAssetError = "";
+                if (shaAsset != null && !shaAsset.url.isEmpty() && shaFileText != null) {
+                  AppUpdater.ShaAsset parsed = AppUpdater.parseSha256Asset(shaFileText);
+                  if (parsed.ok()) {
+                    fromFile = parsed.digest;
+                  } else {
+                    shaAssetError = AppUpdater.SHA_ASSET + ":" + parsed.cause;
                   }
+                }
+                String expected = null;
+                if (!shaAssetError.isEmpty()) {
+                  reasonKey = "update_sha_failed";
+                  detail = shaAssetError;
+                } else if (apiDigest != null && !fromFile.isEmpty() && !apiDigest.equals(fromFile)) {
+                  reasonKey = "update_digest_failed";
+                  detail = "digest-disagree";
+                  shaWant = apiDigest;
+                  shaGot = fromFile;
                 } else {
+                  expected = apiDigest != null ? apiDigest : (fromFile.isEmpty() ? null : fromFile);
+                  if (expected == null) {
+                    reasonKey = "update_sha_failed";
+                    detail = "no usable SHA-256 (missing or sources disagree)";
+                  }
+                }
+                if (expected != null) {
                   final String fileName =
                       AppUpdater.apkFileName(version.isEmpty() ? release.version : version);
                   // v0.1.11: 스트리밍으로 .part에 받아 진행률을 알리고, .part에서 크기(Content-Length ·
@@ -1211,8 +1302,11 @@ final class UpdateCenter {
    */
   static int signerState(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return SIGNER_UNKNOWN;
-    File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return SIGNER_UNKNOWN;
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) return SIGNER_UNKNOWN;
+    File f = new File(dir, fileName);
+    // v0.1.36 감사: 심볼릭 링크·디렉터리는 서명 비교 대상으로 읽지 않는다(NOFOLLOW).
+    if (!AppUpdater.isRegularNoFollow(f)) return SIGNER_UNKNOWN;
     String[] installed = installedSignerDigests(c);
     String[] apk = archiveSignerDigests(c, f);
     if (installed == null || apk == null) return SIGNER_UNKNOWN;
@@ -1309,8 +1403,11 @@ final class UpdateCenter {
   /** v0.1.24: short fingerprint of a verified pending APK's signing certificate, or "". */
   static String pendingSignerFingerprint(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return "";
-    File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return "";
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) return "";
+    File f = new File(dir, fileName);
+    // v0.1.36 감사: 링크를 따라가지 않은 일반 파일만 지문을 읽는다.
+    if (!AppUpdater.isRegularNoFollow(f)) return "";
     try {
       PackageManager pm = c.getPackageManager();
       PackageInfo info =
@@ -1377,8 +1474,11 @@ final class UpdateCenter {
    */
   static boolean launchInstall(Context c, String fileName) {
     if (!UpdateProvider.isSafeName(fileName)) return false;
-    File f = new File(UpdateProvider.updatesDir(c), fileName);
-    if (!f.isFile()) return false;
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) return false;
+    File f = new File(dir, fileName);
+    // v0.1.36 감사: 링크를 따라가지 않은 일반 파일만 설치 화면에 넘긴다.
+    if (!AppUpdater.isRegularNoFollow(f)) return false;
     try {
       Uri uri = UpdateProvider.uriFor(fileName);
       Intent i = new Intent(Intent.ACTION_VIEW);

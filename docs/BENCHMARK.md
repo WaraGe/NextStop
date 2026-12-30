@@ -436,3 +436,13 @@
 - **감사 수정**: 거절 HEAD 503 본문 결함(`rejectIsHead`) · listen backlog 8→128(28 동시 클라이언트 타임아웃 플레이크) · 무결성 실패 분류 · SHA 정보 노출/주입 경계 · 손상 ms 통계 제외.
 - **v0.1.36 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 받기 통계 상세·진단 공유 확장.
 - **검증**: `sh tests/run-tests.sh` 5291 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 45, versionName 0.1.35, 권한 8개, 리시버 0개). APK `NextStop-0.1.35.apk` (674,971 bytes · SHA-256 `6b9dcba340e3f8c9d6701aac16bb2c11306bbf4621f123ec5b3038f066aef3e2`). 라이브 `AppUpdater.fetchLatest()`(776 ms) + 실제 302 `Location` 951자 통과 + `downloadVerified` 실다운로드(674,971 bytes · 453 ms · 재시도 0회 · 진행 이벤트 43회). 실기기 미검증(v0.1.19~v0.1.34와 같은 한계).
+
+## 47. v0.1.36 체크섬 실패 라벨 세분화(digest-disagree · 체크섬 불일치 · 체크섬 파일 손상)·chunked 십진 수신 크기·대기 APK 요약·[파일 지우기]·wholeElapsed·TriggerServer/NextStopService 감사 (2026-12-30)
+
+- **벤치마크**: ① v0.1.35 후보 ③(받기 통계 상세·진단 공유 확장) ② PayCal v0.6.2·PadCTS v1.3.17·PadFont v1.3.15·SmoothOS v0.5.7 — 체크섬 실패 라벨 분리, chunked 십진 수신 크기, 대기 APK 요약·`[파일 지우기]`·성공 상세, `wholeElapsed`·빈 시각 줄·NOFOLLOW.
+- **반영 1 — 체크섬 실패 라벨 세분화 (`AppUpdater` · `DownloadHistory` · `UpdateCenter` · `MainActivity`)**: `parseSha256Asset`·`ShaAsset`·`shaApiSummaryLine`·`shaAssetSummaryLine`·`ACTION_DIGEST`·`ACTION_SHA_ASSET`·`update_digest_failed`·`digest-disagree`·`sha-asset:<원인>`·결과 코드 `sha`.
+- **반영 2 — chunked 십진 수신 크기 (`UpdateProgress` · `UpdateCenter`)**: `0 B 수신 · 전체 크기 확인 중` · `내려받는 중 44% · 621.00 KB / 1.41 MB`.
+- **반영 3 — 대기 APK 요약 · `[파일 지우기]` (`DownloadHistory` · `UpdateCenter` · `MainActivity`)**: `pendingSummary` · `detailOpenable` · `rowA11y` · `다운로드 성공 상세` · `deletePendingApk` · `pendingSizeBytes` · `deletePendingFile` · `wholeElapsed` · 빈 시각 줄 차단.
+- **감사 수정**: 대기 APK NOFOLLOW 읽기 · `[파일 지우기]`와 `DOWNLOAD.begin` DL_LOCK 경합 · TriggerServer HEAD 408 본문(`isPartialHeadLine`) · 핸들러 스레드 시작 실패 슬롯 롤백 · NextStopService `safeAll` · 확인 소요 ms `UpdateProgress.elapsedMs` · 해시 라벨 경계.
+- **v0.1.37 후보**: ① 실시간 열차 도착·환승 경로 안내(공공데이터포털 키 입력 시) ② 실기기 검증 1차(OPD2515·iPhone·360dp) ③ 받기 통계 상세·진단 공유 확장.
+- **검증**: `sh tests/run-tests.sh` 5373 체크, `zipalign -c 4`, `apksigner verify`(v3-only, 기존 키 `1388fdf8…38219`), `aapt dump badging`(versionCode 46, versionName 0.1.36, 권한 8개, 리시버 0개). APK `NextStop-0.1.36.apk` — 실측은 docs/releases/v0.1.36.md.

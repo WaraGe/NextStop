@@ -289,7 +289,15 @@ public final class TriggerServer {
         }
       }, "NextStopTriggerConn");
       handler.setDaemon(true);
-      handler.start();
+      try {
+        handler.start();
+      } catch (RuntimeException | Error e) {
+        // v0.1.36 감사: 스레드를 시작하지 못하면 슬롯과 연결을 반드시 되돌린다 — 예전에는
+        // activeConnections가 영원히 남아 16슬롯이 서서히 고갈되고 503만 돌려주었다.
+        connections.remove(conn);
+        activeConnections.decrementAndGet();
+        closeQuietly(conn);
+      }
     }
   }
 
@@ -422,6 +430,9 @@ public final class TriggerServer {
 
   private void handleConnection(Socket socket) {
     boolean head = false;
+    // v0.1.36 감사: 요청 줄을 읽다가 전체 기한(408)에 걸린 HEAD 요청도 본문 없는 408을 받도록
+    // readLine이 지금까지 읽은 바이트를 이 버퍼에 남긴다.
+    final StringBuilder requestLineSeen = new StringBuilder();
     InputStream in = null;
     try {
       socket.setSoTimeout(3000);
@@ -433,7 +444,8 @@ public final class TriggerServer {
       } catch (RuntimeException ignored) {
       }
       in = socket.getInputStream();
-      String rawRequestLine = readLine(in, MAX_HEADER_BYTES, socket, deadlineNanos);
+      String rawRequestLine =
+          readLine(in, MAX_HEADER_BYTES, socket, deadlineNanos, requestLineSeen);
       if (rawRequestLine == null || rawRequestLine.isEmpty()) return;
       if (rawRequestLine.length() > MAX_HEADER_BYTES) {
         // v0.0.7: 요청 줄이 너무 길 때 HEAD만 본문을 생략하고, GET에는 431 JSON 본문을 보낸다
@@ -556,9 +568,12 @@ public final class TriggerServer {
       }
     } catch (SocketTimeoutException timedOut) {
       // v0.0.5: 느린 클라이언트가 요청 줄/헤더를 3초 안에 끝내지 못하면 말없이 끊지 않고 408을 보낸다.
+      // v0.1.36 감사: 요청 줄을 읽는 도중 기한이 지난 요청이 HEAD로 보이면 408에도 본문을 보내지
+      // 않는다(RFC 9110 — 예전에는 head가 아직 false여서 HEAD 408에 JSON 본문이 붙었다).
+      boolean headReply = head || isPartialHeadLine(requestLineSeen);
       try {
         writeResponse(socket.getOutputStream(), new Response(408, "Request Timeout",
-            "{\"ok\":false,\"error\":\"timeout\"}"), !head);
+            "{\"ok\":false,\"error\":\"timeout\"}"), !headReply);
       } catch (IOException | RuntimeException ignored) {
       }
     } catch (IOException ignored) {
@@ -605,16 +620,36 @@ public final class TriggerServer {
     socket.setSoTimeout((int) Math.min(3000L, leftMs));
   }
 
+  /** v0.1.36: 부분 요청 줄이 HEAD 메서드로 시작하는지(기한 초과 408 응답의 본문 생략 판단). */
+  private static boolean isPartialHeadLine(CharSequence line) {
+    if (line == null || line.length() < 4) return false;
+    if (!line.subSequence(0, 4).toString().equalsIgnoreCase("HEAD")) return false;
+    return line.length() == 4 || line.charAt(4) == ' ';
+  }
+
   /** 한 줄(\r\n 또는 \n)을 최대 {@code max} 바이트까지 읽는다. EOF면 null. v0.1.3: 전체 기한(deadlineNanos) 포함. */
   private static String readLine(InputStream in, int max, Socket socket, long deadlineNanos) throws IOException {
+    return readLine(in, max, socket, deadlineNanos, null);
+  }
+
+  /**
+   * v0.1.36: 같은 한 줄 읽기, 그리고 {@code seen}이 있으면 지금까지 읽은 글자를 그 버퍼에 남긴다
+   * (기한 초과로 SocketTimeoutException이 던져진 뒤에도 호출부가 부분 요청 줄을 볼 수 있게).
+   */
+  private static String readLine(
+      InputStream in, int max, Socket socket, long deadlineNanos, StringBuilder seen) throws IOException {
     StringBuilder sb = new StringBuilder();
+    if (seen != null) seen.setLength(0);
     int b;
     while (true) {
       armDeadline(socket, deadlineNanos);
       b = in.read();
       if (b < 0) break;
       if (b == '\n') break;
-      if (b != '\r') sb.append((char) b);
+      if (b != '\r') {
+        sb.append((char) b);
+        if (seen != null) seen.append((char) b);
+      }
       if (sb.length() > max) return sb.toString();
     }
     if (b < 0 && sb.length() == 0) return null;

@@ -1,5 +1,58 @@
 # NextStop — Changelog
 
+## v0.1.36 — 2026-12-30
+
+`versionCode 46` · `versionName 0.1.36` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (46번째 릴리스: 체크섬 실패 라벨 세분화 — `parseSha256Asset` 원인 `len65`/`name`/`two`/`empty`/`format` · `digest-disagree` → `update_digest_failed`/`API 다이제스트 불일치` · `sha-asset:<원인>` → `체크섬 파일 손상` · `SHA-256 mismatch` → `체크섬 불일치` · `shaApiSummaryLine`/`shaAssetSummaryLine` + chunked 십진 수신 크기(`0 B 수신 · 전체 크기 확인 중` · 크기 알면 `내려받는 중 N% · X KB / Y MB`) + 대기 APK 요약 `DownloadHistory.pendingSummary`와 `[파일 지우기]`(성공 기록 상세 `다운로드 성공 상세` · `UpdateCenter.deletePendingApk` 다운로드 중 거부 · NOFOLLOW 심볼릭 링크 안전 · `pendingSizeBytes` · `AppUpdater.deletePendingFile`/`regularFileSizeNoFollow`) + `DownloadHistory.wholeElapsed` 정수 리터럴 검증(`1e3`/`1.9` 거부) · 빈 시각 줄 차단 + 교차 패치(PayCal v0.6.2 · PadCTS v1.3.17 · PadFont v1.3.15 · SmoothOS v0.5.7) + 5종 심층 감사(대기 APK NOFOLLOW 읽기 · `[파일 지우기]`와 `DOWNLOAD.begin` DL_LOCK 경합 · TriggerServer HEAD 기한 초과 408 본문 제거 `isPartialHeadLine` · 핸들러 스레드 시작 실패 슬롯 롤백 · NextStopService `safeAll` pref getAll 가드 · 확인 소요 ms `UpdateProgress.elapsedMs` 통일) · 회귀 테스트 5373체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 체크섬 실패 라벨 세분화 (`AppUpdater` · `DownloadHistory` · `UpdateCenter` · `MainActivity`)
+
+1. **`AppUpdater.parseSha256Asset(content)` · `ShaAsset`** — 엄격한 `.sha256` 줄 파서가 거절 원인을 돌려줍니다: `len65`(65자 이상 hex) · `name`(파일명·다른 위치의 해시) · `two`(서로 다른 해시 2개) · `empty`(빈 파일) · `format`(그 밖의 형식 오류). 기존 `parseSha256File`은 digest 또는 null 그대로입니다.
+2. **`UpdateCenter` 워커** — API `digest`는 `parseDigestSha256`, `.sha256` 자산은 `parseSha256Asset`으로 읽어 두 공개 값이 다르면 `update_digest_failed`/`digest-disagree`, 자산 자체가 손상이면 `update_sha_failed`/`sha-asset:<원인>`, 받은 파일 해시가 다르면 `SHA-256 mismatch`로 나눕니다.
+3. **`DownloadHistory`** — `reason`: `API 다이제스트 불일치` · `체크섬 불일치` · `체크섬 파일 손상` · `SHA-256 검증 실패`(옛 기록). `isDigestDisagree` · `isShaAssetDamaged` · `isChecksumMismatch` · `shaAssetCause` · `shaAssetSummaryLine`(`체크섬 파일 손상 · 원인: 65자 해시`) · `shaApiSummaryLine`(`API 다이제스트 01234567… · 체크섬 fedcba98…`). `detailTitle` · `detailMessage` · `nextAction`(`ACTION_DIGEST` · `ACTION_SHA_ASSET`) · `retryable` · `resultFor`(모두 결과 코드 `sha`).
+4. **`MainActivity.handleUpdateDownloadResult`** — `API 다이제스트 불일치 — 설치하지 않았습니다` · `체크섬 파일이 손상됐습니다 — 설치하지 않았습니다` · `체크섬 불일치 — 설치하지 않았습니다` 안내 분리.
+
+### 필수 구현 2 — chunked 십진 수신 크기 · 크기 알면 `N% · X KB / Y MB` (`UpdateProgress` · `UpdateCenter`)
+
+1. **`UpdateCenter.downloadProgressText`** — 크기를 모르는(chunked) 응답도 첫 청크 전부터 `내려받는 중 0 B 수신 · 전체 크기 확인 중`처럼 십진 수신 크기를 보여 줍니다(`UpdateProgress.unknown`). `내려받는 중…` 빈 분기를 없앴습니다.
+2. **크기를 아는 응답** — `내려받는 중 44% · 621.00 KB / 1.41 MB`처럼 퍼센트와 십진 수신/전체 크기를 함께 표시합니다(`UpdateProgress.format`, KB/MB/GB/TB만).
+3. **TalkBack** — polite live region과 10% / 1 MB 낭독 구간(`announceBucket` · `announceKey`) 유지.
+
+### 필수 구현 3 — 대기 APK 요약 · `[파일 지우기]` · `wholeElapsed` · 빈 시각 줄 (`DownloadHistory` · `UpdateCenter` · `MainActivity`)
+
+1. **`DownloadHistory.pendingSummary(name, sizeBytes, sha256)`** — `받아 둔 업데이트 파일 · NextStop-0.1.36.apk · 674.97 KB · SHA-256 6b9dcba340e3…`(십진 크기 · hex 앞 12자, 모르면 생략).
+2. **`detailOpenable` · `rowA11y` · 5인자 `detailMessage`** — 실패 기록은 언제나, 성공 기록은 대기 APK가 남아 있는 동안 `다운로드 성공 상세`(시각 · 소요 ms · 결과 · 파일 · `SHA-256 검증까지 끝난 업데이트 파일이에요.`)와 대기 파일 요약을 엽니다. 실패 상세에도 대기 요약을 덧붙이고, TalkBack `rowA11y`가 성공 줄에 탭·롱프레스 안내를 붙입니다.
+3. **`MainActivity` 대기 카드 · 성공 상세** — 대기 요약과 `[파일 지우기]`(TalkBack `받아 둔 업데이트 파일 지우기`, 다운로드 중 비활성), 성공 상세는 `[복사]` · `[닫기]` · `[파일 지우기]` 세로 버튼 줄(공용 9인자 `showGlassDialog`, 새 다이얼로그 0개).
+4. **`UpdateCenter.deletePendingApk` · `pendingSizeBytes` · `AppUpdater.deletePendingFile` · `regularFileSizeNoFollow`** — `DL_LOCK` 안에서 `DOWNLOAD.isBusy()` 확인 · 삭제 · 정리(`DELETE_BUSY`/`DELETE_OK`/`DELETE_FAILED`). 심볼릭 링크는 링크만 지우고 대상은 따라가지 않으며(NOFOLLOW), 실제 디렉터리·특수 파일은 보존합니다. 지운 뒤 오래된 `NextStop-*.apk` 정리와 `pending_apk` · `pending_sha` · `update_sha_open` · `update_sha_apk` 제거.
+5. **`DownloadHistory.wholeElapsed(Object)`** — JSON 정수 리터럴(`Long`/`Integer`/`Short`/`Byte`)만 소요 ms로 읽고 `1e3` · `1.9` · 문자열 · 불리언은 0으로 거부합니다. `at`도 정수 리터럴만 인정합니다.
+6. **빈 시각 줄 차단** — `DownloadHistory.line`은 빈/공백 시각이면 빈 문자열이며 `detailA11y` · `detailRowA11y` · `rowA11y`도 빈 문자열입니다. 카드·진단 보고서는 빈 줄을 건너뜁니다.
+
+### 교차 패치 (`PayCal v0.6.2` · `PadCTS v1.3.17` · `PadFont v1.3.15` · `SmoothOS v0.5.7`)
+
+- API 다이제스트/체크섬/`.sha256` 자산 손상 라벨 분리 · chunked 십진 수신 크기 · 대기 APK 요약·`[파일 지우기]`·성공 상세 · `wholeElapsed`·빈 시각 줄·NOFOLLOW.
+- 기존 UI 규칙 유지: 아코디언 헤더 전체 48dp 터치(원래 `?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 실제 GitHub 302 `Location`(~947자) 통과 라이브 검증 유지.
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **대기 APK 읽기가 심볼릭 링크를 따라가던 것** (`UpdateCenter.pendingApk`·`pendingMeta`·`pendingSignerFingerprint`·`signerState`·`launchInstall`): `isRegularNoFollow` · `isSymlink(dir)` NOFOLLOW 검사로 일반 파일만 읽습니다. 테스트: 실제 심볼릭 링크에서 크기 0 · 링크만 삭제·대상 보존.
+2. **내려받기 시작과 `[파일 지우기]` 경합** (`UpdateCenter`): `DOWNLOAD.begin`과 `deletePendingApk`를 같은 `DL_LOCK` 안에서 직렬화.
+3. **요청 줄에서 기한이 지난 HEAD 요청에 408 JSON 본문이 붙던 것** (`TriggerServer.handleConnection`·`readLine`): 부분 요청 줄을 `readLine(..., seen)`에 기록하고 `isPartialHeadLine`으로 판단해 408도 헤더만 보냅니다. 테스트: 실제 소켓 부분 HEAD → 408 헤더만(본문 0바이트), 부분 GET → 408 JSON 본문.
+4. **핸들러 스레드 시작 실패 시 연결 슬롯 누수** (`TriggerServer.acceptLoop`): `handler.start()` 실패를 잡아 슬롯·연결을 되돌리고 소켓을 닫습니다.
+5. **NextStopService의 손상 prefs `getAll()` 무가드** (`NextStopService`): `safeAll(Context)`로 모든 스냅샷을 감싸고 `ensureToken` 쓰기·rides 읽기도 가드합니다.
+6. **확인 소요 ms가 1 ms 미만을 0으로 버리던 것** (`UpdateCenter.startCheck`): `UpdateProgress.elapsedMs`로 통일.
+7. **해시 라벨 정보 노출·주입 경계**: hex 16자 저장·8자(대기 파일 12자) 표시만 하며 전체 해시·비hex·조작된 원인 문자열은 들어가지 않습니다.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5373 체크** 통과 (v0.1.35 5291 + v0.1.36 82체크: `v0136Features` · `v0136Audit` · `v0136Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…38219`.
+- `aapt dump badging`: `versionCode 46` · `versionName 0.1.36` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.36.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.36.md` 검증 절에 기록.
+
+### v0.1.37 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 체크섬 라벨 세분화 · 대기 파일 요약과 `[파일 지우기]` · 성공 상세 3버튼 · chunked `0 B` 표시를 실기기에서 확인합니다.
+3. **받기 통계 상세 · 진단 공유 확장**: 실패 유형별 건수와 최근 성공률·평균 소요 ms를 진단 공유 본문(`diagShareBody`)에도 포함하고, 받기 이력 통계를 별도 카드로 펼쳐 봅니다.
+
 ## v0.1.35 — 2026-12-29
 
 `versionCode 45` · `versionName 0.1.35` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (45번째 릴리스: 받기 실패 줄 롱프레스 복사 + 상세 `[복사]`(신규 `Views.tapCaption` 롱프레스 오버로드 · `DownloadHistory.detailRowA11y` · `MainActivity.copyDownloadDetail` 정직한 빈값/성공/실패 토스트 · `showGlassDialog` 9인자 중립 `[복사]` — 다시 받을 수 있는 실패도 `[복사]`·`[닫기]`·`[다시 받기]` 세로 버튼 줄) + 받기 통계 한 줄 `DownloadHistory.statsLine`(성공률 · 평균 소요 ms) · `DiagnosticLog.Report.downloadStats` `download stats:` 블록 + 체크섬·무결성 실패 SHA 앞부분 요약(`cleanSha` 16자 hex · `shaPrefix` 8자+… · `shaSummaryLine` `SHA 기대 … · 실제 …` · `Record.shaExpected`/`shaActual` · `append`/`parse` `shaWant`/`shaGot` · `AppUpdater` `shaOut` 배선 · `UpdateCenter` 다이제스트 불일치·무결성 실패 → `update_sha_failed`) + 교차 패치(PadCTS v1.3.16 · SmoothOS v0.5.5 · PadRemote v0.1.33: `statsLine`, `[복사]`·롱프레스, SHA 요약, `TriggerServer` `LISTEN_BACKLOG = 128` · `Views.disclosure`·`settingsGroupRow` 헤더 전체 탭 유지) + 5종 심층 감사(거절 HEAD 503 본문 결함 → `rejectIsHead` 로 헤더만 · listen backlog 8→128 28 동시 클라이언트 타임아웃 플레이크 · 무결성 실패 분류 · SHA 정보 노출/주입 경계 · 손상 ms 통계 제외) · 회귀 테스트 5291체크 PASS · 문서 6개 언어 갱신)

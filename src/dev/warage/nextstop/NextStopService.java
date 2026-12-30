@@ -188,7 +188,8 @@ public final class NextStopService extends Service {
   public static void restoreTransferWait(Context c) {
     // v0.1.24 감사: 이미 탑승이 진행 중이면 지난 환승 대기 저장값을 되살리지 않는다.
     if (c == null || transferWait != null || trip != null) return;
-    String raw = AlightSettings.prefText(prefs(c).getAll().get(AlightSettings.KEY_TRANSFER_WAIT));
+    // v0.1.36 감사: 손상된 설정 prefs에서 getAll()이 던져도 서비스 복원이 죽지 않게 한다.
+    String raw = AlightSettings.prefText(safeAll(c).get(AlightSettings.KEY_TRANSFER_WAIT));
     if (raw == null || raw.trim().isEmpty()) return;
     TransferLink.Wait w = TransferLink.decodeWait(raw);
     long now = System.currentTimeMillis();
@@ -367,10 +368,15 @@ public final class NextStopService extends Service {
     return new RideBook(new RideBook.Storage() {
       @Override
       public String get(String key) {
-        SharedPreferences p = getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE);
-        Map<String, ?> all = p.getAll();
-        Object v = all == null ? null : all.get(key);
-        return v == null ? null : String.valueOf(v);
+        // v0.1.36 감사: 손상된 rides prefs의 getAll() 예외를 하차 알림 기록 경로가 흡수한다.
+        try {
+          SharedPreferences p = getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE);
+          Map<String, ?> all = p.getAll();
+          Object v = all == null ? null : all.get(key);
+          return v == null ? null : String.valueOf(v);
+        } catch (RuntimeException e) {
+          return null;
+        }
       }
 
       @Override
@@ -380,15 +386,30 @@ public final class NextStopService extends Service {
     });
   }
 
+  /**
+   * v0.1.36 감사 (v0.1.32 감사 연장): 설정 prefs의 getAll() 스냅샷을 try/catch로 감싼다 —
+   * 손상된 prefs 파일이 getAll()에서 RuntimeException을 던져도 서비스·진단·알림 경로가 죽지
+   * 않고 기본값으로 동작한다(NextStopService의 prefText·ensureToken·portOf·restoreTransferWait·
+   * restartLastTripInternal·boardTransferInternal·hasLastTrip 공용).
+   */
+  private static Map<String, ?> safeAll(Context c) {
+    try {
+      Map<String, ?> all = prefs(c).getAll();
+      return all == null ? java.util.Collections.<String, Object>emptyMap() : all;
+    } catch (RuntimeException e) {
+      return java.util.Collections.<String, Object>emptyMap();
+    }
+  }
+
   /** v0.1.1: 설정값을 getAll()로 읽어 저장 타입이 어긋나도 ClassCastException이 나지 않게 한다. */
   private static String prefText(Context c, String key) {
-    return AlightSettings.prefText(prefs(c).getAll().get(key));
+    return AlightSettings.prefText(safeAll(c).get(key));
   }
 
   /** 설치당 한 번 만드는 32자리 16진 트리거 토큰. */
   public static String ensureToken(Context c) {
     SharedPreferences p = prefs(c);
-    String token = AlightSettings.prefText(p.getAll().get(AlightSettings.KEY_TOKEN));
+    String token = AlightSettings.prefText(safeAll(c).get(AlightSettings.KEY_TOKEN));
     if (AlightSettings.isTokenFormat(token)) return token;
     byte[] raw = new byte[16];
     new SecureRandom().nextBytes(raw);
@@ -398,7 +419,10 @@ public final class NextStopService extends Service {
       sb.append(Character.forDigit(b & 0xf, 16));
     }
     token = sb.toString();
-    p.edit().putString(AlightSettings.KEY_TOKEN, token).apply();
+    try {
+      p.edit().putString(AlightSettings.KEY_TOKEN, token).apply();
+    } catch (RuntimeException ignored) {
+    }
     return token;
   }
 
@@ -408,7 +432,7 @@ public final class NextStopService extends Service {
   }
 
   public static int portOf(Context c) {
-    Object v = prefs(c).getAll().get(AlightSettings.KEY_PORT);
+    Object v = safeAll(c).get(AlightSettings.KEY_PORT);
     return AlightSettings.portOrDefault(v == null ? null : String.valueOf(v));
   }
 
@@ -865,7 +889,7 @@ public final class NextStopService extends Service {
       updateNotification();
       return;
     }
-    Map<String, ?> all = prefs(this).getAll();
+    Map<String, ?> all = safeAll(this);
     int minutes = AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_MINUTES), 0);
     if (minutes < 1 || minutes > 600) return;
     int stops = Math.max(0, Math.min(600, AlightSettings.intPref(all.get(AlightSettings.KEY_LAST_TRIP_STOPS), 0)));
@@ -960,7 +984,7 @@ public final class NextStopService extends Service {
       updateNotification();
       return;
     }
-    Map<String, ?> all = prefs(this).getAll();
+    Map<String, ?> all = safeAll(this);
     int preMode = AlightSettings.normalizePreMode(
         AlightSettings.intPref(all.get(AlightSettings.KEY_PRE_MODE), AlightSettings.DEFAULT_PRE_MODE));
     int preValue = AlightSettings.normalizePreValue(
@@ -1016,7 +1040,7 @@ public final class NextStopService extends Service {
   public static boolean hasLastTrip(Context c) {
     try {
       int minutes = AlightSettings.intPref(
-          prefs(c).getAll().get(AlightSettings.KEY_LAST_TRIP_MINUTES), 0);
+          safeAll(c).get(AlightSettings.KEY_LAST_TRIP_MINUTES), 0);
       return minutes >= 1 && minutes <= 600;
     } catch (RuntimeException e) {
       return false;
