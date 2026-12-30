@@ -207,6 +207,18 @@ public final class MainActivity extends Activity {
    */
   private Runnable dialogDismissHook;
   /**
+   * v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 파리티): 필터 칩·[기록 요약] 바로가기 뒤 다시 그린 카드에서
+   * TalkBack 포커스를 옮길 칩의 태그({@code check:<필터>} · {@code dl:<필터>}). render() 끝에서 한 번만
+   * 소비해 그 칩에 포커스하고 보이도록 스크롤한다. 비어 있으면 아무것도 하지 않는다.
+   */
+  private String pendingChipFocusTag = "";
+  /**
+   * v0.1.43: 직전 렌더에 적용된 확인·다운로드 기록 필터 — 칩 탭이나 [기록 요약] 바로가기로 필터가 바뀐
+   * 렌더에서만 그 필터의 칩으로 TalkBack 포커스를 옮기기 위해 비교한다. 첫 렌더 전에는 null(포커스 없음).
+   */
+  private String lastRenderedCheckFilter;
+  private String lastRenderedDlFilter;
+  /**
    * v0.1.32: 확인 기록 접이식의 펼침 상태 키 — 공유 "ui" 저장소의 {@code open.update_history}
    * (AccordionPrefs 허용 목록 안). 회전·재시작에도 유지되고, 기록이 6건 미만(접을 수 없음)이거나
    * [기록 비우기] 뒤에는 지운다.
@@ -479,6 +491,10 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    // v0.1.43(SmoothOS v0.6.5 파리티): 설치 화면·설정에서 돌아오면 설치된 패키지의 versionCode·
+    // lastUpdateTime 스탬프를 한 번 읽어, 바뀐 경우에만 설치 상태 캐시(서명 지문·versionCode·대기 APK
+    // 캐시)를 비운다. 초당 카드 갱신은 여전히 PackageManager를 부르지 않는다.
+    UpdateCenter.refreshInstalledState(this);
     boolean returning = needsResumeRender;
     needsResumeRender = false;
     registerEvents();
@@ -1430,6 +1446,19 @@ public final class MainActivity extends Activity {
 
     LinearLayout page = Views.page(this);
     buildPage(page);
+    // v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 파리티): 칩·바로가기로 적용 필터가 직전 렌더와 달라졌으면
+    // 새로 그린 칩 중 그 필터의 칩(해제는 전체 칩)에 TalkBack 포커스를 옮길 준비를 한다 — 페이지를 통째로
+    // 다시 그리므로 아래 frame 조립 뒤에 태그로 찾아 포커스한다.
+    final String checkNow = UpdateHistory.normalizeFilter(historyFilter);
+    final String dlNow = DownloadHistory.normalizeFilter(downloadFilter);
+    if (lastRenderedCheckFilter != null && !checkNow.equals(lastRenderedCheckFilter)) {
+      pendingChipFocusTag = "check:" + checkNow;
+    }
+    if (lastRenderedDlFilter != null && !dlNow.equals(lastRenderedDlFilter)) {
+      pendingChipFocusTag = "dl:" + dlNow;
+    }
+    lastRenderedCheckFilter = checkNow;
+    lastRenderedDlFilter = dlNow;
     scroll = Views.scroll(page);
     scroll.setBackgroundColor(0x00000000);
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1461,6 +1490,30 @@ public final class MainActivity extends Activity {
     }
     scheduleTripTick();
     scheduleUpdateProgressTick();
+    // v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 파리티): 필터 칩·[기록 요약] 바로가기 뒤 새로 그린 칩에
+    // TalkBack 포커스를 옮기고 보이도록 스크롤한다(페이지를 통째로 다시 그리므로 참조가 아니라 태그로 찾는다).
+    final String chipFocusTag = pendingChipFocusTag;
+    pendingChipFocusTag = "";
+    if (!chipFocusTag.isEmpty()) {
+      final ScrollView chipHost = scroll;
+      chipHost.post(() -> {
+        if (chipHost != scroll || !alive()) return;
+        View chip = chipHost.findViewWithTag(chipFocusTag);
+        if (chip != null) focusChipView(chip);
+      });
+    }
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 파리티): 새로 그린 필터 칩 하나에 포커스를 주고 그 스크롤
+   * 조상이 화면 안으로 가져오게 한다 — TalkBack이 방금 고른 칩(또는 해제 뒤 전체 칩)을 이어 읽는다.
+   */
+  private static void focusChipView(View chip) {
+    chip.setFocusableInTouchMode(true);
+    chip.requestFocus();
+    android.graphics.Rect r = new android.graphics.Rect();
+    chip.getDrawingRect(r);
+    chip.requestRectangleOnScreen(r, false);
   }
 
   private View topBar() {
@@ -4372,6 +4425,29 @@ public final class MainActivity extends Activity {
     // v0.1.37 (PadCTS v1.3.18 · PadFont v1.3.16 파리티): 결과별 건수(성공·취소·실패·실패 사유별 횟수)를
     // 진단 보고서의 download counts: 줄로 남긴다.
     r.downloadCounts = DownloadHistory.countsLine(dlRecords);
+    // v0.1.43(v0.1.42 후보 3 — 진단 보고서 대기 APK 줄): 대기 APK 정보(versionCode · minSdk)와 설치 전
+    // 호환성 안내(사전 안내), 저장 공간 정리 한 줄(받아 둔 파일 · 오래된 .idsig/.part 잔존 건수·십진 크기)을
+    // 진단 보고서에도 남긴다. 대기 파일이 없으면 정보·안내 줄은 생략되고 저장 공간 줄은 잔존이 있을 때만 남는다.
+    final String pendingForDiag = UpdateCenter.pendingApk(this);
+    if (!pendingForDiag.isEmpty()) {
+      AppUpdater.PendingMeta diagMeta = UpdateCenter.pendingMeta(this, pendingForDiag);
+      if (diagMeta != null) {
+        r.pendingApkInfo = DownloadHistory.pendingMetaInfoLine(diagMeta.versionCode, diagMeta.minSdk);
+        r.pendingCompat =
+            DownloadHistory.pendingCompatNotice(
+                diagMeta.minSdk, diagMeta.versionCode, Build.VERSION.SDK_INT,
+                UpdateCenter.installedVersionCode(this));
+      }
+      final long diagPendingSize = UpdateCenter.pendingSizeBytes(this, pendingForDiag);
+      final List<UpdateStorage.Leftover> diagStale =
+          UpdateCenter.staleUpdateLeftovers(this, pendingForDiag);
+      r.updateStorage =
+          UpdateStorage.spaceLine(true, diagPendingSize, diagStale.size(), UpdateStorage.totalBytes(diagStale));
+    } else {
+      final List<UpdateStorage.Leftover> diagStale = UpdateCenter.staleUpdateLeftovers(this, "");
+      r.updateStorage =
+          UpdateStorage.spaceLine(false, 0L, diagStale.size(), UpdateStorage.totalBytes(diagStale));
+    }
     return DiagnosticLog.build(r);
   }
 
@@ -5582,6 +5658,12 @@ public final class MainActivity extends Activity {
             ? "" : DownloadHistory.pendingCompatNotice(
                 pendingMeta.minSdk, pendingMeta.versionCode, Build.VERSION.SDK_INT,
                 UpdateCenter.installedVersionCode(this));
+    // v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 · PadFont v1.3.23 패리티): 대기 APK 설치 가능 여부를 한 결정으로
+    // 판정한다 — 설치 호환성(서명·다운그레이드·패키지) → minSdk 초과 → 같은 versionCode. 모르는 값(0)은 막지 않는다.
+    // pendingSignerInfo가 방금 채운 아카이브 캐시를 그대로 쓰므로 여기서 아카이브를 다시 읽지 않는다.
+    final String pendingBlock =
+        hasPendingApk ? pendingInstallBlockState(pending) : InstallCheck.OK;
+    final boolean pendingBlocked = InstallCheck.isBlocked(pendingBlock);
     // v0.1.37: 기록 영역 압축 판단에 쓰도록 확인 블록보다 먼저 받기 이력을 읽는다.
     final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
     // v0.1.37 (PadGuard v0.3.9 · PadCTS v1.3.18 · PayCal v0.6.3 파리티): 확인·다운로드 기록이 둘 다 3건 이상이면
@@ -5664,6 +5746,11 @@ public final class MainActivity extends Activity {
             saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, nextFilter);
             render();
           }));
+        }
+        // v0.1.43: 새로 그린 칩에 필터 태그를 달아 render() 끝의 포커스 복귀가 태그로 찾게 한다.
+        for (int ci = 0; ci < filterRow.getChildCount() && ci < historyFilters.size(); ci++) {
+          View chipView = filterRow.getChildAt(ci);
+          if (chipView != null) chipView.setTag("check:" + historyFilters.get(ci));
         }
         LinearLayout.LayoutParams hflp = new LinearLayout.LayoutParams(-1, -2);
         hflp.setMargins(0, dp(8), 0, dp(8));
@@ -5822,6 +5909,11 @@ public final class MainActivity extends Activity {
           render();
         }));
       }
+      // v0.1.43: 받기 이력 칩에도 필터 태그를 달아 render() 끝의 포커스 복귀가 태그로 찾게 한다.
+      for (int di = 0; di < dlFilterRow.getChildCount() && di < dlFilters.size(); di++) {
+        View dlChipView = dlFilterRow.getChildAt(di);
+        if (dlChipView != null) dlChipView.setTag("dl:" + dlFilters.get(di));
+      }
       LinearLayout.LayoutParams dflp = new LinearLayout.LayoutParams(-1, -2);
       dflp.setMargins(0, dp(8), 0, dp(8));
       card.addView(scrollRow(dlFilterRow), dflp);
@@ -5914,6 +6006,9 @@ public final class MainActivity extends Activity {
       boolean pendingDeleteEnabled = !updateBusy && !updateChecking && !UpdateCenter.isDownloadInFlight();
       deletePendingBtn.setEnabled(pendingDeleteEnabled);
       deletePendingBtn.setAlpha(pendingDeleteEnabled ? 1f : 0.45f);
+      // v0.1.43: 차단된 대기 APK는 [설치할 수 없어요] 옆의 [파일 지우기] 바로가기 하나만 보이도록 위쪽
+      // 버튼과 그 행(8dp 위 여백 포함)을 통째로 숨긴다 — 빈 행이 카드에 남지 않게.
+      if (pendingBlocked) pendingDelRow.setVisibility(View.GONE);
       // v0.1.22: 대기 APK의 버전·버전 코드·minSdk·크기를 함께 보여 준다(못 읽은 값은 ?).
       // v0.1.39: 대기 APK 메타는 PendingMetaCache가 기억하고, 서명 캐시와 한 번의 아카이브 읽기를 나눠 쓴다.
       AppUpdater.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
@@ -5921,7 +6016,9 @@ public final class MainActivity extends Activity {
         Views.caption(card, AppUpdater.pendingMetaLine(meta.versionName, meta.versionCode, meta.minSdk, meta.sizeBytes));
         // v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 대기 APK의 minSdk가 이 기기보다 높거나
         // 설치된 앱과 versionCode가 같으면 설치 전에 미리 알린다.
-        if (!pendingCompat.isEmpty()) {
+        // v0.1.43: 차단된 경우에는 아래 "업데이트를 설치할 수 없어요" 콜아웃의 사유와 [파일 지우기] 안내에
+        // 합쳐 보여 주고(같은 문장을 두 번 띄우지 않는다), 차단으로 판정되지 않은 안내만 여기서 보여 준다.
+        if (!pendingBlocked && !pendingCompat.isEmpty()) {
           Views.callout(card, Views.Tone.WARNING, "설치 전 안내", pendingCompat);
         }
       }
@@ -5941,13 +6038,27 @@ public final class MainActivity extends Activity {
       }
       // v0.1.24: 받아 둔 APK의 서명 키 지문 요약 — 설치된 앱 지문과 비교할 수 있게 보여 준다.
       if (!pendingFp.isEmpty()) Views.caption(card, "대기 APK 서명 키 지문: " + pendingFp);
-      int signer = pendingSigner;
-      if (signer == UpdateCenter.SIGNER_MISMATCH) {
-        Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",
-            "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.");
-        LinearLayout sr = Views.actions(card);
-        Views.primaryButton(sr, "앱 정보 열기", this::openAppDetails);
-        Views.button(sr, "그래도 설치 시도", () -> launchPendingInstallForce());
+      if (pendingBlocked) {
+        // v0.1.43(SmoothOS v0.6.4 · v0.6.5 · PadCTS v1.3.25 · PadFont v1.3.23 패리티): 차단된 대기 APK —
+        // 이유(minSdk/동일 versionCode는 사전 안내, 그 밖은 설명)와 [파일 지우기] 안내를 보여 주고,
+        // [업데이트 설치] 대신 비활성 [설치할 수 없어요]와 확인 창으로 이어지는 [파일 지우기] 바로가기를 둔다.
+        Views.callout(card, Views.Tone.WARNING, InstallCheck.titleText(),
+            InstallCheck.blockedCalloutBody(pendingBlock, pendingCompat));
+        LinearLayout pr = Views.actions(card);
+        Button blockedBtn = Views.primaryButton(pr, InstallCheck.blockedCta(), () -> {});
+        blockedBtn.setEnabled(false);
+        blockedBtn.setAlpha(0.45f);
+        Button blockedDel = Views.button(pr, "파일 지우기", this::deletePendingApkFromCard);
+        blockedDel.setContentDescription("받아 둔 업데이트 파일 지우기");
+        boolean blockedDelEnabled = !updateBusy && !updateChecking && !UpdateCenter.isDownloadInFlight();
+        blockedDel.setEnabled(blockedDelEnabled);
+        blockedDel.setAlpha(blockedDelEnabled ? 1f : 0.45f);
+        if (InstallCheck.SIGNER_MISMATCH.equals(pendingBlock)) {
+          // 서명 키가 다르면 앱 정보에서 제거한 뒤 새로 설치하는 길을 함께 안내한다.
+          LinearLayout sr = Views.actions(card);
+          Views.primaryButton(sr, "앱 정보 열기", this::openAppDetails);
+          Views.button(sr, "그래도 설치 시도", () -> launchPendingInstallForce());
+        }
       } else if (!UpdateCenter.canInstall(this)) {
         Views.callout(card, Views.Tone.WARNING, "설치 권한이 필요합니다", "'알 수 없는 앱 설치'에서 NextStop을 허용하면 업데이트 설치 화면이 열립니다.");
         LinearLayout pr = Views.actions(card);
@@ -6125,7 +6236,11 @@ public final class MainActivity extends Activity {
     final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
     List<String> extraLabels = new ArrayList<>();
     List<Runnable> extraActions = new ArrayList<>();
+    // v0.1.43(SmoothOS v0.6.4 파리티): 버튼별 TalkBack 문구 — 실패 분류 바로가기는 "필터 적용: <이름>"으로
+    // 무엇을 하는 버튼인지 읽어 준다(나머지 버튼은 null이라 기본 글자 그대로).
+    List<String> extraDescs = new ArrayList<>();
     extraLabels.add("복사");
+    extraDescs.add(null);
     extraActions.add(() -> {
       if (copyToClipboard(body)) toast("기록 요약을 복사했습니다");
       else toast("기록 요약을 복사하지 못했습니다");
@@ -6133,10 +6248,12 @@ public final class MainActivity extends Activity {
     if (!checks.isEmpty()) {
       extraLabels.add("확인 기록 지우기");
       extraActions.add(this::confirmClearCheckHistory);
+      extraDescs.add(null);
     }
     if (!downloads.isEmpty()) {
       extraLabels.add("다운로드 기록 지우기");
       extraActions.add(this::confirmClearDownloadHistory);
+      extraDescs.add(null);
     }
     // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 1건 이상 있는 실패 분류는 [확인 · HTTP 5xx 1] ·
     // [다운로드 · HTTP 5xx 1] 바로가기 버튼으로 카드 필터를 켜고 기록 영역을 펼친다. 바로가기는 최대 2개,
@@ -6151,7 +6268,9 @@ public final class MainActivity extends Activity {
       if (sc == null) continue;
       if (sc.downloads) {
         final String dlKey = sc.filter;
-        extraLabels.add(DownloadHistory.filterShortcutLabel(dlKey, downloads));
+        final String dlLabel = DownloadHistory.filterShortcutLabel(dlKey, downloads);
+        extraLabels.add(dlLabel);
+        extraDescs.add(Lang.f("a11y_filter_shortcut", dlLabel));
         extraActions.add(() -> {
           downloadFilter = dlKey;
           saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, dlKey);
@@ -6164,7 +6283,9 @@ public final class MainActivity extends Activity {
         });
       } else {
         final String checkKey = sc.filter;
-        extraLabels.add(UpdateHistory.filterShortcutLabel(checkKey, checks));
+        final String checkLabel = UpdateHistory.filterShortcutLabel(checkKey, checks);
+        extraLabels.add(checkLabel);
+        extraDescs.add(Lang.f("a11y_filter_shortcut", checkLabel));
         extraActions.add(() -> {
           historyFilter = checkKey;
           saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, checkKey);
@@ -6177,9 +6298,10 @@ public final class MainActivity extends Activity {
         });
       }
     }
-    showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
+    showGlassDialogFull(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
         null, () -> shareSummaryText(subject, body), true,
-        extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));
+        extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]),
+        extraDescs.toArray(new String[0]), false);
   }
 
   /** v0.1.37: 기록 요약 공유 — 공유 창을 열지 못하면 같은 본문을 클립보드에 복사하고 토스트로 알린다. */
@@ -6712,24 +6834,47 @@ public final class MainActivity extends Activity {
     if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
     // v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 받아 둔 APK가 바로 이 릴리스이면 팝업에도
     // 대기 APK 정보(versionCode · minSdk)와 설치 전 사전 안내를 붙인다.
+    // v0.1.43(SmoothOS v0.6.4 · v0.6.5 파리티): 그 대기 파일이 설치 차단(서명 불일치·다운그레이드·패키지·
+    // minSdk 초과·같은 versionCode)이면 [업데이트] 대신 비활성 [설치할 수 없어요]와 [파일 지우기] 바로가기
+    // (카드와 같은 확인 창)를 둔다. 판정은 대기 파일 자신의 메타·설치 필드로 한다.
     final String pendingName = UpdateCenter.pendingApk(this);
+    String pendingBlock = InstallCheck.OK;
+    String pendingNotice = "";
     if (!pendingName.isEmpty()) {
       AppUpdater.PendingMeta pmeta = UpdateCenter.pendingMeta(this, pendingName);
-      if (pmeta != null
-          && !pmeta.versionName.isEmpty()
-          && AppUpdater.normalizeVersion(pmeta.versionName)
-              .equals(AppUpdater.normalizeVersion(release.version))) {
-        String metaInfo = DownloadHistory.pendingMetaInfoLine(pmeta.versionCode, pmeta.minSdk);
-        if (!metaInfo.isEmpty()) msg = msg + "\n\n" + metaInfo;
+      if (pmeta != null) {
         String notice =
             DownloadHistory.pendingCompatNotice(
                 pmeta.minSdk, pmeta.versionCode, Build.VERSION.SDK_INT,
                 UpdateCenter.installedVersionCode(this));
-        if (!notice.isEmpty()) msg = msg + "\n" + notice;
+        pendingNotice = notice;
+        if (!pmeta.versionName.isEmpty()
+            && AppUpdater.normalizeVersion(pmeta.versionName)
+                .equals(AppUpdater.normalizeVersion(release.version))) {
+          String metaInfo = DownloadHistory.pendingMetaInfoLine(pmeta.versionCode, pmeta.minSdk);
+          if (!metaInfo.isEmpty()) msg = msg + "\n\n" + metaInfo;
+          if (!notice.isEmpty()) msg = msg + "\n" + notice;
+          pendingBlock = pendingInstallBlockState(pendingName);
+          if (InstallCheck.isBlocked(pendingBlock)) {
+            String blockedBody = InstallCheck.blockedBody(pendingBlock, pendingNotice);
+            if (!notice.isEmpty() && blockedBody.equals(notice.trim())) {
+              // 사전 안내 줄이 이미 사유를 말하므로 [파일 지우기] 안내만 덧붙인다(중복 방지).
+              msg = msg + "\n" + InstallCheck.DELETE_HINT;
+            } else {
+              msg = msg + "\n\n" + InstallCheck.blockedCalloutBody(pendingBlock, pendingNotice);
+            }
+          }
+        }
       }
     }
-    showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
-        () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
+    if (InstallCheck.isBlocked(pendingBlock)) {
+      showGlassDialogFull("업데이트 " + newer, msg, InstallCheck.blockedCta(), "나중에", null,
+          () -> UpdateCenter.snoozeVersion(this, release.version), true,
+          new String[] {"파일 지우기"}, new Runnable[] {this::confirmDeletePendingApk}, null, true);
+    } else {
+      showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
+          () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
+    }
   }
 
   private void handleAdoptedCheckResult(boolean ok, AppUpdater.ReleaseInfo release, boolean newer, String error) {
@@ -6874,41 +7019,73 @@ public final class MainActivity extends Activity {
     // v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 · PadGuard v0.3.13 파리티): 설치 직전 호환성 검사가
     // 카드가 이미 읽은 한 번의 아카이브 읽기(InstallArchiveCache)를 공유한다 — 패키지 불일치·
     // 다운그레이드·서명 불일치를 설치 화면 전에 설명하고 막는다.
+    // v0.1.43(SmoothOS v0.6.4 파리티): 같은 결정이 minSdk 초과·같은 versionCode 차단도 막는다.
     final String blocked = installCompatibility(pending);
     if (!InstallCheck.OK.equals(blocked)) {
-      updateNotice = InstallCheck.statusText(blocked);
+      // v0.1.43 감사: minSdk/동일 versionCode 차단은 그 파일의 사전 안내 문장으로 알린다(예전에는
+      // 카드 경고만 있고 설치 화면은 그대로 열렸다). 안내는 검사한 그 파일명으로 다시 읽는다 —
+      // 사이에 대기 기록이 지워져도 일반 제목으로 떨어지지 않는다(PadCTS v1.3.26 감사 패리티).
+      updateNotice = InstallCheck.blockedBody(blocked, pendingCompatNoticeFor(pending));
       updateNoticeError = true;
-      showInstallBlockedDialog(blocked);
+      showInstallBlockedDialog(blocked, pending);
       return;
     }
     launchPendingInstallForce();
   }
 
   /**
-   * v0.1.40(PadCTS v1.3.22 · PadFont v1.3.19 파리티): 실행 중인 앱과 대기 APK의 설치 호환성 —
-   * 패키지명 · 서명 이력 · 버전 코드. 아카이브 필드는 {@link UpdateCenter#pendingInstallArchive}
-   * (카드의 단일 아카이브 읽기와 공유하는 경로·크기·수정 시각 캐시)에서 오며, 알 수 없는 값은 막지
-   * 않고 시스템 설치기를 최종 판정으로 둔다.
+   * v0.1.40 · v0.1.43(PadCTS v1.3.22 · PadFont v1.3.19 · SmoothOS v0.6.4 파리티): 실행 중인 앱과 대기 APK의
+   * 설치 가능 여부 — 패키지명 · 서명 이력 · 버전 코드({@link InstallCheck#check})에 이어 minSdk가 기기 API보다
+   * 높거나 versionCode가 설치본과 같은지({@link InstallCheck#pendingBlock})까지 한 결정으로 판정한다. 아카이브
+   * 필드는 {@link UpdateCenter#pendingInstallArchive}의 캐시에서 오며, 모르는 값은 막지 않고 시스템 설치기를
+   * 최종 판정으로 둔다.
    */
   private String installCompatibility(String fileName) {
     AppUpdater.InstallArchive install = UpdateCenter.pendingInstallArchive(this, fileName);
     String archivePkg = install == null ? "" : install.packageName;
     String archiveSigners = install == null ? "" : install.signers;
     long archiveCode = install == null ? 0L : install.versionCode;
-    return InstallCheck.check(
+    String base = InstallCheck.check(
         getPackageName(),
         archivePkg,
         UpdateCenter.installedSignerFingerprints(this),
         archiveSigners,
         UpdateCenter.installedVersionCode(this),
         archiveCode);
+    AppUpdater.PendingMeta meta = UpdateCenter.pendingMeta(this, fileName);
+    int minSdk = meta == null ? 0 : meta.minSdk;
+    long code = archiveCode > 0L ? archiveCode : (meta == null ? 0L : meta.versionCode);
+    return InstallCheck.pendingBlock(
+        base, minSdk, code, Build.VERSION.SDK_INT, UpdateCenter.installedVersionCode(this));
   }
 
-  /** v0.1.40: 대기 APK를 이 앱 위에 설치할 수 없는 이유(다운그레이드 · 패키지 · 서명)를 설명한다. */
-  private void showInstallBlockedDialog(final String reason) {
+  /**
+   * v0.1.43: 카드·업데이트 팝업이 쓰는 대기 APK 차단 상태 — {@link #installCompatibility(String)}와 같은 한
+   * 결정(카드 렌더 앞에서 pendingSignerInfo·pendingMeta가 채운 아카이브 캐시를 그대로 쓴다).
+   */
+  private String pendingInstallBlockState(String fileName) {
+    if (fileName == null || fileName.isEmpty()) return InstallCheck.OK;
+    return installCompatibility(fileName);
+  }
+
+  /** v0.1.43: 그 파일의 설치 전 호환성 안내(사전 안내) — 메타를 모르거나 정상이면 "". */
+  private String pendingCompatNoticeFor(String fileName) {
+    AppUpdater.PendingMeta meta =
+        fileName == null || fileName.isEmpty() ? null : UpdateCenter.pendingMeta(this, fileName);
+    if (meta == null) return "";
+    return DownloadHistory.pendingCompatNotice(
+        meta.minSdk, meta.versionCode, Build.VERSION.SDK_INT, UpdateCenter.installedVersionCode(this));
+  }
+
+  /**
+   * v0.1.40: 대기 APK를 이 앱 위에 설치할 수 없는 이유(다운그레이드 · 패키지 · 서명 · minSdk · 같은
+   * versionCode)를 설명한다 — v0.1.43: 사유 본문 뒤에 [파일 지우기] 안내를 덧붙이고, 사전 안내는 검사한
+   * {@code fileName}의 메타로 만든다(대기 기록이 그사이 지워져도 일반 제목으로 떨어지지 않는다).
+   */
+  private void showInstallBlockedDialog(final String reason, final String fileName) {
     if (!alive()) return;
-    showGlassDialog(InstallCheck.titleText(), InstallCheck.messageText(reason), "확인", null,
-        null, null, false);
+    final String body = InstallCheck.blockedCalloutBody(reason, pendingCompatNoticeFor(fileName));
+    showGlassDialog(InstallCheck.titleText(), body, "확인", null, null, null, false);
   }
 
   private void launchPendingInstallForce() {
@@ -7093,6 +7270,20 @@ public final class MainActivity extends Activity {
   private void showGlassDialogExtras(String title, String message, String positiveLabel, String negativeLabel,
       final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
       final String[] extraLabels, final Runnable[] extraActions) {
+    showGlassDialogFull(title, message, positiveLabel, negativeLabel, onPositive, onNegative, alwaysColumn,
+        extraLabels, extraActions, null, false);
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.4 · SmoothOS v0.6.5 파리티): 공용 다이얼로그의 전체 옵션 — 추가로
+   * {@code extraDescs[i]}가 있으면 그 중립 버튼의 TalkBack contentDescription으로 쓰고(없으면 기본 글자),
+   * {@code primaryDisabled}가 참이면 주요 버튼을 비활성("설치할 수 없어요" 흐림 0.45)으로 그린다.
+   * 9인자 {@link #showGlassDialogExtras}는 이 메서드에 (null, false)로 위임한다.
+   */
+  private void showGlassDialogFull(String title, String message, String positiveLabel, String negativeLabel,
+      final Runnable onPositive, final Runnable onNegative, final boolean alwaysColumn,
+      final String[] extraLabels, final Runnable[] extraActions, final String[] extraDescs,
+      final boolean primaryDisabled) {
     if (!alive()) return;
     resetDialogPaletteHooks();
     final Dialog dialog = new Dialog(this);
@@ -7133,11 +7324,16 @@ public final class MainActivity extends Activity {
         if (label == null) continue;
         final Runnable action =
             extraActions != null && i < extraActions.length ? extraActions[i] : null;
-        dialogButton(row, label, () -> {
+        Button eb = dialogButton(row, label, () -> {
           dialog.dismiss();
           if (!alive()) return;
           if (action != null) action.run();
         });
+        // v0.1.43: 버튼별 TalkBack 문구 — [기록 요약] 바로가기의 "필터 적용: …" 같은 설명.
+        if (extraDescs != null && i < extraDescs.length
+            && extraDescs[i] != null && !extraDescs[i].isEmpty()) {
+          eb.setContentDescription(extraDescs[i]);
+        }
       }
     }
     if (twoButtons) {
@@ -7148,11 +7344,20 @@ public final class MainActivity extends Activity {
         if (alive()) render();
       });
     }
-    dialogPrimaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {
-      dialog.dismiss();
-      if (!alive()) return;
-      if (onPositive != null) onPositive.run();
-    });
+    if (primaryDisabled) {
+      // v0.1.43(SmoothOS v0.6.4 파리티): 차단된 대기 APK의 업데이트 팝업 — 주요 버튼을 비활성
+      // "설치할 수 없어요"로 바꿔 설치·내려받기로 이어지지 않게 한다(클릭 경로 없음).
+      Button pb = dialogPrimaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {});
+      pb.setEnabled(false);
+      pb.setAlpha(0.45f);
+    } else {
+      Button primary = dialogPrimaryButton(row, positiveLabel == null ? "확인" : positiveLabel, () -> {});
+      primary.setOnClickListener(v -> {
+        dialog.dismiss();
+        if (!alive()) return;
+        if (onPositive != null) onPositive.run();
+      });
+    }
 
     dialog.setContentView(box);
     applyDialogWindow(dialog.getWindow());

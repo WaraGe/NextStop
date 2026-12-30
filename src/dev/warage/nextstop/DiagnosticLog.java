@@ -71,6 +71,22 @@ public final class DiagnosticLog {
      * 빈 값이면 보고서에 넣지 않는다.
      */
     public String downloadCounts = "";
+    /**
+     * v0.1.43(v0.1.42 후보 3 — 진단 보고서 대기 APK 줄): 대기 APK 정보 한 줄
+     * ({@link DownloadHistory#pendingMetaInfoLine} — {@code 대기 APK 정보 · versionCode 52 · minSdk 28}).
+     * 빈 값이면 보고서에 넣지 않는다.
+     */
+    public String pendingApkInfo = "";
+    /**
+     * v0.1.43: 대기 APK 설치 전 호환성 안내 한 줄({@link DownloadHistory#pendingCompatNotice} — minSdk가
+     * 기기보다 높거나 versionCode가 설치본과 같을 때). 빈 값이면 보고서에 넣지 않는다.
+     */
+    public String pendingCompat = "";
+    /**
+     * v0.1.43: 저장 공간 정리 한 줄({@link UpdateStorage#spaceLine} — 받아 둔 업데이트 파일 · 오래된
+     * .idsig/.part 잔존 건수·십진 크기). 빈 값이면 보고서에 넣지 않는다.
+     */
+    public String updateStorage = "";
   }
 
   public static String build(Report r) {
@@ -107,6 +123,17 @@ public final class DiagnosticLog {
         .append(" · ").append(DockMotion.speedLabel(x.dockSpeed)).append("×\n");
     if (x.updateState != null && !x.updateState.trim().isEmpty()) {
       sb.append("update: ").append(text(x.updateState)).append('\n');
+    }
+    // v0.1.43(v0.1.42 후보 3): 대기 APK 정보·설치 전 안내·저장 공간 정리 한 줄 — 값은 text()로 한 줄 접기·
+    // 민감 정보 가림·80자 상한을 거친다. 비어 있으면 줄 자체를 넣지 않는다.
+    if (x.pendingApkInfo != null && !x.pendingApkInfo.trim().isEmpty()) {
+      sb.append("pending apk: ").append(text(x.pendingApkInfo)).append('\n');
+    }
+    if (x.pendingCompat != null && !x.pendingCompat.trim().isEmpty()) {
+      sb.append("pending notice: ").append(text(x.pendingCompat)).append('\n');
+    }
+    if (x.updateStorage != null && !x.updateStorage.trim().isEmpty()) {
+      sb.append("update storage: ").append(text(x.updateStorage)).append('\n');
     }
     // v0.1.27: 최근 확인 기록 3건 — 각 줄은 한 줄로 접고 민감 정보를 가린 뒤(MAX_FIELD_CHARS)
     // 최대 UpdateHistory.MAX_RECORDS줄까지만 적는다.

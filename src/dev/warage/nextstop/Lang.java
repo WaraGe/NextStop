@@ -20,6 +20,8 @@ final class Lang {
         return "%s";
       case "a11y_chip_selected":
         return "%s (선택됨)";
+      case "a11y_filter_shortcut":
+        return "필터 적용: %s";
       case "a11y_expanded":
         return "%s 펼쳐짐";
       case "a11y_collapsed":

@@ -26,6 +26,19 @@ public final class InstallCheck {
   public static final String PACKAGE_MISMATCH = "package_mismatch";
   /** v0.1.40: conflicted-install dialog title — {@code 업데이트를 설치할 수 없어요}. */
   public static final String BLOCKED_TITLE = "업데이트를 설치할 수 없어요";
+  /**
+   * v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 · PadFont v1.3.23 패리티): downloaded APK requires an Android
+   * API newer than this device's SDK.
+   */
+  public static final String MIN_SDK = "minsdk";
+  /**
+   * v0.1.43: downloaded APK's versionCode equals the installed app's — installing changes nothing.
+   */
+  public static final String SAME_VERSION = "same";
+  /** v0.1.43: label of the disabled primary button on a blocked waiting APK — {@code 설치할 수 없어요}. */
+  public static final String BLOCKED_CTA = "설치할 수 없어요";
+  /** v0.1.43: hint under a blocked callout pointing at the [파일 지우기] shortcut. */
+  public static final String DELETE_HINT = "[파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.";
 
   private InstallCheck() {}
 
@@ -157,5 +170,86 @@ public final class InstallCheck {
       return "패키지 이름이 달라 이 앱 위에 설치할 수 없어요.";
     }
     return "";
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.4 · PadCTS v1.3.25 · PadFont v1.3.23 패리티): one decision for whether the waiting
+   * APK can be installed at all. An install-check block ({@link #SIGNER_MISMATCH} · {@link #DOWNGRADE} ·
+   * {@link #PACKAGE_MISMATCH}) comes first, then a minSdk newer than the device SDK ({@link #MIN_SDK}) and
+   * finally a versionCode equal to the installed app's ({@link #SAME_VERSION}). Unknown values (0) never raise
+   * a false block and minSdk is checked before the same versionCode. Returns {@link #OK} when it may proceed.
+   */
+  public static String pendingBlock(
+      String blockReason,
+      int minSdk,
+      long archiveVersionCode,
+      int deviceSdk,
+      long installedVersionCode) {
+    if (blockReason != null && !blockReason.trim().isEmpty() && !OK.equals(blockReason.trim())) {
+      return blockReason.trim();
+    }
+    if (minSdk > 0 && deviceSdk > 0 && minSdk > deviceSdk) return MIN_SDK;
+    if (archiveVersionCode > 0L
+        && installedVersionCode > 0L
+        && archiveVersionCode == installedVersionCode) {
+      return SAME_VERSION;
+    }
+    return OK;
+  }
+
+  /** v0.1.43: true when {@code block} is any blocking reason (not null, not blank, not OK). */
+  public static boolean isBlocked(String block) {
+    return block != null && !block.trim().isEmpty() && !OK.equals(block.trim());
+  }
+
+  /** v0.1.43: label of the disabled primary button for a blocked waiting APK ({@code 설치할 수 없어요}). */
+  public static String blockedCta() {
+    return BLOCKED_CTA;
+  }
+
+  /**
+   * v0.1.43: one-paragraph reason a blocked waiting APK cannot be installed. A minSdk / same-versionCode block
+   * uses the waiting APK's own compat notice ({@code compatNotice}); a signer · downgrade · package block uses
+   * {@link #messageText(String)}. Non-blocking values and unknown reasons fall back to the generic title.
+   */
+  public static String blockedBody(String block, String compatNotice) {
+    if (!isBlocked(block)) return "";
+    if (MIN_SDK.equals(block) || SAME_VERSION.equals(block)) {
+      String notice = compatNotice == null ? "" : compatNotice.trim();
+      if (!notice.isEmpty()) return notice;
+    } else {
+      String msg = messageText(block);
+      if (!msg.isEmpty()) return msg;
+    }
+    return BLOCKED_TITLE;
+  }
+
+  /**
+   * v0.1.43: blocked callout body — the reason followed by {@link #DELETE_HINT} so the card and popup point at
+   * the [파일 지우기] shortcut. Empty for a non-blocking value.
+   */
+  public static String blockedCalloutBody(String block, String compatNotice) {
+    if (!isBlocked(block)) return "";
+    return blockedBody(block, compatNotice) + "\n" + DELETE_HINT;
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.5 패리티): 설치 상태 캐시 스탬프 — {@code versionCode|lastUpdateTime}. 둘 다 0 이하이면
+   * 빈 문자열(모름)이고, 음수는 0으로 다듬는다.
+   */
+  public static String installedStamp(long versionCode, long lastUpdateTime) {
+    if (versionCode <= 0L && lastUpdateTime <= 0L) return "";
+    return Math.max(0L, versionCode) + "|" + Math.max(0L, lastUpdateTime);
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.5 패리티): 설치 상태 캐시가 옛 패키지 기준인지 — 캐시 스탬프와 현재 스탬프가 둘 다
+   * 알려져 있고 서로 다를 때만 참. 첫 읽기(빈 스탬프)나 읽기 실패(빈 스탬프)는 아무것도 버리지 않는다.
+   */
+  public static boolean installedStateStale(String cachedStamp, String currentStamp) {
+    final String cached = cachedStamp == null ? "" : cachedStamp;
+    final String current = currentStamp == null ? "" : currentStamp;
+    if (cached.isEmpty() || current.isEmpty()) return false;
+    return !cached.equals(current);
   }
 }

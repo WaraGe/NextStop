@@ -221,14 +221,17 @@ final class UpdateCenter {
    */
   private static final Object CHECK_HISTORY_LOCK = new Object();
   /**
-   * v0.1.40: 바로 지운 확인 기록의 1회용 메모리 보관(저장 원문 + 건수)— [되돌리기]가 한 번만
-   * 되돌려 줄 수 있게 한다. 액터버티 필드가 아니라 정적 보관이라 회전·재생성 뒤에도 남는다.
+   * v0.1.40 → v0.1.43(SmoothOS v0.6.5 · PadCTS v1.3.26 패리티): 바로 지운 확인·다운로드 기록의 1회용
+   * 보관(원문 JSON + 건수)을 {@link UndoStash} 홀더로 옮겼다. 정적 홀더라 회전·재생성 뒤에도 남고,
+   * 모든 접근은 기록 잠금({@code CHECK_HISTORY_LOCK} · {@code DOWNLOAD_HISTORY_LOCK}) 안에서 한다.
    */
-  private static volatile String clearedCheckSnapshot = "";
-  private static volatile int clearedCheckCount = 0;
-  /** v0.1.40: 지운 다운로드 기록의 1회용 메모리 보관(원문 + 건수). */
-  private static volatile String clearedDownloadSnapshot = "";
-  private static volatile int clearedDownloadCount = 0;
+  private static final UndoStash undoStash = new UndoStash();
+  /**
+   * v0.1.43(SmoothOS v0.6.5 파리티): 설치 상태 캐시(설치 서명 지문 · versionCode · 대기 APK 캐시)가
+   * 어느 설치 패키지 기준으로 채워졌는지 나타내는 스탬프({@code versionCode|lastUpdateTime},
+   * {@link InstallCheck#installedStamp}) — 첫 onResume 읽기 전에는 빈 문자열이다.
+   */
+  private static volatile String installedStateStamp = "";
   /**
    * v0.1.38 (PadGuard v0.3.11 패리티): 최근 4초 구간(ETA_WINDOW_MS) 속도로 남은 시간을 계산하는 표본
    * 창 — DL_LOCK 안에서 워커가 표본을 더하고 화면이 스냅샷을 읽는다.
@@ -918,11 +921,13 @@ final class UpdateCenter {
    * 직전 원문과 건수를 1회용으로 보관해 [되돌리기]가 원문 그대로 돌려줄 수 있게 한다. */
   static void clearCheckHistory(Context c) {
     synchronized (CHECK_HISTORY_LOCK) {
+      // v0.1.43 감사(UndoStash): 읽기·파싱이 실패해도 이전 비우기의 보관분이 남아 되살아나지 않도록
+      // 먼저 비운 뒤, 이번 비우기가 지운 기록만 보관한다.
+      undoStash.stashCheck("", 0);
       try {
         String raw = safe(c).getString(KEY_CHECK_HISTORY, "");
         List<UpdateHistory.Record> list = UpdateHistory.parse(raw);
-        clearedCheckSnapshot = list.isEmpty() ? "" : raw;
-        clearedCheckCount = list.size();
+        undoStash.stashCheck(list.isEmpty() ? "" : raw, list.size());
       } catch (RuntimeException ignored) {
       }
       try {
@@ -939,16 +944,14 @@ final class UpdateCenter {
    */
   static int undoClearCheckHistory(Context c) {
     synchronized (CHECK_HISTORY_LOCK) {
-      String snapshot = clearedCheckSnapshot;
-      int count = clearedCheckCount;
-      clearedCheckSnapshot = "";
-      clearedCheckCount = 0;
-      if (snapshot.isEmpty() || count <= 0) return 0;
+      // v0.1.43(UndoStash 홀더): 1회용 소비 — 성공·실패와 무관하게 보관분이 비워진다.
+      UndoStash.Check stash = undoStash.takeCheck();
+      if (stash == null || stash.raw.isEmpty() || stash.count <= 0) return 0;
       try {
         SharedPreferences sp = prefs(c);
         if (!UpdateHistory.parse(safe(c).getString(KEY_CHECK_HISTORY, "")).isEmpty()) return 0;
-        sp.edit().putString(KEY_CHECK_HISTORY, snapshot).apply();
-        return UpdateHistory.parse(snapshot).size();
+        sp.edit().putString(KEY_CHECK_HISTORY, stash.raw).apply();
+        return UpdateHistory.parse(stash.raw).size();
       } catch (RuntimeException ignored) {
         return 0;
       }
@@ -962,9 +965,7 @@ final class UpdateCenter {
    */
   static int undoableCheckCount(Context c) {
     synchronized (CHECK_HISTORY_LOCK) {
-      return UpdateHistory.canUndo(
-          clearedCheckSnapshot, clearedCheckCount, safe(c).getString(KEY_CHECK_HISTORY, ""))
-          ? clearedCheckCount : 0;
+      return undoStash.undoableCheckCount(safe(c).getString(KEY_CHECK_HISTORY, ""));
     }
   }
 
@@ -981,11 +982,12 @@ final class UpdateCenter {
    */
   static void clearDownloadHistory(Context c) {
     synchronized (DOWNLOAD_HISTORY_LOCK) {
+      // v0.1.43 감사(UndoStash): 읽기·파싱 실패 때도 이전 보관분이 남지 않게 먼저 비우고 이번 것만 보관.
+      undoStash.stashDownload("", 0);
       try {
         String raw = safe(c).getString(KEY_DOWNLOAD_HISTORY, "");
         List<DownloadHistory.Record> list = DownloadHistory.parse(raw);
-        clearedDownloadSnapshot = list.isEmpty() ? "" : raw;
-        clearedDownloadCount = list.size();
+        undoStash.stashDownload(list.isEmpty() ? "" : raw, list.size());
       } catch (RuntimeException ignored) {
       }
       try {
@@ -1001,15 +1003,13 @@ final class UpdateCenter {
    */
   static int undoClearDownloadHistory(Context c) {
     synchronized (DOWNLOAD_HISTORY_LOCK) {
-      String snapshot = clearedDownloadSnapshot;
-      int count = clearedDownloadCount;
-      clearedDownloadSnapshot = "";
-      clearedDownloadCount = 0;
-      if (snapshot.isEmpty() || count <= 0) return 0;
+      // v0.1.43(UndoStash 홀더): 1회용 소비 — 성공·실패와 무관하게 보관분이 비워진다.
+      UndoStash.Download stash = undoStash.takeDownload();
+      if (stash == null || stash.raw.isEmpty() || stash.count <= 0) return 0;
       try {
         if (!downloadHistory(c).isEmpty()) return 0;
-        prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, snapshot).apply();
-        return DownloadHistory.parse(snapshot).size();
+        prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, stash.raw).apply();
+        return DownloadHistory.parse(stash.raw).size();
       } catch (RuntimeException ignored) {
         return 0;
       }
@@ -1023,9 +1023,7 @@ final class UpdateCenter {
    */
   static int undoableDownloadCount(Context c) {
     synchronized (DOWNLOAD_HISTORY_LOCK) {
-      return DownloadHistory.canUndo(
-          clearedDownloadSnapshot, clearedDownloadCount, safe(c).getString(KEY_DOWNLOAD_HISTORY, ""))
-          ? clearedDownloadCount : 0;
+      return undoStash.undoableDownloadCount(safe(c).getString(KEY_DOWNLOAD_HISTORY, ""));
     }
   }
 
@@ -1768,6 +1766,51 @@ final class UpdateCenter {
       return code;
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       return 0L;
+    }
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.5 패리티): 설치 상태 캐시 수명주기 — 설치된 패키지의 versionCode·lastUpdateTime
+   * 스탬프({@link InstallCheck#installedStamp})가 바뀌면 설치 앱 서명 지문 · versionCode · 대기 APK
+   * 서명/메타/설치 필드/SHA 캐시를 모두 비운다. 첫 읽기(스탬프 없음)는 스탬프만 기억하고, 스탬프가 알려진
+   * 서로 다른 값일 때만({@link InstallCheck#installedStateStale}) 비운다. 동기화로 노트·읽기가 엇갈리지 않는다.
+   */
+  static synchronized void noteInstalledState(long versionCode, long lastUpdateTime) {
+    final String stamp = InstallCheck.installedStamp(versionCode, lastUpdateTime);
+    if (stamp.isEmpty()) return;
+    final String previous = installedStateStamp;
+    if (previous.isEmpty()) {
+      installedStateStamp = stamp;
+      return;
+    }
+    if (!InstallCheck.installedStateStale(previous, stamp)) return;
+    installedSignerFingerprintsCache = "";
+    installedVersionCodeCache = 0L;
+    installedFingerprintCache = "";
+    pendingShaCache.clear();
+    pendingSignerCache.clear();
+    pendingMetaCache.clear();
+    pendingInstallCache.clear();
+    installedStateStamp = stamp;
+  }
+
+  /**
+   * v0.1.43(SmoothOS v0.6.5 패리티): 설치된 패키지의 versionCode · lastUpdateTime을 한 번 읽어
+   * {@link #noteInstalledState(long, long)}에 넘긴다 — MainActivity.onResume에서 불러 설치 화면에서 돌아온
+   * 뒤(패키지가 바뀐 뒤) 설치 상태 캐시가 옛 값을 붙잡지 않게 한다. 읽지 못하면 캐시와 스탬프를 그대로 둔다.
+   */
+  static void refreshInstalledState(Context c) {
+    if (c == null) return;
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageInfo(c.getPackageName(), PackageManager.PackageInfoFlags.of(0))
+              : pm.getPackageInfo(c.getPackageName(), 0);
+      long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+      noteInstalledState(code, info.lastUpdateTime);
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      // 읽지 못하면 캐시와 스탬프를 그대로 둔다
     }
   }
 

@@ -1,5 +1,67 @@
 # NextStop — Changelog
 
+## v0.1.43 — 2026-12-30
+
+`versionCode 53` · `versionName 0.1.43` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (53번째 릴리스: **차단된 대기 APK 카드·업데이트 팝업 `[설치할 수 없어요]` 비활성 + `[파일 지우기]` 바로가기**(`InstallCheck.pendingBlock` · `MIN_SDK` · `SAME_VERSION` · `BLOCKED_CTA` · `DELETE_HINT`) + **설치 상태 캐시 수명주기**(`InstallCheck.installedStamp` · `installedStateStale` · `UpdateCenter.noteInstalledState`/`refreshInstalledState` · `onResume`) + **[되돌리기] 스태시 홀더 `UndoStash`**(1회 소비 · 새 기록 차단 단위 테스트) + **분류 칩·바로가기 포커스 복귀·TalkBack 보강**(`focusChipView` · `pendingChipFocusTag` · `a11y_filter_shortcut` · `extraDescs`) + **진단 보고서 대기 APK·설치 전 안내·저장 공간 정리 한 줄**(`DiagnosticLog.pendingApkInfo`/`pendingCompat`/`updateStorage` · `pendingMetaInfoLine`) + 교차 패치(SmoothOS v0.6.5 · PadCTS v1.3.26 · PadFont v1.3.23 · PadGuard v0.3.15 · PadRemote v0.1.41) + 심층 감사(빈 액션 행 · 검사한 파일 기준 안내 · 중복 콜아웃 · 옛 스태시 · 서명 안내 버튼) · 회귀 테스트 5894 체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 차단된 대기 APK 카드·업데이트 팝업 `[설치할 수 없어요]` 비활성 + `[파일 지우기]` 바로가기 (`InstallCheck` · `MainActivity` · `DownloadHistory`) — SmoothOS v0.6.5 패리티
+
+1. **`InstallCheck.pendingBlock(blockReason, minSdk, archiveVersionCode, deviceSdk, installedVersionCode)` · `isBlocked`** — 대기 APK를 설치할 수 없는 이유를 하나로 판정합니다. 설치 호환성 차단(`SIGNER_MISMATCH` · `DOWNGRADE` · `PACKAGE_MISMATCH`)이 먼저, 그다음 `minSdk`가 이 기기 API보다 높으면 `MIN_SDK`, 마지막으로 `versionCode`가 설치된 앱과 같으면 `SAME_VERSION`. 모르는 값(0)은 막지 않고 minSdk를 같은 versionCode보다 먼저 봅니다.
+2. **`InstallCheck.blockedCta()` · `BLOCKED_CTA` = `설치할 수 없어요` · `DELETE_HINT`** — 차단된 대기 APK의 기본 버튼 라벨과 `[파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.` 안내 줄.
+3. **`blockedBody(block, compatNotice)` · `blockedCalloutBody`** — `MIN_SDK`/`SAME_VERSION`은 그 파일의 사전 안내(`pendingCompatNotice`) 문장을, 서명·다운그레이드·패키지 차단은 `messageText`를 쓰고, 콜아웃 본문에는 `[파일 지우기]` 안내를 덧붙입니다(차단이 아니면 빈 문자열).
+4. **업데이트 카드** — 차단이면 사유와 `[파일 지우기]` 안내 콜아웃(`업데이트를 설치할 수 없어요`), 비활성 `[설치할 수 없어요]`(흐림 0.45)와 확인 창으로 이어지는 `[파일 지우기]` 바로가기를 그리고, 위쪽 대기 파일 지우기 행은 통째로 숨깁니다. 서명 키가 다를 때만 `[앱 정보 열기]`/`[그래도 설치 시도]`를 덧붙입니다.
+5. **업데이트 팝업** — 대기 APK가 그 릴리스와 같은 버전이고 차단이면 본문에 사유·삭제 안내를 넣고, 주요 버튼을 비활성 `[설치할 수 없어요]`, 중립 `[파일 지우기]`(카드와 같은 확인 창)를 둡니다.
+6. **`showGlassDialogFull`** — 공용 다이얼로그에 `extraDescs`(버튼별 TalkBack 문구)와 `primaryDisabled`(주요 버튼 비활성)를 더하고 9인자 `showGlassDialogExtras`는 여기에 위임합니다.
+
+### 필수 구현 2 — 설치 상태 캐시 수명주기 (`lastUpdateTime` 기반 무효화) + `[되돌리기]` 스태시 홀더 단위 테스트 (`InstallCheck` · `UpdateCenter` · `UndoStash` · `MainActivity`) — SmoothOS v0.6.5 패리티
+
+1. **`InstallCheck.installedStamp(versionCode, lastUpdateTime)` · `installedStateStale(cached, current)`** — 설치 패키지 스탬프 `versionCode|lastUpdateTime`을 만들고, 두 스탬프가 모두 알려져 있고 다를 때만 참을 돌려줍니다(첫 읽기·읽기 실패는 아무것도 버리지 않음).
+2. **`UpdateCenter.noteInstalledState` · `refreshInstalledState` · `installedStateStamp`** — 스탬프가 바뀌면 설치 서명 지문·versionCode·설치 지문 캐시와 대기 APK SHA·서명·메타·설치 필드 캐시를 한 번에 비웁니다. `MainActivity.onResume`이 한 번 읽어 설치 화면에서 돌아온 뒤에도 옛 값을 붙잡지 않고, 초당 카드 갱신은 여전히 PackageManager를 부르지 않습니다.
+3. **`UndoStash`**(순수 Java) — v0.1.40~v0.1.42의 정적 volatile 넷과 그 분기를 `stashCheck`/`stashDownload` · `undoableCheckCount`/`undoableDownloadCount` · `takeCheck`/`takeDownload` · `clearedCheckCount`/`clearedDownloadCount` 홀더로 옮겼습니다. 빈 원문·0건·손상 값은 보관하지 않고, 1회 소비는 성공·실패와 무관하게 비웁니다.
+4. **`UpdateCenter` 정적 `undoStash`** — 기록 잠금(`CHECK_HISTORY_LOCK` · `DOWNLOAD_HISTORY_LOCK`) 안에서 스태시를 채우고 소비하며, `undoableCheckCount`/`undoableDownloadCount`가 홀더에 그대로 위임합니다.
+5. **단위 테스트** — 차가운 스태시 · 1회 소비 · 새 기록 차단 · 손상 값 · 빈 재비우기 · 다운로드 스태시 · 무작위 5,000 시퀀스 불변식.
+
+### 필수 구현 3 — 분류 칩·바로가기 포커스 복귀 및 TalkBack `contentDescription` 보강 (`MainActivity` · `Lang`) — SmoothOS · PadCTS · PadRemote 패리티
+
+1. **필터 칩 태그** — 다시 그린 카드에서도 칩을 찾을 수 있게 확인 칩은 `check:<필터>`, 받기 칩은 `dl:<필터>` 태그를 답니다.
+2. **`render()` 포커스 복귀** — 직전 렌더와 적용 필터가 달라졌으면(칩 탭·`[기록 요약]` 바로가기·비우기) `pendingChipFocusTag`를 세우고, 페이지 조립 뒤 `findViewWithTag`로 찾은 칩에 `focusChipView`(포커스 + `requestRectangleOnScreen`)를 적용합니다.
+3. **[기록 요약] 바로가기 TalkBack** — `a11y_filter_shortcut`(`필터 적용: %s`) 문구를 버튼별 `contentDescription`으로 넘겨 무엇을 하는 버튼인지 이름과 건수 배지까지 읽어 줍니다.
+4. 기존 UI 규칙 유지: 아코디언 헤더 전체 48dp 터치(`?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 새 다이얼로그 0개(계약 4/4/4/1/4/4 유지).
+
+### 필수 구현 4 — 진단 보고서에 대기 APK 정보·호환성 안내·저장 공간 정리 한 줄 (`DiagnosticLog` · `MainActivity`)
+
+1. **`DiagnosticLog.Report.pendingApkInfo` · `pendingCompat` · `updateStorage`** — `update:` 줄 뒤에 `pending apk:`(`대기 APK 정보 · versionCode 53 · minSdk 28`), `pending notice:`(minSdk 초과·같은 versionCode 사전 안내), `update storage:`(`저장 공간 정리 · 받아 둔 업데이트 파일 … · 오래된 .idsig/.part N건 …`)를 넣습니다. 빈 값은 줄 자체를 넣지 않습니다.
+2. **`MainActivity.buildDiagnosticLog`** — 실제 대기 파일의 메타(`pendingMeta`)·크기·잔존 목록(`staleUpdateLeftovers`)에서 값을 만들어 [진단 복사]/[진단 로그 내보내기]/[진단 공유] 어디서나 같은 사실을 남깁니다.
+3. **위생** — 세 값 모두 `DiagnosticLog.text()`로 한 줄 접기·민감 정보 가림·80자 상한을 거쳐 줄 위조나 토큰 누출이 없습니다(줄바꿈으로 끼워 넣은 `token=…`은 `[redacted]`).
+
+### 교차 패치 (`SmoothOS v0.6.5` · `PadCTS v1.3.26` · `PadFont v1.3.23` · `PadGuard v0.3.15` · `PadRemote v0.1.41`)
+
+- 차단된 대기 APK 카드·업데이트 팝업 `[설치할 수 없어요]` 비활성 + `[파일 지우기]` 바로가기(`pendingBlock` · `blockedCalloutBody`), 설치 상태 캐시 수명주기(`installedStamp` · `installedStateStale` · `refreshInstalledState`), `[되돌리기]` 스태시 홀더(`UndoStash`), 분류 칩·바로가기 포커스 복귀와 TalkBack 문구(`focusChipView` · `a11y_filter_shortcut`), 진단 보고서 대기 APK·호환성·저장 공간 줄(`pendingMetaInfoLine` · `spaceLine`).
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **minSdk 초과·같은 versionCode인 대기 APK가 설치 화면을 열던 문제** (`MainActivity.launchPendingInstall` · `installCompatibility`): v0.1.42는 카드에 사전 안내만 띄우고 설치 직전 검사는 `InstallCheck.check`(서명·다운그레이드·패키지)만 봤기 때문에, 이 기기에 설치할 수 없거나 설치해도 버전이 바뀌지 않는 APK도 시스템 설치 화면이 열렸습니다 → `InstallCheck.pendingBlock` 한 결정으로 막고 같은 사유를 카드·팝업·안내 창에 씁니다. 테스트: `v0143Features` feature 1 · `v0143Audit` 1.
+2. **차단된 카드에 빈 액션 행이 남던 문제** (`MainActivity.buildUpdateCard`): 위쪽 지우기 버튼만 `GONE`으로 숨기면 그 행(위 여백 8dp)이 카드에 남아 빈 줄처럼 보였습니다 → 행 자체를 숨깁니다. 테스트: `v0143Audit` 2.
+3. **차단 안내가 검사한 파일이 아니라 그때의 대기 기록으로 만들어지던 문제** (`MainActivity.showInstallBlockedDialog`): 설치 검사와 팝업 사이에 대기 기록이 정리되면(META를 다시 읽을 수 없음) 사유가 일반 제목으로 떨어졌습니다 → 검사에 쓴 `fileName`을 넘겨 그 파일의 메타로 안내를 만듭니다(PadCTS v1.3.26 감사 패리티). 테스트: `v0143Audit` 3.
+4. **차단된 대기 APK에서 같은 사전 안내가 두 번 보이던 문제** (`MainActivity.buildUpdateCard` · `showUpdateDialog`): 차단 콜아웃이 이미 사유를 말하는데 위쪽 `설치 전 안내` 콜아웃이 같은 문장을 또 띄웠습니다 → 차단이면 위 콜아웃을 생략하고, 팝업도 사유 문장과 같으면 `[파일 지우기]` 안내만 덧붙입니다. 테스트: `v0143Audit` 4.
+5. **비우기 읽기·파싱이 실패하면 옛 스태시가 남아 새 비우기 뒤에 되살아나던 문제** (`UpdateCenter.clearCheckHistory` · `clearDownloadHistory`): 보관분을 읽기 뒤에 덮어써서, 손상 prefs에서 읽기가 던지면 이전 비우기의 보관분이 그대로 남아 다음 [되돌리기]가 옛 기록을 복원했습니다 → 스태시를 먼저 비우고 이번 비우기가 지운 기록만 보관합니다. 테스트: `v0143Audit` 5/5b.
+6. **`[앱 정보 열기]`/`[그래도 설치 시도]`가 서명 캐시만 보고 붙던 문제** (`MainActivity.buildUpdateCard`): 패키지 불일치로 차단된 경우에도 서명 상태가 불일치면 서명 안내 버튼이 함께 붙었습니다 → 차단 사유가 `SIGNER_MISMATCH`일 때만 보여 줍니다. 테스트: `v0143Audit` 6.
+7. **차단 판정의 아카이브 재읽기** (`MainActivity.buildUpdateCard`): `pendingSignerInfo`·`pendingMeta`가 채운 캐시를 그대로 쓰도록 순서를 고정해 정상 렌더에서 아카이브를 다시 읽지 않습니다. 테스트: `v0143Audit` 7.
+8. **무작위 대조** (`v0143Features` · `v0143Audit` 8): 차단 사유와 사전 안내가 어긋나지 않는지 20,000 조합, 스태시/소비/새 기록 5,000 시퀀스로 1회 소비·차단 불변식을 확인했습니다.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5894 체크** 통과 (v0.1.42 5839 + v0.1.43 55체크: `v0143Features` · `v0143Audit` · `v0143Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 53` · `versionName 0.1.43` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.43.apk` 바이트·SHA-256과 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.43.md` 검증 절에 기록.
+
+### v0.1.44 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다(키 없으면 현 시간 비례 추정 유지).
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 차단된 대기 APK 카드·팝업, 칩 포커스 복귀, 진단 보고서 새 줄, 저장 공간 정리 줄을 실기기에서 확인합니다.
+3. **업데이트 확인 기록 내보내기(.txt/JSON)**: 확인·받기 기록을 한 파일로 보관해 지원 문의에 함께 보내게 합니다(새 권한 0개 · 저장 위치는 앱 캐시/공유 시트).
+
+
 ## v0.1.42 — 2026-12-30
 
 `versionCode 52` · `versionName 0.1.42` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (52번째 릴리스: **저장 공간 정리 안내** — 받아 둔 업데이트 파일과 오래된 `.idsig`/`.part` 잔존 용량을 십진 `KB`·`MB`로 보여 주고 원탭 정리(`UpdateStorage` · NOFOLLOW·디렉터리 안전) + **TLS 전용 분류 칩·건수 분리**(`FILTER_TLS` — 확인 8키·다운로드 10키, `ACTION_TLS`) + **분류 칩 다시 탭 시 `전체` 해제**(`toggleClassFilter` · `isCategoryFilter` · `isClassFilter`) + **[기록 요약] 바로가기 최근 실패 우선·교대 배분**(`SummaryShortcut` · `summaryFilterShortcuts`) + **대기 APK `minSdk`/동일 `versionCode` 사전 안내 + 성공 상세 메타 줄**(`pendingMetaLine` · `pendingMetaInfoLine` · `pendingCompatNotice` · 9인자 `detailMessage`) + 교차 패치(PayCal v0.6.9 · SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15) + 심층 감사(400자 상세 기준 `nextAction(String)` · `categoryNextAction` 분류 필터 다음 행동 우선 · `installedVersionCodeCache` · 무작위 3,000건×2 대조) · 회귀 테스트 5839 체크 PASS · 문서 6개 언어 갱신)
