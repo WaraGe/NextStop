@@ -252,6 +252,9 @@ public final class NextStopTest {
     v0140Features();
     v0140Audit();
     v0140Release();
+    v0141Features();
+    v0141Audit();
+    v0141Release();
 
     System.out.println();
     System.out.println("NextStop tests: " + (checks - fails) + "/" + checks + " passed, " + fails + " failed");
@@ -712,7 +715,7 @@ public final class NextStopTest {
     TriggerServer.Result ping = TriggerServer.respond("GET", "/ping", "", "", token);
     eq("GET /ping 200", 200, ping.response.status);
     ok("ping body ok true", ping.response.body.contains("\"ok\":true") && ping.response.body.contains("NextStop"));
-    ok("ping body reports the current version", ping.response.body.contains("\"version\":\"0.1.40\""));
+    ok("ping body reports the current version", ping.response.body.contains("\"version\":\"0.1.41\""));
     eq("POST /ping 405", 405, TriggerServer.respond("POST", "/ping", "", "", token).response.status);
     eq("/alight without token 401", 401, TriggerServer.respond("GET", "/alight?label=x", "", "", token).response.status);
     eq("/alight wrong token 401", 401, TriggerServer.respond("GET", "/alight?token=wrong&label=x", "", "", token).response.status);
@@ -994,7 +997,7 @@ public final class NextStopTest {
         && manifest.contains("android:name=\".LauncherDark\"\n        android:targetActivity=\".MainActivity\"\n        android:enabled=\"false\""));
     ok("manifest declares specialUse foreground service", manifest.contains("foregroundServiceType=\"specialUse\"") && manifest.contains("PROPERTY_SPECIAL_USE_FGS_SUBTYPE"));
     ok("package is dev.warage.nextstop / versionName 0.1.18 / versionCode 28",
-        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.40\"") && manifest.contains("android:versionCode=\"50\""));
+        manifest.contains("package=\"dev.warage.nextstop\"") && manifest.contains("android:versionName=\"0.1.41\"") && manifest.contains("android:versionCode=\"51\""));
     ok("adaptive icon xml for each variant exists",
         new File("res/mipmap-anydpi-v26/ic_launcher_classic.xml").exists()
             && new File("res/mipmap-anydpi-v26/ic_launcher_dark.xml").exists()
@@ -1029,8 +1032,8 @@ public final class NextStopTest {
     eq("apk name", "NextStop-0.0.1.apk", AppUpdater.apkFileName("0.0.1"));
     eq("apk name v0.0.2", "NextStop-0.0.2.apk", AppUpdater.apkFileName("0.0.2"));
     eq("apk name strips v", "NextStop-0.1.0.apk", AppUpdater.apkFileName("v0.1.0"));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("AppUpdater.USER_AGENT is NextStop/0.1.25", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("AppUpdater.USER_AGENT is NextStop/0.1.25", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("apk name v0.0.3", "NextStop-0.0.3.apk", AppUpdater.apkFileName("0.0.3"));
     ok("compareVersions 0.0.1 < 0.0.2", AppUpdater.compareVersions("0.0.1", "0.0.2") < 0);
     ok("compareVersions 0.0.10 > 0.0.9", AppUpdater.compareVersions("0.0.10", "0.0.9") > 0);
@@ -3560,7 +3563,7 @@ public final class NextStopTest {
             && main707.contains("Dialog previous = activeDialog;")
             && main707.contains("previous.dismiss();"));
     ok("dismiss listener clears activeDialog",
-        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) {\n        activeDialog = null;\n        dialogPaletteHooks.clear();\n        dialogTextSizes.clear();\n      }\n    });"));
+        main707.contains("dialog.setOnDismissListener(d -> {\n      if (activeDialog == d) {\n        activeDialog = null;\n        dialogPaletteHooks.clear();\n        dialogTextSizes.clear();\n      }\n      if (onDismissed != null) onDismissed.run();\n    });"));
     ok("onDestroy dismisses the dialog and removes every pending handler callback",
         main707.contains("dismissActiveDialog();\n    main.removeCallbacksAndMessages(null);\n    super.onDestroy();"));
     ok("delayed renders use alive-guarded postRender (no raw postDelayed(this::render))",
@@ -9694,9 +9697,9 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.12 release hygiene: versionCode 22 / 0.1.12 / same 8 permissions / pure solid backgrounds");
     ok("manifest tracks the current versionCode 29 · versionName 0.1.19 (v0.1.12 moved on)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"22\""));
-    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.40", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.41", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -9968,9 +9971,9 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.13 release hygiene: versionCode 23 / 0.1.13 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.40", AppUpdater.VERSION);
+    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.41", AppUpdater.VERSION);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -10011,10 +10014,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.14 release hygiene: versionCode 24 / 0.1.14 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -10928,10 +10931,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.15 release hygiene: versionCode 25 / 0.1.15 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11290,10 +11293,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.16 release hygiene: versionCode 26 / 0.1.16 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11627,10 +11630,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.17 release hygiene: versionCode 27 / 0.1.17 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28 (User-Agent NextStop/0.1.21)", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -11967,10 +11970,10 @@ public final class NextStopTest {
 
     System.out.println("== v0.1.18 release hygiene: versionCode 28 / 0.1.18 / same 8 permissions / pure solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"27\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -12437,14 +12440,14 @@ public final class NextStopTest {
     final String apkSha = "a69617e6a32ceb74b12f82bb01673762616779766d9063f7c1ebe7ea42c65738";
     final String apkBytes = "613,531";
     final String checkCount = "4289 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.19 release hygiene: versionCode 29 / 0.1.19 / same 8 permissions / pure white-black solid backgrounds");
     ok("manifest is versionCode 29 · versionName 0.1.19 (and no stale 28)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"28\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("backgrounds stay pure solid white/black (FFFFFF / 000000) with no gradient",
         Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -12717,14 +12720,14 @@ public final class NextStopTest {
     final String apkSha = "a4ce1873f2864785857df1494951ae177f84013e857d5690a762be0a7887a837";
     final String apkBytes = "613,531";
     final String checkCount = "4340 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.20 release hygiene: versionCode 30 / 0.1.20 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 30 · versionName 0.1.20 (and no stale 29)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"29\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver/exported component was added for the notification actions; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -13109,14 +13112,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.21.md");
     final String checkCount = "4404 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.21 release hygiene: versionCode 32 / 0.1.22 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 32 · versionName 0.1.22 (and no stale 31)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"30\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -13511,14 +13514,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.22.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.22 release hygiene: versionCode 32 / 0.1.22 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 32 · versionName 0.1.22 (and no stale 31)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"31\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -13922,9 +13925,9 @@ public final class NextStopTest {
         service.contains("if (w == null || TransferLink.waitExpired(w.startedAtMs, now)) {\n      clearTransferWaitSaved(c);\n      return;\n    }")
             && service.contains("transferWait = w.segment;\n    transferWaitAt = w.startedAtMs;"));
     ok("version constants agree: manifest versionCode 34 / 0.1.24, AppUpdater 0.1.24, isNewer(0.1.23→0.1.24)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"32\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.23", "0.1.24") && !AppUpdater.isNewer("0.1.24", "0.1.24")
             && "NextStop-0.1.24.apk".equals(AppUpdater.apkFileName("0.1.24")));
     ok("360dp/big-font: the waiting hero can wrap to 2 lines and every new caption is a normal wrapping TextView",
@@ -13971,14 +13974,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.23.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.23 release hygiene: versionCode 34 / 0.1.24 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 34 · versionName 0.1.24 (and no stale 32)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"32\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -14406,9 +14409,9 @@ public final class NextStopTest {
             && main.contains("startBtn.setContentDescription(TransferLink.describe(link) + \" 첫 구간부터 이어 타기 시작\");")
             && main.contains("notesToggle.setContentDescription(expanded ? \"릴리스 노트 접기\" : \"릴리스 노트 전체 더 보기\");"));
     ok("version constants agree: manifest versionCode 34 / 0.1.24, AppUpdater 0.1.24, isNewer(0.1.23→0.1.24)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"33\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.23", "0.1.24") && !AppUpdater.isNewer("0.1.24", "0.1.24")
             && "NextStop-0.1.24.apk".equals(AppUpdater.apkFileName("0.1.24")));
   }
@@ -14419,14 +14422,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.24.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.24 release hygiene: versionCode 34 / 0.1.24 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 34 · versionName 0.1.24 (and no stale 33)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"33\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -14801,9 +14804,9 @@ public final class NextStopTest {
             && main.contains("showAliasDialog(line, ride, \"환승 연결 이름\",")
             && main.contains("rideBook().setAlias(line.id, ride.from, ride.to, clean);"));
     ok("version constants agree: manifest versionCode 35 / 0.1.25, AppUpdater 0.1.25, isNewer(0.1.24→0.1.25)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"34\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.24", "0.1.25") && !AppUpdater.isNewer("0.1.25", "0.1.25")
             && "NextStop-0.1.25.apk".equals(AppUpdater.apkFileName("0.1.25")));
   }
@@ -14814,14 +14817,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.25.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.25 release hygiene: versionCode 35 / 0.1.25 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 35 · versionName 0.1.25 (and no stale 34)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"34\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -15215,9 +15218,9 @@ public final class NextStopTest {
             && main.contains("board.setContentDescription(TransferLink.boardDescription(next, boardOrder));")
             && main.contains("elapsed.setContentDescription(\"환승 대기 경과 시간 · \" + elapsed.getText());"));
     ok("version constants agree: manifest versionCode 38 / 0.1.28, AppUpdater 0.1.28, isNewer(0.1.25→0.1.26)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"35\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.25", "0.1.26") && !AppUpdater.isNewer("0.1.26", "0.1.26")
             && "NextStop-0.1.26.apk".equals(AppUpdater.apkFileName("0.1.26")));
   }
@@ -15228,14 +15231,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.26.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.26 release hygiene: versionCode 36 / 0.1.26 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 36 · versionName 0.1.26 (and no stale 35)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"35\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -15528,9 +15531,9 @@ public final class NextStopTest {
             && UpdateHistory.nextAction(UpdateHistory.parse(UpdateHistory.append(null, false, 1798530000000L, "HTTP 403")).get(0))
                 .equals(UpdateHistory.ACTION_FORBIDDEN));
     ok("version constants agree: manifest versionCode 38 / 0.1.28, AppUpdater 0.1.28, isNewer(0.1.26→0.1.27)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"36\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.26", "0.1.27") && !AppUpdater.isNewer("0.1.27", "0.1.27")
             && "NextStop-0.1.27.apk".equals(AppUpdater.apkFileName("0.1.27")));
   }
@@ -15541,14 +15544,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.27.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.27 release hygiene: versionCode 37 / 0.1.27 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 37 · versionName 0.1.27 (and no stale 36)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"36\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -15673,7 +15676,7 @@ public final class NextStopTest {
             && main.contains("Views.caption(card, UpdateHistory.filteredTitle(currentFilter, history));")
             && main.contains("LinearLayout filterRow = chipRow();")
             && main.contains("List<String> historyFilters = UpdateHistory.visibleFilters(history, currentFilter);")
-            && main.contains("filterRow.addView(choiceChip(UpdateHistory.chipLabel(hf, history), hf.equals(currentFilter), () -> {\n            if (hf.equals(UpdateHistory.effectiveFilter(historyFilter, history))) return;\n            historyFilter = hf;\n            render();\n          }));")
+            && main.contains("filterRow.addView(choiceChip(UpdateHistory.chipLabel(hf, history), hf.equals(currentFilter), () -> {\n            if (hf.equals(UpdateHistory.effectiveFilter(historyFilter, history))) return;\n            historyFilter = hf;\n            saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, hf);\n            render();\n          }));")
             && main.contains("card.addView(scrollRow(filterRow), hflp);")
             && main.contains("List<UpdateHistory.Record> shownHistory = UpdateHistory.filter(history, currentFilter);")
             && main.contains("if (shownHistory.isEmpty()) {\n          Views.caption(card, UpdateHistory.emptyFilterText(currentFilter));\n        }")
@@ -15830,9 +15833,9 @@ public final class NextStopTest {
     ok("UpdateHistory/DiagnosticLog/AppUpdater stay pure Java with no Android imports",
         !history.contains("import android") && !diagnostic.contains("import android") && !updater.contains("import android"));
     ok("version constants agree: manifest versionCode 38 / 0.1.28, AppUpdater 0.1.28, isNewer(0.1.27→0.1.28)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"37\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.27", "0.1.28") && !AppUpdater.isNewer("0.1.28", "0.1.28")
             && "NextStop-0.1.28.apk".equals(AppUpdater.apkFileName("0.1.28")));
   }
@@ -15843,14 +15846,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.28.md");
     final String checkCount = "4797 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.28 release hygiene: versionCode 38 / 0.1.28 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 38 · versionName 0.1.28 (and no stale 37)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"37\""));
-    eq("AppUpdater.VERSION is 0.1.28", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.28", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.28", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -16194,9 +16197,9 @@ public final class NextStopTest {
             && main.contains("t.setContentDescription(selected ? Lang.f(\"a11y_chip_selected\", label) : label);")
             && main.contains("if (!historySummary.isEmpty()) Views.caption(card, historySummary);"));
     ok("version constants agree: manifest versionCode 39 / 0.1.29, AppUpdater 0.1.29, isNewer(0.1.28→0.1.29)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"38\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.28", "0.1.29") && !AppUpdater.isNewer("0.1.29", "0.1.29")
             && "NextStop-0.1.29.apk".equals(AppUpdater.apkFileName("0.1.29")));
   }
@@ -16207,14 +16210,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.29.md");
     final String checkCount = "4855 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.29 release hygiene: versionCode 39 / 0.1.29 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 39 · versionName 0.1.29 (and no stale 38)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"38\""));
-    eq("AppUpdater.VERSION is 0.1.29", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.29", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.29", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.29", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -16718,9 +16721,9 @@ public final class NextStopTest {
             && "실패 · 12-29 17:40 · 2,500 ms — HTTP 403 (한도 초과·접근 거부)".equals(
                 UpdateHistory.line(new UpdateHistory.Record(false, 1798530000000L, "HTTP 403", 2500L), "12-29 17:40")));
     ok("version constants agree: manifest versionCode 40 / 0.1.30, AppUpdater 0.1.30, isNewer(0.1.29→0.1.30)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"39\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.29", "0.1.30") && !AppUpdater.isNewer("0.1.30", "0.1.30")
             && "NextStop-0.1.30.apk".equals(AppUpdater.apkFileName("0.1.30")));
   }
@@ -16731,14 +16734,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.30.md");
     final String checkCount = "4911 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.30 release hygiene: versionCode 40 / 0.1.30 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 40 · versionName 0.1.30 (and no stale 39)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"39\""));
-    eq("AppUpdater.VERSION is 0.1.30", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.30", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.30", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.30", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -17327,9 +17330,9 @@ public final class NextStopTest {
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
             && !main.contains("LinearGradient") && !main.contains("RadialGradient") && !main.contains("RenderEffect"));
     ok("version constants agree: manifest versionCode 42 / 0.1.32, AppUpdater 0.1.32, isNewer(0.1.31→0.1.32)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"40\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.31", "0.1.32") && !AppUpdater.isNewer("0.1.32", "0.1.32")
             && "NextStop-0.1.32.apk".equals(AppUpdater.apkFileName("0.1.32")));
   }
@@ -17340,14 +17343,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.31.md");
     final String checkCount = "4962 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.31 release hygiene: versionCode 41 / 0.1.31 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 41 · versionName 0.1.31 (and no stale 40)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"40\""));
-    eq("AppUpdater.VERSION is 0.1.31", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.31", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.31", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.31", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -17469,16 +17472,24 @@ public final class NextStopTest {
       mixedRaw = UpdateHistory.append(mixedRaw, i % 2 == 0, ht + i * 1000L, i % 2 == 0 ? "" : "HTTP " + (503 + i), 500L + i);
     }
     mixed = UpdateHistory.parse(mixedRaw);
-    ok("collapsible needs MIN_COLLAPSE_RECORDS (3) valid records; null/short lists are not collapsible",
-        UpdateHistory.MIN_COLLAPSE_RECORDS == 3 && UpdateHistory.collapsible(mixed)
+    String sixRaw = null;
+    for (int i = 0; i < 6; i++) {
+      sixRaw = UpdateHistory.append(sixRaw, i % 2 == 0, ht + i * 1000L, i % 2 == 0 ? "" : "HTTP " + (503 + i), 500L + i);
+    }
+    List<UpdateHistory.Record> sixRecs = UpdateHistory.parse(sixRaw);
+    ok("collapsible needs MIN_COLLAPSE_RECORDS (6) valid records; null/five-or-fewer lists are not collapsible",
+        UpdateHistory.MIN_COLLAPSE_RECORDS == 6 && UpdateHistory.COLLAPSED_VISIBLE_RECORDS == 5
+            && !UpdateHistory.collapsible(mixed) && UpdateHistory.collapsible(sixRecs)
             && !UpdateHistory.collapsible(twoRecs) && !UpdateHistory.collapsible(null)
             && !UpdateHistory.collapsible(java.util.Collections.<UpdateHistory.Record>emptyList())
-            && UpdateHistory.collapsible(java.util.Arrays.asList(mixed.get(0), null, mixed.get(1), mixed.get(2))));
-    List<UpdateHistory.Record> collapsed = UpdateHistory.visibleRecords(mixed, false);
-    List<UpdateHistory.Record> expanded = UpdateHistory.visibleRecords(mixed, true);
-    ok("collapsed shows only the newest valid record; expanded shows all five in order",
-        collapsed.size() == 1 && collapsed.get(0).atMs == mixed.get(0).atMs
-            && expanded.size() == 5 && expanded.get(4).atMs == mixed.get(4).atMs
+            && UpdateHistory.collapsible(java.util.Arrays.asList(sixRecs.get(0), null, sixRecs.get(1), sixRecs.get(2), sixRecs.get(3), sixRecs.get(4), sixRecs.get(5)))
+            && !UpdateHistory.collapsible(java.util.Arrays.asList(mixed.get(0), null, mixed.get(1), mixed.get(2), mixed.get(3))));
+    List<UpdateHistory.Record> collapsed = UpdateHistory.visibleRecords(sixRecs, false);
+    List<UpdateHistory.Record> expanded = UpdateHistory.visibleRecords(sixRecs, true);
+    ok("collapsed shows the newest 5 valid records; expanded shows all six in order",
+        collapsed.size() == 5 && collapsed.get(0).atMs == sixRecs.get(0).atMs && collapsed.get(4).atMs == sixRecs.get(4).atMs
+            && expanded.size() == 6 && expanded.get(5).atMs == sixRecs.get(5).atMs
+            && UpdateHistory.visibleRecords(mixed, false).size() == 5
             && UpdateHistory.visibleRecords(null, true).isEmpty());
     eq("toggleLabel collapsed is 자세히 보기", "자세히 보기", UpdateHistory.toggleLabel(false));
     eq("toggleLabel expanded is 접기", "접기", UpdateHistory.toggleLabel(true));
@@ -17587,7 +17598,7 @@ public final class NextStopTest {
     ok("MainActivity history collapse persists open.update_history and cleans it when not collapsible or cleared",
         main.contains("private static final String KEY_HISTORY_OPEN =\n      AccordionPrefs.openPref(AccordionPrefs.UPDATE_HISTORY);")
             && main.contains("AccordionPrefs.bool(uiPrefs(), KEY_HISTORY_OPEN, false)")
-            && main.contains("if (!UpdateHistory.collapsible(history)) {")
+            && main.contains("if (!historyCollapsible && uiPrefs().containsKey(KEY_HISTORY_OPEN)) {")
             && main.contains(".edit().remove(KEY_HISTORY_OPEN).apply();")
             && main.contains("Button histToggle = Views.button(toggleRow, UpdateHistory.toggleLabel(histOpen), () -> {")
             && main.contains(".edit().putBoolean(KEY_HISTORY_OPEN, !histOpen).apply();")
@@ -17772,14 +17783,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.32.md");
     final String checkCount = "5046 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.32 release hygiene: versionCode 42 / 0.1.32 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 42 · versionName 0.1.32 (and no stale 41)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"41\""));
-    eq("AppUpdater.VERSION is 0.1.32", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.32", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.32", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.32", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -18150,8 +18161,8 @@ public final class NextStopTest {
         main.contains("pb.setProgressDrawable(new Views.SliderTrack(this));")
             && main.contains("pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);")
             && !main.contains("LinearGradient") && !main.contains("RadialGradient"));
-    ok("UpdateCenter.downloadFilter reads through SafePrefs (wrong type falls back to 전체)",
-        center.contains("DownloadHistory.normalizeFilter(\n          safe(c).getString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL));"));
+    ok("UpdateCenter.downloadFilter reads the ui pref through SafePrefs (wrong type falls back to 전체)",
+        center.contains("DownloadHistory.normalizeFilter(\n          SafePrefs.of(uiPrefs(c).getAll())\n              .getString(DownloadHistory.PREF_FILTER, DownloadHistory.FILTER_ALL));"));
     ok("download history lines are cleaned and masked before being stored (no token text survives)",
         DownloadHistory.cleanDetail("Bearer ghp_abcdefghijklmnop1234").equals("Bearer ***")
             && DownloadHistory.cleanFile("NextStop-0.1.33.apk token=abc").equals("NextStop-0.1.33.apk token=***"));
@@ -18163,14 +18174,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.33.md");
     final String checkCount = "5141 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.33 release hygiene: versionCode 43 / 0.1.33 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 44 · versionName 0.1.34 (and no stale 43)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"43\""));
-    eq("AppUpdater.VERSION is 0.1.34", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.34", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.34", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.34", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -18501,14 +18512,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.34.md");
     final String checkCount = "5224 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.34 release hygiene: versionCode 44 / 0.1.34 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 44 · versionName 0.1.34 (and no stale 43)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"43\""));
-    eq("AppUpdater.VERSION is 0.1.34", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.34", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.34", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.34", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -18958,14 +18969,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.35.md");
     final String checkCount = "5291 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.35 release hygiene: versionCode 45 / 0.1.35 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 45 · versionName 0.1.35 (and no stale 44)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"44\""));
-    eq("AppUpdater.VERSION is 0.1.35", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.35", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.35", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.35", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -19327,14 +19338,14 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.36.md");
     final String checkCount = "5373 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     System.out.println("== v0.1.36 release hygiene: versionCode 46 / 0.1.36 / same 8 permissions / no new receiver / crystal UI kept");
     ok("manifest is versionCode 46 · versionName 0.1.36 (and no stale 45)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"45\""));
-    eq("AppUpdater.VERSION is 0.1.36", "0.1.40", AppUpdater.VERSION);
-    eq("USER_AGENT is NextStop/0.1.36", "NextStop/0.1.40", AppUpdater.USER_AGENT);
+    eq("AppUpdater.VERSION is 0.1.36", "0.1.41", AppUpdater.VERSION);
+    eq("USER_AGENT is NextStop/0.1.36", "NextStop/0.1.41", AppUpdater.USER_AGENT);
     eq("the manifest still declares exactly 8 permissions", 8, count(manifest, "<uses-permission"));
     ok("no receiver was added; service stays exported=false",
         !manifest.contains("<receiver") && manifest.contains("android:name=\".NextStopService\"\n        android:exported=\"false\""));
@@ -19585,7 +19596,7 @@ public final class NextStopTest {
             && main.indexOf("Button copyDiag = Views.button(histRow") > main.indexOf("if (recordsCompressed) {\n        String recordsSummary")
             && main.contains("Button summaryBtn = Views.button(summaryRow, \"기록 요약\", this::showUpdateSummaryDialog);")
             && main.contains("private void showUpdateSummaryDialog() {")
-            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", null,\n        null, null, true, extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));")
+            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", \"공유\",\n        null, () -> shareSummaryText(subject, body), true,")
             && main.contains("private void shareSummaryText(final String subject, final String body) {"));
     ok("AccordionPrefs whitelists update_records (open.update_records) and staleKeys keeps it",
         AccordionPrefs.isKnownKey(AccordionPrefs.UPDATE_RECORDS)
@@ -19712,8 +19723,8 @@ public final class NextStopTest {
             && updater.contains("if (len <= 0L || len > MAX_APK_BYTES) return false;\n    try {\n      return sha256Hex(file).equalsIgnoreCase(expectedHex.trim());")
             && updater.contains("static String cacheKey(File file, String expectedHex) {"));
     ok("v0.1.37 release hygiene: versionCode 47 / 0.1.37 / same 8 permissions / no receiver / pure solid backgrounds / dialog contract",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.36", "0.1.37") && !AppUpdater.isNewer("0.1.37", "0.1.37")
             && count(manifest, "<uses-permission") == 8 && !manifest.contains("<receiver")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -19726,10 +19737,10 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.37.md");
     final String checkCount = "5444 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     ok("manifest is versionCode 47 · versionName 0.1.37 (and no stale 46)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"46\""));
     final int p37 = changelog.indexOf("## v0.1.37 —");
     final int p36 = changelog.indexOf("## v0.1.36 —");
@@ -19931,8 +19942,7 @@ public final class NextStopTest {
             && main.contains("extraLabels.add(\"복사\");")
             && main.contains("if (!checks.isEmpty()) {\n      extraLabels.add(\"확인 기록 지우기\");\n      extraActions.add(this::confirmClearCheckHistory);\n    }")
             && main.contains("if (!downloads.isEmpty()) {\n      extraLabels.add(\"다운로드 기록 지우기\");\n      extraActions.add(this::confirmClearDownloadHistory);\n    }")
-            && main.contains("extraLabels.add(\"공유\");")
-            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", null,")
+            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", \"공유\",")
             && main.contains("downloadFilter = DownloadHistory.FILTER_ALL;"));
 
     System.out.println("== v0.1.38 feature 2: 최근 4초 구간 남은 시간 (UpdateProgress.EtaWindow · nowElapsedMs)");
@@ -20144,9 +20154,11 @@ public final class NextStopTest {
             && "success".equals(DownloadHistory.effectiveFilter("success", Arrays.asList(f403, f503)))
             && "space".equals(DownloadHistory.effectiveFilter("space", Collections.emptyList()))
             && main.contains("final String currentDlFilter = DownloadHistory.effectiveFilter(downloadFilter, dlHistory);"));
-    ok("audit fix 3: retired 'failure' / corrupt download-filter prefs normalize to 전체 and are rewritten by downloadFilter()",
+    ok("audit fix 3: retired 'failure' / corrupt filter prefs normalize to 전체 and are cleaned/migrated at start-up (migrateStoredFilter)",
         !DownloadHistory.isValidFilterKey("failure") && "all".equals(DownloadHistory.normalizeFilter("failure"))
-            && center.contains("String raw = safe(c).getString(KEY_DOWNLOAD_FILTER, \"\");\n        if (raw != null && !raw.isEmpty() && !DownloadHistory.isValidFilterKey(raw)) {\n          prefs(c).edit().putString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL).apply();\n        }")
+            && "".equals(DownloadHistory.migrateStoredFilter("failure"))
+            && "http5xx".equals(DownloadHistory.migrateStoredFilter(" http5xx "))
+            && main.contains("cleanUpdateFilterPrefs();")
             && count(main, "UpdateCenter.setDownloadFilter(this,") == 1);
     DownloadHistory.Record older = new DownloadHistory.Record("failed", ht, "", "HTTP 503", 1, 90L);
     DownloadHistory.Record newest = new DownloadHistory.Record("failed", ht + 5000L, "", "HTTP 503", 1, 90L);
@@ -20205,8 +20217,8 @@ public final class NextStopTest {
             && UpdateProgress.etaSeconds(1L, Long.MAX_VALUE, Long.MAX_VALUE) == -1L
             && UpdateProgress.etaSeconds(100L, 1000L, -5L) == -1L);
     ok("v0.1.38 release hygiene: versionCode 48 / 0.1.38 / same 8 permissions / no receiver / pure solid backgrounds / dialog contract",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.38", "0.1.39") && !AppUpdater.isNewer("0.1.39", "0.1.39")
             && count(manifest, "<uses-permission") == 8 && !manifest.contains("<receiver")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -20221,10 +20233,10 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.38.md");
     final String checkCount = "5539 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     ok("manifest is versionCode 48 · versionName 0.1.38 (and no stale 47)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"47\""));
     final int p38 = changelog.indexOf("## v0.1.38 —");
     final int p37 = changelog.indexOf("## v0.1.37 —");
@@ -20819,10 +20831,10 @@ public final class NextStopTest {
     int budget360 = (int) Math.floor(360 * (DialogFit.MAX_HEIGHT_PERCENT / 100.0));
     ok("a 5-button vertical column (summary dialog) at 1.15x exceeds the 85% budget on a 360dp-tall screen → boxCapPx grows, scroll gets its floor",
         chrome5 > budget360 && DialogFit.boxCapPx(budget360, chrome5, DialogFit.MIN_SCROLL_DP) == chrome5 + DialogFit.MIN_SCROLL_DP);
-    ok("the [기록 요약] dialog passes 5 buttons (복사 · 확인 기록 지우기 · 다운로드 기록 지우기 · 공유 · 확인) through showGlassDialogExtras",
+    ok("the [기록 요약] dialog passes its extras ([복사] · clear shortcuts · filter shortcuts) plus [공유]/[확인] through showGlassDialogExtras",
         main.contains("extraLabels.add(\"복사\");") && main.contains("extraLabels.add(\"확인 기록 지우기\");")
-            && main.contains("extraLabels.add(\"다운로드 기록 지우기\");") && main.contains("extraLabels.add(\"공유\");")
-            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", null,")
+            && main.contains("extraLabels.add(\"다운로드 기록 지우기\");")
+            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", \"공유\",\n        null, () -> shareSummaryText(subject, body), true,")
             && main.contains("LinearLayout row = (twoButtons && !alwaysColumn) ? Views.actions(box) : Views.buttonColumn(box);")
             && main.contains("dialogScrollBody(box, body);"));
 
@@ -20910,8 +20922,8 @@ public final class NextStopTest {
             && DownloadHistory.categoryCountsLine(Arrays.asList(new DownloadHistory.Record("bogus", ht, "", "HTTP 503", 1, 90L))).isEmpty());
     // hygiene
     ok("v0.1.39 release hygiene: versionCode 49 / 0.1.39 / same 8 permissions / no receiver / pure solid backgrounds / dialog contract 4/4/4/1/4/4",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.38", "0.1.39") && !AppUpdater.isNewer("0.1.39", "0.1.39")
             && count(manifest, "<uses-permission") == 8 && !manifest.contains("<receiver")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -20926,10 +20938,10 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.39.md");
     final String checkCount = "5618 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     ok("manifest is versionCode 49 · versionName 0.1.39 (and no stale 48)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"49\""));
     final int p39 = changelog.indexOf("## v0.1.39 —");
     final int p38 = changelog.indexOf("## v0.1.38 —");
@@ -21367,7 +21379,7 @@ public final class NextStopTest {
             && "HTTP 5xx · HTTP 503".equals(DownloadHistory.failureLabelWithClass(dLong503)));
     // audit 2: check history writes are serialised with clear/undo
     ok("audit fix 2: all three worker check-history appends and clear/undo share CHECK_HISTORY_LOCK (no resurrect after clear, no mixed undo)",
-        count(center, "synchronized (CHECK_HISTORY_LOCK) {") == 5
+        count(center, "synchronized (CHECK_HISTORY_LOCK) {") == 6
             && center.contains("static void clearCheckHistory(Context c) {\n    synchronized (CHECK_HISTORY_LOCK) {")
             && center.contains("static int undoClearCheckHistory(Context c) {\n    synchronized (CHECK_HISTORY_LOCK) {")
             && center.contains("prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();")
@@ -21451,8 +21463,8 @@ public final class NextStopTest {
             && UpdateHistory.FILTER_OTHER.equals(UpdateHistory.failureClassOf(new UpdateHistory.Record(false, ht, "HTTP 499"))));
     // audit 10: summary dialog keeps its old lines and style hygiene
     ok("audit fix 10: v0.1.40 release hygiene — versionCode 50 / 0.1.40 / NextStop/0.1.40, same 8 permissions, no receiver, pure solid backgrounds, dialog contract 4/4/4/1/4/4",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
-            && "0.1.40".equals(AppUpdater.VERSION) && "NextStop/0.1.40".equals(AppUpdater.USER_AGENT)
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
             && AppUpdater.isNewer("0.1.39", "0.1.40") && !AppUpdater.isNewer("0.1.40", "0.1.40")
             && count(manifest, "<uses-permission") == 8 && !manifest.contains("<receiver")
             && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
@@ -21467,10 +21479,10 @@ public final class NextStopTest {
     String changelog = read("CHANGELOG.md");
     String rel = read("docs/releases/v0.1.40.md");
     final String checkCount = "5697 체크";
-    final String checkNum = "5697";
+    final String checkNum = "5757";
 
     ok("manifest is versionCode 50 · versionName 0.1.40 (and no stale 49)",
-        manifest.contains("android:versionCode=\"50\"") && manifest.contains("android:versionName=\"0.1.40\"")
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
             && !manifest.contains("android:versionCode=\"49\""));
     final int p40 = changelog.indexOf("## v0.1.40 —");
     final int p39 = changelog.indexOf("## v0.1.39 —");
@@ -21527,4 +21539,482 @@ public final class NextStopTest {
         && read("README.th.md").contains("ย้อนกลับ") && read("README.th.md").contains("ประเภทความล้มเหลว")
         && read("README.th.md").contains("InstallCheck") && read("README.th.md").contains("5 รายการ");
   }
+  private static void v0141Features() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String center = read("src/dev/warage/nextstop/UpdateCenter.java");
+    String hist = read("src/dev/warage/nextstop/UpdateHistory.java");
+    String dl = read("src/dev/warage/nextstop/DownloadHistory.java");
+    final long ht = 1798650000000L;
+
+    System.out.println("== v0.1.41 feature 1: 확인·다운로드 필터 prefs 기억 + 시작 시 1회 정리·이전 (migrateStoredFilter · cleanUpdateFilterPrefs)");
+    ok("filter pref constants: update_history_filter · download_history_filter · MAX_FILTER_CHARS 16",
+        "update_history_filter".equals(UpdateHistory.PREF_FILTER)
+            && "download_history_filter".equals(DownloadHistory.PREF_FILTER)
+            && UpdateHistory.MAX_FILTER_CHARS == 16 && DownloadHistory.MAX_FILTER_CHARS == 16
+            && hist.contains("public static final String PREF_FILTER = \"update_history_filter\";")
+            && dl.contains("public static final String PREF_FILTER = \"download_history_filter\";"));
+    ok("UpdateHistory.isValidFilter accepts exactly the 7 check keys (no spaces, no uppercase, length <= 16)",
+        UpdateHistory.isValidFilter("all") && UpdateHistory.isValidFilter("success")
+            && UpdateHistory.isValidFilter("http403") && UpdateHistory.isValidFilter("http5xx")
+            && UpdateHistory.isValidFilter("timeout") && UpdateHistory.isValidFilter("offline")
+            && UpdateHistory.isValidFilter("other")
+            && !UpdateHistory.isValidFilter(" http5xx ") && !UpdateHistory.isValidFilter("HTTP5XX")
+            && !UpdateHistory.isValidFilter("failure") && !UpdateHistory.isValidFilter("")
+            && !UpdateHistory.isValidFilter(null) && !UpdateHistory.isValidFilter(repeat("a", 17))
+            && !UpdateHistory.isValidFilter("http5xx1234567890"));
+    ok("DownloadHistory.isValidFilter accepts exactly the 9 download keys",
+        DownloadHistory.isValidFilter("all") && DownloadHistory.isValidFilter("success")
+            && DownloadHistory.isValidFilter("http403") && DownloadHistory.isValidFilter("http5xx")
+            && DownloadHistory.isValidFilter("timeout") && DownloadHistory.isValidFilter("checksum")
+            && DownloadHistory.isValidFilter("shaasset") && DownloadHistory.isValidFilter("space")
+            && DownloadHistory.isValidFilter("other")
+            && !DownloadHistory.isValidFilter(" failure ") && !DownloadHistory.isValidFilter("CHECKSUM")
+            && !DownloadHistory.isValidFilter("") && !DownloadHistory.isValidFilter(null)
+            && !DownloadHistory.isValidFilter(repeat("b", 17)));
+    ok("sanitizeStoredFilter keeps valid keys and returns \"\" for damaged values",
+        "http5xx".equals(UpdateHistory.sanitizeStoredFilter("http5xx"))
+            && "".equals(UpdateHistory.sanitizeStoredFilter("bogus"))
+            && "space".equals(DownloadHistory.sanitizeStoredFilter("space"))
+            && "".equals(DownloadHistory.sanitizeStoredFilter(" http5xx ")));
+    ok("migrateStoredFilter: exact key kept, space-padded key trimmed once, non-string/unknown/old failure cleared",
+        "http5xx".equals(UpdateHistory.migrateStoredFilter("http5xx"))
+            && "http5xx".equals(UpdateHistory.migrateStoredFilter(" http5xx "))
+            && "success".equals(UpdateHistory.migrateStoredFilter("  success\n"))
+            && "".equals(UpdateHistory.migrateStoredFilter("failure"))
+            && "".equals(UpdateHistory.migrateStoredFilter("   "))
+            && "".equals(UpdateHistory.migrateStoredFilter(123))
+            && "".equals(UpdateHistory.migrateStoredFilter(null))
+            && "".equals(UpdateHistory.migrateStoredFilter(new Object()))
+            && "checksum".equals(DownloadHistory.migrateStoredFilter(" checksum "))
+            && "space".equals(DownloadHistory.migrateStoredFilter("space"))
+            && "".equals(DownloadHistory.migrateStoredFilter("failure"))
+            && "".equals(DownloadHistory.migrateStoredFilter(123))
+            && "".equals(DownloadHistory.migrateStoredFilter(null)));
+    ok("normalizeFilter rejects empty and over-long values as 전체",
+        UpdateHistory.FILTER_ALL.equals(UpdateHistory.normalizeFilter(""))
+            && UpdateHistory.FILTER_ALL.equals(UpdateHistory.normalizeFilter(repeat("x", 17)))
+            && UpdateHistory.FILTER_HTTP_5XX.equals(UpdateHistory.normalizeFilter(" http5xx "))
+            && DownloadHistory.FILTER_ALL.equals(DownloadHistory.normalizeFilter(repeat("x", 17)))
+            && DownloadHistory.FILTER_SHA_ASSET.equals(DownloadHistory.normalizeFilter(" shaasset ")));
+    ok("MainActivity cleans the filter prefs at start-up (both keys via migrateStoredFilter) and restores the check filter on first create",
+        main.contains("cleanOrphanAccordionPrefs();\n    // v0.1.41")
+            && main.contains("private void cleanUpdateFilterPrefs() {")
+            && main.contains("private static final String KEY_UPDATE_HISTORY_FILTER = UpdateHistory.PREF_FILTER;")
+            && main.contains("private static final String KEY_DOWNLOAD_HISTORY_FILTER = DownloadHistory.PREF_FILTER;")
+            && main.contains("? UpdateHistory.migrateStoredFilter(raw) : DownloadHistory.migrateStoredFilter(raw);")
+            && main.contains("historyFilter = UpdateHistory.normalizeFilter(\n          SafePrefs.of(uiPrefs()).getString(KEY_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL));")
+            && main.contains("private void saveHistoryFilter(String prefKey, String filter) {")
+            && main.contains("saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, hf);")
+            && main.contains("saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, currentFilter);")
+            && main.contains("saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, currentDlFilter);")
+            && main.indexOf("cleanUpdateFilterPrefs();") > main.indexOf("cleanOrphanAccordionPrefs();"));
+    ok("MainActivity migrates the v0.1.40 update prefs download_filter to the ui download_history_filter pref once and removes the old key",
+        main.contains("old.containsKey(UpdateCenter.KEY_DOWNLOAD_FILTER)")
+            && main.contains("String valid = DownloadHistory.migrateStoredFilter(old.get(UpdateCenter.KEY_DOWNLOAD_FILTER));")
+            && main.contains("if (!valid.isEmpty() && uiDownload.isEmpty()) {\n            ed.putString(KEY_DOWNLOAD_HISTORY_FILTER, valid);")
+            && main.contains("legacy.edit().remove(UpdateCenter.KEY_DOWNLOAD_FILTER).apply();")
+            && main.contains("SharedPreferences legacy = getSharedPreferences(UpdateCenter.PREFS, Context.MODE_PRIVATE);"));
+    ok("[기록 비우기]·[받기 이력 비우기] reset the remembered filter pref to 전체 and drop the fold pref",
+        main.contains(".putString(KEY_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)\n                .remove(KEY_HISTORY_OPEN).apply();")
+            && main.contains(".putString(KEY_DOWNLOAD_HISTORY_FILTER, DownloadHistory.FILTER_ALL)\n                .remove(KEY_DOWNLOAD_HISTORY_OPEN).apply();"));
+    ok("UpdateCenter stores and reads the download filter in the shared ui prefs (download_history_filter) through SafePrefs",
+        center.contains("private static SharedPreferences uiPrefs(Context c) {\n    return c.getApplicationContext().getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE);\n  }")
+            && center.contains("SafePrefs.of(uiPrefs(c).getAll())\n              .getString(DownloadHistory.PREF_FILTER, DownloadHistory.FILTER_ALL));")
+            && center.contains("uiPrefs(c).edit()\n          .putString(DownloadHistory.PREF_FILTER, DownloadHistory.normalizeFilter(filter)).apply();"));
+
+    System.out.println("== v0.1.41 feature 2: 확인 기록 10건 카드 6건 이상 기본 5건 접힘 + [자세히 보기] (COLLAPSED_VISIBLE_RECORDS)");
+    ok("check fold constants: 5 visible rows collapsed, folds from 6",
+        UpdateHistory.COLLAPSED_VISIBLE_RECORDS == 5 && UpdateHistory.MIN_COLLAPSE_RECORDS == 6
+            && UpdateHistory.MIN_COLLAPSE_RECORDS == UpdateHistory.COLLAPSED_VISIBLE_RECORDS + 1);
+    String tenRaw = null;
+    for (int i = 0; i < 10; i++) {
+      tenRaw = UpdateHistory.append(tenRaw, i % 3 == 0, ht - i * 60000L, i % 3 == 0 ? "" : "HTTP 503", 100L + i);
+    }
+    List<UpdateHistory.Record> tenChecks = UpdateHistory.parse(tenRaw);
+    ok("collapsible is false for 5 checks and true from 6 (nulls skipped)",
+        !UpdateHistory.collapsible(tenChecks.subList(0, 5)) && UpdateHistory.collapsible(tenChecks.subList(0, 6))
+            && UpdateHistory.collapsible(tenChecks) && !UpdateHistory.collapsible(null)
+            && UpdateHistory.collapsible(Arrays.asList(tenChecks.get(0), null, tenChecks.get(1), tenChecks.get(2), tenChecks.get(3), tenChecks.get(4), tenChecks.get(5))));
+    ok("visibleRecords keeps the newest 5 collapsed and all 10 expanded",
+        UpdateHistory.visibleRecords(tenChecks, false).size() == 5
+            && UpdateHistory.visibleRecords(tenChecks, false).get(0).atMs == tenChecks.get(0).atMs
+            && UpdateHistory.visibleRecords(tenChecks, false).get(4).atMs == tenChecks.get(4).atMs
+            && UpdateHistory.visibleRecords(tenChecks, true).size() == 10
+            && UpdateHistory.visibleRecords(tenChecks, true).get(9).atMs == tenChecks.get(9).atMs
+            && UpdateHistory.visibleRecords(tenChecks.subList(0, 5), false).size() == 5);
+    ok("check toggle label and TalkBack description",
+        "자세히 보기".equals(UpdateHistory.toggleLabel(false)) && "접기".equals(UpdateHistory.toggleLabel(true))
+            && "확인 기록 10건 자세히 보기".equals(UpdateHistory.toggleA11y(tenChecks, false))
+            && "확인 기록 10건 접기".equals(UpdateHistory.toggleA11y(tenChecks, true))
+            && "확인 기록 5건 자세히 보기".equals(UpdateHistory.toggleA11y(tenChecks.subList(0, 5), false)));
+    ok("MainActivity folds the filtered check list by default, cleans open.update_history when it cannot fold and draws [자세히 보기]/[접기]",
+        main.contains("final boolean historyCollapsible = UpdateHistory.collapsible(shownHistory);")
+            && main.contains("if (!historyCollapsible && uiPrefs().containsKey(KEY_HISTORY_OPEN)) {")
+            && main.contains("UpdateHistory.visibleRecords(shownHistory, !historyCollapsible || histOpen);")
+            && main.contains("Button histToggle = Views.button(toggleRow, UpdateHistory.toggleLabel(histOpen), () -> {")
+            && main.contains(".edit().putBoolean(KEY_HISTORY_OPEN, !histOpen).apply();")
+            && main.contains("UpdateHistory.toggleA11y(shownHistory, histOpen)"));
+    ok("360dp/1.15×: check fold toggle label and a11y fit the card budget",
+        UiScale.textWidthDp("자세히 보기", UiScale.CHIP_SP, 1.15f) + 32 <= 360
+            && UiScale.textWidthDp("확인 기록 10건 자세히 보기", UiScale.CAPTION_SP, 1.15f) <= NarrowLayout.cardContentWidthDp(360));
+
+    System.out.println("== v0.1.41 feature 3: [기록 요약] 필터 상태 줄(필터 선택: …) · 분류 바로가기 버튼(최대 2개, 전체 ≤6) · [진단 공유] effectiveFilter 정합");
+    UpdateHistory.Record cOk = new UpdateHistory.Record(true, ht, "", 300L);
+    UpdateHistory.Record c403 = new UpdateHistory.Record(false, ht, "HTTP 403", 700L, "HTTP 403 (한도 초과·접근 거부)");
+    UpdateHistory.Record c503 = new UpdateHistory.Record(false, ht, "HTTP 503", 900L, "HTTP 503");
+    UpdateHistory.Record cTo = new UpdateHistory.Record(false, ht, "timed out after 16000ms", 16000L);
+    UpdateHistory.Record cOff = new UpdateHistory.Record(false, ht, "Unable to resolve host \"api.github.com\"");
+    List<UpdateHistory.Record> check4 = Arrays.asList(c503, c403, cOk, cOk);
+    eq("UpdateHistory.filterStateLine all", "필터 선택: 전체 4", UpdateHistory.filterStateLine("all", check4));
+    eq("UpdateHistory.filterStateLine class", "필터 선택: HTTP 5xx 1", UpdateHistory.filterStateLine("http5xx", check4));
+    eq("UpdateHistory.filterStateLine stale class falls back to 전체", "필터 선택: 전체 2",
+        UpdateHistory.filterStateLine("http403", Arrays.asList(cOk, cOk)));
+    ok("UpdateHistory.filterStateLine empty for no records / null / all-null",
+        "".equals(UpdateHistory.filterStateLine("all", null))
+            && "".equals(UpdateHistory.filterStateLine("all", Collections.<UpdateHistory.Record>emptyList()))
+            && "".equals(UpdateHistory.filterStateLine("http5xx", Arrays.asList((UpdateHistory.Record) null))));
+    DownloadHistory.Record okD = new DownloadHistory.Record("ok", ht, "NextStop-0.1.41.apk", "", 1, 376L);
+    DownloadHistory.Record d403 = new DownloadHistory.Record("failed", ht, "", "HTTP 403 (한도 초과·접근 거부)", 1, 50L);
+    DownloadHistory.Record d503 = new DownloadHistory.Record("failed", ht, "", "HTTP 503", 1, 90L);
+    DownloadHistory.Record dAsset = new DownloadHistory.Record("sha", ht, "", "sha-asset:len65", 1, 700L);
+    DownloadHistory.Record dSpace = new DownloadHistory.Record("space", ht, "", "ENOSPC: No space left on device", 2, 900L);
+    DownloadHistory.Record dCancel = new DownloadHistory.Record("canceled", ht, "", "interrupted", 1, 120L);
+    eq("DownloadHistory.filterStateLine all", "필터 선택: 전체 3",
+        DownloadHistory.filterStateLine("all", Arrays.asList(okD, d503, dAsset)));
+    eq("DownloadHistory.filterStateLine class", "필터 선택: HTTP 5xx 1",
+        DownloadHistory.filterStateLine("http5xx", Arrays.asList(okD, d503, dAsset)));
+    eq("DownloadHistory.filterStateLine stale class falls back to 전체", "필터 선택: 전체 2",
+        DownloadHistory.filterStateLine("space", Arrays.asList(okD, d503)));
+    ok("DownloadHistory.filterStateLine empty for no valid records (null, empty, bogus-only)",
+        "".equals(DownloadHistory.filterStateLine("all", null))
+            && "".equals(DownloadHistory.filterStateLine("all", Collections.<DownloadHistory.Record>emptyList()))
+            && "".equals(DownloadHistory.filterStateLine("all", Arrays.asList(new DownloadHistory.Record("bogus", ht, "", "", 1, 1L)))));
+    String body2 = UpdateHistory.summaryDialogBody(check4, Arrays.asList(okD, d503, dAsset));
+    String body4 = UpdateHistory.summaryDialogBody(check4, Arrays.asList(okD, d503, dAsset), "all", "all");
+    ok("summaryDialogBody 4-arg adds 확인 필터 상태 줄 between the trend line and latest failure",
+        body4.contains("확인 기록 · 최근 4건 중 성공 2건 (50%)\n확인 성공률 추세 · 이전 3건 67% → 최신 1건 0% (하락)\n필터 선택: 전체 4\n최신 확인 실패 · HTTP 503\n확인 실패 분류 · HTTP 403 1 · HTTP 5xx 1"));
+    ok("summaryDialogBody 4-arg adds 다운로드 필터 상태 줄 between the trend line and latest failure",
+        body4.contains("다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 389 ms\n성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)\n필터 선택: 전체 3\n최신 다운로드 실패 · HTTP 5xx · HTTP 503\n다운로드 실패 분류 · HTTP 5xx 1 · 체크섬 파일 손상 1"));
+    ok("summaryDialogBody null filters reproduce the 2-arg body exactly",
+        body2.equals(UpdateHistory.summaryDialogBody(check4, Arrays.asList(okD, d503, dAsset), null, null))
+            && body4.replace("\n필터 선택: 전체 4", "").replace("\n필터 선택: 전체 3", "").equals(body2));
+    eq("summaryDialogBody 4-arg stale class filters show the effective 전체 lines",
+        "확인 기록 · 최근 2건 중 성공 2건 (100%)\n확인 성공률 추세 · 이전 1건 100% → 최신 1건 100% (유지)\n필터 선택: 전체 2\n최신 확인 실패 · 없음\n\n다운로드 기록 · 없음",
+        UpdateHistory.summaryDialogBody(Arrays.asList(cOk, cOk), null, "http5xx", null));
+    ok("visibleCategoryFilters lists only non-zero classes in chip order (check)",
+        Arrays.asList("http403", "http5xx", "timeout").equals(UpdateHistory.visibleCategoryFilters(Arrays.asList(c503, c403, cOk, cTo)))
+            && UpdateHistory.visibleCategoryFilters(Arrays.asList(cOk, cOk)).isEmpty()
+            && UpdateHistory.visibleCategoryFilters(null).isEmpty());
+    ok("visibleCategoryFilters lists only non-zero classes in chip order (download)",
+        Arrays.asList("http403", "http5xx", "shaasset", "space").equals(DownloadHistory.visibleCategoryFilters(Arrays.asList(okD, d403, d503, dAsset, dSpace)))
+            && DownloadHistory.visibleCategoryFilters(Arrays.asList(okD, dCancel)).isEmpty()
+            && DownloadHistory.visibleCategoryFilters(null).isEmpty());
+    ok("filterShortcutLabel names the class and its count with the 확인 · / 다운로드 · prefix",
+        "확인 · HTTP 5xx 1".equals(UpdateHistory.filterShortcutLabel("http5xx", check4))
+            && "확인 · 시간 초과 1".equals(UpdateHistory.filterShortcutLabel("timeout", Arrays.asList(cTo)))
+            && "".equals(UpdateHistory.filterShortcutLabel("all", check4))
+            && "".equals(UpdateHistory.filterShortcutLabel("success", check4))
+            && "".equals(UpdateHistory.filterShortcutLabel("bogus", check4))
+            && "".equals(UpdateHistory.filterShortcutLabel("http5xx", Arrays.asList(cOk, cOk)))
+            && "다운로드 · HTTP 5xx 1".equals(DownloadHistory.filterShortcutLabel("http5xx", Arrays.asList(okD, d503)))
+            && "다운로드 · 체크섬 파일 손상 1".equals(DownloadHistory.filterShortcutLabel("shaasset", Arrays.asList(okD, dAsset)))
+            && "".equals(DownloadHistory.filterShortcutLabel("all", Arrays.asList(okD, d503)))
+            && "".equals(DownloadHistory.filterShortcutLabel("space", Arrays.asList(okD, d503))));
+    ok("MainActivity summary dialog uses the 4-arg body with effectiveFilter, [공유] as the negative button and filter shortcuts capped at 2 / 6 buttons total",
+        main.contains("private static final int SUMMARY_MAX_FILTER_SHORTCUTS = 2;")
+            && main.contains("final String checkFilterNow = UpdateHistory.effectiveFilter(historyFilter, checks);")
+            && main.contains("final String dlFilterNow = DownloadHistory.effectiveFilter(downloadFilter, downloads);")
+            && main.contains("final String body = UpdateHistory.summaryDialogBody(checks, downloads, checkFilterNow, dlFilterNow);")
+            && main.contains("final int maxShortcuts = Math.min(SUMMARY_MAX_FILTER_SHORTCUTS,\n        Math.max(0, 6 - (extraLabels.size() + 2)));")
+            && main.contains("for (String key : UpdateHistory.visibleCategoryFilters(checks)) {")
+            && main.contains("for (String key : DownloadHistory.visibleCategoryFilters(downloads)) {")
+            && main.contains("extraLabels.add(UpdateHistory.filterShortcutLabel(key, checks));")
+            && main.contains("extraLabels.add(DownloadHistory.filterShortcutLabel(key, downloads));")
+            && main.contains("historyFilter = key;\n        saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);")
+            && main.contains("downloadFilter = key;\n        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);")
+            && main.contains(".putBoolean(KEY_RECORDS_OPEN, true).apply();")
+            && main.contains("showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, \"확인\", \"공유\",\n        null, () -> shareSummaryText(subject, body), true,"));
+    ok("shortcut button budget: total buttons never exceed 6 (both histories → 1 shortcut, one history → 2)",
+        shortcutTotal(3, 4) == 6 && shortcutTotal(2, 4) == 6 && shortcutTotal(1, 0) == 3
+            && shortcutTotal(3, 0) == 5 && shortcutTotal(2, 1) == 5);
+    ok("diagShareBody header states the effective filter (stale class never leaks a ghost 0)",
+        UpdateHistory.diagShareBody("0.1.41", "report", "http5xx", Arrays.asList(cOk, cOk))
+            .startsWith("NextStop v0.1.41 업데이트 진단 · 필터 선택: 전체 2 · 최근 2건 중 성공 2건 (100%)\n\nreport")
+            && UpdateHistory.diagShareBody("0.1.41", "report", "http5xx", check4)
+                .startsWith("NextStop v0.1.41 업데이트 진단 · 필터 선택: HTTP 5xx 1 · 최근 4건 중 성공 2건 (50%)"));
+    ok("360dp/1.15×: shortcut labels and filter state lines fit the dialog inner width",
+        UiScale.textWidthDp("다운로드 · 체크섬 파일 손상 10", UiScale.DIALOG_BUTTON_SP, 1.15f) <= UiScale.dialogInnerWidthDp(360)
+            && UiScale.textWidthDp("확인 · 그 밖의 실패 10", UiScale.DIALOG_BUTTON_SP, 1.15f) <= UiScale.dialogInnerWidthDp(360)
+            && UiScale.textWidthDp("필터 선택: HTTP 403 10", UiScale.DIALOG_BODY_SP, 1.15f) <= UiScale.dialogInnerWidthDp(360)
+            && UiScale.dialogChromeDp(6, false, 1.15f) <= DialogFit.maxBoxHeightPx(640)
+            && UiScale.dialogChromeDp(6, false, 1.15f) <= DialogFit.maxBoxHeightPx(600));
+
+    System.out.println("== v0.1.41 feature 4: [되돌리기] 확인 창 재생성 유지 (undoDialogKind · canUndo · restoreUndoDialogAfterRecreate)");
+    String clearedRaw = UpdateHistory.append(null, false, ht, "HTTP 503", 900L);
+    ok("UpdateHistory.canUndo is true only while the stash is valid and no new check record filled the history",
+        UpdateHistory.canUndo(clearedRaw, 1, "") && UpdateHistory.canUndo(clearedRaw, 3, null)
+            && UpdateHistory.canUndo(clearedRaw, 1, "[]")
+            && !UpdateHistory.canUndo(clearedRaw, 1, clearedRaw)
+            && !UpdateHistory.canUndo(clearedRaw, 1, UpdateHistory.append("", true, ht + 1000L, "", 100L))
+            && !UpdateHistory.canUndo(clearedRaw, 0, "")
+            && !UpdateHistory.canUndo("", 3, "") && !UpdateHistory.canUndo(null, 3, "")
+            && !UpdateHistory.canUndo(clearedRaw, -1, ""));
+    String clearedDl = DownloadHistory.append(null, "failed", ht, "", "HTTP 503", 1, 90L, "", "");
+    ok("DownloadHistory.canUndo matches undoClearDownloadHistory's guard",
+        DownloadHistory.canUndo(clearedDl, 1, "") && DownloadHistory.canUndo(clearedDl, 2, null)
+            && !DownloadHistory.canUndo(clearedDl, 1, clearedDl)
+            && !DownloadHistory.canUndo(clearedDl, 1, DownloadHistory.append("", "ok", ht + 1000L, "NextStop-0.1.41.apk", "", 1, 100L, "", ""))
+            && !DownloadHistory.canUndo(clearedDl, 0, "")
+            && !DownloadHistory.canUndo("", 1, "") && !DownloadHistory.canUndo(null, 1, ""));
+    ok("MainActivity saves undoDialogKind in instance state and restores the [되돌리기] confirmation after recreation only while canUndo holds",
+        main.contains("private String undoDialogKind = \"\";")
+            && main.contains("out.putString(\"undoDialog\", undoDialogKind);")
+            && main.contains("String undoKind = state.getString(\"undoDialog\", \"\");\n      undoDialogKind =\n          \"check\".equals(undoKind) || \"download\".equals(undoKind) ? undoKind : \"\";")
+            && main.contains("if (state != null) restoreUndoDialogAfterRecreate();")
+            && main.contains("private void restoreUndoDialogAfterRecreate() {\n    final String kind = undoDialogKind;\n    undoDialogKind = \"\";")
+            && main.contains("if (\"check\".equals(kind)) {\n      final int count = UpdateCenter.undoableCheckCount(this);\n      if (count <= 0) return;\n      showUndoClearCheckDialog(count);")
+            && main.contains("} else if (\"download\".equals(kind)) {\n      final int count = UpdateCenter.undoableDownloadCount(this);\n      if (count <= 0) return;\n      showUndoClearDownloadDialog(count);"));
+    ok("presentDialog captures a one-shot dialogDismissHook and the undo dialogs clear undoDialogKind on any dismissal",
+        main.contains("final Runnable onDismissed = dialogDismissHook;\n    dialogDismissHook = null;")
+            && main.contains("if (onDismissed != null) onDismissed.run();")
+            && count(main, "dialogDismissHook = () -> undoDialogKind = \"\";") == 2
+            && main.contains("}, null, false);\n    undoDialogKind = \"check\";\n  }")
+            && main.contains("}, null, false);\n    undoDialogKind = \"download\";\n  }"));
+    ok("UpdateCenter exposes undoableCheckCount / undoableDownloadCount checking canUndo inside the history locks",
+        center.contains("static int undoableCheckCount(Context c) {\n    synchronized (CHECK_HISTORY_LOCK) {\n      return UpdateHistory.canUndo(\n          clearedCheckSnapshot, clearedCheckCount, safe(c).getString(KEY_CHECK_HISTORY, \"\"))\n          ? clearedCheckCount : 0;")
+            && center.contains("static int undoableDownloadCount(Context c) {\n    synchronized (DOWNLOAD_HISTORY_LOCK) {\n      return DownloadHistory.canUndo(\n          clearedDownloadSnapshot, clearedDownloadCount, safe(c).getString(KEY_DOWNLOAD_HISTORY, \"\"))\n          ? clearedDownloadCount : 0;"));
+  }
+
+  private static int shortcutTotal(int baseExtras, int categoryHits) {
+    final int max = Math.min(2, Math.max(0, 6 - (baseExtras + 2)));
+    return baseExtras + Math.min(max, categoryHits) + 2;
+  }
+
+  private static void v0141Audit() {
+    String main = read("src/dev/warage/nextstop/MainActivity.java");
+    String center = read("src/dev/warage/nextstop/UpdateCenter.java");
+    String hist = read("src/dev/warage/nextstop/UpdateHistory.java");
+    String dl = read("src/dev/warage/nextstop/DownloadHistory.java");
+    String manifest = read("AndroidManifest.xml");
+    final long ht = 1798650000000L;
+
+    System.out.println("== v0.1.41 audit: 사라진 분류 필터 상태 줄 · 되돌리기 재생성 가드 · 옛 pref 이전 우선순위 · 무작위 대조");
+    UpdateHistory.Record cOk = new UpdateHistory.Record(true, ht, "", 300L);
+    UpdateHistory.Record c503 = new UpdateHistory.Record(false, ht, "HTTP 503", 900L, "HTTP 503");
+    UpdateHistory.Record c403 = new UpdateHistory.Record(false, ht, "HTTP 403", 700L, "HTTP 403 (한도 초과·접근 거부)");
+    UpdateHistory.Record cTo = new UpdateHistory.Record(false, ht, "timed out after 16000ms", 16000L);
+    UpdateHistory.Record cOff = new UpdateHistory.Record(false, ht, "Unable to resolve host \"api.github.com\"");
+    UpdateHistory.Record cTls = new UpdateHistory.Record(false, ht, "javax.net.ssl.SSLHandshakeException: handshake failed");
+    DownloadHistory.Record okD = new DownloadHistory.Record("ok", ht, "NextStop-0.1.41.apk", "", 1, 376L);
+    DownloadHistory.Record d503 = new DownloadHistory.Record("failed", ht, "", "HTTP 503", 1, 90L);
+    DownloadHistory.Record dAsset = new DownloadHistory.Record("sha", ht, "", "sha-asset:len65", 1, 700L);
+    DownloadHistory.Record dSpace = new DownloadHistory.Record("space", ht, "", "ENOSPC: No space left on device", 2, 900L);
+    DownloadHistory.Record dCancel = new DownloadHistory.Record("canceled", ht, "", "interrupted", 1, 120L);
+    DownloadHistory.Record d403 = new DownloadHistory.Record("failed", ht, "", "HTTP 403 (한도 초과·접근 거부)", 1, 50L);
+
+    // audit 1: filter state line must state the effective filter (never a ghost 0)
+    ok("audit fix 1: UpdateHistory.filterStateLine and DownloadHistory.filterStateLine state the effective filter, never a ghost class 0",
+        "필터 선택: 전체 2".equals(UpdateHistory.filterStateLine("http5xx", Arrays.asList(cOk, cOk)))
+            && "필터 선택: 전체 2".equals(DownloadHistory.filterStateLine("checksum", Arrays.asList(okD, d503)))
+            && "필터 선택: HTTP 5xx 1".equals(UpdateHistory.filterStateLine("http5xx", Arrays.asList(cOk, c503)))
+            && !UpdateHistory.filterStateLine("http5xx", Arrays.asList(cOk, c503)).contains("0")
+            && hist.contains("return \"필터 선택: \" + chipLabel(effectiveFilter(filter, records), records);")
+            && dl.contains("return \"필터 선택: \" + chipLabel(effectiveFilter(filter, records), records);"));
+    ok("audit fix 1b: diagShareBody and the 4-arg summaryDialogBody share the same effective filter line",
+        UpdateHistory.diagShareBody("0.1.41", "report", "timeout", Arrays.asList(cOk, c503)).contains("필터 선택: 전체 2")
+            && !UpdateHistory.diagShareBody("0.1.41", "report", "timeout", Arrays.asList(cOk, c503)).contains("시간 초과 0")
+            && UpdateHistory.summaryDialogBody(Arrays.asList(cOk, c503), null, "timeout", null).contains("\n필터 선택: 전체 2\n")
+            && UpdateHistory.summaryDialogBody(null, Arrays.asList(okD, d503), null, "space").contains("\n필터 선택: 전체 2\n"));
+    // audit 2: undo dialog re-show guard cannot offer an undo that undoClear* would refuse
+    String stash = UpdateHistory.append(null, false, ht, "HTTP 503", 900L);
+    String afterOneMore = UpdateHistory.append("", true, ht + 1000L, "", 100L);
+    String clearedDlForAudit = DownloadHistory.append(null, "failed", ht, "", "HTTP 503", 1, 90L, "", "");
+    String afterOneMoreDl = DownloadHistory.append("", "ok", ht + 1000L, "NextStop-0.1.41.apk", "", 1, 100L, "", "");
+    ok("audit fix 2: canUndo exactly matches the undoClear* guards (stash present, count > 0, stored history empty after parse)",
+        UpdateHistory.canUndo(stash, 1, "") && !UpdateHistory.canUndo(stash, 1, afterOneMore)
+            && !UpdateHistory.canUndo(stash, 1, stash) && !UpdateHistory.canUndo("", 1, "")
+            && DownloadHistory.canUndo(clearedDlForAudit, 1, "") && !DownloadHistory.canUndo(clearedDlForAudit, 1, afterOneMoreDl)
+            && !DownloadHistory.canUndo(clearedDlForAudit, 1, clearedDlForAudit)
+            && center.contains("return UpdateHistory.canUndo(\n          clearedCheckSnapshot, clearedCheckCount, safe(c).getString(KEY_CHECK_HISTORY, \"\"))\n          ? clearedCheckCount : 0;")
+            && center.contains("return DownloadHistory.canUndo(\n          clearedDownloadSnapshot, clearedDownloadCount, safe(c).getString(KEY_DOWNLOAD_HISTORY, \"\"))\n          ? clearedDownloadCount : 0;"));
+    ok("audit fix 2b: a new check record settled between clear and recreation suppresses the re-shown dialog (stored history non-empty)",
+        !UpdateHistory.canUndo(stash, 1, UpdateHistory.append(UpdateHistory.append(null, true, ht + 500L, "", 10L), false, ht + 600L, "HTTP 503", 20L))
+            && UpdateHistory.canUndo(stash, 1, "   ")
+            && UpdateHistory.canUndo(stash, 1, "[]"));
+    // audit 3: legacy migration precedence
+    ok("audit fix 3: legacy download_filter migrates only when the ui pref holds no valid value (a corrupt ui value does not hide a valid old choice, a valid ui value wins)",
+        main.contains("final String uiDownload = all.containsKey(KEY_DOWNLOAD_HISTORY_FILTER)\n          ? DownloadHistory.migrateStoredFilter(all.get(KEY_DOWNLOAD_HISTORY_FILTER)) : \"\";")
+            && main.contains("if (!valid.isEmpty() && uiDownload.isEmpty()) {\n            ed.putString(KEY_DOWNLOAD_HISTORY_FILTER, valid);")
+            && "".equals(DownloadHistory.migrateStoredFilter("bogus"))
+            && "http5xx".equals(DownloadHistory.migrateStoredFilter(" http5xx "))
+            && "space".equals(DownloadHistory.migrateStoredFilter("space")));
+    // audit 4: null / empty edges of every new function
+    ok("audit fix 4: null and empty edges are safe for every new function",
+        UpdateHistory.visibleCategoryFilters(null).isEmpty() && DownloadHistory.visibleCategoryFilters(null).isEmpty()
+            && "".equals(UpdateHistory.filterShortcutLabel(null, null)) && "".equals(DownloadHistory.filterShortcutLabel(null, null))
+            && "".equals(UpdateHistory.filterShortcutLabel("http5xx", null)) && "".equals(DownloadHistory.filterShortcutLabel("http5xx", null))
+            && "".equals(UpdateHistory.filterStateLine(null, null)) && "".equals(DownloadHistory.filterStateLine(null, null))
+            && !UpdateHistory.isValidFilter(null) && !DownloadHistory.isValidFilter(null)
+            && "".equals(UpdateHistory.migrateStoredFilter(null)) && "".equals(DownloadHistory.migrateStoredFilter(null))
+            && UpdateHistory.visibleRecords(null, false).isEmpty() && UpdateHistory.visibleRecords(null, true).isEmpty());
+    // audit 5: randomized invariants
+    java.util.Random rnd = new java.util.Random(141L);
+    String[] checkDetails = {"HTTP 403", "HTTP 503", "HTTP 500 / timed out", "timed out after 16000ms", "Unable to resolve host \"api.github.com\"", "api.github.com", "SSL handshake failed", "invalid release JSON", "HTTP 404", "some odd failure", ""};
+    boolean checkInv = true;
+    for (int iter = 0; iter < 2000 && checkInv; iter++) {
+      List<UpdateHistory.Record> list = new ArrayList<>();
+      int n = rnd.nextInt(14);
+      for (int i = 0; i < n; i++) {
+        boolean ok = rnd.nextInt(3) == 0;
+        String d = ok ? "" : checkDetails[rnd.nextInt(checkDetails.length)];
+        list.add(new UpdateHistory.Record(ok, ht + i * 1000L, d, 10L + i, d));
+      }
+      List<String> cats = UpdateHistory.visibleCategoryFilters(list);
+      int sum = 0;
+      for (String k : cats) sum += UpdateHistory.countFilter(list, k);
+      if (sum != UpdateHistory.failureCount(list)) checkInv = false;
+      for (int i = 2; i < UpdateHistory.filterCount(); i++) {
+        String k = UpdateHistory.filterKeyAt(i);
+        if (UpdateHistory.countFilter(list, k) > 0 != cats.contains(k)) checkInv = false;
+      }
+      for (String k : cats) {
+        if (!UpdateHistory.filterShortcutLabel(k, list).equals("확인 · " + UpdateHistory.chipLabel(k, list))) checkInv = false;
+      }
+      List<UpdateHistory.Record> valid = UpdateHistory.filter(list, "all");
+      int collapsedN = UpdateHistory.visibleRecords(valid, false).size();
+      int expandedN = UpdateHistory.visibleRecords(valid, true).size();
+      if (UpdateHistory.collapsible(valid) != (valid.size() >= 6)) checkInv = false;
+      if (collapsedN != Math.min(5, valid.size()) || expandedN != Math.min(10, valid.size())) checkInv = false;
+      for (int i = 0; i < UpdateHistory.filterCount(); i++) {
+        String k = UpdateHistory.filterKeyAt(i);
+        String fs = UpdateHistory.filterStateLine(k, list);
+        if (valid.isEmpty() != fs.isEmpty()) checkInv = false;
+        if (!fs.isEmpty() && !fs.equals("필터 선택: " + UpdateHistory.chipLabel(UpdateHistory.effectiveFilter(k, list), list))) checkInv = false;
+        if (!UpdateHistory.migrateStoredFilter(k).equals(k)) checkInv = false;
+        if (!UpdateHistory.migrateStoredFilter(" " + k + " ").equals(k)) checkInv = false;
+      }
+      if (UpdateHistory.summaryDialogBody(list, null, "all", null).contains("확인 실패 분류") != (UpdateHistory.failureCount(list) > 0)) checkInv = false;
+    }
+    ok("audit fix 5: 2,000 random check histories — visibleCategoryFilters = non-zero classes, shortcut/state lines match chipLabel(effectiveFilter), fold 5/10 and migration round-trip hold", checkInv);
+    java.util.Random rnd2 = new java.util.Random(142L);
+    String[] dlDetails = {"HTTP 403 (한도 초과·접근 거부)", "HTTP 503", "timed out after 16000ms", "unable to resolve host api.github.com", "SSL handshake failed", "HTTP 404", "blocked redirect", "digest-disagree", "SHA-256 mismatch", "sha-asset:len65", "ENOSPC: No space left on device", "boom", ""};
+    boolean dlInv = true;
+    for (int iter = 0; iter < 2000 && dlInv; iter++) {
+      List<DownloadHistory.Record> list = new ArrayList<>();
+      int n = rnd2.nextInt(14);
+      for (int i = 0; i < n; i++) {
+        int kind = rnd2.nextInt(5);
+        String res = kind == 0 ? "ok" : (kind == 1 ? "canceled" : (kind == 2 ? "space" : (kind == 3 ? "sha" : "failed")));
+        String d = kind == 1 ? "interrupted" : (kind == 2 ? "ENOSPC: No space left on device" : (kind == 0 ? "" : dlDetails[rnd2.nextInt(dlDetails.length)]));
+        list.add(new DownloadHistory.Record(res, ht + i * 1000L, kind == 0 ? "NextStop-0.1.41.apk" : "", d, 1, 100L + i));
+      }
+      if (rnd2.nextInt(10) == 0) list.add(new DownloadHistory.Record("bogus", ht, "x.apk", "boom", 1, 1L));
+      List<String> cats = DownloadHistory.visibleCategoryFilters(list);
+      int sum = 0;
+      for (String k : cats) sum += DownloadHistory.countFilter(list, k);
+      if (sum != DownloadHistory.failureCount(list)) dlInv = false;
+      for (int i = 2; i < DownloadHistory.filterCount(); i++) {
+        String k = DownloadHistory.filterKeyAt(i);
+        if (DownloadHistory.countFilter(list, k) > 0 != cats.contains(k)) dlInv = false;
+      }
+      for (String k : cats) {
+        if (!DownloadHistory.filterShortcutLabel(k, list).equals("다운로드 · " + DownloadHistory.chipLabel(k, list))) dlInv = false;
+      }
+      List<DownloadHistory.Record> valid = DownloadHistory.filter(list, "all");
+      if (DownloadHistory.collapsible(valid) != (valid.size() >= 6)) dlInv = false;
+      if (DownloadHistory.visibleRecords(valid, false).size() != Math.min(5, valid.size())) dlInv = false;
+      if (DownloadHistory.visibleRecords(valid, true).size() != Math.min(10, valid.size())) dlInv = false;
+      for (int i = 0; i < DownloadHistory.filterCount(); i++) {
+        String k = DownloadHistory.filterKeyAt(i);
+        String fs = DownloadHistory.filterStateLine(k, list);
+        if (valid.isEmpty() != fs.isEmpty()) dlInv = false;
+        if (!fs.isEmpty() && !fs.equals("필터 선택: " + DownloadHistory.chipLabel(DownloadHistory.effectiveFilter(k, list), list))) dlInv = false;
+        if (!DownloadHistory.migrateStoredFilter(k).equals(k)) dlInv = false;
+        if (!DownloadHistory.migrateStoredFilter(" " + k + " ").equals(k)) dlInv = false;
+      }
+    }
+    ok("audit fix 5b: 2,000 random download histories — category sum = failureCount, shortcut/state lines match, fold 5/10 and migration round-trip hold", dlInv);
+    // audit 6: undo dialog is not opened by a stale stash after the activity is recreated with an empty remembered kind
+    ok("audit fix 6: an empty/unknown undoDialog state shows no dialog and the restore helper clears the kind before showing",
+        main.contains("undoDialogKind =\n          \"check\".equals(undoKind) || \"download\".equals(undoKind) ? undoKind : \"\";")
+            && main.contains("private void restoreUndoDialogAfterRecreate() {\n    final String kind = undoDialogKind;\n    undoDialogKind = \"\";")
+            && !main.contains("undoDialogKind = \"check\";\n    if (!alive())"));
+    // audit 7: release hygiene
+    ok("audit fix 7: v0.1.41 release hygiene — versionCode 51 / 0.1.41 / NextStop/0.1.41, same 8 permissions, no receiver, pure solid backgrounds, dialog contract 4/4/4/1/4/4",
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
+            && "0.1.41".equals(AppUpdater.VERSION) && "NextStop/0.1.41".equals(AppUpdater.USER_AGENT)
+            && AppUpdater.isNewer("0.1.40", "0.1.41") && !AppUpdater.isNewer("0.1.41", "0.1.41")
+            && count(manifest, "<uses-permission") == 8 && !manifest.contains("<receiver")
+            && Palette.LIGHT_BG == 0xFFFFFFFF && Palette.DARK_BG == 0xFF000000
+            && !main.contains("LinearGradient") && !main.contains("RadialGradient")
+            && count(main, "new Dialog(this)") == 4 && count(main, "new DialogBox(this)") == 4
+            && count(main, "presentDialog(dialog);") == 4 && count(main, "dialog.show();") == 1
+            && !main.contains("setText(\"?\")"));
+  }
+
+  private static void v0141Release() {
+    String manifest = read("AndroidManifest.xml");
+    String changelog = read("CHANGELOG.md");
+    String rel = read("docs/releases/v0.1.41.md");
+    final String checkCount = "5757 체크";
+    final String checkNum = "5757";
+
+    ok("manifest is versionCode 51 · versionName 0.1.41 (and no stale 50)",
+        manifest.contains("android:versionCode=\"51\"") && manifest.contains("android:versionName=\"0.1.41\"")
+            && !manifest.contains("android:versionCode=\"50\""));
+    final int p41 = changelog.indexOf("## v0.1.41 —");
+    final int p40 = changelog.indexOf("## v0.1.40 —");
+    final String sec41 = (p41 >= 0 && p40 > p41) ? changelog.substring(p41, p40) : "";
+    ok("CHANGELOG has a v0.1.41 section before v0.1.40", sec41.length() > 0);
+    ok("CHANGELOG v0.1.41 names filter prefs/migration, check fold, filter state line + shortcuts, undo dialog recreation, audit and check count",
+        sec41.contains("versionCode 51") && sec41.contains("update_history_filter") && sec41.contains("download_history_filter")
+            && sec41.contains("migrateStoredFilter") && sec41.contains("cleanUpdateFilterPrefs")
+            && sec41.contains("COLLAPSED_VISIBLE_RECORDS") && sec41.contains("visibleCategoryFilters")
+            && sec41.contains("filterShortcutLabel") && sec41.contains("filterStateLine") && sec41.contains("summaryDialogBody")
+            && sec41.contains("undoDialogKind") && sec41.contains("canUndo") && sec41.contains("restoreUndoDialogAfterRecreate")
+            && sec41.contains("UpdateHistory") && sec41.contains("DownloadHistory") && sec41.contains("UpdateCenter")
+            && sec41.contains("MainActivity") && sec41.contains("5건") && sec41.contains(checkCount));
+    ok("docs/releases/v0.1.41.md names versionCode 51, modules, 8 permissions, APK name; no MiB/GiB",
+        rel.contains("versionCode 51") && rel.contains("v0.1.41") && rel.contains("UpdateHistory")
+            && rel.contains("DownloadHistory") && rel.contains("UpdateCenter") && rel.contains("MainActivity")
+            && rel.contains("migrateStoredFilter") && rel.contains("cleanUpdateFilterPrefs")
+            && rel.contains("COLLAPSED_VISIBLE_RECORDS") && rel.contains("filterStateLine")
+            && rel.contains("visibleCategoryFilters") && rel.contains("filterShortcutLabel")
+            && rel.contains("undoDialogKind") && rel.contains("canUndo") && rel.contains("8개")
+            && rel.contains("NextStop-0.1.41.apk") && rel.contains("실기기 미검증") && rel.contains(checkCount)
+            && !rel.contains("MiB") && !rel.contains("GiB"));
+    ok("all 6 READMEs link v0.1.41 release notes in the header and archive",
+        allReadmesLink("0.1.41") && allReadmesLink("0.1.40") && readmeH2ShapeOk());
+    ok("all 6 READMEs mention v0.1.41 and the new check count",
+        allReadmesContain("0.1.41") && allReadmesContain(checkNum));
+    ok("all 6 READMEs describe the v0.1.41 filter memory, check fold, summary shortcuts and undo dialog recreation in their own language",
+        readmeV0141InEachLanguage());
+    ok("docs/SOURCES.md §56 and docs/BENCHMARK.md §52 record v0.1.41",
+        read("docs/SOURCES.md").contains("## 56. v0.1.41") && read("docs/BENCHMARK.md").contains("## 52. v0.1.41")
+            && read("docs/SOURCES.md").contains("cleanUpdateFilterPrefs") && read("docs/BENCHMARK.md").contains("undoDialogKind"));
+    ok("no MiB/GiB unit in the v0.1.41 CHANGELOG section, release notes or READMEs",
+        !sec41.contains("MiB") && !sec41.contains("GiB") && !rel.contains("MiB") && !rel.contains("GiB")
+            && !read("README.md").contains("MiB"));
+    ok("release notes carry the v0.1.41 item tokens",
+        releaseNoteHas("0.1.41", "versionCode 51", "update_history_filter", "download_history_filter",
+            "migrateStoredFilter", "cleanUpdateFilterPrefs", "COLLAPSED_VISIBLE_RECORDS", "visibleCategoryFilters",
+            "filterShortcutLabel", "filterStateLine", "summaryDialogBody", "undoDialogKind", "canUndo",
+            "restoreUndoDialogAfterRecreate", "UpdateHistory", "DownloadHistory", "UpdateCenter", "MainActivity"));
+  }
+
+  private static boolean readmeV0141InEachLanguage() {
+    return read("README.md").contains("필터") && read("README.md").contains("접힘") && read("README.md").contains("바로가기")
+        && read("README.md").contains("되돌리기") && read("README.md").contains("재생성")
+        && read("README.en.md").contains("filter") && read("README.en.md").contains("folded") && read("README.en.md").contains("shortcut")
+        && read("README.en.md").contains("undo") && read("README.en.md").contains("recreation")
+        && read("README.zh-CN.md").contains("筛选") && read("README.zh-CN.md").contains("折叠") && read("README.zh-CN.md").contains("快捷")
+        && read("README.zh-CN.md").contains("撤销") && read("README.zh-CN.md").contains("重建")
+        && read("README.zh-TW.md").contains("篩選") && read("README.zh-TW.md").contains("折疊") && read("README.zh-TW.md").contains("捷徑")
+        && read("README.zh-TW.md").contains("復原") && read("README.zh-TW.md").contains("重建")
+        && read("README.ja.md").contains("フィルター") && read("README.ja.md").contains("折りたたみ") && read("README.ja.md").contains("ショートカット")
+        && read("README.ja.md").contains("元に戻す") && read("README.ja.md").contains("再生成")
+        && read("README.th.md").contains("ตัวกรอง") && read("README.th.md").contains("พับ") && read("README.th.md").contains("ทางลัด")
+        && read("README.th.md").contains("ย้อนกลับ") && read("README.th.md").contains("สร้างใหม่");
+  }
+
 }

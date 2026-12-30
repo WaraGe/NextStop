@@ -1,5 +1,61 @@
 # NextStop — Changelog
 
+## v0.1.41 — 2026-12-30
+
+`versionCode 51` · `versionName 0.1.41` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (51번째 릴리스: **확인·다운로드 기록 필터를 ui prefs에 기억**하고 시작 시 1회 정리·이전(`update_history_filter` · `download_history_filter` · `migrateStoredFilter` · `cleanUpdateFilterPrefs` — 옛 update prefs `download_filter`도 이전) + **확인 기록 10건 카드 6건 이상 기본 5건 접힘 + [자세히 보기]**(`COLLAPSED_VISIBLE_RECORDS` · `MIN_COLLAPSE_RECORDS` · `visibleRecords` · `toggleA11y`) + **[기록 요약] 필터 상태 줄(`필터 선택: …`)과 분류 바로가기 버튼(최대 2개, 전체 ≤6버튼)**(`filterStateLine` · `DownloadHistory.filterStateLine` · `visibleCategoryFilters` · `filterShortcutLabel` · 4인자 `summaryDialogBody` · `SUMMARY_MAX_FILTER_SHORTCUTS`) + **[진단 공유] 머리말 effectiveFilter 정합** + **[되돌리기] 확인 창 재생성 유지**(`undoDialogKind` · `dialogDismissHook` · `canUndo` · `UpdateCenter.undoableCheckCount`/`undoableDownloadCount` · `restoreUndoDialogAfterRecreate`) + 교차 패치(PayCal v0.6.8 · PadGuard v0.3.14 · PadRemote v0.1.40 · PadFont v1.3.21) + 심층 감사(재생성 뒤 되돌리기 창 소실 · 사라진 분류 필터의 유령 0 상태 줄 · 옛 필터 이전 우선순위 · 0건 분류 바로가기 버튼 · 무작위 2,000건×2 대조) · 회귀 테스트 5757 체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 확인·다운로드 기록 필터 prefs 기억 + 시작 시 1회 정리·이전 (`UpdateHistory` · `DownloadHistory` · `UpdateCenter` · `MainActivity`)
+
+1. **`UpdateHistory.PREF_FILTER = "update_history_filter"` · `DownloadHistory.PREF_FILTER = "download_history_filter"` · `MAX_FILTER_CHARS = 16`** — 선택한 필터를 공유 "ui" 저장소에 기억해 앱을 다시 열어도 고른 칩이 유지됩니다. v0.1.40까지 update prefs의 `download_filter`에 있던 받기 이력 필터는 시작 시 한 번만 ui prefs로 옮기고 옛 키를 지웁니다.
+2. **`isValidFilter(String)` · `sanitizeStoredFilter(String)` · `migrateStoredFilter(Object)` (확인 7키 · 다운로드 9키)** — 정확한 유효 키만 통과시키고, 앞뒤 공백이 붙은 유효 키(`" http5xx "`)는 정확한 키로 한 번만 이전하며, 문자열이 아니거나 모르는 값(옛 `failure` 포함)·길이 초과는 빈 문자열을 돌려줘 지웁니다. `normalizeFilter`도 빈 값·16자 초과를 전체로 봅니다.
+3. **`MainActivity.cleanUpdateFilterPrefs()` · `saveHistoryFilter(prefKey, filter)`** — `onCreate`에서 `cleanOrphanAccordionPrefs()` 뒤에 두 필터 pref를 1회 정리·이전하고, 첫 생성(state 없음)이면 저장된 확인 필터를 되살립니다. 칩 선택·`effectiveFilter` 복귀·[기록 비우기]·[받기 이력 비우기] 때 저장하고, 비우기는 `전체`로 되돌리며 접힘 pref도 함께 지웁니다.
+4. **`UpdateCenter.downloadFilter` · `setDownloadFilter`** — 받기 이력 필터의 저장 위치를 ui prefs(`download_history_filter`)로 옮기고 `SafePrefs`로 타입 안전하게 읽습니다. 옛 `KEY_DOWNLOAD_FILTER("download_filter")`는 이전·정리용으로만 남깁니다.
+
+### 필수 구현 2 — 확인 기록 10건 카드 6건 이상 기본 5건 접힘 + [자세히 보기] (`UpdateHistory` · `MainActivity`)
+
+1. **`UpdateHistory.COLLAPSED_VISIBLE_RECORDS = 5` · `MIN_COLLAPSE_RECORDS = 6` · `collapsible` · `visibleRecords` · `toggleLabel` · `toggleA11y`** — 필터 결과가 6건 이상이면 접힌 상태로 최신 5건만 그리고 `[자세히 보기]`/`[접기]` 토글(48dp)로 최대 10건을 펼칩니다. 5건 이하는 그대로 전부 보입니다(v0.1.32의 3건 이상·최신 1건 접힘에서 변경).
+2. **`MainActivity` 렌더** — `historyCollapsible`을 필터 결과(`shownHistory`)로 판단해 접을 수 없게 되면 `open.update_history` pref를 지우고, `visibleRecords(shownHistory, !historyCollapsible || histOpen)`로 그리고 `toggleA11y`를 TalkBack 설명으로 씁니다.
+
+### 필수 구현 3 — [기록 요약] 필터 상태 줄 · 분류 바로가기(최대 2개, 전체 ≤6버튼) · [진단 공유] effectiveFilter 정합 (`UpdateHistory` · `DownloadHistory` · `MainActivity`)
+
+1. **`UpdateHistory.filterStateLine` · `DownloadHistory.filterStateLine(filter, records)`** — `필터 선택: 전체 4` · `필터 선택: HTTP 5xx 1` 상태 줄을 **실제 적용 필터(`effectiveFilter`) 위에서** 만듭니다. 기록이 없으면 빈 문자열입니다.
+2. **4인자 `UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, downloadFilter)`** — 확인 블록과 다운로드 블록의 성공률 추세 줄 아래·`최신 … 실패` 줄 위에 각각 `필터 선택: …` 상태 줄을 넣습니다(필터 인자가 null이면 기존 2인자 본문과 같음).
+3. **`visibleCategoryFilters(records)` · `filterShortcutLabel(filter, records)`** — 최근 10건 창에서 1건 이상 있는 실패 분류만 칩 순서대로 돌려주고, `확인 · HTTP 5xx 1` · `다운로드 · 체크섬 파일 손상 1` 바로가기 이름을 만듭니다(0건 분류는 빈 문자열).
+4. **`MainActivity.showUpdateSummaryDialog` · `SUMMARY_MAX_FILTER_SHORTCUTS = 2`** — `effectiveFilter`로 상태 줄을 만들고, 1건 이상인 실패 분류(확인 → 다운로드 순)의 바로가기 버튼을 최대 2개, 버튼 합계 6개(복사·지우기·바로가기·공유·확인) 이하로 제한해 넣습니다. 누르면 그 필터를 켜고 저장하며 기록 영역(`open.update_records`)을 펼쳐 카드에서 걸러진 기록을 보여 줍니다. `[공유]`는 음성 버튼으로 옮겼습니다.
+5. **[진단 공유] 머리말** — `diagShareBody`가 `filterStateLine(effectiveFilter(filter, records), records)`를 쓰고, 비어 있지 않은 기록 판정도 최신 10건 창(`validCount`) 기준으로 맞춰 사라진 분류의 유령 선택이 머리말에 남지 않습니다.
+
+### 필수 구현 4 — [되돌리기] 확인 창 재생성 유지 (`MainActivity` · `UpdateCenter` · `UpdateHistory` · `DownloadHistory`)
+
+1. **`undoDialogKind` ("check" · "download" · "") · `dialogDismissHook`** — `onSaveInstanceState`에 떠 있는 [되돌리기] 확인 창 종류를 저장하고, `presentDialog`가 다이얼로그가 어떤 이유로든(버튼·뒤로·바깥 탭·교체) 닫힐 때 한 번 실행할 훅을 기억해 `undoDialogKind`를 비웁니다.
+2. **`restoreUndoDialogAfterRecreate()`** — `onCreate(state != null)`에서 `render()` 뒤에 실행해, 저장된 종류의 1회용 보관분이 아직 쓸 수 있을 때만 `showUndoClearCheckDialog`/`showUndoClearDownloadDialog`를 다시 띄웁니다. 테마·언어 전환의 `recreate()`나 시스템 재생성 뒤에도 되돌리기를 이어 갈 수 있습니다.
+3. **`UpdateHistory.canUndo(stashRaw, count, storedRaw)` · `DownloadHistory.canUndo` · `UpdateCenter.undoableCheckCount` · `undoableDownloadCount`** — 보관분이 남아 있고(count > 0) 그사이 새 기록이 저장되지 않았을 때만 참(undoClear*의 가드와 같은 조건). 잠금 안에서 보관분과 저장 이력을 같은 순간에 봅니다.
+
+### 교차 패치 (`PayCal v0.6.8` · `PadGuard v0.3.14` · `PadRemote v0.1.40` · `PadFont v1.3.21`)
+
+- 확인·다운로드 기록 필터 prefs 기억·시작 시 1회 정리·이전(`update_history_filter` · `download_history_filter` · `migrateStoredFilter` · `cleanUpdateFilterPrefs`) · 확인 기록 6건 이상 기본 5건 접힘(`COLLAPSED_VISIBLE_RECORDS`) · [기록 요약] 필터 상태 줄·분류 바로가기(`filterStateLine` · `visibleCategoryFilters` · `filterShortcutLabel` · 전체 ≤6버튼) · [진단 공유] effectiveFilter 정합 · [되돌리기] 확인 창 재생성 유지(`undoDialogKind` · `canUndo`).
+- 기존 UI 규칙 유지: 아코디언 헤더 전체 48dp 터치(원래 `?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 실제 GitHub 302 `Location` 통과 라이브 검증 유지, 새 다이얼로그 0개(계약 4/4/4/1/4/4 유지).
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **화면 재생성 뒤 [되돌리기] 확인 창 소실** (`MainActivity.showUndoClearCheckDialog` · `showUndoClearDownloadDialog` · `restoreUndoDialogAfterRecreate` · `UpdateCenter.undoableCheckCount`/`undoableDownloadCount`): 1회용 보관분은 정적 volatile이라 살아남았지만 테마·언어 전환의 `recreate()`나 시스템 재생성 뒤에는 되돌리기 창이 다시 뜨지 않아 보관분이 쓰이지 못하고 사라졌습니다 → `undoDialogKind`를 인스턴스 상태에 저장하고 `dialogDismissHook`으로 닫힐 때 비우며, `canUndo`가 참일 때만 다시 띄웁니다. 테스트: `v0141Features` feature 4 · `v0141Audit` 2/2b/6.
+2. **사라진 분류 필터의 유령 `0` 상태 줄** (`UpdateHistory.filterStateLine` · `DownloadHistory.filterStateLine` · `diagShareBody`): 상태 줄이 넘겨받은 필터 값을 그대로 써서, 최근 10건 창에서 분류가 밀려난 필터(예: `HTTP 5xx` 기록이 없음)로 요약·공유를 만들면 `필터 선택: HTTP 5xx 0`이 찍혔습니다 → 두 `filterStateLine`이 `effectiveFilter`를 적용하고, `diagShareBody`·4인자 `summaryDialogBody`가 같은 값을 씁니다. 테스트: `v0141Features` feature 3 · `v0141Audit` 1/1b.
+3. **옛 `download_filter` 이전 우선순위** (`MainActivity.cleanUpdateFilterPrefs`): ui pref `download_history_filter`에 손상된 값이 있을 때 스냅샷에 키가 있다는 이유만으로 옛 update prefs의 멀쩡한 `download_filter`를 이전하지 않고 옛 키만 지워 선택이 전체로 떨어졌습니다 → `uiDownload`(migrate 결과)가 빈 경우에만 옛 값을 이전합니다. 테스트: `v0141Audit` 3.
+4. **0건 분류 바로가기 버튼** (`UpdateHistory.filterShortcutLabel` · `DownloadHistory.filterShortcutLabel`): 분류 건수가 0인 필터로도 `확인 · HTTP 5xx 0` 버튼 이름이 만들어졌습니다 → 0건이면 빈 문자열을 돌려줘 바로가기 버튼이 생기지 않습니다. 테스트: `v0141Features` feature 3 · `v0141Audit` 4.
+5. **요약·공유 상태 줄의 10건 창 정합** (`UpdateHistory.diagShareBody`): non-null 기록 존재를 따로 세던 루프를 `validCount`(최신 10건 창) 기준으로 맞춰, 창 밖 기록 때문에 빈 머리말 조각이 붙지 않게 했습니다. 테스트: `v0141Audit` 1b.
+6. **무작위 대조** (`v0141Audit` 5/5b): 2,000건씩 두 번 — `visibleCategoryFilters` 합계 = `failureCount`, 바로가기·상태 줄 = `chipLabel(effectiveFilter)`, 확인 기록 접힘 5/10행, 유효 키·공백 이전 왕복을 확인했습니다.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5757 체크** 통과 (v0.1.40 5697 + v0.1.41 60체크: `v0141Features` · `v0141Audit` · `v0141Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 51` · `versionName 0.1.41` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.41.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.41.md` 검증 절에 기록.
+
+### v0.1.42 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다(키 없으면 현 시간 비례 추정 유지).
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 필터 prefs 기억·이전 · 확인 기록 5건 접힘 · [기록 요약] 필터 상태 줄과 바로가기 버튼 · [되돌리기] 창 재생성 유지를 실기기에서 확인합니다.
+3. **저장 공간 정리 안내**: 받아 둔 업데이트 파일과 오래된 `.idsig`/`.part` 잔존 용량을 십진 KB·MB로 보여 주고 원탭 정리를 돕습니다.
+
 ## v0.1.40 — 2026-12-30
 
 `versionCode 50` · `versionName 0.1.40` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (50번째 릴리스: 지운 기록 **1회 [되돌리기]**([기록 비우기]·[받기 이력 비우기] 직후 `[되돌리기]`/`[닫기]` 확인 창 · `CHECK_HISTORY_LOCK` · 정적 volatile 보관 · `undoClearCheckHistory` · `undoClearDownloadHistory` · `clearUndoTitle`·`clearUndoBody`·`undoDoneToast`) + **[기록 요약] 확인·다운로드 실패 분류 줄**(`summaryCategoryLine` · `failureCount` · `categoryCountsLine` — 1건 이상 분류만 축약해 360dp 예산) + **HTTP 5xx · 4xx · 차단 전용 다음 행동 + 분류 이름 라벨 통일**(`ACTION_HTTP_5XX` · `ACTION_HTTP_4XX` · `ACTION_BLOCKED` · `failureLabelWithClass` · `detailTitle`·`detailMessage` 분류 이름) + **설치 직전 호환성 검사**(`InstallCheck` · `installCompatibility` · `AppUpdater.InstallArchive`·`InstallArchiveCache` · `UpdateCenter.pendingInstallArchive`·`installedSignerFingerprints`·`installedVersionCode` — `PendingMetaCache`·`SignerCache`와 아카이브 1회 읽기 공유) + **다운로드 10건 카드 5건 기본 접힘 + [자세히 보기]**(`COLLAPSED_VISIBLE_RECORDS` · `MIN_COLLAPSE_RECORDS` · `collapsible` · `visibleRecords` · `toggleLabel` · `toggleA11y` · `update_dl_history_open`) + 교차 패치(PayCal v0.6.7 · PadGuard v0.3.13 · PadCTS v1.3.22 · PadRemote v0.1.39) + 심층 감사(400자 상세 기준 분류 · 잠금 직렬화 · NOFOLLOW 캐시 · 창 정합 · 무작위 대조 2,000회) · 회귀 테스트 5697 체크 PASS · 문서 6개 언어 갱신)

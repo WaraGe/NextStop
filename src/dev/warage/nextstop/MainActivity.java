@@ -177,19 +177,38 @@ public final class MainActivity extends Activity {
   /** v0.1.11: 마지막 업데이트 동작("check" / "install") — 실패 뒤 [다시 시도]가 이 동작을 다시 실행한다. */
   private String lastUpdateAction = "check";
   /**
-   * v0.1.28: 확인 기록 필터 칩 상태(전체/성공/실패). 회전·테마 전환으로 화면이 재생성돼도 유지되고,
-   * [기록 비우기]를 누르면 전체로 되돌린다. 기록이 0건이면 칩 자체를 그리지 않는다.
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 선택한 확인 기록 필터를 기억하는 ui prefs 키 —
+   * 앱을 다시 열어도 고른 칩이 남는다. [기록 비우기]는 전체로 되돌린다.
+   */
+  private static final String KEY_UPDATE_HISTORY_FILTER = UpdateHistory.PREF_FILTER;
+  /** v0.1.41: 선택한 다운로드 기록 필터를 기억하는 ui prefs 키(v0.1.40까지의 update prefs download_filter에서 이전). */
+  private static final String KEY_DOWNLOAD_HISTORY_FILTER = DownloadHistory.PREF_FILTER;
+  /**
+   * v0.1.28: 확인 기록 필터 칩 상태(전체/성공/실패 분류). 회전·테마 전환으로 화면이 재생성돼도 유지되고,
+   * v0.1.41부터는 ui prefs(update_history_filter)에 기억해 앱을 다시 열어도 유지된다. [기록 비우기]를
+   * 누르면 전체로 되돌린다. 기록이 0건이면 칩 자체를 그리지 않는다.
    */
   private String historyFilter = UpdateHistory.FILTER_ALL;
   /**
-   * v0.1.33: 받기 이력 필터 칩 상태(전체/성공/실패). update prefs {@code download_filter}에 저장해
-   * 회전·재시작에도 유지하고, [받기 이력 비우기]를 누를 때만 전체로 되돌린다. 기록이 0건인
+   * v0.1.33: 받기 이력 필터 칩 상태(전체/성공/실패 분류). v0.1.41부터 ui prefs(download_history_filter)에
+   * 저장해 회전·재시작에도 유지하고, [받기 이력 비우기]를 누를 때만 전체로 되돌린다. 기록이 0건인
    * 렌더에서는 저장된 필터를 전체로 덮어쓰지 않는다.
    */
   private String downloadFilter = DownloadHistory.FILTER_ALL;
   /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 지금 떠 있는 [되돌리기] 확인 창의 종류
+   * ("check" · "download" · ""). 화면 재생성(테마·언어 recreate(), 시스템 재생성) 뒤에도 보관분이
+   * 아직 쓸 수 있으면 같은 확인 창을 다시 띄우려고 인스턴스 상태에 저장한다.
+   */
+  private String undoDialogKind = "";
+  /**
+   * v0.1.41: 방금 띄운 다이얼로그가 어떤 이유로든(버튼·뒤로·바깥 탭·다른 다이얼로그로 교체) 닫히면
+   * 한 번 실행할 훅 — [되돌리기] 확인 창이 닫히면 undoDialogKind를 비운다.
+   */
+  private Runnable dialogDismissHook;
+  /**
    * v0.1.32: 확인 기록 접이식의 펼침 상태 키 — 공유 "ui" 저장소의 {@code open.update_history}
-   * (AccordionPrefs 허용 목록 안). 회전·재시작에도 유지되고, 기록이 3건 미만이거나
+   * (AccordionPrefs 허용 목록 안). 회전·재시작에도 유지되고, 기록이 6건 미만(접을 수 없음)이거나
    * [기록 비우기] 뒤에는 지운다.
    */
   private static final String KEY_HISTORY_OPEN =
@@ -291,6 +310,10 @@ public final class MainActivity extends Activity {
     // v0.1.32: drop accordion state left over from removed sections (open.*/help.* whitelist) and
     // wrong-typed values under a real key — theme, glass, dock, update and other prefs are untouched.
     cleanOrphanAccordionPrefs();
+    // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 기억해 둔 확인·다운로드 기록 필터를 시작 시
+    // 1회 정리(손상·미지·앞뒤 공백 이전 · 옛 update prefs download_filter 이전)하고, 새로 시작할
+    // 때(state 없음) 저장된 선택을 되살린다. 화면 재생성(state 있음)은 Bundle 복원 값을 그대로 쓴다.
+    cleanUpdateFilterPrefs();
     if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
     frame = new FrameLayout(this);
     // 단색 무채색 배경만 사용한다 (#F5F6F8 라이트 / #0E1014 다크). 그라데이션·오브 없음.
@@ -345,6 +368,11 @@ public final class MainActivity extends Activity {
       // v0.1.33: 받기 이력 필터도 재생성 전 상태에서 복원한다(없으면 저장된 prefs).
       downloadFilter = DownloadHistory.normalizeFilter(
           state.getString("downloadFilter", UpdateCenter.downloadFilter(this)));
+      // v0.1.41: 재생성 직전에 떠 있던 [되돌리기] 확인 창 종류를 기억해 둔다(보관분이 아직 쓸 수
+      // 있으면 render 뒤 restoreUndoDialogAfterRecreate가 다시 띄운다).
+      String undoKind = state.getString("undoDialog", "");
+      undoDialogKind =
+          "check".equals(undoKind) || "download".equals(undoKind) ? undoKind : "";
       // v0.1.22: 입력 중이던 숫자 초안 복원 — 재생성 뒤에도 입력 글자·오류가 그대로 보인다.
       portDraft = draftFromState(state.getString("portDraft"), AlightSettings.MIN_PORT, AlightSettings.MAX_PORT, "");
       preStopsDraft = draftFromState(state.getString("preStopsDraft"), 1, 2, "정거장 전");
@@ -353,6 +381,9 @@ public final class MainActivity extends Activity {
     } else {
       // v0.1.33: 첫 생성에서는 저장해 둔 받기 이력 필터를 읽는다(빈 기록이어도 지우지 않는다).
       downloadFilter = UpdateCenter.downloadFilter(this);
+      // v0.1.41(PayCal v0.6.8 패리티): 첫 생성에서는 저장해 둔 확인 기록 필터도 읽는다.
+      historyFilter = UpdateHistory.normalizeFilter(
+          SafePrefs.of(uiPrefs()).getString(KEY_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL));
     }
     lastDark = ThemePreference.dark(this);
     lastFontScale = getResources().getConfiguration().fontScale;
@@ -382,6 +413,9 @@ public final class MainActivity extends Activity {
     // v0.1.26 감사: 서비스가 없던 재시작 뒤에는 서비스를 깨워 상시 알림·경과 시간 갱신을 이어 준다.
     NextStopService.resumeTransferWait(this);
     render();
+    // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 화면이 재생성됐고 [되돌리기] 확인 창이 떠 있었으면
+    // 1회용 보관분이 아직 쓸 수 있을 때만 같은 확인 창을 다시 띄운다.
+    if (state != null) restoreUndoDialogAfterRecreate();
     maybeAutoUpdateCheck();
   }
 
@@ -413,6 +447,8 @@ public final class MainActivity extends Activity {
     out.putString("quickScope", quickScope);
     out.putString("historyFilter", historyFilter);
     out.putString("downloadFilter", DownloadHistory.normalizeFilter(downloadFilter));
+    // v0.1.41: 떠 있는 [되돌리기] 확인 창 종류를 재생성 뒤에도 이어 간다.
+    out.putString("undoDialog", undoDialogKind);
     out.putString("savedQuery", savedQuery);
     out.putInt("scrollY", currentScrollY());
     out.putString("expandedSettingsGroup", SettingsGroups.normalize(expandedSettingsGroup));
@@ -771,12 +807,17 @@ public final class MainActivity extends Activity {
       }
     }
     activeDialog = dialog;
+    // v0.1.41(PadGuard v0.3.14 파리티): 방금 띄운 다이얼로그가 어떤 이유로든 닫힐 때 한 번 실행할
+    // 훅 — [되돌리기] 확인 창은 이 훅으로 undoDialogKind를 비운다(버튼·뒤로·바깥 탭·교체 모두).
+    final Runnable onDismissed = dialogDismissHook;
+    dialogDismissHook = null;
     dialog.setOnDismissListener(d -> {
       if (activeDialog == d) {
         activeDialog = null;
         dialogPaletteHooks.clear();
         dialogTextSizes.clear();
       }
+      if (onDismissed != null) onDismissed.run();
     });
     dialog.show();
   }
@@ -5584,6 +5625,11 @@ public final class MainActivity extends Activity {
         // v0.1.39(PayCal v0.6.6 · DownloadHistory v0.1.38 파리티): 저장된 실패 분류 필터의 기록이 최근
         // 10건 창에서 사라졌으면 전체로 돌아가고(새 기록을 숨기지 않는다), 전체·성공 칩은 선택을 유지한다.
         final String currentFilter = UpdateHistory.effectiveFilter(historyFilter, history);
+        if (!currentFilter.equals(UpdateHistory.normalizeFilter(historyFilter))) {
+          historyFilter = currentFilter;
+          // v0.1.41: 사라진 분류 필터는 저장된 선택도 전체로 되돌린다(effectiveFilter가 이미 전체를 돌려줬다).
+          saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, currentFilter);
+        }
         // v0.1.39: 전체는 기존 제목 그대로, 분류 필터면 '확인 기록 · HTTP 403 1건 / 전체 10건'.
         Views.caption(card, UpdateHistory.filteredTitle(currentFilter, history));
         // v0.1.29: 최근 기록 성공률 한 줄 — 기록이 0건이면 summaryLine이 빈 문자열이라 그리지 않는다.
@@ -5600,6 +5646,7 @@ public final class MainActivity extends Activity {
           filterRow.addView(choiceChip(UpdateHistory.chipLabel(hf, history), hf.equals(currentFilter), () -> {
             if (hf.equals(UpdateHistory.effectiveFilter(historyFilter, history))) return;
             historyFilter = hf;
+            saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, hf);
             render();
           }));
         }
@@ -5610,20 +5657,17 @@ public final class MainActivity extends Activity {
         if (shownHistory.isEmpty()) {
           Views.caption(card, UpdateHistory.emptyFilterText(currentFilter));
         }
-        // v0.1.32: collapsible history — three or more shown rows collapse to the newest one and
-        // expand on request. The open state lives in ui prefs open.update_history (whitelisted in
-        // AccordionPrefs) and is dropped as soon as the full history can no longer collapse, so
-        // the next history starts collapsed again.
-        if (!UpdateHistory.collapsible(history)) {
+        // v0.1.32: collapsible history — v0.1.41(PayCal v0.6.8 파리티): 표시 목록이 6건 이상이면
+        // 접힌 상태로 최신 5건만 그리고 [자세히 보기]/[접기]로 최대 10건을 펼친다. 펼침 상태는 ui prefs
+        // open.update_history(AccordionPrefs 허용)에 기억하고, 접을 수 없게 되면(5건 이하) 지운다.
+        final boolean historyCollapsible = UpdateHistory.collapsible(shownHistory);
+        if (!historyCollapsible && uiPrefs().containsKey(KEY_HISTORY_OPEN)) {
           try {
-            if (uiPrefs().containsKey(KEY_HISTORY_OPEN)) {
-              getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
-                  .edit().remove(KEY_HISTORY_OPEN).apply();
-            }
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                .edit().remove(KEY_HISTORY_OPEN).apply();
           } catch (RuntimeException ignored) {
           }
         }
-        final boolean historyCollapsible = UpdateHistory.collapsible(shownHistory);
         // v0.1.32 감사: 같은 이름의 필드(최근 하차 기록 아코디언)를 가리지 않도록 지역 변수는 histOpen.
         final boolean histOpen =
             historyCollapsible && AccordionPrefs.bool(uiPrefs(), KEY_HISTORY_OPEN, false);
@@ -5715,8 +5759,8 @@ public final class MainActivity extends Activity {
     }
 
     // v0.1.33: 받기 이력 (최근 3건) — 다운로드 결과(성공·취소·실패 · 시도 횟수 · 경과 ms · 실패 분류).
-    // 필터는 update prefs(download_filter)에 저장하고, 기록이 0건인 렌더에서는 저장된 필터를 덮어쓰지
-    // 않는다(비우기만 전체로 초기화). 기록이 있을 때만 칩·줄·[받기 이력 비우기]를 그린다.
+    // v0.1.41: 필터는 ui prefs(download_history_filter)에 저장하고, 기록이 0건인 렌더에서는 저장된 필터를
+    // 덮어쓰지 않는다(비우기만 전체로 초기화). 기록이 있을 때만 칩·줄·[받기 이력 비우기]를 그린다.
     // v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 확인·다운로드 기록을 한 화면에 모은 [기록 요약] —
     // 기록이 압축돼 있어도 열 수 있다(기존 공용 다이얼로그 — 새 다이얼로그 0개).
     if (!UpdateCenter.checkHistory(this).isEmpty() || !dlHistory.isEmpty()) {
@@ -5729,6 +5773,11 @@ public final class MainActivity extends Activity {
       // v0.1.38 (PadGuard v0.3.11 · PadCTS v1.3.20 파리티): 저장된 실패 분류 필터의 기록이 최근
       // 10건 창에서 사라졌으면 전체로 돌아가고(새 기록을 숨기지 않는다), 전체·성공 칩은 선택을 유지한다.
       final String currentDlFilter = DownloadHistory.effectiveFilter(downloadFilter, dlHistory);
+      if (!currentDlFilter.equals(DownloadHistory.normalizeFilter(downloadFilter))) {
+        downloadFilter = currentDlFilter;
+        // v0.1.41: 사라진 분류 필터는 저장된 선택도 전체로 되돌린다.
+        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, currentDlFilter);
+      }
       // v0.1.38: 전체는 기존 제목 그대로, 분류 필터면 '받기 이력 · HTTP 403 1건 / 전체 10건'.
       Views.caption(card, DownloadHistory.filteredTitle(currentDlFilter, dlHistory));
       // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 성공률 + 평균 소요 ms 한 줄.
@@ -6003,17 +6052,27 @@ public final class MainActivity extends Activity {
     }
   }
 
+  /** v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): [기록 요약] 분류 바로가기 버튼 상한 — 버튼이 쌓여 다이얼로그 높이 예산을 넘지 않게 최대 2개(전체 6버튼 이하). */
+  private static final int SUMMARY_MAX_FILTER_SHORTCUTS = 2;
+
   /**
    * v0.1.38 (PadCTS v1.3.20 · PayCal v0.6.4 파리티): [기록 요약] — 확인 기록과 다운로드 기록의
    * 최근 성공률·평균 소요 ms·성공률 추세·최신 실패 분류를 한 화면에 모아 보여 주고, [복사] ·
    * [확인 기록 지우기] · [다운로드 기록 지우기](기록이 있는 쪽만) · [공유] · [확인]을 둔다
    * (기존 공용 showGlassDialog — 새 다이얼로그 0개). 기록 지우기는 기존 건수 확인 창을 거친다.
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 본문에 선택된 필터 상태 줄을 더하고
+   * (4인자 summaryDialogBody), 1건 이상인 실패 분류의 바로가기 버튼(최대 2개, 전체 ≤6버튼)으로
+   * 카드 필터를 켜고 기록 영역을 펼친다.
    */
   private void showUpdateSummaryDialog() {
     if (!alive()) return;
     final List<UpdateHistory.Record> checks = UpdateCenter.checkHistory(this);
     final List<DownloadHistory.Record> downloads = UpdateCenter.downloadHistory(this);
-    final String body = UpdateHistory.summaryDialogBody(checks, downloads);
+    // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 본문의 필터 상태 줄(필터 선택: …)은 화면이
+    // 실제로 쓰는 필터(effectiveFilter)로 만든다 — 사라진 분류의 유령 선택이 남지 않는다.
+    final String checkFilterNow = UpdateHistory.effectiveFilter(historyFilter, checks);
+    final String dlFilterNow = DownloadHistory.effectiveFilter(downloadFilter, downloads);
+    final String body = UpdateHistory.summaryDialogBody(checks, downloads, checkFilterNow, dlFilterNow);
     if (body.isEmpty()) return;
     final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
     List<String> extraLabels = new ArrayList<>();
@@ -6031,10 +6090,45 @@ public final class MainActivity extends Activity {
       extraLabels.add("다운로드 기록 지우기");
       extraActions.add(this::confirmClearDownloadHistory);
     }
-    extraLabels.add("공유");
-    extraActions.add(() -> shareSummaryText(subject, body));
-    showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", null,
-        null, null, true, extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));
+    // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 1건 이상 있는 실패 분류는 [확인 · HTTP 5xx 1] ·
+    // [다운로드 · HTTP 5xx 1] 바로가기 버튼으로 카드 필터를 켜고 기록 영역을 펼친다. 바로가기는 최대 2개,
+    // 버튼은 합계 6개(복사·지우기·바로가기·공유·확인)를 넘기지 않는다.
+    final int maxShortcuts = Math.min(SUMMARY_MAX_FILTER_SHORTCUTS,
+        Math.max(0, 6 - (extraLabels.size() + 2)));
+    int shortcuts = 0;
+    for (String key : UpdateHistory.visibleCategoryFilters(checks)) {
+      if (shortcuts >= maxShortcuts) break;
+      extraLabels.add(UpdateHistory.filterShortcutLabel(key, checks));
+      extraActions.add(() -> {
+        historyFilter = key;
+        saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
+        try {
+          getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).edit()
+              .putBoolean(KEY_RECORDS_OPEN, true).apply();
+        } catch (RuntimeException ignored) {
+        }
+        render();
+      });
+      shortcuts++;
+    }
+    for (String key : DownloadHistory.visibleCategoryFilters(downloads)) {
+      if (shortcuts >= maxShortcuts) break;
+      extraLabels.add(DownloadHistory.filterShortcutLabel(key, downloads));
+      extraActions.add(() -> {
+        downloadFilter = key;
+        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
+        try {
+          getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).edit()
+              .putBoolean(KEY_RECORDS_OPEN, true).apply();
+        } catch (RuntimeException ignored) {
+        }
+        render();
+      });
+      shortcuts++;
+    }
+    showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
+        null, () -> shareSummaryText(subject, body), true,
+        extraLabels.toArray(new String[0]), extraActions.toArray(new Runnable[0]));
   }
 
   /** v0.1.37: 기록 요약 공유 — 공유 창을 열지 못하면 같은 본문을 클립보드에 복사하고 토스트로 알린다. */
@@ -6087,6 +6181,85 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 시작 시 기억해 둔 확인·다운로드 기록 필터
+   * ({@code update_history_filter} / {@code download_history_filter}) 정리.
+   * 문자열이 아니거나 모르는 값·길이 초과는 지우고, 앞뒤 공백이 붙은 유효 키({@code " http5xx "})는
+   * 정확한 키로 한 번만 이전한다. v0.1.40까지 update prefs에 있던 옛 {@code download_filter} 값은
+   * 한 번만 옮기고 지운다(ui pref에 이미 값이 있으면 ui pref가 이긴다).
+   */
+  private void cleanUpdateFilterPrefs() {
+    try {
+      SharedPreferences p = getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE);
+      Map<String, ?> all = p.getAll();
+      if (all == null) all = Collections.emptyMap();
+      SharedPreferences.Editor ed = p.edit();
+      boolean write = false;
+      String[] keys = {KEY_UPDATE_HISTORY_FILTER, KEY_DOWNLOAD_HISTORY_FILTER};
+      for (String key : keys) {
+        if (!all.containsKey(key)) continue;
+        Object raw = all.get(key);
+        String valid = KEY_UPDATE_HISTORY_FILTER.equals(key)
+            ? UpdateHistory.migrateStoredFilter(raw) : DownloadHistory.migrateStoredFilter(raw);
+        if (valid.isEmpty()) {
+          ed.remove(key);
+          write = true;
+        } else if (!valid.equals(raw)) {
+          ed.putString(key, valid);
+          write = true;
+        }
+      }
+      // v0.1.41 감사: ui pref이 없거나 손상 값이어서 지운 경우에만 옛 download_filter를 이전한다
+      // (스냅샷 all에 키가 있었다고 유효하다고 보면 손상 ui pref 뒤의 멀쩡한 옛 선택을 잃는다).
+      final String uiDownload = all.containsKey(KEY_DOWNLOAD_HISTORY_FILTER)
+          ? DownloadHistory.migrateStoredFilter(all.get(KEY_DOWNLOAD_HISTORY_FILTER)) : "";
+      // v0.1.41: v0.1.40까지 update prefs의 download_filter — ui prefs download_history_filter로 1회 이전.
+      try {
+        SharedPreferences legacy = getSharedPreferences(UpdateCenter.PREFS, Context.MODE_PRIVATE);
+        Map<String, ?> old = legacy.getAll();
+        if (old != null && old.containsKey(UpdateCenter.KEY_DOWNLOAD_FILTER)) {
+          String valid = DownloadHistory.migrateStoredFilter(old.get(UpdateCenter.KEY_DOWNLOAD_FILTER));
+          if (!valid.isEmpty() && uiDownload.isEmpty()) {
+            ed.putString(KEY_DOWNLOAD_HISTORY_FILTER, valid);
+            write = true;
+          }
+          legacy.edit().remove(UpdateCenter.KEY_DOWNLOAD_FILTER).apply();
+        }
+      } catch (RuntimeException ignored) {
+      }
+      if (write) ed.apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /** v0.1.41: 선택한 기록 필터를 ui prefs에 저장한다 — 앱을 다시 열어도 고른 칩이 유지된다. */
+  private void saveHistoryFilter(String prefKey, String filter) {
+    try {
+      getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+          .edit().putString(prefKey, filter).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 화면이 재생성됐을 때 [되돌리기] 확인 창이 떠
+   * 있었으면 1회용 보관분이 아직 쓸 수 있을 때만 같은 확인 창을 다시 띄운다. 보관분이 이미 쓰였거나
+   * 그사이 새 기록이 들어왔으면 아무것도 띄우지 않는다.
+   */
+  private void restoreUndoDialogAfterRecreate() {
+    final String kind = undoDialogKind;
+    undoDialogKind = "";
+    if ("check".equals(kind)) {
+      final int count = UpdateCenter.undoableCheckCount(this);
+      if (count <= 0) return;
+      showUndoClearCheckDialog(count);
+    } else if ("download".equals(kind)) {
+      final int count = UpdateCenter.undoableDownloadCount(this);
+      if (count <= 0) return;
+      showUndoClearDownloadDialog(count);
+    }
+  }
+
+  /**
    * v0.1.27 감사: 원격·예외에서 온 업데이트 오류 문구를 화면·TalkBack·토스트에 보여 주기 전에
    * 정제한다(ANSI/제어·양방향 문자 제거, 공백 접기, 120자 서로게이트 안전 상한). 빈 값이면
    * "알 수 없는 오류".
@@ -6109,9 +6282,12 @@ public final class MainActivity extends Activity {
           // v0.1.28: 기록을 비우면 필터도 전체로 돌아간다(실패/성공 필터가 남아 빈 목록을 가리지 않게).
           historyFilter = UpdateHistory.FILTER_ALL;
           // v0.1.32: 기록을 비우면 접이식 펼침 상태도 지운다(다음 기록은 접힌 채로 시작).
+          // v0.1.41(PayCal v0.6.8 패리티): remembered check filter pref도 전체로 되돌린다.
           try {
             getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
-                .edit().remove(KEY_HISTORY_OPEN).apply();
+                .edit()
+                .putString(KEY_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)
+                .remove(KEY_HISTORY_OPEN).apply();
           } catch (RuntimeException ignored) {
           }
           toast("업데이트 확인 기록을 비웠습니다");
@@ -6127,12 +6303,16 @@ public final class MainActivity extends Activity {
    */
   private void showUndoClearCheckDialog(final int cleared) {
     if (!alive() || cleared <= 0) return;
+    // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 닫히면(버튼·뒤로·바깥 탭·교체) undoDialogKind를
+    // 비우고, 화면이 재생성되면 instance state로 이 종류를 저장해 restoreUndoDialogAfterRecreate가 다시 띄운다.
+    dialogDismissHook = () -> undoDialogKind = "";
     showGlassDialog(UpdateHistory.clearUndoTitle(), UpdateHistory.clearUndoBody(cleared),
         "되돌리기", "닫기", () -> {
           int restored = UpdateCenter.undoClearCheckHistory(this);
           toast(restored > 0 ? UpdateHistory.undoDoneToast(restored) : UpdateHistory.undoNoneToast());
           render();
         }, null, false);
+    undoDialogKind = "check";
   }
 
   /**
@@ -6148,9 +6328,12 @@ public final class MainActivity extends Activity {
           UpdateCenter.clearDownloadHistory(this);
           downloadFilter = DownloadHistory.FILTER_ALL;
           // v0.1.40: 기록을 비우면 받기 기록 접이식 펼침 상태도 지운다(다음 기록은 접힌 채로 시작).
+          // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): remembered download filter pref도 전체로 되돌린다.
           try {
             getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
-                .edit().remove(KEY_DOWNLOAD_HISTORY_OPEN).apply();
+                .edit()
+                .putString(KEY_DOWNLOAD_HISTORY_FILTER, DownloadHistory.FILTER_ALL)
+                .remove(KEY_DOWNLOAD_HISTORY_OPEN).apply();
           } catch (RuntimeException ignored) {
           }
           toast("받기 이력을 비웠습니다");
@@ -6166,12 +6349,16 @@ public final class MainActivity extends Activity {
    */
   private void showUndoClearDownloadDialog(final int cleared) {
     if (!alive() || cleared <= 0) return;
+    // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 닫히면 undoDialogKind를 비우고, 재생성되면
+    // 저장한 종류로 restoreUndoDialogAfterRecreate가 보관분이 남아 있을 때만 다시 띄운다.
+    dialogDismissHook = () -> undoDialogKind = "";
     showGlassDialog(DownloadHistory.clearUndoTitle(), DownloadHistory.clearUndoBody(cleared),
         "되돌리기", "닫기", () -> {
           int restored = UpdateCenter.undoClearDownloadHistory(this);
           toast(restored > 0 ? UpdateHistory.undoDoneToast(restored) : UpdateHistory.undoNoneToast());
           render();
         }, null, false);
+    undoDialogKind = "download";
   }
 
   /** v0.1.26: 확인 기록 3줄용 짧은 시각(MM-dd HH:mm) — 360dp·1.15×에서 줄을 길게 늘리지 않는다. */

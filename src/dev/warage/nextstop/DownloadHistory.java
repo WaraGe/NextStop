@@ -173,6 +173,13 @@ public final class DownloadHistory {
    * 알 수 없는 값과 같게 전체로 본다(옛 저장값·회전 상태는 normalizeFilter가 전체로 돌려준다).
    */
   public static final String FILTER_FAILURE = "failure";
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 선택한 다운로드 기록 필터를 기억하는 ui prefs 키
+   * (공유 "ui" 저장소) — v0.1.40까지 update prefs의 {@code download_filter}에서 옮겨 왔다.
+   */
+  public static final String PREF_FILTER = "download_history_filter";
+  /** v0.1.41: 저장된 다운로드 필터 값으로 인정하는 최대 글자 수(가장 긴 실제 키는 "checksum" = 8). */
+  public static final int MAX_FILTER_CHARS = 16;
 
   /** 다운로드 결과 한 건. */
   public static final class Record {
@@ -694,10 +701,41 @@ public final class DownloadHistory {
   public static String normalizeFilter(String filter) {
     if (filter == null) return FILTER_ALL;
     String v = filter.trim();
+    if (v.isEmpty() || v.length() > MAX_FILTER_CHARS) return FILTER_ALL;
     for (String k : FILTER_KEYS) {
       if (k.equals(v)) return k;
     }
     return FILTER_ALL;
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): {@code raw}가 다운로드 기록 필터 키(전체·성공·실패
+   * 분류 7키)에 정확히 해당하고 길이 상한 안이면 참. 앞뒤 공백·대문자·미지 값·긴 값은 거짓.
+   */
+  public static boolean isValidFilter(String raw) {
+    if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
+    for (String k : FILTER_KEYS) {
+      if (k.equals(raw)) return true;
+    }
+    return false;
+  }
+
+  /** v0.1.41: prefs에서 읽은 다운로드 필터 값 — 유효한 키는 그대로, 손상·미지·길이 초과는 빈 문자열(호출자가 지운다). */
+  public static String sanitizeStoredFilter(String raw) {
+    return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 시작 시 1회 정리용 결정 함수 — 정확한 유효 키는
+   * 그대로, 앞뒤 공백이 붙은 유효 키({@code " http5xx "})는 한 번만 정확한 키로 이전, 문자열이 아니거나
+   * 미지·길이 초과는 빈 문자열을 돌려줘 지운다.
+   */
+  public static String migrateStoredFilter(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String text = (String) raw;
+    if (isValidFilter(text)) return text;
+    String trimmed = text.trim();
+    return isValidFilter(trimmed) ? trimmed : "";
   }
 
   /** 필터 칩 이름 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · 그 밖의 실패. */
@@ -897,6 +935,51 @@ public final class DownloadHistory {
     if (validCount(records) == 0) return f;
     if (countFilter(records, f) > 0) return f;
     return FILTER_ALL;
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): [기록 요약] 바로가기·분류 칩에 쓸 실패 분류 —
+   * 최근 {@link #MAX_RECORDS}건 창에서 1건 이상 있는 분류만 칩 순서대로 돌려준다. 실패가 없으면 빈 목록.
+   */
+  public static List<String> visibleCategoryFilters(List<Record> records) {
+    List<String> out = new ArrayList<>();
+    if (failureCount(records) == 0) return out;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      if (countFilter(records, FILTER_KEYS[i]) > 0) out.add(FILTER_KEYS[i]);
+    }
+    return out;
+  }
+
+  /**
+   * v0.1.41: [기록 요약] 분류 건수 바로가기 버튼 이름 — {@code 다운로드 · HTTP 5xx 1}. 받기 이력 칩과
+   * 같은 분류 이름·건수 배지를 쓴다. 전체·성공·모르는 키는 빈 문자열.
+   */
+  public static String filterShortcutLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    if (FILTER_ALL.equals(f) || FILTER_SUCCESS.equals(f)) return "";
+    // v0.1.41 감사: 0건 분류에는 바로가기 버튼을 만들지 않는다 — 유령 "HTTP 5xx 0" 버튼 방지.
+    if (countFilter(records, f) <= 0) return "";
+    return "다운로드 · " + chipLabel(f, records);
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): [기록 요약] 다이얼로그의 {@code 필터 선택: …}
+   * 상태 줄 — {@code 필터 선택: 전체 3} · {@code 필터 선택: HTTP 5xx 1}을 실제 적용 필터(effectiveFilter)
+   * 위에서 만든다. 유효한 기록이 없으면 빈 문자열.
+   */
+  public static String filterStateLine(String filter, List<Record> records) {
+    if (validCount(records) == 0) return "";
+    return "필터 선택: " + chipLabel(effectiveFilter(filter, records), records);
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 화면 재생성 뒤 [되돌리기] 확인 창을 다시 띄워도
+   * 되는지 — 보관분이 남아 있고(count > 0), 그사이 새 받기 기록이 저장되지 않았을 때만 참
+   * (undoClearDownloadHistory가 덮어쓰지 않는 조건과 같다).
+   */
+  public static boolean canUndo(String stashRaw, int count, String storedRaw) {
+    if (stashRaw == null || stashRaw.isEmpty() || count <= 0) return false;
+    return storedRaw == null || parse(storedRaw).isEmpty();
   }
 
   /** v0.1.38: 필터에 맞는 기록이 없을 때의 한 줄(전체는 빈 문자열). */

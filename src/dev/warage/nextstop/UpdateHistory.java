@@ -85,8 +85,20 @@ public final class UpdateHistory {
   public static final long MAX_ELAPSED_MS = 60000L;
   /** v0.1.32: 실패 상세 다이얼로그에 보여 줄 토큰 가린 원문 사유의 최대 글자 수(400자, 서로게이트 안전). */
   public static final int MAX_DETAIL_CHARS = 400;
-  /** v0.1.32: 확인 기록을 최신 1건만 남기고 접을 수 있는 최소 표시 건수. */
-  public static final int MIN_COLLAPSE_RECORDS = 3;
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 확인 기록 접이식이 접힌 상태에서 남기는
+   * 최신 건수 — v0.1.32의 1건에서 5건으로 늘렸다(6건 이상일 때만 접고 [자세히 보기]로 10건까지 펼친다).
+   */
+  public static final int COLLAPSED_VISIBLE_RECORDS = 5;
+  /** v0.1.41: 확인 기록을 접을 수 있는 최소 표시 건수(6건 이상 — 5건 이하는 그대로 전부 보인다). */
+  public static final int MIN_COLLAPSE_RECORDS = COLLAPSED_VISIBLE_RECORDS + 1;
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 선택한 확인 기록 필터를 기억하는 ui prefs 키
+   * (공유 "ui" 저장소). 앱을 다시 열어도 선택한 칩이 유지된다.
+   */
+  public static final String PREF_FILTER = "update_history_filter";
+  /** v0.1.41: 저장된 확인 필터 값으로 인정하는 최대 글자 수(가장 긴 실제 키는 "http403" = 7). */
+  public static final int MAX_FILTER_CHARS = 16;
   /**
    * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.18 · PadFont v1.3.16 파리티): 기록 영역을 한 줄로 압축하는
    * 허용 pref 키 — 공유 "ui" 저장소의 {@code open.update_records}. 확인·다운로드 기록이 둘 다
@@ -581,10 +593,41 @@ public final class UpdateHistory {
   public static String normalizeFilter(String filter) {
     if (filter == null) return FILTER_ALL;
     String v = filter.trim();
+    if (v.isEmpty() || v.length() > MAX_FILTER_CHARS) return FILTER_ALL;
     for (String k : FILTER_KEYS) {
       if (k.equals(v)) return k;
     }
     return FILTER_ALL;
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): {@code raw}가 확인 기록 필터 키(전체·성공·실패
+   * 분류 5키)에 정확히 해당하고 길이 상한 안이면 참. 앞뒤 공백·대문자·미지 값·긴 값은 거짓.
+   */
+  public static boolean isValidFilter(String raw) {
+    if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
+    for (String k : FILTER_KEYS) {
+      if (k.equals(raw)) return true;
+    }
+    return false;
+  }
+
+  /** v0.1.41: prefs에서 읽은 확인 필터 값 — 유효한 키는 그대로, 손상·미지·길이 초과는 빈 문자열(호출자가 지운다). */
+  public static String sanitizeStoredFilter(String raw) {
+    return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 시작 시 1회 정리용 결정 함수 — 정확한 유효 키는
+   * 그대로, 앞뒤 공백이 붙은 유효 키({@code " http5xx "})는 한 번만 정확한 키로 이전, 문자열이 아니거나
+   * 미지·길이 초과는 빈 문자열을 돌려줘 지운다.
+   */
+  public static String migrateStoredFilter(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String text = (String) raw;
+    if (isValidFilter(text)) return text;
+    String trimmed = text.trim();
+    return isValidFilter(trimmed) ? trimmed : "";
   }
 
   /**
@@ -685,6 +728,31 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): [기록 요약] 바로가기·분류 칩에 쓸 실패 분류 —
+   * 최근 {@link #MAX_RECORDS}건 창에서 1건 이상 있는 분류만 칩 순서대로 돌려준다. 실패가 없으면 빈 목록.
+   */
+  public static List<String> visibleCategoryFilters(List<Record> records) {
+    List<String> out = new ArrayList<>();
+    if (failureCount(records) == 0) return out;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      if (countFilter(records, FILTER_KEYS[i]) > 0) out.add(FILTER_KEYS[i]);
+    }
+    return out;
+  }
+
+  /**
+   * v0.1.41: [기록 요약] 분류 건수 바로가기 버튼 이름 — {@code 확인 · HTTP 5xx 1}. 확인 기록 칩과 같은
+   * 분류 이름·건수 배지를 쓴다. 전체·성공·모르는 키는 빈 문자열.
+   */
+  public static String filterShortcutLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    if (FILTER_ALL.equals(f) || FILTER_SUCCESS.equals(f)) return "";
+    // v0.1.41 감사: 0건 분류에는 바로가기 버튼을 만들지 않는다 — 유령 "HTTP 5xx 0" 버튼 방지.
+    if (countFilter(records, f) <= 0) return "";
+    return "확인 · " + chipLabel(f, records);
+  }
+
+  /**
    * v0.1.39: 확인 기록 제목 — 전체면 {@code 확인 기록 (최근 10건)}, 분류 필터면
    * {@code 확인 기록 · HTTP 403 1건 / 전체 10건}.
    */
@@ -768,6 +836,16 @@ public final class UpdateHistory {
     return "되돌릴 기록이 없어요.";
   }
 
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 화면 재생성(테마·언어 recreate(), 시스템 재생성)
+   * 뒤 [되돌리기] 확인 창을 다시 띄워도 되는지 — 보관분이 남아 있고(count > 0), 그사이 새 확인
+   * 기록이 저장되지 않았을 때만 참(undoClearCheckHistory가 덮어쓰지 않는 조건과 같다).
+   */
+  public static boolean canUndo(String stashRaw, int count, String storedRaw) {
+    if (stashRaw == null || stashRaw.isEmpty() || count <= 0) return false;
+    return storedRaw == null || parse(storedRaw).isEmpty();
+  }
+
   /** v0.1.39: 유효 확인 기록 수(널 아님, 최신 {@link #MAX_RECORDS}건 창) — 요약·압축 판단·제목에 쓴다. */
   public static int validCount(List<Record> records) {
     if (records == null) return 0;
@@ -805,6 +883,7 @@ public final class UpdateHistory {
 
   /**
    * v0.1.32: 표시 중인 기록이 접을 수 있을 만큼({@link #MIN_COLLAPSE_RECORDS}건 이상) 있는지.
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 최소 건수를 3 → 6건으로 올렸다.
    * null 목록·null 기록은 건너뛴다.
    */
   public static boolean collapsible(List<Record> shown) {
@@ -817,16 +896,18 @@ public final class UpdateHistory {
   }
 
   /**
-   * v0.1.32: 화면에 그릴 기록 — 접힘({@code expanded=false})이면 최신 1건만, 펼침이면 전체(최대
-   * {@link #MAX_RECORDS}건)를 최신 순으로 돌려준다. null 목록·null 기록은 안전하게 건너뛴다.
+   * v0.1.32: 화면에 그릴 기록 — 접힘({@code expanded=false})이면 최신 {@link #COLLAPSED_VISIBLE_RECORDS}(5)건만,
+   * 펼침이면 전체(최대 {@link #MAX_RECORDS}건)를 최신 순으로 돌려준다. null 목록·null 기록은 안전하게 건너뛴다.
+   * v0.1.41: 접힘 기본 건수를 1 → 5건으로 늘렸다(6건 이상일 때만 접는다).
    */
   public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
     List<Record> out = new ArrayList<>();
     if (shown == null) return Collections.unmodifiableList(out);
+    int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;
     for (Record r : shown) {
       if (r == null) continue;
       out.add(r);
-      if (!expanded || out.size() >= MAX_RECORDS) break;
+      if (out.size() >= limit) break;
     }
     return Collections.unmodifiableList(out);
   }
@@ -1029,6 +1110,18 @@ public final class UpdateHistory {
    */
   public static String summaryDialogBody(
       List<Record> checks, List<DownloadHistory.Record> downloads) {
+    return summaryDialogBody(checks, downloads, null, null);
+  }
+
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): [기록 요약] 본문에 지금 선택된 확인·다운로드
+   * 필터 상태 줄({@code 필터 선택: HTTP 5xx 1})을 각 기록 블록에 더하는 4인자 오버로드. 필터 인자가
+   * null이면 기존 2인자 본문과 같다. 상태 줄은 {@link #filterStateLine}·
+   * {@link DownloadHistory#filterStateLine}이 실제 적용 필터(effectiveFilter)로 만든다.
+   */
+  public static String summaryDialogBody(
+      List<Record> checks, List<DownloadHistory.Record> downloads,
+      String checkFilter, String downloadFilter) {
     StringBuilder sb = new StringBuilder();
     String checkSummary = summaryLine(checks);
     if (checkSummary.isEmpty()) {
@@ -1037,6 +1130,11 @@ public final class UpdateHistory {
       sb.append("확인 기록 · ").append(checkSummary);
       String checkTrend = cleanLine(checkTrendLine(checks));
       if (!checkTrend.isEmpty()) sb.append("\n").append(checkTrend);
+      // v0.1.41: 선택한 확인 필터 상태 줄 — 기록이 있을 때만.
+      if (checkFilter != null) {
+        String checkState = cleanLine(filterStateLine(checkFilter, checks));
+        if (!checkState.isEmpty()) sb.append("\n").append(checkState);
+      }
       Record fail = newestCheckFailure(checks);
       sb.append("\n최신 확인 실패 · ")
           .append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
@@ -1055,6 +1153,11 @@ public final class UpdateHistory {
       sb.append("다운로드 기록 · ").append(dlSummary);
       String dlTrend = cleanLine(DownloadHistory.trendLine(downloads));
       if (!dlTrend.isEmpty()) sb.append("\n").append(dlTrend);
+      // v0.1.41: 선택한 다운로드 필터 상태 줄 — 기록이 있을 때만.
+      if (downloadFilter != null) {
+        String dlState = cleanLine(DownloadHistory.filterStateLine(downloadFilter, downloads));
+        if (!dlState.isEmpty()) sb.append("\n").append(dlState);
+      }
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
       if (DownloadHistory.failureCount(downloads) > 0) {
@@ -1087,7 +1190,9 @@ public final class UpdateHistory {
    */
   public static String filterStateLine(String filter, List<Record> records) {
     if (validCount(records) == 0) return "";
-    return "필터 선택: " + chipLabel(normalizeFilter(filter), records);
+    // v0.1.41 감사(PadGuard v0.3.14 파리티): 화면이 실제로 쓰는 필터(effectiveFilter)를 적는다 —
+    // 최근 10건 창에서 사라진 분류 필터가 "필터 선택: HTTP 5xx 0" 같은 유령 선택을 남기지 않는다.
+    return "필터 선택: " + chipLabel(effectiveFilter(filter, records), records);
   }
 
   /**
@@ -1113,20 +1218,13 @@ public final class UpdateHistory {
     String v = safeShareVersion(version);
     StringBuilder header =
         new StringBuilder(DiagnosticLog.clean("NextStop v" + (v.isEmpty() ? "?" : v) + " 업데이트 진단"));
-    if (records != null) {
-      boolean any = false;
-      for (Record r : records) {
-        if (r != null) {
-          any = true;
-          break;
-        }
-      }
-      if (any) {
-        String fs = filterStateLine(filter, records);
-        if (!fs.isEmpty()) header.append(" \u00b7 ").append(DiagnosticLog.clean(fs));
-        String sum = summaryLine(records);
-        if (!sum.isEmpty()) header.append(" \u00b7 ").append(DiagnosticLog.clean(sum));
-      }
+    if (records != null && validCount(records) > 0) {
+      // v0.1.41 감사: non-null 기록이 10건 창 밖에만 있어도 머리말 조각을 달던 any 루프를
+      // validCount(최신 MAX_RECORDS건 창) 기준으로 맞춘다(filterStateLine·summaryLine과 같은 창).
+      String fs = filterStateLine(filter, records);
+      if (!fs.isEmpty()) header.append(" \u00b7 ").append(DiagnosticLog.clean(fs));
+      String sum = summaryLine(records);
+      if (!sum.isEmpty()) header.append(" \u00b7 ").append(DiagnosticLog.clean(sum));
     }
     if (downloads != null) {
       String dlStats = DownloadHistory.statsLine(downloads);

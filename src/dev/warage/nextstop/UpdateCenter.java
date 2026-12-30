@@ -46,7 +46,11 @@ final class UpdateCenter {
   static final String KEY_CHECK_HISTORY = "check_history";
   /** v0.1.33: 최근 다운로드 결과 이력(최신 3건) — DownloadHistory가 만든 JSON 배열 문자열. */
   static final String KEY_DOWNLOAD_HISTORY = "download_history";
-  /** v0.1.33: 받기 이력 필터 칩(전체/성공/실패) — 기록이 0건인 렌더에서는 덮어쓰지 않는다. */
+  /**
+   * v0.1.33: 받기 이력 필터 칩(전체/성공/실패) — 기록이 0건인 렌더에서는 덮어쓰지 않는다.
+   * v0.1.41: 필터는 공유 "ui" 저장소의 {@link DownloadHistory#PREF_FILTER}로 옮겼다. 이 상수는
+   * v0.1.40까지의 옛 저장 키로, 시작 시 한 번 이전·정리(download_history_filter)할 때만 쓴다.
+   */
   static final String KEY_DOWNLOAD_FILTER = "download_filter";
   /** Whether the last check succeeded: a failed check retries after FAILED_RETRY_MS, not a day. */
   static final String KEY_LAST_OK = "last_ok";
@@ -928,6 +932,19 @@ final class UpdateCenter {
     }
   }
 
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 화면 재생성 뒤 [되돌리기] 확인 창을 다시 띄워도
+   * 되는지 — 보관분이 남아 있고 그사이 새 확인 기록이 저장되지 않았을 때만 보관 건수(> 0)를 돌려준다.
+   * 아니면 0. 잠금 안에서 보관분과 저장 이력을 같은 순간에 본다.
+   */
+  static int undoableCheckCount(Context c) {
+    synchronized (CHECK_HISTORY_LOCK) {
+      return UpdateHistory.canUndo(
+          clearedCheckSnapshot, clearedCheckCount, safe(c).getString(KEY_CHECK_HISTORY, ""))
+          ? clearedCheckCount : 0;
+    }
+  }
+
   /** v0.1.33: 최근 다운로드 결과 이력(최신 순, 최대 3건). 손상된 값은 빈 목록. */
   static List<DownloadHistory.Record> downloadHistory(Context c) {
     return DownloadHistory.parse(safe(c).getString(KEY_DOWNLOAD_HISTORY, ""));
@@ -976,21 +993,35 @@ final class UpdateCenter {
     }
   }
 
-  /** v0.1.33: 저장된 받기 이력 필터(전체/성공/실패) — 손상·타입 불일치는 전체. */
+  /**
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 화면 재생성 뒤 [되돌리기] 확인 창을 다시 띄워도
+   * 되는지 — 보관분이 남아 있고 그사이 새 받기 기록이 저장되지 않았을 때만 보관 건수(> 0)를 돌려준다.
+   * 아니면 0. 잠금 안에서 보관분과 저장 이력을 같은 순간에 본다.
+   */
+  static int undoableDownloadCount(Context c) {
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      return DownloadHistory.canUndo(
+          clearedDownloadSnapshot, clearedDownloadCount, safe(c).getString(KEY_DOWNLOAD_HISTORY, ""))
+          ? clearedDownloadCount : 0;
+    }
+  }
+
+  /** v0.1.41: 기록 필터 prefs가 사는 공유 "ui" 저장소(GlassOpacity.PREFS) — 회전·재시작에도 유지. */
+  private static SharedPreferences uiPrefs(Context c) {
+    return c.getApplicationContext().getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE);
+  }
+
+  /**
+   * v0.1.33: 저장된 받기 이력 필터(전체/성공/실패 분류) — 손상·타입 불일치는 전체.
+   * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 저장 위치를 update prefs의 download_filter에서
+   * 공유 "ui" 저장소의 {@link DownloadHistory#PREF_FILTER}(download_history_filter)로 옮겼다. 옛 키의
+   * 이전·정리는 시작 시 MainActivity.cleanUpdateFilterPrefs가 한 번만 한다.
+   */
   static String downloadFilter(Context c) {
     try {
-      String normalized = DownloadHistory.normalizeFilter(
-          safe(c).getString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL));
-      // v0.1.38 감사: v0.1.37까지의 "failure" · 손상 · 모르는 값이 저장돼 있으면 전체로 정리한다
-      // (칩 확장으로 옛 실패 필터는 더 이상 존재하지 않는다).
-      try {
-        String raw = safe(c).getString(KEY_DOWNLOAD_FILTER, "");
-        if (raw != null && !raw.isEmpty() && !DownloadHistory.isValidFilterKey(raw)) {
-          prefs(c).edit().putString(KEY_DOWNLOAD_FILTER, DownloadHistory.FILTER_ALL).apply();
-        }
-      } catch (RuntimeException ignored) {
-      }
-      return normalized;
+      return DownloadHistory.normalizeFilter(
+          SafePrefs.of(uiPrefs(c).getAll())
+              .getString(DownloadHistory.PREF_FILTER, DownloadHistory.FILTER_ALL));
     } catch (RuntimeException e) {
       return DownloadHistory.FILTER_ALL;
     }
@@ -999,7 +1030,8 @@ final class UpdateCenter {
   /** v0.1.33: 받기 이력 필터를 저장한다(회전·재시작에도 유지). 손상 prefs 예외는 무시. */
   static void setDownloadFilter(Context c, String filter) {
     try {
-      prefs(c).edit().putString(KEY_DOWNLOAD_FILTER, DownloadHistory.normalizeFilter(filter)).apply();
+      uiPrefs(c).edit()
+          .putString(DownloadHistory.PREF_FILTER, DownloadHistory.normalizeFilter(filter)).apply();
     } catch (RuntimeException ignored) {
     }
   }
