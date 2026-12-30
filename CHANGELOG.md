@@ -1,5 +1,63 @@
 # NextStop — Changelog
 
+## v0.1.40 — 2026-12-30
+
+`versionCode 50` · `versionName 0.1.40` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (50번째 릴리스: 지운 기록 **1회 [되돌리기]**([기록 비우기]·[받기 이력 비우기] 직후 `[되돌리기]`/`[닫기]` 확인 창 · `CHECK_HISTORY_LOCK` · 정적 volatile 보관 · `undoClearCheckHistory` · `undoClearDownloadHistory` · `clearUndoTitle`·`clearUndoBody`·`undoDoneToast`) + **[기록 요약] 확인·다운로드 실패 분류 줄**(`summaryCategoryLine` · `failureCount` · `categoryCountsLine` — 1건 이상 분류만 축약해 360dp 예산) + **HTTP 5xx · 4xx · 차단 전용 다음 행동 + 분류 이름 라벨 통일**(`ACTION_HTTP_5XX` · `ACTION_HTTP_4XX` · `ACTION_BLOCKED` · `failureLabelWithClass` · `detailTitle`·`detailMessage` 분류 이름) + **설치 직전 호환성 검사**(`InstallCheck` · `installCompatibility` · `AppUpdater.InstallArchive`·`InstallArchiveCache` · `UpdateCenter.pendingInstallArchive`·`installedSignerFingerprints`·`installedVersionCode` — `PendingMetaCache`·`SignerCache`와 아카이브 1회 읽기 공유) + **다운로드 10건 카드 5건 기본 접힘 + [자세히 보기]**(`COLLAPSED_VISIBLE_RECORDS` · `MIN_COLLAPSE_RECORDS` · `collapsible` · `visibleRecords` · `toggleLabel` · `toggleA11y` · `update_dl_history_open`) + 교차 패치(PayCal v0.6.7 · PadGuard v0.3.13 · PadCTS v1.3.22 · PadRemote v0.1.39) + 심층 감사(400자 상세 기준 분류 · 잠금 직렬화 · NOFOLLOW 캐시 · 창 정합 · 무작위 대조 2,000회) · 회귀 테스트 5697 체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 지운 기록 1회 [되돌리기] + [기록 요약] 실패 분류 줄 (`UpdateCenter` · `MainActivity` · `UpdateHistory` · `DownloadHistory`)
+
+1. **`clearCheckHistory` · `clearDownloadHistory` 1회용 보관** — 각 잠금(`CHECK_HISTORY_LOCK` · `DOWNLOAD_HISTORY_LOCK`) 안에서 지우기 직전 저장 원문과 건수를 정적 `volatile`(`clearedCheckSnapshot`/`clearedCheckCount` · `clearedDownloadSnapshot`/`clearedDownloadCount`)에 보관합니다(액티비티 필드가 아닌 정적 보관이라 회전·재생성 뒤에도 1회 복원 가능, prefs에는 쓰지 않음).
+2. **`undoClearCheckHistory` · `undoClearDownloadHistory`** — 보관분을 첫 호출에서 비우며, 그사이 새 기록이 들어왔으면 덮어쓰지 않고 0을 돌려줍니다. 두 함수와 작업 스레드의 확인 기록 append 3곳(`UpdateHistory.append(historyRaw(app), …)`)은 모두 `CHECK_HISTORY_LOCK`으로 직렬화해 [기록 비우기] 직후 끝난 확인이 지운 기록을 되살리거나 되돌리기와 섞이지 않습니다.
+3. **`[되돌리기]`/`[닫기]` 확인 창 — `showUndoClearCheckDialog` · `showUndoClearDownloadDialog`** — `[기록 비우기]`·`[받기 이력 비우기]` 직후 `확인 기록을 지웠습니다` / `다운로드 기록을 지웠습니다`(`clearUndoTitle`) + `… 기록 N건을 지웠어요. 지금 [되돌리기]를 누르면 지운 기록이 그대로 돌아옵니다(한 번만 되돌릴 수 있어요).`(`clearUndoBody`) 확인 창을 띄웁니다. 되돌리면 `N건을 되돌렸습니다`(`undoDoneToast`), 복원할 것이 없으면 `되돌릴 기록이 없어요.`(`undoNoneToast`) 토스트를 보여 줍니다.
+4. **[기록 요약] 실패 분류 줄 — `UpdateHistory.summaryCategoryLine` · `DownloadHistory.summaryCategoryLine` · `failureCount`** — 요약 본문의 `최신 확인 실패`·`최신 다운로드 실패` 줄 아래에 `확인 실패 분류 · HTTP 5xx 1 · 시간 초과 1` / `다운로드 실패 분류 · HTTP 5xx 1 · 체크섬 파일 손상 1`처럼 **1건 이상인 분류만** 칩 순서대로 축약해 붙입니다(실패가 없으면 생략, 360dp·1.15×에서 확인 줄 2줄·다운로드 줄 4줄 안). 0건까지 적는 `categoryCountsLine`는 진단 공유용으로 남깁니다.
+
+### 필수 구현 2 — HTTP 5xx·4xx·차단 전용 다음 행동 + 분류 이름 라벨 통일 (`UpdateHistory` · `DownloadHistory`)
+
+1. **`ACTION_HTTP_5XX` · `ACTION_HTTP_4XX` · `ACTION_BLOCKED`** — 다운로드 실패의 다음 행동을 `서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [다시 받기]를 눌러 주세요.`(500~599) · `요청한 파일을 찾을 수 없거나 요청이 거부됐어요(HTTP 4xx). 릴리스 페이지에서 다시 받아 주세요.`(403 아닌 4xx) · `안전하지 않은 주소로 판단해 멈췄어요. 릴리스 페이지에서 직접 받아 주세요.`(리다이렉트 차단·허용되지 않은 받기 주소)로 나눴습니다. `ACTION_HTTP_RETRY`·`ACTION_HTTP_REFUSED`는 없앴습니다.
+2. **`UpdateHistory.ACTION_HTTP_5XX`** — 확인 실패가 HTTP 500~599이면 `서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [업데이트 확인]을 눌러 주세요.` 안내를 붙입니다.
+3. **분류 이름 라벨 통일 — `DownloadHistory.detailTitle` · `detailMessage` · `failureLabelWithClass`** — HTTP 5xx 실패 제목은 상태 코드 하나 대신 `받기 실패 상세 · HTTP 5xx`로, 상세 결과 줄은 `결과 · 실패 · HTTP 5xx` · `결과 · 실패 · 저장 공간 부족` · `결과 · 실패 · 그 밖의 실패`처럼 분류 이름을 병기하며, 최신 실패 라벨은 `HTTP 5xx · HTTP 503` · `그 밖의 실패 · HTTP 404`처럼 분류 이름을 앞에 붙입니다(이미 분류 이름으로 시작하면 `HTTP 403` · `저장 공간 부족` · `시간 초과 (16초 예산)` 중복 없음).
+4. **400자 상세 기준 분류 감사** — 확인 기록 `failureClassOf` · `nextAction` · `detailTitle` · `detailA11y` · `line` · `checkFailureSummary`와 다운로드 `failureClassOf` · `nextAction` · `reason` · `countReasonLabel`이 120자 카드 오류가 아니라 최대 400자 상세(`detail`)를 먼저 분류합니다(`failureReasonDetail` · `httpStatusDetail`). 130자 접두 뒤의 `HTTP 503`·시간 초과·오프라인도 올바른 칩·다음 행동을 받습니다.
+
+### 필수 구현 3 — 설치 직전 호환성 검사 + 아카이브 1회 읽기 공유 (`InstallCheck` · `AppUpdater` · `UpdateCenter` · `MainActivity`)
+
+1. **`InstallCheck`**(순수 Java) — `normalizeFingerprints` · `sameSigners` · `signersCoverInstalled`(v3 키 회전 계보 허용) · `isDowngrade` · `check`(패키지 불일치 · 서명 불일치 · 다운그레이드 · 알 수 없는 값은 막지 않음) · `titleText` · `messageText` · `statusText`.
+2. **`AppUpdater.InstallArchive` · `InstallArchiveCache`** — 대기 APK 아카이브의 패키지명(255자 상한)·정규형 서명 이력 지문·버전 코드를 `SignerCache.cacheKey`(경로·NOFOLLOW 크기·수정 시각)로 기억합니다(`matches`/`value`/`store`/`clear`, `hits`/`misses`). 심볼릭 링크·디렉터리·0바이트·null은 거부하고 기억한 값을 지웁니다.
+3. **`UpdateCenter.readPendingArchive` · `PendingArchive.install` · `pendingInstallArchive` · `installedSignerFingerprints` · `installedVersionCode`** — 한 번의 `getPackageArchiveInfo(GET_SIGNING_CERTIFICATES)` 결과로 서명 캐시·메타 캐시·설치 캐시를 함께 채우고, `pendingInstallArchive`는 캐시 적중이면 아카이브를 다시 읽지 않습니다. 세 캐시는 `PENDING_CLEAR`·SHA 불일치 삭제·`[파일 지우기]`·다운로드 성공·링크 거부에서 함께 비웁니다.
+4. **`MainActivity.installCompatibility` · `showInstallBlockedDialog`** — `launchPendingInstall`이 서명 불일치 확인 뒤 `installCompatibility(pending)`가 `OK`가 아니면 카드 상태 줄(`InstallCheck.statusText`)과 `업데이트를 설치할 수 없어요` 다이얼로그로 이유를 설명하고 설치 화면을 열지 않습니다. `[그래도 설치 시도]` 강제 경로는 그대로입니다.
+
+### 필수 구현 4 — 다운로드 10건 카드 5건 기본 접힘 + `[자세히 보기]` (`DownloadHistory` · `MainActivity`)
+
+1. **`DownloadHistory.COLLAPSED_VISIBLE_RECORDS = 5` · `MIN_COLLAPSE_RECORDS = 6` · `collapsible` · `visibleRecords` · `toggleLabel` · `toggleA11y`** — 필터 결과가 6건 이상이면 접힌 상태로 최신 5건만 그리고 `[자세히 보기]`/`[접기]` 토글(48dp)로 최대 10건을 펼칩니다. 5건 이하는 그대로 전부 보입니다.
+2. **`MainActivity.KEY_DOWNLOAD_HISTORY_OPEN = "update_dl_history_open"`** — 펼침 상태는 ui prefs 일반 키(`open.` 접두 아님 — 아코디언 고아 정리 대상 아님)에 기억하고, 접을 수 없게 되거나 `[받기 이력 비우기]` 때 지웁니다.
+
+### 교차 패치 (`PayCal v0.6.7` · `PadGuard v0.3.13` · `PadCTS v1.3.22` · `PadRemote v0.1.39`)
+
+- 지운 기록 1회 `[되돌리기]` 확인 창(`undoClearCheckHistory` · `undoClearDownloadHistory` · `clearUndoTitle` · `clearUndoBody` · `CHECK_HISTORY_LOCK`) · `[기록 요약]` 실패 분류 줄(`summaryCategoryLine`) · HTTP 5xx·4xx·차단 전용 다음 행동(`ACTION_HTTP_5XX` · `ACTION_HTTP_4XX` · `ACTION_BLOCKED` · `failureLabelWithClass`) · 설치 직전 호환성 검사(`InstallCheck` · `InstallArchiveCache` · `installCompatibility`) · 다운로드 기록 5건 기본 접힘(`COLLAPSED_VISIBLE_RECORDS`).
+- 기존 UI 규칙 유지: 아코디언 헤더 전체 48dp 터치(원래 `?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 새 다이얼로그 0개(계약 4/4/4/1/4/4 유지).
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **400자 상세 분류 누락** (`UpdateHistory.failureClassOf` · `nextAction` · `detailTitle` · `detailA11y` · `line` · `checkFailureSummary`, `DownloadHistory.failureClassOf` · `nextAction` · `reason` · `countReasonLabel`): 120자 카드 오류(`sanitizeError`)에서만 분류해 130자 접두 뒤의 `HTTP 503`·시간 초과·오프라인이 `그 밖의 실패`·빈 다음 행동·`알 수 없는 오류`로 떨어졌습니다 → `failureReasonDetail`·`httpStatusDetail`(400자 상세)로 분류합니다. 테스트: `v0140Audit` 130자 접두 + `HTTP 503` → `http5xx`·`ACTION_HTTP_5XX`·`HTTP 5xx · HTTP 503`.
+2. **확인 기록 append와 [기록 비우기]/[되돌리기] 경합** (`UpdateCenter.startCheck` 3곳 · `clearCheckHistory` · `undoClearCheckHistory`): 잠금 없이 읽기-수정-쓰기가 겹쳐 지운 직후 끝난 확인이 지운 기록을 되살리거나 되돌리기 목록과 섞일 수 있었습니다 → `CHECK_HISTORY_LOCK`으로 직렬화했습니다. 테스트: `v0140Audit` 동기화 5곳·append 3곳 계약.
+3. **되돌리기 보관분이 회전에 사라지는 것** (`clearedCheckSnapshot` 등): 액티비티 인스턴스 필드면 회전·재생성으로 1회 되돌리기가 불가능해집니다 → 정적 `volatile` 보관으로 바꿔 잠금 안에서 읽고 씁니다(첫 호출에서 소비). 테스트: `v0140Audit` 소스 계약.
+4. **지우기 직전 화면 사본 대신 저장 원문에서 스냅샷** (`clearCheckHistory` · `clearDownloadHistory`): 워커가 방금 넣은 기록이 화면 사본에 아직 없을 수 있어, 잠금 안에서 prefs 원문을 읽어 보관합니다(지운 것과 복원하는 것이 정확히 같습니다). 테스트: `v0140Features` `clearedCheckSnapshot = list.isEmpty() ? "" : raw;`.
+5. **설치 호환성 검사가 아카이브를 다시 읽을 뻔한 것** (`UpdateCenter.pendingInstallArchive` · `pendingSignerInfo` · `pendingMeta`): 카드의 단일 아카이브 읽기(`readPendingArchive`) 결과에서 `InstallArchive`를 함께 뽑아 `pendingInstallCache`로 공유하고, 캐시 미스일 때만 한 번 읽습니다. 새 다운로드 성공·PENDING_CLEAR·[파일 지우기]·SHA 불일치 삭제에서 세 캐시를 함께 비웁니다. 테스트: `v0140Features` 소스 계약·캐시 fs 테스트.
+6. **다운로드 접힘 상태 키가 아코디언 정리에 지워질 뻔한 것** (`MainActivity.KEY_DOWNLOAD_HISTORY_OPEN`): `open.`/`help.` 접두를 쓰면 `AccordionPrefs.staleKeys`가 모르는 키로 삭제합니다 → 접두 없는 일반 키 `update_dl_history_open`으로 두고 [받기 이력 비우기] 때 직접 지웁니다. 테스트: `v0140Audit` 소스 계약.
+7. **차단된 설치까지 설치 화면을 열 수 있던 것** (`MainActivity.launchPendingInstall`): 서명 불일치만 막고 패키지 불일치·다운그레이드는 시스템 설치기에 맡겨 조용히 실패했습니다 → `installCompatibility(pending)`가 `OK`가 아니면 설치 화면을 열지 않고 `업데이트를 설치할 수 없어요` 다이얼로그로 설명합니다(`[그래도 설치 시도]`는 유지). 테스트: `v0140Audit` 순서·`return;` 계약.
+8. **요약 분류 합계와 실패 수 불일치 여지** (`UpdateHistory.failureCount` · `DownloadHistory.failureCount` · `summaryCategoryLine`): 무작위 2,000건씩 대조해 분류 합계 = 실패 수, 성공+실패 = 전체, 요약 줄에 0건 분류 없음, 접힘/펼침 행 수 `min(5,n)`/`min(10,n)`을 확인했습니다. 테스트: `v0140Audit`.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5697 체크** 통과 (v0.1.39 5618 + v0.1.40 79체크: `v0140Features` · `v0140Audit` · `v0140Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 50` · `versionName 0.1.40` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.40.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.40.md` 검증 절에 기록.
+
+### v0.1.41 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다(키 없으면 현 시간 비례 추정 유지).
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 지운 기록 1회 [되돌리기] 확인 창 · [기록 요약] 실패 분류 줄 · HTTP 5xx/4xx/차단 다음 행동 · 설치 직전 호환성 검사 · 다운로드 5건 접힘을 실기기에서 확인합니다.
+3. **확인 기록 필터 상태 줄과 분류 바로가기**: [기록 요약] 본문에 `필터 선택: HTTP 5xx 1` 상태 줄과 분류 건수에서 카드 필터로 바로 넘어가는 바로가기 버튼(최대 2개)을 더합니다(PayCal v0.6.7 패리티).
+
 ## v0.1.39 — 2026-12-30
 
 `versionCode 49` · `versionName 0.1.39` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (49번째 릴리스: **확인 기록 최근 10건** 보관(`UpdateHistory.MAX_RECORDS = 10` · `MAX_RAW_CHARS = 16384` · drop-oldest 가드 `toJson` · 기존 5건 데이터 호환) + **확인 기록 실패 분류 필터 칩**(`HTTP 403` · `HTTP 5xx` · `시간 초과` · `오프라인` · `그 밖의 실패`, `FILTER_HTTP_403` · `FILTER_HTTP_5XX` · `FILTER_TIMEOUT` · `FILTER_OFFLINE` · `FILTER_OTHER` · `failureClassOf` · `filterCount` · `filterKeyAt` · `isValidFilterKey` · `visibleFilters` · `effectiveFilter` · `filteredTitle` · `emptyFilterText`, 옛 `failure` 필터는 전체로) + **[진단 공유] 머리말 둘째 줄**(`DownloadHistory.categoryCountsLine` · `UpdateHistory.diagShareDownloadLine` — 다운로드 실패 분류별 건수 · 성공률 추세) + 동료 앱 패리티(**대기 APK 메타 캐시** `AppUpdater.PendingMeta` · `PendingMetaCache` · `UpdateCenter.readPendingArchive`/`PendingArchive`로 서명 캐시와 아카이브 1회 읽기 공유 · **요약 다이얼로그 스크롤 상한** `DialogFit.boxCapPx`로 버튼 5개 세로 열에서도 버튼을 밀어내지 않음 · **빈 기록 고아 칩 방지** `visibleFilters` 정합) + 교차 패치(PadCTS v1.3.21 · PayCal v0.6.6 · PadFont v1.3.18 · PadGuard v0.3.12) + 심층 감사(공유 머리말의 사라진 분류 필터 · 10건 창 밖을 세던 `count`/`toggleA11y`/`filterStateLine` · 빈 기록 고아 칩 · 일시적인 아카이브 읽기 실패 메타 캐시 · 5버튼 요약 다이얼로그 하단 버튼 잘림 · `MAX_RAW_CHARS` 초과 시 이력 전체 폐기 · 잘못된 결과만 있는 목록의 분류 건수) · 회귀 테스트 5618 체크 PASS · 문서 6개 언어 갱신)

@@ -109,6 +109,12 @@ public final class UpdateHistory {
   /** v0.1.27: 시간 초과일 때의 한 줄 다음 행동. */
   public static final String ACTION_TIMEOUT =
       "네트워크가 느립니다. 연결을 확인한 뒤 [업데이트 확인]을 다시 누르세요.";
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 · SmoothOS v0.6.1 파리티): HTTP 5xx(500~599) 서버 오류로
+   * 확인이 실패했을 때의 전용 다음 행동 — 잠시 뒤 다시 확인하도록 안내한다.
+   */
+  public static final String ACTION_HTTP_5XX =
+      "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [업데이트 확인]을 눌러 주세요.";
 
   /** v0.1.28: 확인 기록 필터 칩 — 전체. 알 수 없는 값도 전체로 본다. */
   public static final String FILTER_ALL = "all";
@@ -350,6 +356,22 @@ public final class UpdateHistory {
   public static String failureReason(String rawError) {
     String error = sanitizeError(rawError);
     if (error.isEmpty()) return "";
+    return classifyReason(error);
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): 실패 상세(detail, 최대 400자) 기준 분류 —
+   * 카드용 120자 오류({@link #sanitizeError}) 뒤에 HTTP 상태·시간 초과 문구가 잘려도 올바른
+   * 분류를 돌려준다. 규칙은 {@link #failureReason(String)}과 같다.
+   */
+  public static String failureReasonDetail(String rawError) {
+    String error = sanitizeDetail(rawError);
+    if (error.isEmpty()) return "";
+    return classifyReason(error);
+  }
+
+  /** 정제된 오류 한 줄의 분류 규칙(failureReason · failureReasonDetail 공용). */
+  private static String classifyReason(String error) {
     String lower = error.toLowerCase(Locale.ROOT);
     int code = httpStatusLower(lower);
     if (code == 403) return "HTTP 403 (한도 초과·접근 거부)";
@@ -409,6 +431,14 @@ public final class UpdateHistory {
     return httpStatusLower(sanitizeError(rawError).toLowerCase(Locale.ROOT));
   }
 
+  /**
+   * v0.1.40(PadGuard v0.3.13 파리티): 실패 상세(400자) 기준 HTTP 상태 코드 — 120자 카드 오류 뒤에
+   * 있는 상태 코드도 찾는다. 없으면 0.
+   */
+  public static int httpStatusDetail(String rawError) {
+    return httpStatusLower(sanitizeDetail(rawError).toLowerCase(Locale.ROOT));
+  }
+
   /** 소문자로 정제된 사유에서 상태 코드를 찾는다(failureReason과 httpStatus가 함께 쓴다). */
   private static int httpStatusLower(String lower) {
     int from = 0;
@@ -457,7 +487,8 @@ public final class UpdateHistory {
     String elapsed = elapsedText(rec.elapsedMs);
     if (!elapsed.isEmpty()) sb.append(" · ").append(elapsed);
     if (rec.hasError()) {
-      String why = failureReason(rec.error);
+      // v0.1.40 감사: 카드 120자 오류가 아니라 400자 상세(detail) 기준으로 분류한다.
+      String why = failureReasonDetail(detailOf(rec));
       if (why.isEmpty()) why = rec.error;
       if (!why.isEmpty()) sb.append(" \u2014 ").append(why);
     }
@@ -465,21 +496,41 @@ public final class UpdateHistory {
   }
 
   /**
-   * v0.1.27: 실패 사유(정제한 원문)에 맞는 한 줄 다음 행동. 오프라인 · HTTP 403 · 시간 초과만
-   * 안내하고 다른 사유는 빈 문자열(카드에 별도 안내를 만들지 않는다).
+   * v0.1.27: 실패 사유(정제한 원문)에 맞는 한 줄 다음 행동. 오프라인 · HTTP 403 · HTTP 5xx ·
+   * 시간 초과만 안내하고 다른 사유는 빈 문자열(카드에 별도 안내를 만들지 않는다).
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): HTTP 5xx(500~599)에는 전용
+   * {@link #ACTION_HTTP_5XX}를 돌려준다.
    */
   public static String nextAction(String rawError) {
-    String reason = failureReason(rawError);
+    return nextActionFor(failureReason(rawError), httpStatus(rawError));
+  }
+
+  /** 분류된 사유와 상태 코드에 맞는 다음 행동 한 줄(오프라인 · HTTP 403 · HTTP 5xx · 시간 초과). */
+  private static String nextActionFor(String reason, int code) {
     if ("오프라인".equals(reason)) return ACTION_OFFLINE;
     if (reason.startsWith("HTTP 403")) return ACTION_FORBIDDEN;
+    if (code >= 500 && code <= 599) return ACTION_HTTP_5XX;
     if (reason.startsWith("시간 초과")) return ACTION_TIMEOUT;
     return "";
   }
 
-  /** v0.1.27: 마지막 확인 결과가 실패일 때만 그 사유에 맞는 다음 행동을 돌려준다. */
+  /**
+   * v0.1.27: 마지막 확인 결과가 실패일 때만 그 사유에 맞는 다음 행동을 돌려준다.
+   * v0.1.40 감사: 120자 카드 오류가 아니라 400자 상세(detail)를 먼저 분류해, 잘린 오류 뒤의
+   * HTTP 상태·시간 초과 문구도 알맞은 다음 행동을 받는다.
+   */
   public static String nextAction(Record rec) {
     if (rec == null || rec.ok) return "";
-    return nextAction(rec.error);
+    String raw = detailOf(rec);
+    return nextActionFor(failureReasonDetail(raw), httpStatusDetail(raw));
+  }
+
+  /** v0.1.40: 한 기록의 분류용 원문 — 저장된 상세(detail, 최대 400자)를 먼저 보고, 비면 카드 오류. */
+  private static String detailOf(Record rec) {
+    if (rec == null) return "";
+    String d = rec.detail == null ? "" : rec.detail;
+    if (!d.isEmpty()) return d;
+    return rec.error == null ? "" : rec.error;
   }
 
   // ---------------------------------------------------------------- v0.1.39 확인 기록 실패 분류 필터 (PayCal v0.6.6 · PadCTS v1.3.21 · DownloadHistory v0.1.38 패리티)
@@ -492,12 +543,14 @@ public final class UpdateHistory {
    */
   public static String failureClassOf(Record rec) {
     if (rec == null || rec.ok) return "";
-    String raw = rec.error == null ? "" : rec.error;
-    String why = failureReason(raw);
-    int code = httpStatus(raw);
+    // v0.1.40 감사(PadGuard v0.3.13 파리티): 카드용 120자 오류가 아니라 저장된 400자 상세를 먼저
+    // 분류한다 — 120자 뒤에 있는 HTTP 503·시간 초과 문구도 올바른 분류 칩으로 들어간다.
+    String raw = detailOf(rec);
+    String why = failureReasonDetail(raw);
+    int code = httpStatusDetail(raw);
     if (why.startsWith("HTTP 403") || code == 403) return FILTER_HTTP_403;
-    if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
     if (code >= 500 && code <= 599) return FILTER_HTTP_5XX;
+    if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
     if ("오프라인".equals(why)) return FILTER_OFFLINE;
     return FILTER_OTHER;
   }
@@ -642,6 +695,79 @@ public final class UpdateHistory {
         + validCount(records) + "건";
   }
 
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 · PadGuard v0.3.13 파리티): 최근 {@link #MAX_RECORDS}건
+   * 창 안의 실패한 확인 기록 수(성공 기록은 세지 않는다).
+   */
+  public static int failureCount(List<Record> records) {
+    if (records == null) return 0;
+    int seen = 0;
+    int fail = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (seen >= MAX_RECORDS) break;
+      seen++;
+      if (!r.ok) fail++;
+    }
+    return fail;
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 확인 실패 분류별 건수 한 줄 —
+   * {@code HTTP 403 0 · HTTP 5xx 1 · 시간 초과 0 · 오프라인 0 · 그 밖의 실패 0}(칩 순서, 0건 포함).
+   * 기록이 없으면 "", 실패가 없으면 {@code 실패 없음}.
+   */
+  public static String categoryCountsLine(List<Record> records) {
+    if (validCount(records) == 0) return "";
+    if (failureCount(records) == 0) return "실패 없음";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(filterLabel(FILTER_KEYS[i])).append(' ').append(countFilter(records, FILTER_KEYS[i]));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): [기록 요약]용 짧은 확인 실패 분류 줄 — 1건
+   * 이상인 분류만 칩 순서대로 {@code HTTP 5xx 1 · 시간 초과 2}처럼 적는다(360dp · 1.15× 예산).
+   * 실패가 없으면 "". 0건까지 적는 {@link #categoryCountsLine}는 진단 공유용으로 남긴다.
+   */
+  public static String summaryCategoryLine(List<Record> records) {
+    if (failureCount(records) == 0) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      int n = countFilter(records, FILTER_KEYS[i]);
+      if (n <= 0) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(filterLabel(FILTER_KEYS[i])).append(' ').append(n);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 확인 기록을 비운 직후 1회 [되돌리기] 확인 창 제목.
+   */
+  public static String clearUndoTitle() {
+    return "확인 기록을 지웠습니다";
+  }
+
+  /** v0.1.40: 지운 확인 기록 수와 한 번만 되돌릴 수 있다는 안내(0 이하면 ""). */
+  public static String clearUndoBody(int count) {
+    if (count <= 0) return "";
+    return "업데이트 확인 기록 " + count + "건을 지웠어요. 지금 [되돌리기]를 누르면 지운 기록이 그대로 돌아옵니다(한 번만 되돌릴 수 있어요).";
+  }
+
+  /** v0.1.40: [되돌리기] 성공 토스트 — {@code 3건을 되돌렸습니다}. */
+  public static String undoDoneToast(int count) {
+    return count > 0 ? count + "건을 되돌렸습니다" : undoNoneToast();
+  }
+
+  /** v0.1.40: 되돌릴 보관분이 없을 때(이미 되돌렸거나 그사이 새 기록이 들어온 경우) 토스트. */
+  public static String undoNoneToast() {
+    return "되돌릴 기록이 없어요.";
+  }
+
   /** v0.1.39: 유효 확인 기록 수(널 아님, 최신 {@link #MAX_RECORDS}건 창) — 요약·압축 판단·제목에 쓴다. */
   public static int validCount(List<Record> records) {
     if (records == null) return 0;
@@ -721,7 +847,8 @@ public final class UpdateHistory {
    */
   public static String detailTitle(Record rec) {
     if (rec == null || rec.ok) return "확인 실패 상세";
-    String why = failureReason(rec.error);
+    // v0.1.40 감사: 400자 상세 기준 분류(detail-first) — 잘린 카드 오류가 아니라 상세의 분류를 보여 준다.
+    String why = failureReasonDetail(detailOf(rec));
     return why.isEmpty() ? "확인 실패 상세" : "확인 실패 상세 · " + why;
   }
 
@@ -844,9 +971,11 @@ public final class UpdateHistory {
   /** v0.1.37: 확인 실패 한 건의 분류 이름 — 분류 라벨 우선, 그 밖은 정제한 사유, 없으면 "알 수 없는 오류". */
   public static String checkFailureSummary(Record rec) {
     if (rec == null || rec.ok) return "";
-    String label = failureReason(rec.error);
+    // v0.1.40 감사: 최댓 확인 실패 요약도 400자 상세 기준 분류(detail-first).
+    String label = failureReasonDetail(detailOf(rec));
     if (!label.isEmpty()) return label;
-    String reason = DiagnosticLog.clean(rec.error == null ? "" : rec.error).trim();
+    String raw = detailOf(rec);
+    String reason = DiagnosticLog.clean(raw).trim();
     return reason.isEmpty() ? "알 수 없는 오류" : reason;
   }
 
@@ -911,6 +1040,12 @@ public final class UpdateHistory {
       Record fail = newestCheckFailure(checks);
       sb.append("\n최신 확인 실패 · ")
           .append(fail == null ? "없음" : cleanLine(checkFailureSummary(fail)));
+      // v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 확인 실패가 있을 때만 1건 이상인 분류만
+      // 축약한 실패 분류 건수 줄을 덧붙인다(360dp · 1.15× 예산).
+      if (failureCount(checks) > 0) {
+        String checkClasses = cleanLine(summaryCategoryLine(checks));
+        if (!checkClasses.isEmpty()) sb.append("\n확인 실패 분류 · ").append(checkClasses);
+      }
     }
     sb.append("\n\n");
     String dlSummary = DownloadHistory.statsLine(downloads);
@@ -922,6 +1057,10 @@ public final class UpdateHistory {
       if (!dlTrend.isEmpty()) sb.append("\n").append(dlTrend);
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append("\n최신 다운로드 실패 · ").append(dlFail.isEmpty() ? "없음" : cleanLine(dlFail));
+      if (DownloadHistory.failureCount(downloads) > 0) {
+        String dlClasses = cleanLine(DownloadHistory.summaryCategoryLine(downloads));
+        if (!dlClasses.isEmpty()) sb.append("\n다운로드 실패 분류 · ").append(dlClasses);
+      }
     }
     return sb.toString();
   }

@@ -75,6 +75,7 @@ mkdir -p build/test-classes
   src/dev/warage/nextstop/TransferLink.java \
   src/dev/warage/nextstop/UpdateHistory.java \
   src/dev/warage/nextstop/DownloadHistory.java \
+  src/dev/warage/nextstop/InstallCheck.java \
   src/dev/warage/nextstop/UpdateCheck.java \
   src/dev/warage/nextstop/AccordionPrefs.java \
   tests/dev/warage/nextstop/NextStopTest.java

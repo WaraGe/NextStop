@@ -200,6 +200,12 @@ public final class MainActivity extends Activity {
    */
   private static final String KEY_RECORDS_OPEN =
       AccordionPrefs.openPref(AccordionPrefs.UPDATE_RECORDS);
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 파리티): 다운로드 기록 블록(표시 목록 6건 이상이면 최신
+   * 5건만 접힘)의 펼침 상태 pref 키 — 공유 "ui" 저장소의 일반 키(open./help. 접두가 아니라서 아코디언
+   * 고아 정리 대상이 아니다). 접을 수 없게 되거나 [받기 이력 비우기] 때 지운다.
+   */
+  private static final String KEY_DOWNLOAD_HISTORY_OPEN = "update_dl_history_open";
   /** v0.1.11: 내려받기 진행률을 200ms마다 갱신할 진행 줄·막대(업데이트 카드가 열려 있을 때만). */
   private TextView updateBusyView;
   private ProgressBar updateBusySpinner;
@@ -5750,7 +5756,23 @@ public final class MainActivity extends Activity {
       card.addView(scrollRow(dlFilterRow), dflp);
       List<DownloadHistory.Record> shownDownloads = DownloadHistory.filter(dlHistory, currentDlFilter);
       if (shownDownloads.isEmpty()) Views.caption(card, DownloadHistory.emptyFilterText(currentDlFilter));
-      for (DownloadHistory.Record rec : shownDownloads) {
+      // v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 파리티): 표시 목록이 6건 이상이면 기본으로 최신 5건만
+      // 보이고 [자세히 보기]/[접기]로 최대 10건을 펼친다. 펼침 상태는 ui prefs update_dl_history_open에
+      // 기억하고 접을 수 없게 되면 지운다.
+      if (!DownloadHistory.collapsible(shownDownloads)
+          && uiPrefs().containsKey(KEY_DOWNLOAD_HISTORY_OPEN)) {
+        try {
+          getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+              .edit().remove(KEY_DOWNLOAD_HISTORY_OPEN).apply();
+        } catch (RuntimeException ignored) {
+        }
+      }
+      final boolean dlCollapsible = DownloadHistory.collapsible(shownDownloads);
+      final boolean dlExpanded =
+          dlCollapsible && AccordionPrefs.bool(uiPrefs(), KEY_DOWNLOAD_HISTORY_OPEN, false);
+      List<DownloadHistory.Record> visibleDownloads =
+          DownloadHistory.visibleRecords(shownDownloads, !dlCollapsible || dlExpanded);
+      for (DownloadHistory.Record rec : visibleDownloads) {
         if (rec == null) continue;
         final String dlTime = formatHistoryTime(rec.atMs);
         // v0.1.36 (PadGuard v0.3.8 · PadCTS v1.3.17 파리티): 빈 시각으로 만들어진 줄은 그리지 않는다.
@@ -5778,6 +5800,18 @@ public final class MainActivity extends Activity {
         }
       }
       LinearLayout dlRow = Views.actions(card);
+      // v0.1.40: 접힌 상태에서 [자세히 보기], 펼친 상태에서 [접기] 토글.
+      if (dlCollapsible) {
+        Button dlToggle = Views.button(dlRow, DownloadHistory.toggleLabel(dlExpanded), () -> {
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_DOWNLOAD_HISTORY_OPEN, !dlExpanded).apply();
+          } catch (RuntimeException ignored) {
+          }
+          render();
+        });
+        dlToggle.setContentDescription(DownloadHistory.toggleA11y(shownDownloads, dlExpanded));
+      }
       Button clearDownloads = Views.button(dlRow, "받기 이력 비우기", this::confirmClearDownloadHistory);
       clearDownloads.setContentDescription("업데이트 받기 이력 " + dlHistory.size() + "건 비우기");
       // v0.1.37: 펼친 상태에서도 맨 아래 [기록 접기]로 다시 접을 수 있다.
@@ -6082,6 +6116,22 @@ public final class MainActivity extends Activity {
           }
           toast("업데이트 확인 기록을 비웠습니다");
           render();
+          // v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 지운 직후 1회 [되돌리기] 확인 창.
+          showUndoClearCheckDialog(count);
+        }, null, false);
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 확인 기록을 비운 직후 한 번만 [되돌리기]로 되돌릴
+   * 수 있는 확인 창 — 보관은 UpdateCenter의 정적 volatile이라 회전·재생성 뒤에도 남는다.
+   */
+  private void showUndoClearCheckDialog(final int cleared) {
+    if (!alive() || cleared <= 0) return;
+    showGlassDialog(UpdateHistory.clearUndoTitle(), UpdateHistory.clearUndoBody(cleared),
+        "되돌리기", "닫기", () -> {
+          int restored = UpdateCenter.undoClearCheckHistory(this);
+          toast(restored > 0 ? UpdateHistory.undoDoneToast(restored) : UpdateHistory.undoNoneToast());
+          render();
         }, null, false);
   }
 
@@ -6097,7 +6147,29 @@ public final class MainActivity extends Activity {
         "비우기", "취소", () -> {
           UpdateCenter.clearDownloadHistory(this);
           downloadFilter = DownloadHistory.FILTER_ALL;
+          // v0.1.40: 기록을 비우면 받기 기록 접이식 펼침 상태도 지운다(다음 기록은 접힌 채로 시작).
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                .edit().remove(KEY_DOWNLOAD_HISTORY_OPEN).apply();
+          } catch (RuntimeException ignored) {
+          }
           toast("받기 이력을 비웠습니다");
+          render();
+          // v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 지운 직후 1회 [되돌리기] 확인 창.
+          showUndoClearDownloadDialog(count);
+        }, null, false);
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 받기 기록을 비운 직후 한 번만 [되돌리기]로 되돌릴 수
+   * 있는 확인 창.
+   */
+  private void showUndoClearDownloadDialog(final int cleared) {
+    if (!alive() || cleared <= 0) return;
+    showGlassDialog(DownloadHistory.clearUndoTitle(), DownloadHistory.clearUndoBody(cleared),
+        "되돌리기", "닫기", () -> {
+          int restored = UpdateCenter.undoClearDownloadHistory(this);
+          toast(restored > 0 ? UpdateHistory.undoDoneToast(restored) : UpdateHistory.undoNoneToast());
           render();
         }, null, false);
   }
@@ -6509,7 +6581,44 @@ public final class MainActivity extends Activity {
       showSignerMismatchDialog();
       return;
     }
+    // v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 · PadGuard v0.3.13 파리티): 설치 직전 호환성 검사가
+    // 카드가 이미 읽은 한 번의 아카이브 읽기(InstallArchiveCache)를 공유한다 — 패키지 불일치·
+    // 다운그레이드·서명 불일치를 설치 화면 전에 설명하고 막는다.
+    final String blocked = installCompatibility(pending);
+    if (!InstallCheck.OK.equals(blocked)) {
+      updateNotice = InstallCheck.statusText(blocked);
+      updateNoticeError = true;
+      showInstallBlockedDialog(blocked);
+      return;
+    }
     launchPendingInstallForce();
+  }
+
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PadFont v1.3.19 파리티): 실행 중인 앱과 대기 APK의 설치 호환성 —
+   * 패키지명 · 서명 이력 · 버전 코드. 아카이브 필드는 {@link UpdateCenter#pendingInstallArchive}
+   * (카드의 단일 아카이브 읽기와 공유하는 경로·크기·수정 시각 캐시)에서 오며, 알 수 없는 값은 막지
+   * 않고 시스템 설치기를 최종 판정으로 둔다.
+   */
+  private String installCompatibility(String fileName) {
+    AppUpdater.InstallArchive install = UpdateCenter.pendingInstallArchive(this, fileName);
+    String archivePkg = install == null ? "" : install.packageName;
+    String archiveSigners = install == null ? "" : install.signers;
+    long archiveCode = install == null ? 0L : install.versionCode;
+    return InstallCheck.check(
+        getPackageName(),
+        archivePkg,
+        UpdateCenter.installedSignerFingerprints(this),
+        archiveSigners,
+        UpdateCenter.installedVersionCode(this),
+        archiveCode);
+  }
+
+  /** v0.1.40: 대기 APK를 이 앱 위에 설치할 수 없는 이유(다운그레이드 · 패키지 · 서명)를 설명한다. */
+  private void showInstallBlockedDialog(final String reason) {
+    if (!alive()) return;
+    showGlassDialog(InstallCheck.titleText(), InstallCheck.messageText(reason), "확인", null,
+        null, null, false);
   }
 
   private void launchPendingInstallForce() {

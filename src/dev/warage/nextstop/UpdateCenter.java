@@ -202,6 +202,30 @@ final class UpdateCenter {
   private static final AppUpdater.PendingMetaCache pendingMetaCache =
       new AppUpdater.PendingMetaCache();
   /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 · PadGuard v0.3.13 파리티): 대기 APK 설치 호환성 필드
+   * (패키지명·서명 이력 지문·버전 코드) 캐시 — 경로·NOFOLLOW 크기·수정 시각이 그대로면 아카이브를
+   * 다시 읽지 않는다. 서명 캐시·메타 캐시와 한 번의 아카이브 읽기({@link #readPendingArchive})를
+   * 나눠 쓰며, 설치 직전 {@code installCompatibility}가 이 캐시를 재사용한다. 새 다운로드 성공·
+   * PENDING_CLEAR·[파일 지우기]·SHA 불일치 삭제 뒤에 함께 비운다.
+   */
+  private static final AppUpdater.InstallArchiveCache pendingInstallCache =
+      new AppUpdater.InstallArchiveCache();
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.6 · PadGuard v0.3.12 파리티): 확인 기록 pref의 읽기-고치기-
+   * 쓰기(작업 스레드의 append vs 화면의 [기록 비우기] · [되돌리기])를 직렬화한다 — 잠금 없이
+   * 겹치면 지운 기록이 되살아나거나 되돌리기가 새 기록과 섞일 수 있다.
+   */
+  private static final Object CHECK_HISTORY_LOCK = new Object();
+  /**
+   * v0.1.40: 바로 지운 확인 기록의 1회용 메모리 보관(저장 원문 + 건수)— [되돌리기]가 한 번만
+   * 되돌려 줄 수 있게 한다. 액터버티 필드가 아니라 정적 보관이라 회전·재생성 뒤에도 남는다.
+   */
+  private static volatile String clearedCheckSnapshot = "";
+  private static volatile int clearedCheckCount = 0;
+  /** v0.1.40: 지운 다운로드 기록의 1회용 메모리 보관(원문 + 건수). */
+  private static volatile String clearedDownloadSnapshot = "";
+  private static volatile int clearedDownloadCount = 0;
+  /**
    * v0.1.38 (PadGuard v0.3.11 패리티): 최근 4초 구간(ETA_WINDOW_MS) 속도로 남은 시간을 계산하는 표본
    * 창 — DL_LOCK 안에서 워커가 표본을 더하고 화면이 스냅샷을 읽는다.
    */
@@ -461,11 +485,15 @@ final class UpdateCenter {
     final String fingerprint;
     final int signerState;
     final AppUpdater.PendingMeta meta;
+    /** v0.1.40: 같은 단일 읽기에서 얻는 설치 호환성 필드(패키지명 · 서명 이력 · 버전 코드). */
+    final AppUpdater.InstallArchive install;
 
-    PendingArchive(String fingerprint, int signerState, AppUpdater.PendingMeta meta) {
+    PendingArchive(
+        String fingerprint, int signerState, AppUpdater.PendingMeta meta, AppUpdater.InstallArchive install) {
       this.fingerprint = fingerprint == null ? "" : fingerprint;
       this.signerState = signerState;
       this.meta = meta;
+      this.install = install;
     }
   }
 
@@ -492,14 +520,21 @@ final class UpdateCenter {
     int minSdk = 0;
     long code = 0L;
     String versionName = "";
+    String packageName = "";
     if (info != null) {
       if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
       if (Build.VERSION.SDK_INT >= 28) code = info.getLongVersionCode();
       else code = info.versionCode;
       versionName = info.versionName == null ? "" : info.versionName.trim();
+      packageName = info.packageName == null ? "" : info.packageName;
     }
     long size = AppUpdater.regularFileSizeNoFollow(f);
-    return new PendingArchive(fp, state, new AppUpdater.PendingMeta(minSdk, code, versionName, size));
+    // v0.1.40(PadCTS v1.3.22 파리티): 같은 단일 읽기에서 설치 호환성 필드(패키지명 · 정규형 서명 이력
+    // 지문 · 버전 코드)도 뽑아 InstallArchiveCache가 재사용한다.
+    AppUpdater.InstallArchive install =
+        new AppUpdater.InstallArchive(packageName, InstallCheck.normalizeFingerprints(apk), code);
+    return new PendingArchive(
+        fp, state, new AppUpdater.PendingMeta(minSdk, code, versionName, size), install);
   }
 
   /**
@@ -516,12 +551,14 @@ final class UpdateCenter {
     File dir = UpdateProvider.updatesDir(c);
     if (AppUpdater.isSymlink(dir)) {
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       return null;
     }
     File f = new File(dir, fileName);
     // v0.1.36 (SmoothOS v0.5.7 파리티): 링크를 따라가지 않은 실제 일반 파일만 읽는다.
     if (!AppUpdater.isRegularNoFollow(f)) {
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       return null;
     }
     if (pendingMetaCache.matches(f) && pendingMetaCache.meta() != null) {
@@ -532,7 +569,45 @@ final class UpdateCenter {
       pendingSignerCache.put(f, archive.fingerprint, archive.signerState);
     }
     pendingMetaCache.store(f, archive.meta);
+    if (!pendingInstallCache.matches(f)) pendingInstallCache.store(f, archive.install);
     return archive.meta;
+  }
+
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 파리티): 대기 APK의 설치 호환성 필드(패키지명·서명 이력
+   * 지문·버전 코드). 파일이 그대로면 {@link #pendingInstallCache}를 재사용하고, 미스면 카드가
+   * 쓰는 같은 단일 아카이브 읽기({@link #readPendingArchive})로 서명·메타·설치 캐시를 함께 채운다 —
+   * 설치 화면을 열기 직전에 PackageManager를 다시 부르지 않는다. 안전하지 않은 이름·링크·무효
+   * 파일이면 null.
+   */
+  static AppUpdater.InstallArchive pendingInstallArchive(Context c, String fileName) {
+    if (c == null || !UpdateProvider.isSafeName(fileName)) return null;
+    File dir = UpdateProvider.updatesDir(c);
+    if (AppUpdater.isSymlink(dir)) {
+      pendingSignerCache.clear();
+      pendingMetaCache.clear();
+      pendingInstallCache.clear();
+      return null;
+    }
+    File f = new File(dir, fileName);
+    if (!AppUpdater.isRegularNoFollow(f)) {
+      pendingSignerCache.clear();
+      pendingMetaCache.clear();
+      pendingInstallCache.clear();
+      return null;
+    }
+    if (pendingInstallCache.matches(f) && pendingInstallCache.value() != null) {
+      return pendingInstallCache.value();
+    }
+    PendingArchive archive = readPendingArchive(c, f);
+    if (!archive.fingerprint.isEmpty() && pendingSignerCache.get(f) == null) {
+      pendingSignerCache.put(f, archive.fingerprint, archive.signerState);
+    }
+    if (!pendingMetaCache.matches(f) || pendingMetaCache.meta() == null) {
+      pendingMetaCache.store(f, archive.meta);
+    }
+    pendingInstallCache.store(f, archive.install);
+    return archive.install;
   }
 
   static String latestUrl(Context c) {
@@ -674,6 +749,7 @@ final class UpdateCenter {
       // v0.1.38: 서명 키 캐시도 함께 비운다.
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       // v0.0.8: 손상되었거나 이미 설치된 버전의 APK · 지난 다운로드 찌꺼기를 함께 정리한다.
       AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
       return "";
@@ -689,6 +765,7 @@ final class UpdateCenter {
         pendingShaCache.clear();
         pendingSignerCache.clear();
         pendingMetaCache.clear();
+        pendingInstallCache.clear();
         try {
           prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
         } catch (RuntimeException ignored) {
@@ -777,6 +854,7 @@ final class UpdateCenter {
     // v0.1.38: 서명 키 캐시도 비운다.
     pendingSignerCache.clear();
     pendingMetaCache.clear();
+    pendingInstallCache.clear();
     try {
       prefs(c)
           .edit()
@@ -808,11 +886,45 @@ final class UpdateCenter {
     return UpdateHistory.parse(safe(c).getString(KEY_CHECK_HISTORY, ""));
   }
 
-  /** v0.1.26: [기록 비우기] — 저장된 확인 기록만 지운다(마지막 확인 결과·대기 APK는 그대로). */
+  /** v0.1.26: [기록 비우기] — 저장된 확인 기록만 지운다(마지막 확인 결과·대기 APK는 그대로).
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): {@link #CHECK_HISTORY_LOCK} 안에서 지우기
+   * 직전 원문과 건수를 1회용으로 보관해 [되돌리기]가 원문 그대로 돌려줄 수 있게 한다. */
   static void clearCheckHistory(Context c) {
-    try {
-      prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
-    } catch (RuntimeException ignored) {
+    synchronized (CHECK_HISTORY_LOCK) {
+      try {
+        String raw = safe(c).getString(KEY_CHECK_HISTORY, "");
+        List<UpdateHistory.Record> list = UpdateHistory.parse(raw);
+        clearedCheckSnapshot = list.isEmpty() ? "" : raw;
+        clearedCheckCount = list.size();
+      } catch (RuntimeException ignored) {
+      }
+      try {
+        prefs(c).edit().remove(KEY_CHECK_HISTORY).apply();
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 바로 지운 확인 기록을 한 번만 되돌린다. 보관분은
+   * 첫 호출에서 성공과 무관하게 비운다. 그사이 새 확인이 기록됐으면(저장 이력이 비어 있지 않으면)
+   * 덮어쓰지 않고 0을 돌려준다. 성공하면 복원한 건수를 돌려준다.
+   */
+  static int undoClearCheckHistory(Context c) {
+    synchronized (CHECK_HISTORY_LOCK) {
+      String snapshot = clearedCheckSnapshot;
+      int count = clearedCheckCount;
+      clearedCheckSnapshot = "";
+      clearedCheckCount = 0;
+      if (snapshot.isEmpty() || count <= 0) return 0;
+      try {
+        SharedPreferences sp = prefs(c);
+        if (!UpdateHistory.parse(safe(c).getString(KEY_CHECK_HISTORY, "")).isEmpty()) return 0;
+        sp.edit().putString(KEY_CHECK_HISTORY, snapshot).apply();
+        return UpdateHistory.parse(snapshot).size();
+      } catch (RuntimeException ignored) {
+        return 0;
+      }
     }
   }
 
@@ -824,13 +936,43 @@ final class UpdateCenter {
   /**
    * v0.1.33: [받기 이력 비우기] — 저장된 다운로드 기록과 그 필터만 지운다(받아 둔 업데이트·확인
    * 기록은 그대로). 필터 키도 함께 지워 다음 기록이 전체 칩으로 시작하게 한다.
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): {@link #DOWNLOAD_HISTORY_LOCK} 안에서 지우기
+   * 직전 원문과 건수를 1회용으로 보관해 [되돌리기]가 원문 그대로 돌려줄 수 있게 한다.
    */
   static void clearDownloadHistory(Context c) {
-    try {
-      synchronized (DOWNLOAD_HISTORY_LOCK) {
-        prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).remove(KEY_DOWNLOAD_FILTER).apply();
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      try {
+        String raw = safe(c).getString(KEY_DOWNLOAD_HISTORY, "");
+        List<DownloadHistory.Record> list = DownloadHistory.parse(raw);
+        clearedDownloadSnapshot = list.isEmpty() ? "" : raw;
+        clearedDownloadCount = list.size();
+      } catch (RuntimeException ignored) {
       }
-    } catch (RuntimeException ignored) {
+      try {
+        prefs(c).edit().remove(KEY_DOWNLOAD_HISTORY).remove(KEY_DOWNLOAD_FILTER).apply();
+      } catch (RuntimeException ignored) {
+      }
+    }
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 바로 지운 다운로드 기록을 한 번만 되돌린다.
+   * 보관분은 첫 호출에서 비우며, 그사이 새 받기 기록이 들어왔으면 덮어쓰지 않고 0을 돌려준다.
+   */
+  static int undoClearDownloadHistory(Context c) {
+    synchronized (DOWNLOAD_HISTORY_LOCK) {
+      String snapshot = clearedDownloadSnapshot;
+      int count = clearedDownloadCount;
+      clearedDownloadSnapshot = "";
+      clearedDownloadCount = 0;
+      if (snapshot.isEmpty() || count <= 0) return 0;
+      try {
+        if (!downloadHistory(c).isEmpty()) return 0;
+        prefs(c).edit().putString(KEY_DOWNLOAD_HISTORY, snapshot).apply();
+        return DownloadHistory.parse(snapshot).size();
+      } catch (RuntimeException ignored) {
+        return 0;
+      }
     }
   }
 
@@ -1033,13 +1175,15 @@ final class UpdateCenter {
                 // CHECK.complete() below (which would lock the one-check-at-a-time slot until the
                 // process dies) and must not overwrite the real network error with the prefs error.
                 try {
-                  prefs(app)
-                      .edit()
-                      .putLong(KEY_LAST_CHECK, now)
-                      .putBoolean(KEY_LAST_OK, false)
-                      .putString(KEY_LAST_ERROR, r.error)
-                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error, elapsedMs))
-                      .apply();
+                  synchronized (CHECK_HISTORY_LOCK) {
+                    prefs(app)
+                        .edit()
+                        .putLong(KEY_LAST_CHECK, now)
+                        .putBoolean(KEY_LAST_OK, false)
+                        .putString(KEY_LAST_ERROR, r.error)
+                        .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, now, r.error, elapsedMs))
+                        .apply();
+                  }
                 } catch (RuntimeException ignored) {
                 }
               } else {
@@ -1048,19 +1192,21 @@ final class UpdateCenter {
                 ok = true;
                 release = r.release;
                 try {
-                  prefs(app)
-                      .edit()
-                      .putLong(KEY_LAST_CHECK, now)
-                      .putString(KEY_LATEST_VERSION, r.release.version)
-                      .putString(KEY_LATEST_NAME, r.release.name)
-                      .putString(KEY_LATEST_BODY, r.release.body)
-                      .putString(KEY_LATEST_URL, r.release.htmlUrl)
-                      .putLong(KEY_LATEST_APK_SIZE, AppUpdater.apkAssetSize(r.release, r.release.version))
-                      .putBoolean(KEY_AVAILABLE, newer)
-                      .putBoolean(KEY_LAST_OK, true)
-                      .putString(KEY_LAST_ERROR, "")
-                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, "", elapsedMs))
-                      .apply();
+                  synchronized (CHECK_HISTORY_LOCK) {
+                    prefs(app)
+                        .edit()
+                        .putLong(KEY_LAST_CHECK, now)
+                        .putString(KEY_LATEST_VERSION, r.release.version)
+                        .putString(KEY_LATEST_NAME, r.release.name)
+                        .putString(KEY_LATEST_BODY, r.release.body)
+                        .putString(KEY_LATEST_URL, r.release.htmlUrl)
+                        .putLong(KEY_LATEST_APK_SIZE, AppUpdater.apkAssetSize(r.release, r.release.version))
+                        .putBoolean(KEY_AVAILABLE, newer)
+                        .putBoolean(KEY_LAST_OK, true)
+                        .putString(KEY_LAST_ERROR, "")
+                        .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), true, now, "", elapsedMs))
+                        .apply();
+                  }
                 } catch (RuntimeException ignored) {
                 }
               }
@@ -1077,13 +1223,15 @@ final class UpdateCenter {
               // last_check가 옛 값으로 남아 매 실행마다 자동 확인이 다시 돌고, 이전 성공의
               // last_ok=true도 그대로 남았다.
               try {
-                prefs(app)
-                    .edit()
-                    .putLong(KEY_LAST_CHECK, failedAt)
-                    .putBoolean(KEY_LAST_OK, false)
-                    .putString(KEY_LAST_ERROR, error)
-                    .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, failedAt, error, elapsedMs))
-                    .apply();
+                synchronized (CHECK_HISTORY_LOCK) {
+                  prefs(app)
+                      .edit()
+                      .putLong(KEY_LAST_CHECK, failedAt)
+                      .putBoolean(KEY_LAST_OK, false)
+                      .putString(KEY_LAST_ERROR, error)
+                      .putString(KEY_CHECK_HISTORY, UpdateHistory.append(historyRaw(app), false, failedAt, error, elapsedMs))
+                      .apply();
+                }
               } catch (RuntimeException ignored) {
                 // v0.1.26: a failing prefs write must never leave the one-check slot busy forever.
               }
@@ -1353,6 +1501,7 @@ final class UpdateCenter {
                   // v0.1.38: 새 대기 APK는 서명 키 지문·일치 상태도 새로 읽어야 한다.
                   pendingSignerCache.clear();
                   pendingMetaCache.clear();
+                  pendingInstallCache.clear();
                   ok = true;
                   outFile = fileName;
                   sha = expected;
@@ -1476,6 +1625,7 @@ final class UpdateCenter {
     if (AppUpdater.isSymlink(dir)) {
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       return new AppUpdater.SignerCache.Entry("", SIGNER_UNKNOWN);
     }
     File f = new File(dir, fileName);
@@ -1483,6 +1633,7 @@ final class UpdateCenter {
     if (!AppUpdater.isRegularNoFollow(f)) {
       pendingSignerCache.clear();
       pendingMetaCache.clear();
+      pendingInstallCache.clear();
       return new AppUpdater.SignerCache.Entry("", SIGNER_UNKNOWN);
     }
     AppUpdater.SignerCache.Entry hit = pendingSignerCache.get(f);
@@ -1498,6 +1649,8 @@ final class UpdateCenter {
     }
     pendingSignerCache.put(f, fp, state);
     if (!pendingMetaCache.matches(f)) pendingMetaCache.store(f, archive.meta);
+    // v0.1.40: 설치 호환성 필드도 같은 읽기에서 채워 둔다(installCompatibility 재읽기 없음).
+    if (!pendingInstallCache.matches(f)) pendingInstallCache.store(f, archive.install);
     return new AppUpdater.SignerCache.Entry(fp.trim().toLowerCase(Locale.ROOT), state);
   }
 
@@ -1521,6 +1674,36 @@ final class UpdateCenter {
       return signerDigests(info);
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       return null;
+    }
+  }
+
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 파리티): 설치된 앱의 서명 이력 지문을 정규형(소문자·정렬
+   * ·쉼표)으로 돌려준다 — 설치 직전 호환성 검사({@link InstallCheck})가 쓴다. 성공한 비어 있지 않은
+   * 값은 프로세스 수명 동안 기억하고(설치된 서명은 이 프로세스가 사는 동안 바뀌지 않는다), 실패·빈
+   * 값은 기억하지 않는다.
+   */
+  private static volatile String installedSignerFingerprintsCache = "";
+
+  static String installedSignerFingerprints(Context c) {
+    String cached = installedSignerFingerprintsCache;
+    if (!cached.isEmpty()) return cached;
+    String fps = InstallCheck.normalizeFingerprints(installedSignerDigests(c));
+    if (!fps.isEmpty()) installedSignerFingerprintsCache = fps;
+    return fps;
+  }
+
+  /** v0.1.40: 설치된 앱의 versionCode — 설치 직전 다운그레이드 검사에 쓴다. 읽지 못하면 0(막지 않음). */
+  static long installedVersionCode(Context c) {
+    try {
+      PackageManager pm = c.getPackageManager();
+      PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? pm.getPackageInfo(c.getPackageName(), PackageManager.PackageInfoFlags.of(0))
+              : pm.getPackageInfo(c.getPackageName(), 0);
+      return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return 0L;
     }
   }
 

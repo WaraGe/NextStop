@@ -92,10 +92,21 @@ public final class DownloadHistory {
   /** v0.1.34: HTTP 403(요청 한도·접근 거부)일 때의 다음 행동. */
   public static final String ACTION_FORBIDDEN =
       "GitHub 요청 한도일 수 있습니다. 15분 뒤 다시 시도하거나 [릴리스 페이지 열기]를 누르세요.";
-  /** v0.1.34: HTTP 5xx·408·429(일시적 서버 오류·요청 과다)일 때의 다음 행동. */
-  public static final String ACTION_HTTP_RETRY = "GitHub 서버가 잠시 바빴습니다. 잠시 뒤 [다시 받기]를 누르세요.";
-  /** v0.1.34: 그 밖의 HTTP 4xx(주소·요청 거부)일 때의 다음 행동. */
-  public static final String ACTION_HTTP_REFUSED = "요청이 거절되었습니다. [릴리스 페이지 열기]에서 직접 받아 보세요.";
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 · SmoothOS v0.6.1 파리티): HTTP 5xx(500~599) 서버 오류
+   * 실패 때의 전용 다음 행동 — 잠시 뒤 다시 받도록 안내한다(기존 "GitHub 서버가 잠시 바빴습니다" 문장을 대신한다).
+   */
+  public static final String ACTION_HTTP_5XX = "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [다시 받기]를 눌러 주세요.";
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): 403 아닌 HTTP 4xx(요청 거부·파일 없음) 실패 때의
+   * 전용 다음 행동 — 릴리스 페이지에서 직접 받도록 안내한다.
+   */
+  public static final String ACTION_HTTP_4XX = "요청한 파일을 찾을 수 없거나 요청이 거부됐어요(HTTP 4xx). 릴리스 페이지에서 다시 받아 주세요.";
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): 차단(리다이렉트 차단·허용되지 않은 받기 주소) 전용
+   * 다음 행동 — 릴리스 페이지에서 직접 받도록 안내한다.
+   */
+  public static final String ACTION_BLOCKED = "안전하지 않은 주소로 판단해 멈췄어요. 릴리스 페이지에서 직접 받아 주세요.";
   /** v0.1.34: 시간 초과일 때의 다음 행동. */
   public static final String ACTION_TIMEOUT = "네트워크가 느립니다. 연결을 확인한 뒤 [다시 받기]를 누르세요.";
   /** v0.1.34: 보안 연결 실패일 때의 다음 행동. */
@@ -122,6 +133,16 @@ public final class DownloadHistory {
   public static final int MIN_COMPRESS_RECORDS = 3;
   /** v0.1.37 (PayCal v0.6.3 파리티): [파일 지우기] 확인 창 제목. */
   public static final String DELETE_CONFIRM_TITLE = "대기 파일 지우기";
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 파리티): 다운로드 기록 블록을 접었을 때 남기는 행 수 —
+   * 최신 5건만 보여 주고 [자세히 보기]로 최대 10건을 펼친다.
+   */
+  public static final int COLLAPSED_VISIBLE_RECORDS = 5;
+  /**
+   * v0.1.40: 다운로드 기록 블록이 접히는 최소 건수 — 표시 목록에 유효 기록이 6건 이상일 때만
+   * 접는다(5건 이하는 그대로 전부 보인다).
+   */
+  public static final int MIN_COLLAPSE_RECORDS = COLLAPSED_VISIBLE_RECORDS + 1;
 
   // ---------------------------------------------------------------- v0.1.38 필터 칩 확장 (PadGuard v0.3.11 · PadCTS v1.3.20 · PadFont v1.3.17 패리티)
 
@@ -256,7 +277,7 @@ public final class DownloadHistory {
     if (isDigestDisagree(rec)) return "API 다이제스트 불일치";
     if (isChecksumMismatch(rec)) return "체크섬 불일치";
     if (RESULT_SHA.equals(rec.result)) return "SHA-256 검증 실패";
-    String why = UpdateHistory.failureReason(rec.detail);
+    String why = UpdateHistory.failureReasonDetail(rec.detail);
     if (!why.isEmpty()) return why;
     return rec.detail;
   }
@@ -384,7 +405,8 @@ public final class DownloadHistory {
     if (isDigestDisagree(rec)) return "API 다이제스트 불일치";
     if (isChecksumMismatch(rec)) return "체크섬 불일치";
     if (RESULT_SHA.equals(rec.result)) return "SHA-256 검증 실패";
-    String why = UpdateHistory.failureReason(rec.detail);
+    // v0.1.40 감사: 200자 상세의 120자 뒤에 있는 HTTP 상태·시간 초과 문구도 분류해서 짧은 라벨로 적는다.
+    String why = UpdateHistory.failureReasonDetail(rec.detail);
     if (why.startsWith("HTTP 403")) return "HTTP 403";
     if (!why.isEmpty()) return why;
     return "알 수 없는 오류";
@@ -407,6 +429,9 @@ public final class DownloadHistory {
    * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 가장 최근 실패(성공이 아닌 기록)의 짧은 분류
    * 이름 — 취소는 "취소", 실패는 사유 라벨({@link #countReasonLabel}). 최신이 성공뿐이거나 기록이
    * 없으면 "".
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): 실패 라벨에 분류 이름을 함께 보여 준다 —
+   * {@code HTTP 5xx · HTTP 503} · {@code 그 밖의 실패 · HTTP 404}. 이미 분류 이름으로 시작하면
+   * (`HTTP 403` · `저장 공간 부족` · `시간 초과 (16초 예산)`) 중복해서 붙이지 않는다.
    */
   public static String newestFailureLabel(List<Record> records) {
     if (records == null) return "";
@@ -417,10 +442,27 @@ public final class DownloadHistory {
       String res = normalizeResult(r.result);
       if (res.isEmpty() || RESULT_OK.equals(res)) continue;
       if (RESULT_CANCELED.equals(res)) return "취소";
-      String label = countReasonLabel(r);
+      String label = failureLabelWithClass(r);
       return label.isEmpty() ? "실패" : label;
     }
     return "";
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): 실패 기록 하나의 라벨에 분류 이름을 병기한다 —
+   * {@code HTTP 5xx · HTTP 503}. 취소·성공·null은 "".
+   */
+  public static String failureLabelWithClass(Record rec) {
+    if (rec == null) return "";
+    if (RESULT_CANCELED.equals(normalizeResult(rec.result))) return "취소";
+    if (!isFailure(rec)) return "";
+    String reason = countReasonLabel(rec);
+    String cls = failureClassOf(rec);
+    if (cls.isEmpty()) return reason;
+    String label = filterLabel(cls);
+    if (reason.isEmpty()) return label;
+    if (reason.equals(label) || reason.startsWith(label)) return reason;
+    return label + " \u00b7 " + reason;
   }
 
   /**
@@ -619,11 +661,12 @@ public final class DownloadHistory {
     if (isShaAssetDamaged(rec)) return FILTER_SHA_ASSET;
     if (isDigestDisagree(rec) || isChecksumMismatch(rec) || RESULT_SHA.equals(res)) return FILTER_CHECKSUM;
     String detail = cleanDetail(rec.detail);
-    String why = UpdateHistory.failureReason(detail);
-    int status = UpdateHistory.httpStatus(detail);
+    // v0.1.40 감사(PadGuard v0.3.13 파리티): 200자 상세의 120자 뒤에 있는 HTTP 상태도 찾도록 상세 기준 분류.
+    String why = UpdateHistory.failureReasonDetail(detail);
+    int status = UpdateHistory.httpStatusDetail(detail);
     if (why.startsWith("HTTP 403") || status == 403) return FILTER_HTTP_403;
-    if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
     if (status >= 500 && status <= 599) return FILTER_HTTP_5XX;
+    if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
     return FILTER_OTHER;
   }
 
@@ -753,7 +796,97 @@ public final class DownloadHistory {
   }
 
   /**
-   * v0.1.38 (PadFont v1.3.17 · PadCTS v1.3.20 패리티): 실제로 보여 줄 필터 — 저장된 실패 분류 필터의
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): [기록 요약]용 짧은 다운로드 실패 분류 줄 — 1건
+   * 이상인 분류만 칩 순서대로 {@code HTTP 5xx 1 · 체크섬 파일 손상 1}처럼 적는다(360dp · 1.15×
+   * 예산). 실패가 없으면 "". 0건까지 적는 {@link #categoryCountsLine}는 진단 공유용으로 남긴다.
+   */
+  public static String summaryCategoryLine(List<Record> records) {
+    if (failureCount(records) == 0) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      int n = countFilter(records, FILTER_KEYS[i]);
+      if (n <= 0) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(filterLabel(FILTER_KEYS[i])).append(' ').append(n);
+    }
+    return sb.toString();
+  }
+
+  /** v0.1.40: 최근 {@link #MAX_RECORDS}건 창 안의 실패한 받기 기록 수(성공·취소·모르는 결과는 세지 않는다). */
+  public static int failureCount(List<Record> records) {
+    if (records == null) return 0;
+    int seen = 0;
+    int fail = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
+      if (seen >= MAX_RECORDS) break;
+      seen++;
+      if (isFailure(r)) fail++;
+    }
+    return fail;
+  }
+
+  /**
+   * v0.1.40(PadCTS v1.3.22 · PayCal v0.6.7 파리티): 다운로드 기록 블록이 접히는지 — 표시 목록에
+   * 유효 기록이 {@link #MIN_COLLAPSE_RECORDS}(6)건 이상이면 최신 5건만 보이고 [자세히 보기]로 펼친다.
+   */
+  public static boolean collapsible(List<Record> shown) {
+    return validCount(shown) >= MIN_COLLAPSE_RECORDS;
+  }
+
+  /**
+   * v0.1.40: 화면에 그릴 받기 기록 — 접힘이면 최신 {@link #COLLAPSED_VISIBLE_RECORDS}(5)건만,
+   * 펼치면 최대 {@link #MAX_RECORDS}(10)건을 최신 순으로 돌려준다. null·모르는 결과는 건너뛴다.
+   */
+  public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
+    List<Record> out = new ArrayList<>();
+    if (shown == null) return Collections.unmodifiableList(out);
+    int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;
+    for (Record r : shown) {
+      if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
+      out.add(r);
+      if (out.size() >= limit) break;
+    }
+    return Collections.unmodifiableList(out);
+  }
+
+  /** v0.1.40: 받기 기록 접이식 토글 이름 — 펼쳤으면 "접기", 접혀 있으면 "자세히 보기". */
+  public static String toggleLabel(boolean expanded) {
+    return expanded ? "접기" : "자세히 보기";
+  }
+
+  /** v0.1.40: 받기 기록 토글의 TalkBack 설명 — {@code 다운로드 기록 10건 자세히 보기}(최신 10건 창 기준). */
+  public static String toggleA11y(List<Record> shown, boolean expanded) {
+    return "다운로드 기록 " + validCount(shown) + "건 " + toggleLabel(expanded);
+  }
+
+  /**
+   * v0.1.40(PayCal v0.6.7 · PadCTS v1.3.22 파리티): 받기 기록을 비운 직후 1회 [되돌리기] 확인 창 제목.
+   */
+  public static String clearUndoTitle() {
+    return "다운로드 기록을 지웠습니다";
+  }
+
+  /** v0.1.40: 지운 다운로드 기록 수와 한 번만 되돌릴 수 있다는 안내(0 이하면 ""). */
+  public static String clearUndoBody(int count) {
+    if (count <= 0) return "";
+    return "다운로드 기록 " + count + "건을 지웠어요. 지금 [되돌리기]를 누르면 지운 기록이 그대로 돌아옵니다(한 번만 되돌릴 수 있어요).";
+  }
+
+  /** v0.1.40: [되돌리기] 성공 토스트 — {@code 3건을 되돌렸습니다}. */
+  public static String undoDoneToast(int count) {
+    return count > 0 ? count + "건을 되돌렸습니다" : undoNoneToast();
+  }
+
+  /** v0.1.40: 되돌릴 보관분이 없을 때(이미 되돌렸거나 그사이 새 기록이 들어온 경우) 토스트. */
+  public static String undoNoneToast() {
+    return "되돌릴 기록이 없어요.";
+  }
+
+  /**
+   * v0.1.38 (PadFont v1.3.17 · PadCTS v1.3.20 파리티): 실제로 보여 줄 필터 — 저장된 실패 분류 필터의
    * 기록이 최근 {@link #MAX_RECORDS}건 창에서 모두 밀려나면 전체로 돌아가 새 기록을 숨기지 않는다.
    * 항상 보이는 전체·성공 칩은 사용자의 선택을 유지하고(성공 0건은 빈 안내를 정직하게 보여 준다),
    * 기록이 하나도 없으면 견줄 기록이 없으므로 복원된 필터를 그대로 둔다.
@@ -922,16 +1055,21 @@ public final class DownloadHistory {
     if (isShaAssetDamaged(rec)) return ACTION_SHA_ASSET;
     if (isDigestDisagree(rec)) return ACTION_DIGEST;
     if (RESULT_SHA.equals(rec.result)) return ACTION_SHA;
-    String why = UpdateHistory.failureReason(rec.detail);
+    // v0.1.40 감사: 200자 상세 기준 분류(detail-first) — 잘린 카드 오류 뒤의 HTTP 상태도 찾는다.
+    String detail = cleanDetail(rec.detail);
+    String why = UpdateHistory.failureReasonDetail(detail);
     if ("오프라인".equals(why)) return ACTION_OFFLINE;
     if (why.startsWith("HTTP 403")) return ACTION_FORBIDDEN;
+    // v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): HTTP 5xx 와 403 아닌 4xx 를 나눠 전용 문장을
+    // 안내하고, 차단은 릴리스 페이지로 보낸다.
     if (why.startsWith("HTTP ")) {
-      int code = UpdateHistory.httpStatus(rec.detail);
-      return code >= 500 || code == 408 || code == 429 ? ACTION_HTTP_RETRY : ACTION_HTTP_REFUSED;
+      int code = UpdateHistory.httpStatusDetail(detail);
+      return code >= 500 && code <= 599 ? ACTION_HTTP_5XX : ACTION_HTTP_4XX;
     }
     if (UpdateHistory.timeoutBudgetLabel().equals(why)) return ACTION_TIMEOUT;
     if ("보안 연결 실패".equals(why)) return ACTION_TLS;
-    if ("리다이렉트 차단".equals(why) || "응답 형식 오류".equals(why)) return ACTION_BAD_RESPONSE;
+    if ("리다이렉트 차단".equals(why)) return ACTION_BLOCKED;
+    if ("응답 형식 오류".equals(why)) return ACTION_BAD_RESPONSE;
     return ACTION_GENERIC;
   }
 
@@ -945,11 +1083,12 @@ public final class DownloadHistory {
     if (!isFailure(rec)) return false;
     if (RESULT_SHA.equals(rec.result)) return true;
     if (RESULT_SPACE.equals(rec.result)) return false;
-    String why = UpdateHistory.failureReason(rec.detail);
+    String detail = cleanDetail(rec.detail);
+    String why = UpdateHistory.failureReasonDetail(detail);
     if (why.startsWith("HTTP 403")) return false;
     if ("리다이렉트 차단".equals(why) || "응답 형식 오류".equals(why)) return false;
     if (why.startsWith("HTTP ")) {
-      int code = UpdateHistory.httpStatus(rec.detail);
+      int code = UpdateHistory.httpStatusDetail(detail);
       return code >= 500 || code == 408 || code == 429;
     }
     return true;
@@ -971,7 +1110,10 @@ public final class DownloadHistory {
     else if (isDigestDisagree(rec)) why = "API 다이제스트 불일치";
     else if (isChecksumMismatch(rec)) why = "체크섬 불일치";
     else if (RESULT_SHA.equals(rec.result)) why = "SHA-256 검증 실패";
-    else why = UpdateHistory.failureReason(rec.detail);
+    else why = UpdateHistory.failureReasonDetail(rec.detail);
+    // v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): HTTP 5xx 실패 제목은 상태 코드 하나가 아니라
+    // 분류 이름 HTTP 5xx를 쓴다(4xx·저장 공간 부족·체크섬 파일 손상 등은 기존 그대로).
+    if (FILTER_HTTP_5XX.equals(failureClassOf(rec))) why = filterLabel(FILTER_HTTP_5XX);
     return why.isEmpty() ? DETAIL_TITLE_PLAIN : DETAIL_TITLE_PLAIN + " · " + why;
   }
 
@@ -987,9 +1129,11 @@ public final class DownloadHistory {
     sb.append("시각 · ").append(t.isEmpty() ? "알 수 없음" : t);
     String elapsed = elapsedText(rec.elapsedMs);
     if (!elapsed.isEmpty()) sb.append(" · ").append(elapsed);
+    // v0.1.40(PayCal v0.6.7 · PadGuard v0.3.13 파리티): 결과 줄에 분류 이름을 병기한다 —
+    // 결과 · 실패 · HTTP 5xx · 결과 · 실패 · 저장 공간 부족 (사유는 아래 오류 사유 블록에 그대로 남는다).
     sb.append('\n').append("결과 · 실패");
-    String why = reason(rec);
-    if (!why.isEmpty()) sb.append(" — ").append(why);
+    String clsLabel = failureClassOf(rec);
+    if (!clsLabel.isEmpty()) sb.append(" · ").append(filterLabel(clsLabel));
     sb.append("\n\n").append("오류 사유").append('\n').append(reasonBody(rec));
     // v0.1.36: 해시 실패마다 다른 요약 줄 — API 다이제스트 불일치는 두 공개 값, 받은 파일 해시 불일치는
     // 기대/실제, .sha256 자산 손상은 원인. 전체 해시나 비hex 문자열은 절대 들어가지 않는다.
