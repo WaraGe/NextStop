@@ -5570,6 +5570,18 @@ public final class MainActivity extends Activity {
         : new AppUpdater.SignerCache.Entry("", UpdateCenter.SIGNER_UNKNOWN);
     final String pendingFp = pendingSignerEntry.fingerprint;
     final int pendingSigner = pendingSignerEntry.state;
+    // v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 대기 APK 매니페스트 메타로 설치 전 사전
+    // 안내(minSdk가 기기보다 높거나 versionCode가 설치된 앱과 같음)를 만들고, 성공 상세·복사 본문의
+    // 메타 줄에도 같은 값을 쓴다(아카이브 읽기는 PendingMetaCache를 공유해 다시 읽지 않는다).
+    final AppUpdater.PendingMeta pendingMeta = hasPendingApk ? UpdateCenter.pendingMeta(this, pending) : null;
+    final String pendingMetaInfo =
+        pendingMeta == null
+            ? "" : DownloadHistory.pendingMetaInfoLine(pendingMeta.versionCode, pendingMeta.minSdk);
+    final String pendingCompat =
+        pendingMeta == null
+            ? "" : DownloadHistory.pendingCompatNotice(
+                pendingMeta.minSdk, pendingMeta.versionCode, Build.VERSION.SDK_INT,
+                UpdateCenter.installedVersionCode(this));
     // v0.1.37: 기록 영역 압축 판단에 쓰도록 확인 블록보다 먼저 받기 이력을 읽는다.
     final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
     // v0.1.37 (PadGuard v0.3.9 · PadCTS v1.3.18 · PayCal v0.6.3 파리티): 확인·다운로드 기록이 둘 다 3건 이상이면
@@ -5644,9 +5656,12 @@ public final class MainActivity extends Activity {
         List<String> historyFilters = UpdateHistory.visibleFilters(history, currentFilter);
         for (String hf : historyFilters) {
           filterRow.addView(choiceChip(UpdateHistory.chipLabel(hf, history), hf.equals(currentFilter), () -> {
-            if (hf.equals(UpdateHistory.effectiveFilter(historyFilter, history))) return;
-            historyFilter = hf;
-            saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, hf);
+            // v0.1.42(SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15 파리티):
+            // 분류 칩을 다시 탭하면 전체로 해제한다(전체·성공 칩은 해제되지 않는다).
+            final String nextFilter = UpdateHistory.toggleClassFilter(historyFilter, hf);
+            if (nextFilter.equals(UpdateHistory.effectiveFilter(historyFilter, history))) return;
+            historyFilter = nextFilter;
+            saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, nextFilter);
             render();
           }));
         }
@@ -5703,6 +5718,10 @@ public final class MainActivity extends Activity {
               UpdateHistory.toggleA11y(shownHistory, histOpen));
         }
         historyAction = UpdateHistory.nextAction(history.get(0));
+        // v0.1.42 감사(PadRemote v0.1.40 파리티): 실패 분류 필터를 고른 상태면 그 분류의 다음 행동을
+        // 먼저 보여 준다 — 가장 최근 확인이 성공이거나 다른 분류여도 걸러진 실패에 맞는 안내.
+        final String categoryAction = UpdateHistory.categoryNextAction(currentFilter);
+        if (!categoryAction.isEmpty()) historyAction = categoryAction;
         // v0.1.29 감사: 마지막 확인은 실패인데 그 기록 쓰기가 prefs 예외로 실패해 남은 옛 성공
         // 기록이 맨 앞에 있으면 [다음 행동]이 사라졌습니다 → 마지막 오류로도 한 번 더 계산합니다.
         if (historyAction.isEmpty() && !lastCheckOk) historyAction = UpdateHistory.nextAction(err);
@@ -5794,9 +5813,12 @@ public final class MainActivity extends Activity {
       List<String> dlFilters = DownloadHistory.visibleFilters(dlHistory, currentDlFilter);
       for (String df : dlFilters) {
         dlFilterRow.addView(choiceChip(DownloadHistory.chipLabel(df, dlHistory), df.equals(currentDlFilter), () -> {
-          if (df.equals(DownloadHistory.normalizeFilter(downloadFilter))) return;
-          downloadFilter = df;
-          UpdateCenter.setDownloadFilter(this, df);
+          // v0.1.42(SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15 파리티):
+          // 분류 칩을 다시 탭하면 전체로 해제한다(전체·성공 칩은 해제되지 않는다).
+          final String nextFilter = DownloadHistory.toggleClassFilter(downloadFilter, df);
+          if (nextFilter.equals(DownloadHistory.effectiveFilter(downloadFilter, dlHistory))) return;
+          downloadFilter = nextFilter;
+          UpdateCenter.setDownloadFilter(this, nextFilter);
           render();
         }));
       }
@@ -5842,7 +5864,8 @@ public final class MainActivity extends Activity {
               () -> showDownloadHistoryDetail(dlRec, dlTime),
               () -> copyDownloadDetail(
                   DownloadHistory.detailMessage(dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha,
-                      hasPendingApk ? pendingFp : "", hasPendingApk ? pendingSigner : UpdateCenter.SIGNER_UNKNOWN),
+                      hasPendingApk ? pendingFp : "", hasPendingApk ? pendingSigner : UpdateCenter.SIGNER_UNKNOWN,
+                      hasPendingApk ? pendingMetaInfo : "", hasPendingApk ? pendingCompat : ""),
                   rec.ok()));
         } else {
           Views.caption(card, dlLine);
@@ -5896,6 +5919,11 @@ public final class MainActivity extends Activity {
       AppUpdater.PendingMeta meta = UpdateCenter.pendingMeta(this, pending);
       if (meta != null) {
         Views.caption(card, AppUpdater.pendingMetaLine(meta.versionName, meta.versionCode, meta.minSdk, meta.sizeBytes));
+        // v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 대기 APK의 minSdk가 이 기기보다 높거나
+        // 설치된 앱과 versionCode가 같으면 설치 전에 미리 알린다.
+        if (!pendingCompat.isEmpty()) {
+          Views.callout(card, Views.Tone.WARNING, "설치 전 안내", pendingCompat);
+        }
       }
       String sha = pendingSha;
       if (sha != null && !sha.isEmpty() && AppUpdater.isSha256Hex(sha)) {
@@ -5934,6 +5962,26 @@ public final class MainActivity extends Activity {
       boolean enabled = !updateBusy && !updateChecking;
       installBtn.setEnabled(enabled);
       installBtn.setAlpha(enabled ? 1f : 0.45f);
+    }
+
+    // v0.1.42(v0.1.41 후보 3 — 저장 공간 정리 안내): 받아 둔 업데이트 파일과 오래된 .idsig/.part 잔존
+    // 용량을 십진 KB·MB로 보여 주고, 잔존이 있으면 원탭 정리 버튼을 붙인다(NOFOLLOW·디렉터리 안전).
+    final List<UpdateStorage.Leftover> staleLeftovers =
+        UpdateCenter.staleUpdateLeftovers(this, hasPendingApk ? pending : "");
+    final long staleBytes = UpdateStorage.totalBytes(staleLeftovers);
+    final String storageLine =
+        UpdateStorage.spaceLine(hasPendingApk, pendingSize, staleLeftovers.size(), staleBytes);
+    if (!storageLine.isEmpty()) {
+      Views.caption(card, storageLine);
+      if (!staleLeftovers.isEmpty()) {
+        LinearLayout cleanRow = Views.actions(card);
+        Button cleanBtn = Views.button(cleanRow, "오래된 파일 정리", this::cleanStaleUpdateFiles);
+        cleanBtn.setContentDescription(
+            UpdateStorage.cleanButtonA11y(staleLeftovers.size(), staleBytes));
+        boolean cleanEnabled = !updateBusy && !updateChecking && !UpdateCenter.isDownloadInFlight();
+        cleanBtn.setEnabled(cleanEnabled);
+        cleanBtn.setAlpha(cleanEnabled ? 1f : 0.45f);
+      }
     }
 
     LinearLayout row = Views.actions(card);
@@ -6093,38 +6141,41 @@ public final class MainActivity extends Activity {
     // v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): 1건 이상 있는 실패 분류는 [확인 · HTTP 5xx 1] ·
     // [다운로드 · HTTP 5xx 1] 바로가기 버튼으로 카드 필터를 켜고 기록 영역을 펼친다. 바로가기는 최대 2개,
     // 버튼은 합계 6개(복사·지우기·바로가기·공유·확인)를 넘기지 않는다.
+    // v0.1.42(PadGuard v0.3.15 파리티): 자리가 1개면 가장 최근 실패가 더 새로운 쪽이 먼저 나오고(같으면
+    // 확인 우선), 자리가 2개 이상이면 확인 → 다운로드 → 확인 … 교대 배분해 다운로드 바로가기도 보인다.
     final int maxShortcuts = Math.min(SUMMARY_MAX_FILTER_SHORTCUTS,
         Math.max(0, 6 - (extraLabels.size() + 2)));
-    int shortcuts = 0;
-    for (String key : UpdateHistory.visibleCategoryFilters(checks)) {
-      if (shortcuts >= maxShortcuts) break;
-      extraLabels.add(UpdateHistory.filterShortcutLabel(key, checks));
-      extraActions.add(() -> {
-        historyFilter = key;
-        saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, key);
-        try {
-          getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).edit()
-              .putBoolean(KEY_RECORDS_OPEN, true).apply();
-        } catch (RuntimeException ignored) {
-        }
-        render();
-      });
-      shortcuts++;
-    }
-    for (String key : DownloadHistory.visibleCategoryFilters(downloads)) {
-      if (shortcuts >= maxShortcuts) break;
-      extraLabels.add(DownloadHistory.filterShortcutLabel(key, downloads));
-      extraActions.add(() -> {
-        downloadFilter = key;
-        saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, key);
-        try {
-          getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).edit()
-              .putBoolean(KEY_RECORDS_OPEN, true).apply();
-        } catch (RuntimeException ignored) {
-        }
-        render();
-      });
-      shortcuts++;
+    for (UpdateHistory.SummaryShortcut sc :
+        UpdateHistory.summaryFilterShortcuts(
+            checks, downloads, checkFilterNow, dlFilterNow, maxShortcuts)) {
+      if (sc == null) continue;
+      if (sc.downloads) {
+        final String dlKey = sc.filter;
+        extraLabels.add(DownloadHistory.filterShortcutLabel(dlKey, downloads));
+        extraActions.add(() -> {
+          downloadFilter = dlKey;
+          saveHistoryFilter(KEY_DOWNLOAD_HISTORY_FILTER, dlKey);
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_RECORDS_OPEN, true).apply();
+          } catch (RuntimeException ignored) {
+          }
+          render();
+        });
+      } else {
+        final String checkKey = sc.filter;
+        extraLabels.add(UpdateHistory.filterShortcutLabel(checkKey, checks));
+        extraActions.add(() -> {
+          historyFilter = checkKey;
+          saveHistoryFilter(KEY_UPDATE_HISTORY_FILTER, checkKey);
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_RECORDS_OPEN, true).apply();
+          } catch (RuntimeException ignored) {
+          }
+          render();
+        });
+      }
     }
     showGlassDialogExtras(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
         null, () -> shareSummaryText(subject, body), true,
@@ -6463,9 +6514,26 @@ public final class MainActivity extends Activity {
     final String pendingFpNow = signerEntry.fingerprint;
     final int pendingSignerNow = signerEntry.state;
     final String title = DownloadHistory.detailTitle(rec);
+    // v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 성공 상세에 대기 APK 정보 줄과 설치 전
+    // 사전 안내(minSdk/동일 versionCode)를 서명 키 줄 아래에 덧붙인다.
+    final String detailMetaInfo;
+    final String detailCompat;
+    if (hasPending) {
+      AppUpdater.PendingMeta pmeta = UpdateCenter.pendingMeta(this, pendingName);
+      detailMetaInfo =
+          pmeta == null ? "" : DownloadHistory.pendingMetaInfoLine(pmeta.versionCode, pmeta.minSdk);
+      detailCompat =
+          pmeta == null
+              ? "" : DownloadHistory.pendingCompatNotice(
+                  pmeta.minSdk, pmeta.versionCode, Build.VERSION.SDK_INT,
+                  UpdateCenter.installedVersionCode(this));
+    } else {
+      detailMetaInfo = "";
+      detailCompat = "";
+    }
     final String message =
         DownloadHistory.detailMessage(rec, timeText, pendingName, pendingSizeNow, pendingShaNow,
-            pendingFpNow, pendingSignerNow);
+            pendingFpNow, pendingSignerNow, detailMetaInfo, detailCompat);
     if (message.isEmpty()) return;
     final boolean okRecord = rec.ok();
     final Runnable copyDetail = () -> copyDownloadDetail(message, okRecord);
@@ -6548,6 +6616,23 @@ public final class MainActivity extends Activity {
     if (alive()) render();
   }
 
+  /**
+   * v0.1.42(v0.1.41 후보 3 — 원탭 정리): 오래된 {@code .idsig}·{@code .part} 잔존을 지운다.
+   * 내려받기 중에는 시작·삭제 경합을 막기 위해 거부하고(버튼도 비활성), 결과를 토스트로 알린 뒤
+   * 다시 그린다. 디렉터리가 링크이거나 링크·디렉터리 항목은 NOFOLLOW·디렉터리 안전 규칙으로 건드리지 않는다.
+   */
+  private void cleanStaleUpdateFiles() {
+    if (!alive()) return;
+    final String pendingNow = UpdateCenter.pendingApk(this);
+    UpdateStorage.CleanResult res = UpdateCenter.cleanStaleUpdateFiles(this, pendingNow);
+    if (res == null) {
+      toast("다운로드 중에는 정리할 수 없습니다");
+      return;
+    }
+    toast(UpdateStorage.cleanToast(res.removedCount, res.freedBytes, res.failedCount));
+    render();
+  }
+
   private void copyDownloadDetail(String text) {
     copyDownloadDetail(text, false);
   }
@@ -6625,6 +6710,24 @@ public final class MainActivity extends Activity {
     int limit = UiScale.popupSummaryLimit(cfg.screenWidthDp, cfg.screenHeightDp, cfg.fontScale);
     String summary = AppUpdater.summarizeBody(release.body, limit);
     if (!summary.isEmpty()) msg = msg + "\n\n" + summary;
+    // v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 받아 둔 APK가 바로 이 릴리스이면 팝업에도
+    // 대기 APK 정보(versionCode · minSdk)와 설치 전 사전 안내를 붙인다.
+    final String pendingName = UpdateCenter.pendingApk(this);
+    if (!pendingName.isEmpty()) {
+      AppUpdater.PendingMeta pmeta = UpdateCenter.pendingMeta(this, pendingName);
+      if (pmeta != null
+          && !pmeta.versionName.isEmpty()
+          && AppUpdater.normalizeVersion(pmeta.versionName)
+              .equals(AppUpdater.normalizeVersion(release.version))) {
+        String metaInfo = DownloadHistory.pendingMetaInfoLine(pmeta.versionCode, pmeta.minSdk);
+        if (!metaInfo.isEmpty()) msg = msg + "\n\n" + metaInfo;
+        String notice =
+            DownloadHistory.pendingCompatNotice(
+                pmeta.minSdk, pmeta.versionCode, Build.VERSION.SDK_INT,
+                UpdateCenter.installedVersionCode(this));
+        if (!notice.isEmpty()) msg = msg + "\n" + notice;
+      }
+    }
     showGlassDialog("업데이트 " + newer, msg, "업데이트", "나중에",
         () -> startUpdateDownload(release), () -> UpdateCenter.snoozeVersion(this, release.version), false);
   }

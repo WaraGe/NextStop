@@ -1,5 +1,71 @@
 # NextStop — Changelog
 
+## v0.1.42 — 2026-12-30
+
+`versionCode 52` · `versionName 0.1.42` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (52번째 릴리스: **저장 공간 정리 안내** — 받아 둔 업데이트 파일과 오래된 `.idsig`/`.part` 잔존 용량을 십진 `KB`·`MB`로 보여 주고 원탭 정리(`UpdateStorage` · NOFOLLOW·디렉터리 안전) + **TLS 전용 분류 칩·건수 분리**(`FILTER_TLS` — 확인 8키·다운로드 10키, `ACTION_TLS`) + **분류 칩 다시 탭 시 `전체` 해제**(`toggleClassFilter` · `isCategoryFilter` · `isClassFilter`) + **[기록 요약] 바로가기 최근 실패 우선·교대 배분**(`SummaryShortcut` · `summaryFilterShortcuts`) + **대기 APK `minSdk`/동일 `versionCode` 사전 안내 + 성공 상세 메타 줄**(`pendingMetaLine` · `pendingMetaInfoLine` · `pendingCompatNotice` · 9인자 `detailMessage`) + 교차 패치(PayCal v0.6.9 · SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15) + 심층 감사(400자 상세 기준 `nextAction(String)` · `categoryNextAction` 분류 필터 다음 행동 우선 · `installedVersionCodeCache` · 무작위 3,000건×2 대조) · 회귀 테스트 5839 체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 저장 공간 정리 안내 (`UpdateStorage` · `UpdateCenter` · `MainActivity`)
+
+1. **`UpdateStorage`**(순수 Java, Android 의존 없음) — `cache/updates`의 **오래된 `.idsig`·`.part` 잔존**을 찾아 용량을 십진 `KB`·`MB`로 알려 주고 원탭으로 정리합니다. `scan(File, pendingFileName, nowMs)` · `totalBytes` · `clean` · `spaceLine` · `cleanButtonA11y` · `cleanToast` · `Leftover` · `CleanResult` · `MAX_SCAN_FILES = 512`.
+2. **잔존 판정 규칙** — 대상은 `NextStop-*.apk.idsig`와 `NextStop-*.apk.part`뿐입니다. 지금 대기 중인 APK의 동반 파일(`<pending>.idsig` · `<pending>.part`)과 최근(6시간 미만, `AppUpdater.STALE_PART_AGE_MS`) `.part`는 진행 중인 저장과 경합하지 않도록 건드리지 않습니다(`AppUpdater.cleanupStaleApks`와 같은 규칙). 대기 이름이 안전한 APK 이름이 아니면 아무것도 보호하지 않습니다.
+3. **NOFOLLOW · 디렉터리 안전** — 디렉터리 자체가 심볼릭 링크이거나 디렉터리가 아니면 스캔·정리 모두 아무것도 하지 않습니다. 심볼릭 링크는 대상을 따라가지 않고 링크 자체만 세고(0바이트) 링크만 지웁니다. 실제 디렉터리·특수 파일은 세지도 지우지도 않으며, 스캔 뒤 디렉터리로 바뀐 항목은 실패로 셉니다.
+4. **카드 표시** — `저장 공간 정리 · 받아 둔 업데이트 파일 692.05 KB · 오래된 .idsig/.part 3건 1.50 KB` 한 줄(받아 둔 파일도 잔존도 없으면 숨김, 잔존이 없으면 `오래된 .idsig/.part 없음`)과 잔존이 있을 때만 `[오래된 파일 정리]` 버튼(48dp · TalkBack `오래된 .idsig·.part 파일 N건 (SIZE) 정리`, 내려받기·확인 중 비활성). 원탭 정리 뒤 `정리했습니다` / `정리할 오래된 파일이 없어요.` / `지우지 못했습니다` 토스트.
+5. **`UpdateCenter.staleUpdateLeftovers` · `cleanStaleUpdateFiles`** — 정리는 `DL_LOCK` 안에서 `DOWNLOAD.isBusy()`를 확인해 내려받기 중이면 null(거부)을 돌려줍니다. `MainActivity.cleanStaleUpdateFiles`가 결과를 토스트로 알리고 다시 그립니다.
+
+### 필수 구현 2 — TLS 전용 분류 칩·건수 분리 (`UpdateHistory` · `DownloadHistory`) — PayCal·PadFont·PadGuard 패리티
+
+1. **`FILTER_TLS = "tls"`** — 확인 기록 필터 키가 8개(`all · success · http403 · http5xx · timeout · offline · tls · other`), 다운로드 기록 필터 키가 10개(`all · success · http403 · http5xx · timeout · checksum · shaasset · space · tls · other`)가 됩니다. 칩 이름은 `TLS`.
+2. **분류** — `failureClassOf`가 `보안 연결 실패`(SSL·handshake·certificate·trust anchor)를 `그 밖의 실패`에서 분리해 `tls`로 보냅니다. HTTP 상태·시간 초과·오프라인·저장 공간·체크섬은 지금처럼 먼저 판정하고, 400자 상세(`detail`) 우선 분류도 그대로 적용됩니다.
+3. **다음 행동** — 확인 기록에 `ACTION_TLS`(기기의 날짜·시간과 Wi-Fi·모바일 네트워크 확인 뒤 다시 확인)를 더해 `nextAction`이 TLS 실패에 전용 안내를 돌려줍니다. 다운로드의 `ACTION_TLS`는 그대로입니다.
+4. **건수·요약·라벨** — `chipLabel` · `visibleCategoryFilters` · `visibleFilters` · `categoryCountsLine` · `summaryCategoryLine` · `filterStateLine` · `filteredTitle` · `filterShortcutLabel` · `countsLine`(보안 연결 실패 ×1) · `failureLabelWithClass`(TLS · 보안 연결 실패) · `detailTitle`(받기 실패 상세 · 보안 연결 실패)이 모두 TLS를 별도로 셉니다.
+
+### 필수 구현 3 — 분류 칩 다시 탭 시 `전체` 해제 (`UpdateHistory` · `DownloadHistory` · `MainActivity`) — SmoothOS·PadRemote·PadFont·PadGuard 패리티
+
+1. **`UpdateHistory.isCategoryFilter` · `toggleClassFilter(current, tapped)`** — 이미 선택된 실패 분류 칩을 다시 탭하면 `전체`로 해제하고, 다른 칩은 그 칩을 고릅니다. `전체`·`성공` 기본 칩은 해제되지 않습니다.
+2. **`DownloadHistory.isClassFilter` · `toggleClassFilter`** — 받기 이력의 모든 분류 칩(전체·성공 제외)에 같은 규칙을 적용합니다.
+3. **`MainActivity` 칩 탭** — 두 이력 모두 `toggleClassFilter`를 거쳐 `nextFilter`가 실제 적용 필터와 같을 때만 무시하고, 다르면 필터를 저장하고 다시 그립니다.
+
+### 필수 구현 4 — [기록 요약] 바로가기 최근 실패 우선·교대 배분 + `summaryCategoryLine` 0건 숨김 (`UpdateHistory` · `MainActivity`) — PadGuard v0.3.15 패리티
+
+1. **`UpdateHistory.SummaryShortcut` · `summaryFilterShortcuts(checks, downloads, checkFilter, downloadFilter, max)`** — 최근 10건 창에서 1건 이상 있는 분류만 칩 순서로 제안합니다. 남은 자리가 1개이고 양쪽 모두 실패 분류가 있으면 가장 최근 실패가 더 새로운 쪽이 먼저 나오고(같은 시각이면 확인 우선), 자리가 2개 이상이면 확인 → 다운로드 → 확인 … 교대 배분해 다운로드 바로가기가 굶지 않습니다.
+2. **`MainActivity.showUpdateSummaryDialog`** — 바로가기 버튼을 `summaryFilterShortcuts` 결과(최대 2개, 전체 6버튼 이하)로 만들고, 확인 바로가기는 `historyFilter`, 다운로드 바로가기는 `downloadFilter`를 저장하고 기록 영역(`open.update_records`)을 펼칩니다.
+3. **`summaryCategoryLine` 0건 숨김** — 확인·다운로드 요약 분류 줄이 1건 이상인 분류만 적고 0건 분류를 적지 않는 것을 회귀 테스트(무작위 3,000건 대조 포함)로 고정했습니다.
+
+### 필수 구현 5 — 대기 APK `minSdk`/동일 `versionCode` 사전 안내 + 성공 상세 메타 줄 (`DownloadHistory` · `MainActivity`) — PadRemote v0.1.41·PadGuard v0.3.15 파리티
+
+1. **`DownloadHistory.pendingMetaLine(versionCode, minSdk)` · `pendingMetaInfoLine`** — `versionCode 52 · minSdk 28` / `대기 APK 정보 · versionCode 52 · minSdk 28`. 모르는 값(0)은 빼고 둘 다 0이면 빈 문자열, 거대한 값은 10자리·999로 다듬습니다.
+2. **`DownloadHistory.pendingCompatNotice(minSdk, versionCode, deviceSdk, installedVersionCode)`** — APK의 `minSdk`가 이 기기 API보다 높으면 `이 APK는 Android API N 이상이 필요해 이 기기(API M)에는 설치할 수 없어요.`, `versionCode`가 설치된 앱과 같으면 `이미 설치된 버전과 versionCode가 같아요(N). 설치해도 버전이 바뀌지 않아요.`(둘 다면 minSdk 우선, 모르는 값은 알리지 않음).
+3. **표시 위치** — 업데이트 카드 대기 APK 메타 줄 아래 `설치 전 안내` 콜아웃 · 성공/실패 다운로드 상세와 롱프레스 복사의 **9인자 `DownloadHistory.detailMessage`**(대기 파일 요약 → 서명 키 → `대기 APK 정보` → 사전 안내 순, 빈 값은 7인자와 같음) · 업데이트 팝업(`showUpdateDialog`, 대기 APK가 그 릴리스와 같은 버전일 때만).
+
+### 교차 패치 (`PayCal v0.6.9` · `SmoothOS v0.6.4` · `PadRemote v0.1.41` · `PadFont v1.3.22` · `PadGuard v0.3.15`)
+
+- 저장 공간 정리 안내(`UpdateStorage` — 십진 KB·MB · 원탭 정리 · NOFOLLOW·디렉터리 안전) · TLS 전용 분류 칩·건수(`FILTER_TLS` · `ACTION_TLS`) · 분류 칩 다시 탭 해제(`toggleClassFilter`) · [기록 요약] 바로가기 최근 실패 우선·교대 배분(`SummaryShortcut` · `summaryFilterShortcuts`) · 대기 APK 메타 사전 안내·성공 상세 메타 줄(`pendingMetaLine` · `pendingMetaInfoLine` · `pendingCompatNotice` · 9인자 `detailMessage`).
+- 기존 UI 규칙 유지: 아코디언 헤더 전체 48dp 터치(원래 `?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 실제 GitHub 302 `Location` 통과 라이브 검증 유지, 새 다이얼로그 0개(계약 4/4/4/1/4/4 유지).
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **TLS 실패가 `그 밖의 실패` 칩·건수에 섞이고 확인 다음 행동을 받지 못하던 문제** (`UpdateHistory.failureClassOf` · `DownloadHistory.failureClassOf` · `UpdateHistory.nextActionFor`): v0.1.41까지 TLS는 클래스도 다음 행동도 없어 `그 밖의 실패`로 세어지고 [다음 행동] 안내가 비었습니다 → `FILTER_TLS` 전용 분류와 `ACTION_TLS`를 더해 HTTP·시간 초과·오프라인 다음 순서로 분류합니다. 테스트: `v0142Features` feature 2.
+2. **선택된 분류 칩을 다시 눌러도 아무 일도 없던 문제** (`MainActivity` 확인·받기 칩 탭의 조기 반환 · `UpdateHistory`/`DownloadHistory` `toggleClassFilter`): 같은 칩을 다시 누르면 `render()` 없이 돌아가 고장처럼 느껴졌습니다 → `toggleClassFilter`로 `전체` 해제. 테스트: `v0142Features` feature 3.
+3. **확인·다운로드 기록이 둘 다 있으면 남는 자리 1개에서 다운로드 분류 바로가기가 나오지 않던 문제** (`MainActivity.showUpdateSummaryDialog` · `summaryFilterShortcuts`): v0.1.41은 확인 → 다운로드 고정 순회라 버튼 5개(남는 자리 1개)일 때 확인 분류만 채웠습니다 → 최근 실패 우선(1칸)·교대 배분(2칸 이상). 테스트: `v0142Features` feature 4 · `v0142Audit` 무작위 대조.
+4. **대기 APK가 이 기기에 설치할 수 없거나 버전이 바뀌지 않는 경우를 설치 전에 알 수 없던 문제** (`pendingCompatNotice` · `pendingMetaInfoLine` · 9인자 `detailMessage` · `MainActivity`): `minSdk`가 기기 API보다 높거나 `versionCode`가 설치본과 같아도 카드·상세·팝업에 경고가 없었습니다 → 사전 안내 콜아웃·대기 APK 정보 줄·사전 안내를 카드·상세·팝업에 배치. 테스트: `v0142Features` feature 5.
+5. **`UpdateHistory.nextAction(String)`이 120자 카드 클립만 보던 문제** (`UpdateHistory.nextAction`): 같은 실패도 `nextAction(Record)`는 400자 상세로 분류하는데 String 오버로드는 120자 클립이라, 카드 압축 경로·fallback(`nextAction(err)`)에서 긴 오류 뒤의 `HTTP 503`·`SSL handshake failed`·`timed out`이 다음 행동을 잃었습니다 → `failureReasonDetail`·`httpStatusDetail`로 통일. 테스트: `v0142Audit` 1.
+6. **실패 분류 필터를 고른 상태에서 [다음 행동]이 걸러진 실패와 다른 안내를 보여 주던 문제** (`UpdateHistory.categoryNextAction` · `MainActivity.buildUpdateCard`): 가장 최근 확인이 성공이거나 다른 분류면 필터 결과로 보이는 실패의 다음 행동이 사라지거나 어긋났습니다 → 분류 필터가 있으면 `categoryNextAction(currentFilter)`를 먼저 씁니다. 테스트: `v0142Audit` 2/2b.
+7. **설치된 `versionCode`를 렌더마다 PackageManager에 묻던 문제** (`UpdateCenter.installedVersionCode`): 사전 안내가 카드 렌더마다 쓰이므로 한 번 읽은 양수 값을 `installedVersionCodeCache`에 프로세스 수명 동안 기억하고(재설치하면 프로세스가 새로 뜸), 읽기 실패(0)는 캐시하지 않습니다. 테스트: `v0142Audit` 3.
+8. **저장 공간 정리의 NOFOLLOW·디렉터리 안전 점검** (`UpdateStorage.scan` · `clean`): 임시 디렉터리 실동작 테스트로 심볼릭 링크(0바이트로 세고 링크만 unlink, 대상 보존) · 디렉터리 이름의 `.idsig`(건너뜀) · `cache/updates` 자체가 링크(아무것도 안 함) · 안전하지 않은 대기 이름(아무것도 보호하지 않음)을 고정했습니다. 테스트: `v0142Features` feature 1.
+9. **무작위 대조** (`v0142Audit` 7): 3,000건씩 두 번 — 분류 합계 = `failureCount`, `summaryCategoryLine` 0건 분류 없음, `toggleClassFilter` 왕복, 바로가기 예산·중복·1건 이상·양쪽 교대 불변식을 확인했습니다.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5839 체크** 통과 (v0.1.41 5757 + v0.1.42 82체크: `v0142Features` · `v0142Audit` · `v0142Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 52` · `versionName 0.1.42` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.42.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.42.md` 검증 절에 기록.
+
+### v0.1.43 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다(키 없으면 현 시간 비례 추정 유지).
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 저장 공간 정리 줄·원탭 정리 · TLS 칩 · 분류 칩 다시 탭 해제 · [기록 요약] 바로가기 · 대기 APK 사전 안내를 실기기에서 확인합니다.
+3. **진단 보고서에 대기 APK 정보·호환성 안내 한 줄 추가**: PadGuard v0.3.15처럼 진단 보고서에도 `대기 APK 정보 · versionCode … · minSdk …`와 사전 안내를 남겨 지원 문의에 함께 쓰게 합니다.
+
 ## v0.1.41 — 2026-12-30
 
 `versionCode 51` · `versionName 0.1.41` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (51번째 릴리스: **확인·다운로드 기록 필터를 ui prefs에 기억**하고 시작 시 1회 정리·이전(`update_history_filter` · `download_history_filter` · `migrateStoredFilter` · `cleanUpdateFilterPrefs` — 옛 update prefs `download_filter`도 이전) + **확인 기록 10건 카드 6건 이상 기본 5건 접힘 + [자세히 보기]**(`COLLAPSED_VISIBLE_RECORDS` · `MIN_COLLAPSE_RECORDS` · `visibleRecords` · `toggleA11y`) + **[기록 요약] 필터 상태 줄(`필터 선택: …`)과 분류 바로가기 버튼(최대 2개, 전체 ≤6버튼)**(`filterStateLine` · `DownloadHistory.filterStateLine` · `visibleCategoryFilters` · `filterShortcutLabel` · 4인자 `summaryDialogBody` · `SUMMARY_MAX_FILTER_SHORTCUTS`) + **[진단 공유] 머리말 effectiveFilter 정합** + **[되돌리기] 확인 창 재생성 유지**(`undoDialogKind` · `dialogDismissHook` · `canUndo` · `UpdateCenter.undoableCheckCount`/`undoableDownloadCount` · `restoreUndoDialogAfterRecreate`) + 교차 패치(PayCal v0.6.8 · PadGuard v0.3.14 · PadRemote v0.1.40 · PadFont v1.3.21) + 심층 감사(재생성 뒤 되돌리기 창 소실 · 사라진 분류 필터의 유령 0 상태 줄 · 옛 필터 이전 우선순위 · 0건 분류 바로가기 버튼 · 무작위 2,000건×2 대조) · 회귀 테스트 5757 체크 PASS · 문서 6개 언어 갱신)

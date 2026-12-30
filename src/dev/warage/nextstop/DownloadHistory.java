@@ -162,11 +162,16 @@ public final class DownloadHistory {
   public static final String FILTER_SHA_ASSET = "shaasset";
   /** v0.1.38: 저장 공간 부족 실패만. */
   public static final String FILTER_SPACE = "space";
-  /** v0.1.38: 이름 붙은 분류 밖의 모든 실패(오프라인·TLS·403 아닌 4xx·리다이렉트 차단·알 수 없는 오류). */
+  /**
+   * v0.1.42(PayCal v0.6.9 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 보안 연결(TLS) 실패만 —
+   * 그 밖의 실패와 분리한 전용 분류 칩·건수.
+   */
+  public static final String FILTER_TLS = "tls";
+  /** v0.1.38: 이름 붙은 분류 밖의 모든 실패(오프라인·403 아닌 4xx·리다이렉트 차단·알 수 없는 오류). */
   public static final String FILTER_OTHER = "other";
   private static final String[] FILTER_KEYS = {
     FILTER_ALL, FILTER_SUCCESS, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,
-    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER
+    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_TLS, FILTER_OTHER
   };
   /**
    * v0.1.38: v0.1.37까지 쓰던 3번째 칩 값. v0.1.38부터는 실패를 분류별 칩으로 나누므로 이 값은
@@ -473,6 +478,47 @@ public final class DownloadHistory {
   }
 
   /**
+   * v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 대기 APK의 매니페스트 메타 한 값 —
+   * {@code versionCode 52 · minSdk 28}. 모르는 값(0)은 빼고 둘 다 0이면 "".
+   */
+  public static String pendingMetaLine(long versionCode, int minSdk) {
+    StringBuilder b = new StringBuilder();
+    if (versionCode > 0L) b.append("versionCode ").append(Math.min(versionCode, 9_999_999_999L));
+    if (minSdk > 0) {
+      if (b.length() > 0) b.append(" \u00b7 ");
+      b.append("minSdk ").append(Math.min(minSdk, 999));
+    }
+    return b.toString();
+  }
+
+  /**
+   * v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 성공 상세·팝업에 들어가는 대기 APK 정보 줄 —
+   * {@code 대기 APK 정보 · versionCode 52 · minSdk 28}. 메타를 모르면 "".
+   */
+  public static String pendingMetaInfoLine(long versionCode, int minSdk) {
+    String meta = pendingMetaLine(versionCode, minSdk);
+    return meta.isEmpty() ? "" : "대기 APK 정보 \u00b7 " + meta;
+  }
+
+  /**
+   * v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 대기 APK의 설치 전 사전 안내 — 매니페스트
+   * minSdk가 이 기기보다 높거나 versionCode가 이미 설치된 앱과 같으면 미리 알린다. 둘 다 정상이거나
+   * 모르는 값(0)이면 ""(없는 값을 오해로 만들지 않는다). 둘 다 해당하면 minSdk 안내가 우선한다.
+   */
+  public static String pendingCompatNotice(
+      int minSdk, long versionCode, int deviceSdk, long installedVersionCode) {
+    if (minSdk > 0 && deviceSdk > 0 && minSdk > deviceSdk) {
+      return "이 APK는 Android API " + Math.min(minSdk, 999) + " 이상이 필요해 이 기기(API "
+          + Math.min(deviceSdk, 999) + ")에는 설치할 수 없어요.";
+    }
+    if (versionCode > 0L && installedVersionCode > 0L && versionCode == installedVersionCode) {
+      return "이미 설치된 버전과 versionCode가 같아요(" + Math.min(versionCode, 9_999_999_999L)
+          + "). 설치해도 버전이 바뀌지 않아요.";
+    }
+    return "";
+  }
+
+  /**
    * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 대기 APK 요약 뒤에 서명 키 줄({@link #signerLine})을
    * 덧붙이는 7인자 상세 본문 — 성공·실패 상세와 롱프레스 복사가 같은 본문을 쓴다. 지문이 없으면
    * 5인자 본문 그대로다.
@@ -486,6 +532,34 @@ public final class DownloadHistory {
     if (pending.isEmpty()) return base;
     String signer = signerLine(pendingFingerprint, signerState);
     return signer.isEmpty() ? base : base + "\n" + signer;
+  }
+
+  /**
+   * v0.1.42(PadRemote v0.1.41 · PadGuard v0.3.15 파리티): 대기 APK 정보 줄({@link #pendingMetaInfoLine})과
+   * 설치 전 사전 안내({@link #pendingCompatNotice})를 서명 키 줄 아래에 덧붙이는 9인자 상세 본문 —
+   * 성공 상세·복사 본문에서 대기 APK의 versionCode · minSdk · 설치 가능 여부를 먼저 보여 준다.
+   * 덧붙일 내용이 비면 7인자 본문과 같다.
+   */
+  public static String detailMessage(
+      Record rec,
+      String timeText,
+      String pendingName,
+      long pendingSizeBytes,
+      String pendingSha256,
+      String pendingFingerprint,
+      int signerState,
+      String pendingMetaInfo,
+      String compatNotice) {
+    String base =
+        detailMessage(
+            rec, timeText, pendingName, pendingSizeBytes, pendingSha256, pendingFingerprint, signerState);
+    if (base.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder(base);
+    String meta = UpdateHistory.sanitizeError(pendingMetaInfo == null ? "" : pendingMetaInfo);
+    if (!meta.isEmpty()) sb.append('\n').append(meta);
+    String notice = UpdateHistory.sanitizeError(compatNotice == null ? "" : compatNotice);
+    if (!notice.isEmpty()) sb.append('\n').append(notice);
+    return sb.toString();
   }
 
   /**
@@ -674,10 +748,33 @@ public final class DownloadHistory {
     if (why.startsWith("HTTP 403") || status == 403) return FILTER_HTTP_403;
     if (status >= 500 && status <= 599) return FILTER_HTTP_5XX;
     if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
+    // v0.1.42(PayCal v0.6.9 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 보안 연결(TLS) 실패는
+    // 그 밖의 실패 안에 숨기지 않고 전용 분류 칩·건수로 분리한다(HTTP·시간 초과는 위에서 먼저).
+    if ("보안 연결 실패".equals(why)) return FILTER_TLS;
     return FILTER_OTHER;
   }
 
-  /** v0.1.38: 필터 칩 키 수(전체·성공·HTTP 403·HTTP 5xx·시간 초과·체크섬 불일치·체크섬 파일 손상·저장 공간 부족·그 밖의 실패 = 9). */
+  /**
+   * v0.1.42(PadGuard v0.3.15 파리티): 다운로드 실패 분류 필터 키인지 — 전체·성공을 뺀 모든 분류 키.
+   * 분류 칩 다시 탭 해제와 [기록 요약] 바로가기에 쓴다.
+   */
+  public static boolean isClassFilter(String filter) {
+    if (!isValidFilter(filter)) return false;
+    return !FILTER_ALL.equals(filter) && !FILTER_SUCCESS.equals(filter);
+  }
+
+  /**
+   * v0.1.42(SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 받기 이력
+   * 칩 한 번 탭 뒤의 필터 — 이미 선택된 분류 칩을 다시 탭하면 전체로 해제하고, 다른 칩을 탭하면 그 칩을
+   * 고른다(정규화). 전체·성공 같은 기본 칩은 해제되지 않는다.
+   */
+  public static String toggleClassFilter(String current, String tapped) {
+    String f = normalizeFilter(tapped);
+    if (!isClassFilter(f)) return f;
+    return f.equals(normalizeFilter(current)) ? FILTER_ALL : f;
+  }
+
+  /** v0.1.42: 필터 칩 키 수(전체·성공·HTTP 403·HTTP 5xx·시간 초과·체크섬 불일치·체크섬 파일 손상·저장 공간 부족·TLS·그 밖의 실패 = 10). */
   public static int filterCount() {
     return FILTER_KEYS.length;
   }
@@ -738,7 +835,7 @@ public final class DownloadHistory {
     return isValidFilter(trimmed) ? trimmed : "";
   }
 
-  /** 필터 칩 이름 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · 그 밖의 실패. */
+  /** 필터 칩 이름 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · TLS · 그 밖의 실패. */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
     if (FILTER_SUCCESS.equals(f)) return "성공";
@@ -748,6 +845,7 @@ public final class DownloadHistory {
     if (FILTER_CHECKSUM.equals(f)) return "체크섬 불일치";
     if (FILTER_SHA_ASSET.equals(f)) return "체크섬 파일 손상";
     if (FILTER_SPACE.equals(f)) return "저장 공간 부족";
+    if (FILTER_TLS.equals(f)) return "TLS";
     if (FILTER_OTHER.equals(f)) return "그 밖의 실패";
     return "전체";
   }

@@ -813,6 +813,29 @@ final class UpdateCenter {
     return AppUpdater.regularFileSizeNoFollow(new File(dir, fileName));
   }
 
+  /**
+   * v0.1.42(v0.1.41 후보 3 — 저장 공간 정리 안내): cache/updates에 남은 오래된 {@code .idsig}·{@code .part}
+   * 잔존 목록(이름 순). 디렉터리가 링크이거나 디렉터리가 아니면 빈 목록이며, 심볼릭 링크는 링크 자체만
+   * 보고(NOFOLLOW), 디렉터리·특수 파일은 세지 않는다({@link UpdateStorage#scan}).
+   */
+  static List<UpdateStorage.Leftover> staleUpdateLeftovers(Context c, String pendingFileName) {
+    File dir = UpdateProvider.updatesDir(c);
+    return UpdateStorage.scan(dir, pendingFileName, System.currentTimeMillis());
+  }
+
+  /**
+   * v0.1.42(v0.1.41 후보 3 — 원탭 정리): 오래된 {@code .idsig}·{@code .part} 잔존만 지운다. 내려받기가
+   * 진행 중이면({@link #DOWNLOAD} 비행 중) 시작·삭제 경합을 막기 위해 거부하며 null을 돌려준다.
+   * 디렉터리가 링크이거나 디렉터리가 아니면 아무것도 지우지 않고 0건을 돌려준다(NOFOLLOW·디렉터리 안전).
+   */
+  static UpdateStorage.CleanResult cleanStaleUpdateFiles(Context c, String pendingFileName) {
+    File dir = UpdateProvider.updatesDir(c);
+    synchronized (DL_LOCK) {
+      if (DOWNLOAD.isBusy()) return null;
+      return UpdateStorage.clean(dir, pendingFileName, System.currentTimeMillis());
+    }
+  }
+
   /** v0.1.36: [파일 지우기] 결과 — 내려받기 중이라 거부. */
   static final int DELETE_BUSY = 0;
   /** v0.1.36: [파일 지우기] 결과 — 지웠고 대기 prefs도 정리했다. */
@@ -1725,15 +1748,24 @@ final class UpdateCenter {
     return fps;
   }
 
-  /** v0.1.40: 설치된 앱의 versionCode — 설치 직전 다운그레이드 검사에 쓴다. 읽지 못하면 0(막지 않음). */
+  /** v0.1.40: 설치된 앱의 versionCode — 설치 직전 다운그레이드 검사에 쓴다. 읽지 못하면 0(막지 않음).
+   * v0.1.42 감사(PadRemote v0.1.41 파리티): 이제 카드 렌더마다 대기 APK 사전 안내에도 쓰이므로, 한 번
+   * 읽은 양수 값을 프로세스 수명 동안 기억한다(설치된 versionCode는 재설치 전까지 바뀌지 않는다).
+   * 읽기 실패(0)는 캐시하지 않고 다음 호출에 다시 시도한다. */
+  private static volatile long installedVersionCodeCache = 0L;
+
   static long installedVersionCode(Context c) {
+    long cached = installedVersionCodeCache;
+    if (cached > 0L) return cached;
     try {
       PackageManager pm = c.getPackageManager();
       PackageInfo info =
           Build.VERSION.SDK_INT >= 33
               ? pm.getPackageInfo(c.getPackageName(), PackageManager.PackageInfoFlags.of(0))
               : pm.getPackageInfo(c.getPackageName(), 0);
-      return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+      long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+      if (code > 0L) installedVersionCodeCache = code;
+      return code;
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       return 0L;
     }

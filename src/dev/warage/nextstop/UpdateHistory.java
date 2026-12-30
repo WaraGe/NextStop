@@ -127,6 +127,12 @@ public final class UpdateHistory {
    */
   public static final String ACTION_HTTP_5XX =
       "서버가 잠시 응답하지 않았어요(HTTP 5xx). 잠시 뒤 [업데이트 확인]을 눌러 주세요.";
+  /**
+   * v0.1.42(PayCal v0.6.9 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 보안 연결(TLS) 실패로 확인이
+   * 실패했을 때의 전용 다음 행동 — 기기 날짜·시간과 네트워크를 확인한 뒤 다시 확인하도록 안내한다.
+   */
+  public static final String ACTION_TLS =
+      "보안 연결(TLS)을 확인하지 못했어요. 기기의 날짜·시간과 Wi-Fi·모바일 네트워크를 확인한 뒤 [업데이트 확인]을 눌러 주세요.";
 
   /** v0.1.28: 확인 기록 필터 칩 — 전체. 알 수 없는 값도 전체로 본다. */
   public static final String FILTER_ALL = "all";
@@ -145,11 +151,16 @@ public final class UpdateHistory {
   public static final String FILTER_TIMEOUT = "timeout";
   /** v0.1.39: 오프라인(호스트 해석·연결 실패) 실패만. */
   public static final String FILTER_OFFLINE = "offline";
-  /** v0.1.39: 이름 붙은 분류 밖의 모든 실패(보안 연결 실패·응답 형식 오류·리다이렉트 차단·403 아닌 4xx·알 수 없는 오류). */
+  /**
+   * v0.1.42(PayCal v0.6.9 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 보안 연결(TLS) 실패만 —
+   * 그 밖의 실패와 분리한 전용 분류 칩·건수.
+   */
+  public static final String FILTER_TLS = "tls";
+  /** v0.1.39: 이름 붙은 분류 밖의 모든 실패(응답 형식 오류·리다이렉트 차단·403 아닌 4xx·알 수 없는 오류). */
   public static final String FILTER_OTHER = "other";
   private static final String[] FILTER_KEYS = {
     FILTER_ALL, FILTER_SUCCESS, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE,
-    FILTER_OTHER
+    FILTER_TLS, FILTER_OTHER
   };
 
   /** v0.1.29: 호스트 이름만 남은 DNS 실패(UnknownHostException)로 오프라인으로 볼 수 있는 GitHub 호스트. */
@@ -514,15 +525,35 @@ public final class UpdateHistory {
    * {@link #ACTION_HTTP_5XX}를 돌려준다.
    */
   public static String nextAction(String rawError) {
-    return nextActionFor(failureReason(rawError), httpStatus(rawError));
+    // v0.1.42 감사(PayCal v0.6.9 파리티): String 오버로드도 400자 상세 기준 분류(failureReasonDetail·
+    // httpStatusDetail)로 — 카드 압축·fallback 경로의 잘린 120자 뒤 HTTP 상태·TLS 문구가 다음 행동을 잃지 않게.
+    return nextActionFor(failureReasonDetail(rawError), httpStatusDetail(rawError));
   }
 
-  /** 분류된 사유와 상태 코드에 맞는 다음 행동 한 줄(오프라인 · HTTP 403 · HTTP 5xx · 시간 초과). */
+  /**
+   * v0.1.42 감사(PadRemote v0.1.40 파리티): 선택한 실패 분류 필터에 맞는 다음 행동 — 분류 칩을 고른
+   * 상태에서는 걸러진 실패에 맞는 안내를 보여 준다(가장 최근 확인이 성공이거나 다른 분류여도).
+   * 전체·성공·그 밖의 실패·미지 값은 ""이라 이전처럼 최신 실패 기록의 다음 행동을 쓴다.
+   */
+  public static String categoryNextAction(String filter) {
+    if (filter == null) return "";
+    String f = normalizeFilter(filter);
+    if (FILTER_HTTP_403.equals(f)) return ACTION_FORBIDDEN;
+    if (FILTER_HTTP_5XX.equals(f)) return ACTION_HTTP_5XX;
+    if (FILTER_TIMEOUT.equals(f)) return ACTION_TIMEOUT;
+    if (FILTER_OFFLINE.equals(f)) return ACTION_OFFLINE;
+    if (FILTER_TLS.equals(f)) return ACTION_TLS;
+    return "";
+  }
+
+  /** 분류된 사유와 상태 코드에 맞는 다음 행동 한 줄(오프라인 · HTTP 403 · HTTP 5xx · 시간 초과 · TLS). */
   private static String nextActionFor(String reason, int code) {
     if ("오프라인".equals(reason)) return ACTION_OFFLINE;
     if (reason.startsWith("HTTP 403")) return ACTION_FORBIDDEN;
     if (code >= 500 && code <= 599) return ACTION_HTTP_5XX;
     if (reason.startsWith("시간 초과")) return ACTION_TIMEOUT;
+    // v0.1.42(PayGuard v0.3.15 파리티): 보안 연결(TLS) 실패에는 전용 다음 행동.
+    if ("보안 연결 실패".equals(reason)) return ACTION_TLS;
     return "";
   }
 
@@ -564,10 +595,13 @@ public final class UpdateHistory {
     if (code >= 500 && code <= 599) return FILTER_HTTP_5XX;
     if (why.startsWith("시간 초과")) return FILTER_TIMEOUT;
     if ("오프라인".equals(why)) return FILTER_OFFLINE;
+    // v0.1.42(PayCal v0.6.9 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 보안 연결(TLS) 실패는
+    // 그 밖의 실패 안에 숨기지 않고 전용 분류 칩·건수로 분리한다(HTTP·시간 초과·오프라인은 위에서 먼저).
+    if ("보안 연결 실패".equals(why)) return FILTER_TLS;
     return FILTER_OTHER;
   }
 
-  /** v0.1.39: 확인 기록 필터 키 수(전체·성공·HTTP 403·HTTP 5xx·시간 초과·오프라인·그 밖의 실패 = 7). */
+  /** v0.1.39: 확인 기록 필터 키 수(전체·성공·HTTP 403·HTTP 5xx·시간 초과·오프라인·TLS·그 밖의 실패 = 8). */
   public static int filterCount() {
     return FILTER_KEYS.length;
   }
@@ -640,6 +674,7 @@ public final class UpdateHistory {
     if (FILTER_HTTP_5XX.equals(f)) return "HTTP 5xx";
     if (FILTER_TIMEOUT.equals(f)) return "시간 초과";
     if (FILTER_OFFLINE.equals(f)) return "오프라인";
+    if (FILTER_TLS.equals(f)) return "TLS";
     if (FILTER_OTHER.equals(f)) return "그 밖의 실패";
     return "전체";
   }
@@ -728,6 +763,30 @@ public final class UpdateHistory {
   }
 
   /**
+   * v0.1.42(SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 확인 기록
+   * 실패 분류 필터 키인지 — 전체·성공을 뺀 6개 분류 키(HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · TLS ·
+   * 그 밖의 실패)만 참. null·미지 값·전체·성공은 거짓.
+   */
+  public static boolean isCategoryFilter(String filter) {
+    if (filter == null) return false;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      if (FILTER_KEYS[i].equals(filter)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * v0.1.42(SmoothOS v0.6.4 · PadRemote v0.1.41 · PadFont v1.3.22 · PadGuard v0.3.15 파리티): 확인 기록
+   * 칩 한 번 탭 뒤의 필터 — 이미 선택된 분류 칩을 다시 탭하면 전체로 해제하고, 다른 칩을 탭하면 그 칩을
+   * 고른다(정규화). 전체·성공 같은 기본 칩은 해제되지 않는다.
+   */
+  public static String toggleClassFilter(String current, String tapped) {
+    String f = normalizeFilter(tapped);
+    if (!isCategoryFilter(f)) return f;
+    return f.equals(normalizeFilter(current)) ? FILTER_ALL : f;
+  }
+
+  /**
    * v0.1.41(PayCal v0.6.8 · PadGuard v0.3.14 파리티): [기록 요약] 바로가기·분류 칩에 쓸 실패 분류 —
    * 최근 {@link #MAX_RECORDS}건 창에서 1건 이상 있는 분류만 칩 순서대로 돌려준다. 실패가 없으면 빈 목록.
    */
@@ -738,6 +797,75 @@ public final class UpdateHistory {
       if (countFilter(records, FILTER_KEYS[i]) > 0) out.add(FILTER_KEYS[i]);
     }
     return out;
+  }
+
+  /**
+   * v0.1.42(PadGuard v0.3.15 파리티): [기록 요약] 실패 분류 바로가기 한 건 — 확인 기록({@code downloads=false})
+   * 또는 다운로드 기록({@code downloads=true})의 분류 필터 키.
+   */
+  public static final class SummaryShortcut {
+    public final boolean downloads;
+    public final String filter;
+
+    public SummaryShortcut(boolean downloads, String filter) {
+      this.downloads = downloads;
+      this.filter = filter;
+    }
+  }
+
+  /**
+   * v0.1.42(PadGuard v0.3.15 파리티): [기록 요약] 실패 분류 바로가기 버튼(남은 버튼 수 {@code max}개 안).
+   * 최근 10건 창에서 1건 이상 있는 분류만 칩 순서로 제안한다. 남은 자리가 1개뿐이고 양쪽 모두 실패
+   * 분류가 있으면 가장 최근 실패가 더 새로운 쪽이 먼저 나오고(같은 시각이면 확인 우선), 자리가 2개
+   * 이상이면 확인 → 다운로드 → 확인 … 순으로 교대 배분해 다운로드 바로가기가 굶지 않는다.
+   * 기록이 없거나 {@code max <= 0}이면 빈 목록.
+   */
+  public static List<SummaryShortcut> summaryFilterShortcuts(
+      List<Record> checks,
+      List<DownloadHistory.Record> downloads,
+      String checkFilter,
+      String downloadFilter,
+      int max) {
+    List<SummaryShortcut> out = new ArrayList<>();
+    if (max <= 0) return out;
+    List<String> c = new ArrayList<>();
+    for (String k : visibleCategoryFilters(checks)) {
+      if (isCategoryFilter(k) && countFilter(checks, k) > 0) c.add(k);
+    }
+    List<String> d = new ArrayList<>();
+    for (String k : DownloadHistory.visibleCategoryFilters(downloads)) {
+      if (DownloadHistory.isClassFilter(k) && DownloadHistory.countFilter(downloads, k) > 0) d.add(k);
+    }
+    boolean dlFirst =
+        !c.isEmpty()
+            && !d.isEmpty()
+            && max == 1
+            && newestDownloadFailureAt(downloads) > newestCheckFailureAt(checks);
+    int ci = 0;
+    int di = 0;
+    while (out.size() < max && (ci < c.size() || di < d.size())) {
+      if (dlFirst) {
+        if (di < d.size()) out.add(new SummaryShortcut(true, d.get(di++)));
+        else if (ci < c.size()) out.add(new SummaryShortcut(false, c.get(ci++)));
+      } else {
+        if (ci < c.size()) out.add(new SummaryShortcut(false, c.get(ci++)));
+        else if (di < d.size()) out.add(new SummaryShortcut(true, d.get(di++)));
+      }
+      dlFirst = !dlFirst;
+    }
+    return out;
+  }
+
+  /** v0.1.42: 가장 최근의 실패한 확인 기록 시각, 없으면 0. */
+  private static long newestCheckFailureAt(List<Record> checks) {
+    Record r = newestCheckFailure(checks);
+    return r == null ? 0L : r.atMs;
+  }
+
+  /** v0.1.42: 가장 최근의 실패한(취소 제외) 받기 기록 시각, 없으면 0. */
+  private static long newestDownloadFailureAt(List<DownloadHistory.Record> downloads) {
+    DownloadHistory.Record r = DownloadHistory.newestFailure(downloads);
+    return r == null ? 0L : r.atMs;
   }
 
   /**
