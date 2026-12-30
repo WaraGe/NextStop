@@ -137,6 +137,43 @@ public final class UpdateProgress {
     return Math.min(ms, DownloadHistory.MAX_ELAPSED_MS);
   }
 
+  // ---- v0.1.37: average-speed remaining time (PadCTS v1.3.18 · PayCal v0.6.2 · PadFont v1.3.16 · SmoothOS v0.5.8 패리티)
+
+  /** v0.1.37: 남은 시간을 계산할 만큼 충분한 경과 시간(ms) — 이보다 짧으면 생략한다. */
+  public static final long ETA_MIN_ELAPSED_MS = 1_000L;
+  /** v0.1.37: 남은 시간 문구로 보여 줄 최대 초 — 이보다 길면(느린 연결·비현실적 값) 생략한다. */
+  public static final long ETA_MAX_SECONDS = 3_600L;
+
+  /**
+   * v0.1.37 (PayCal v0.6.2 · PadCTS v1.3.18 파리티): 남은 시간(초) 추정 — 받은 양·전체 크기·단조
+   * 시계 경과 시간(ms)으로 평균 속도를 내 {@code (total - done) / (done / elapsed)}를 올림한다.
+   * 전체 크기를 모르거나(chunked), 받은 양이 0이거나, 이미 다 받았거나(완료), 경과 시간이
+   * {@link #ETA_MIN_ELAPSED_MS}(1초)보다 짧거나, 남은 시간이 {@link #ETA_MAX_SECONDS}(1시간)를
+   * 넘으면 -1(생략). 절대 던지지 않고 NaN·무한대·오버플로를 거부한다.
+   */
+  public static long etaSeconds(long done, long total, long elapsedMs) {
+    if (total <= 0L || done <= 0L || done >= total) return -1L;
+    if (elapsedMs < ETA_MIN_ELAPSED_MS) return -1L;
+    long d = Math.min(done, total);
+    double speed = (double) d / (double) elapsedMs; // bytes per ms
+    if (!(speed > 0.0) || Double.isNaN(speed) || Double.isInfinite(speed)) return -1L;
+    double remainingMs = (double) (total - d) / speed;
+    if (Double.isNaN(remainingMs) || Double.isInfinite(remainingMs) || remainingMs <= 0.0) return -1L;
+    long secs = (long) Math.ceil(remainingMs / 1000.0);
+    if (secs < 1L) secs = 1L;
+    if (secs > ETA_MAX_SECONDS) return -1L;
+    return secs;
+  }
+
+  /**
+   * v0.1.37: 남은 시간 문구 — {@code 남은 시간 약 12초}, 계산할 수 없으면 빈 문자열(생략).
+   * 360dp·1.15× 한 줄 예산 안의 짧은 문구다.
+   */
+  public static String etaText(long done, long total, long elapsedMs) {
+    long secs = etaSeconds(done, total, elapsedMs);
+    return secs > 0L ? "남은 시간 약 " + secs + "초" : "";
+  }
+
   /**
    * v0.1.34: TalkBack 낭독 구간 — 진행 줄이 64 KB 단계마다 읽히지 않게 한다. 전체 크기를 알면
    * 10%마다 새 구간(0..10, 100% = 10), 모르면 십진 1 MB마다(0..64, APK 64 MB 상한). 음수는 0으로

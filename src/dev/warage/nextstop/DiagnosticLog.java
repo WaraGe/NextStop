@@ -65,6 +65,12 @@ public final class DiagnosticLog {
      * 보고서에 넣지 않는다.
      */
     public String downloadStats = "";
+    /**
+     * v0.1.37 (PadCTS v1.3.18 · PadFont v1.3.16 파리티): 받기 기록의 결과별 건수 한 줄
+     * ({@link DownloadHistory#countsLine} — {@code 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1}) —
+     * 빈 값이면 보고서에 넣지 않는다.
+     */
+    public String downloadCounts = "";
   }
 
   public static String build(Report r) {
@@ -112,6 +118,10 @@ public final class DiagnosticLog {
     // v0.1.33: 최근 받기 기록 3건 — 확인 기록과 같은 규칙(한 줄 접기·민감 정보 가림·최대 3줄).
     if (x.downloadStats != null && !x.downloadStats.trim().isEmpty()) {
       sb.append("download stats: ").append(text(x.downloadStats)).append('\n');
+    }
+    // v0.1.37: 결과별 건수(성공·취소·실패·실패 사유별 횟수) — 확인 기록·받기 기록 줄 앞에 넣는다.
+    if (x.downloadCounts != null && !x.downloadCounts.trim().isEmpty()) {
+      sb.append("download counts: ").append(text(x.downloadCounts)).append('\n');
     }
     List<String> downloads = downloadHistoryLines(x.downloadHistory);
     if (!downloads.isEmpty()) {

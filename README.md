@@ -6,7 +6,9 @@
 
 부산·양산에서 지하철이나 버스를 탈 때 내릴 시간을 알려 주는 Android 앱입니다. 설정한 시간이 되면 재생 중인 영상을 일시정지하고 진동과 팝업으로 알려 줍니다.
 
-[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.36 릴리스 노트](docs/releases/v0.1.36.md) · [v0.1.35 릴리스 노트](docs/releases/v0.1.35.md) · [v0.1.34 릴리스 노트](docs/releases/v0.1.34.md) · [v0.1.33 릴리스 노트](docs/releases/v0.1.33.md) · [v0.1.32 릴리스 노트](docs/releases/v0.1.32.md) · [v0.1.31 릴리스 노트](docs/releases/v0.1.31.md) · [v0.1.30 릴리스 노트](docs/releases/v0.1.30.md) · [v0.1.29 릴리스 노트](docs/releases/v0.1.29.md) · [v0.1.28 릴리스 노트](docs/releases/v0.1.28.md) · [v0.1.27 릴리스 노트](docs/releases/v0.1.27.md) · [v0.1.26 릴리스 노트](docs/releases/v0.1.26.md) · [v0.1.25 릴리스 노트](docs/releases/v0.1.25.md) · [v0.1.24 릴리스 노트](docs/releases/v0.1.24.md) · [v0.1.23 릴리스 노트](docs/releases/v0.1.23.md) · [v0.1.22 릴리스 노트](docs/releases/v0.1.22.md) · [v0.1.21 릴리스 노트](docs/releases/v0.1.21.md)
+[최신 배포 APK](https://github.com/WaraGe/NextStop/releases/latest) · [변경 이력](CHANGELOG.md) · [v0.1.37 릴리스 노트](docs/releases/v0.1.37.md) · [v0.1.36 릴리스 노트](docs/releases/v0.1.36.md) · [v0.1.35 릴리스 노트](docs/releases/v0.1.35.md) · [v0.1.34 릴리스 노트](docs/releases/v0.1.34.md) · [v0.1.33 릴리스 노트](docs/releases/v0.1.33.md) · [v0.1.32 릴리스 노트](docs/releases/v0.1.32.md) · [v0.1.31 릴리스 노트](docs/releases/v0.1.31.md) · [v0.1.30 릴리스 노트](docs/releases/v0.1.30.md) · [v0.1.29 릴리스 노트](docs/releases/v0.1.29.md) · [v0.1.28 릴리스 노트](docs/releases/v0.1.28.md) · [v0.1.27 릴리스 노트](docs/releases/v0.1.27.md) · [v0.1.26 릴리스 노트](docs/releases/v0.1.26.md) · [v0.1.25 릴리스 노트](docs/releases/v0.1.25.md) · [v0.1.24 릴리스 노트](docs/releases/v0.1.24.md) · [v0.1.23 릴리스 노트](docs/releases/v0.1.23.md) · [v0.1.22 릴리스 노트](docs/releases/v0.1.22.md) · [v0.1.21 릴리스 노트](docs/releases/v0.1.21.md)
+
+**v0.1.37**은 내려받는 중 **평균 속도 기반 남은 시간**(`내려받는 중 44% · 621.00 KB / 1.41 MB · 남은 시간 약 3초` — 1초 미만·완료·chunked·1시간 초과·재시도 생략, `UpdateProgress.etaSeconds` · `etaText`)을 보여 주고, **[파일 지우기]**는 파일명·십진 크기·SHA-256 앞 12자를 확인 창(`DownloadHistory.deleteConfirmBody` · `대기 파일 지우기`)으로 한 번 더 묻습니다. 성공 상세에는 **대기 APK 서명 키 줄**(`signerLine` — `1388fdf8…b38219 · 서명 일치`)이 붙고, 받아 둔 APK는 `ShaMatchCache`로 SHA-256을 다시 대조해(NOFOLLOW) 다르면 지웁니다. 받기 이력에는 결과별 **건수 줄**(`성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1` · `countsLine`)이 붙고, 확인·다운로드 기록이 둘 다 3건 이상이면 `[기록 펼치기]`/`[기록 접기]`로 접으며(진단 버튼은 압축 밖), **[기록 요약]** 다이얼로그(`[복사]`·`[공유]`)가 성공률·평균 ms·최신 실패를 모읍니다. 진단 보고서에 `download counts:` 줄과 공유 머리말의 다운로드 통계가 더해졌고, 심층 감사로 대기 APK SHA-256 미대조 · routes/rides prefs 무가드 · NextStopService/ThemePreference `edit()` 무가드를 고쳤습니다.
 
 **v0.1.36**은 체크섬 실패를 **API 다이제스트 불일치** · **체크섬 불일치** · **체크섬 파일 손상**으로 나누고(`parseSha256Asset` 원인 `len65`/`name`/`two`/`empty`/`format` · `shaApiSummaryLine` · `shaAssetSummaryLine`), 크기를 모르는 chunked 내려받기도 첫 청크 전부터 십진 수신 크기(`0 B 수신 · 전체 크기 확인 중`)를 보여 줍니다. 받아 둔 업데이트 카드에는 파일 요약(`DownloadHistory.pendingSummary`)과 **[파일 지우기]**(`UpdateCenter.deletePendingApk` — 다운로드 중 거부 · 심볼릭 링크 NOFOLLOW 안전)를 더하고, 대기 APK가 남아 있으면 성공 기록도 탭해 `[복사]` · `[닫기]` · `[파일 지우기]` 상세를 엽니다. `DownloadHistory.wholeElapsed`는 `1e3`·`1.9` 같은 지수·소수를 거부하고 빈 시각 줄을 막으며, 심층 감사로 심볼릭 링크를 따라가던 대기 APK 읽기 · `[파일 지우기]`와 다운로드 시작의 경합 · TriggerServer HEAD 기한 초과 408 본문 · 핸들러 스레드 시작 실패 슬롯 누수 · NextStopService pref `getAll()` 가드를 고쳤습니다.
 
@@ -86,7 +88,7 @@
 
 ```bash
 ./build.sh                 # → nextstop-unsigned.apk (ANDROID_HOME 또는 /workspace/.cache/toolchain/sdk 사용)
-sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (5373 체크)
+sh tests/run-tests.sh      # 데스크톱 JVM 단위 테스트 (5444 체크)
 ```
 
 </div>
@@ -100,7 +102,7 @@ set -a; . /workspace/nextstop-keystore/keystore.env; set +a
 apksigner sign --ks "$NEXTSTOP_KEYSTORE" --ks-type JKS --ks-key-alias "$NEXTSTOP_KEY_ALIAS" \
   --ks-pass env:NEXTSTOP_STORE_PASS --key-pass env:NEXTSTOP_KEY_PASS \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
-  --min-sdk-version 28 --out NextStop-0.1.35.apk nextstop-unsigned.apk
+  --min-sdk-version 28 --out NextStop-0.1.37.apk nextstop-unsigned.apk
 ```
 
 </div>
@@ -178,7 +180,7 @@ docs/releases/             버전별 릴리스 노트
 <details>
 <summary>추가 링크</summary>
 
-[v0.1.36](docs/releases/v0.1.36.md) · [v0.1.35](docs/releases/v0.1.35.md) · [v0.1.34](docs/releases/v0.1.34.md) · [v0.1.33](docs/releases/v0.1.33.md) · [v0.1.32](docs/releases/v0.1.32.md) · [v0.1.31](docs/releases/v0.1.31.md) · [v0.1.30](docs/releases/v0.1.30.md) · [v0.1.29](docs/releases/v0.1.29.md) · [v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
+[v0.1.37](docs/releases/v0.1.37.md) · [v0.1.36](docs/releases/v0.1.36.md) · [v0.1.35](docs/releases/v0.1.35.md) · [v0.1.34](docs/releases/v0.1.34.md) · [v0.1.33](docs/releases/v0.1.33.md) · [v0.1.32](docs/releases/v0.1.32.md) · [v0.1.31](docs/releases/v0.1.31.md) · [v0.1.30](docs/releases/v0.1.30.md) · [v0.1.29](docs/releases/v0.1.29.md) · [v0.1.28](docs/releases/v0.1.28.md) · [v0.1.27](docs/releases/v0.1.27.md) · [v0.1.26](docs/releases/v0.1.26.md) · [v0.1.25](docs/releases/v0.1.25.md) · [v0.1.24](docs/releases/v0.1.24.md) · [v0.1.23](docs/releases/v0.1.23.md) · [v0.1.22](docs/releases/v0.1.22.md) · [v0.1.21](docs/releases/v0.1.21.md) · [v0.1.20](docs/releases/v0.1.20.md) · [v0.1.19](docs/releases/v0.1.19.md) · [v0.1.18](docs/releases/v0.1.18.md) · [v0.1.17](docs/releases/v0.1.17.md) · [v0.1.16](docs/releases/v0.1.16.md) · [v0.1.15](docs/releases/v0.1.15.md) · [v0.1.14](docs/releases/v0.1.14.md) · [v0.1.13](docs/releases/v0.1.13.md) · [v0.1.12](docs/releases/v0.1.12.md) · [v0.1.11](docs/releases/v0.1.11.md) · [v0.1.10](docs/releases/v0.1.10.md) · [v0.1.9](docs/releases/v0.1.9.md) · [v0.1.8](docs/releases/v0.1.8.md) · [v0.1.7](docs/releases/v0.1.7.md) · [v0.1.6](docs/releases/v0.1.6.md) · [v0.1.5](docs/releases/v0.1.5.md) · [v0.1.4](docs/releases/v0.1.4.md) · [v0.1.3](docs/releases/v0.1.3.md) · [v0.1.2](docs/releases/v0.1.2.md) · [v0.1.1](docs/releases/v0.1.1.md) · [v0.1.0](docs/releases/v0.1.0.md) · [v0.0.9](docs/releases/v0.0.9.md) · [v0.0.8](docs/releases/v0.0.8.md) · [v0.0.7](docs/releases/v0.0.7.md) · [v0.0.6](docs/releases/v0.0.6.md) · [참고 앱](docs/BENCHMARK.md) · [데이터 출처](docs/SOURCES.md)
 
 </details>
 

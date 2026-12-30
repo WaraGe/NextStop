@@ -31,10 +31,14 @@ final class ThemePreference {
   }
 
   static void setMode(Context c, String mode) {
-    c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putString(KEY, ThemeMode.normalize(mode))
-        .apply();
+    // v0.1.37 감사: 손상된 ui prefs의 edit() 예외로 테마 전환이 죽지 않는다.
+    try {
+      c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .putString(KEY, ThemeMode.normalize(mode))
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** Explicit dark/light setter kept for the top-bar toggle (a manual choice, never "system"). */

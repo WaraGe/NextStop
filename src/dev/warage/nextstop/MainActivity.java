@@ -194,6 +194,12 @@ public final class MainActivity extends Activity {
    */
   private static final String KEY_HISTORY_OPEN =
       AccordionPrefs.openPref(AccordionPrefs.UPDATE_HISTORY);
+  /**
+   * v0.1.37: 기록 영역 3건 이상 압축의 펼침 상태 키 — 공유 "ui" 저장소의 {@code open.update_records}
+   * (AccordionPrefs 허용 목록 안). 압축할 수 없게 되면 지운다.
+   */
+  private static final String KEY_RECORDS_OPEN =
+      AccordionPrefs.openPref(AccordionPrefs.UPDATE_RECORDS);
   /** v0.1.11: 내려받기 진행률을 200ms마다 갱신할 진행 줄·막대(업데이트 카드가 열려 있을 때만). */
   private TextView updateBusyView;
   private ProgressBar updateBusySpinner;
@@ -565,7 +571,11 @@ public final class MainActivity extends Activity {
   }
 
   private void setBoolSetting(String key, boolean value) {
-    settings().edit().putString(key, AlightSettings.storeBool(value)).apply();
+    // v0.1.37 감사: 손상된 설정 prefs의 edit() 예외로 토글 탭이 죽지 않는다.
+    try {
+      settings().edit().putString(key, AlightSettings.storeBool(value)).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** v0.1.11: 'ui' 저장소 스냅샷(테마·글래스 투명도·하단 독 설정) — 타입 안전 읽기용. */
@@ -579,14 +589,20 @@ public final class MainActivity extends Activity {
 
   /** v0.1.11: 하단 독 자동 숨김 저장(공유 ui 저장소). */
   private void saveDockAutoHide(boolean on) {
-    getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
-        .edit().putString(DockMotion.P_AUTOHIDE, DockMotion.storeAutoHide(on)).apply();
+    try {
+      getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+          .edit().putString(DockMotion.P_AUTOHIDE, DockMotion.storeAutoHide(on)).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** v0.1.11: 하단 독 애니메이션 속도 저장(공유 ui 저장소). */
   private void saveDockSpeed(int speed) {
-    getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
-        .edit().putString(DockMotion.P_SPEED, DockMotion.storeSpeed(speed)).apply();
+    try {
+      getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+          .edit().putString(DockMotion.P_SPEED, DockMotion.storeSpeed(speed)).apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /**
@@ -659,14 +675,23 @@ public final class MainActivity extends Activity {
         @Override
         public String get(String key) {
           // v0.0.2: 저장된 값의 타입이 잘못돼도 ClassCastException으로 앱이 죽지 않게 getAll()로 읽는다.
-          Map<String, ?> all = getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).getAll();
-          Object v = all == null ? null : all.get(key);
-          return v == null ? null : String.valueOf(v);
+          // v0.1.37 감사: 손상된 routes prefs 파일이 getAll()에서 RuntimeException을 던져도 화면 렌더가
+          // 죽지 않게 흡수한다(settings·ui prefs와 같은 기준).
+          try {
+            Map<String, ?> all = getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).getAll();
+            Object v = all == null ? null : all.get(key);
+            return v == null ? null : String.valueOf(v);
+          } catch (RuntimeException e) {
+            return null;
+          }
         }
 
         @Override
         public void put(String key, String value) {
-          getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+          try {
+            getSharedPreferences(PREFS_ROUTES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+          } catch (RuntimeException ignored) {
+          }
         }
       });
     }
@@ -679,14 +704,22 @@ public final class MainActivity extends Activity {
       rides = new RideBook(new RideBook.Storage() {
         @Override
         public String get(String key) {
-          Map<String, ?> all = getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).getAll();
-          Object v = all == null ? null : all.get(key);
-          return v == null ? null : String.valueOf(v);
+          // v0.1.37 감사: 손상된 rides prefs 파일의 getAll()·edit() 예외를 흡수한다.
+          try {
+            Map<String, ?> all = getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).getAll();
+            Object v = all == null ? null : all.get(key);
+            return v == null ? null : String.valueOf(v);
+          } catch (RuntimeException e) {
+            return null;
+          }
         }
 
         @Override
         public void put(String key, String value) {
-          getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+          try {
+            getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+          } catch (RuntimeException ignored) {
+          }
         }
       });
     }
@@ -4277,6 +4310,9 @@ public final class MainActivity extends Activity {
     // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 받기 이력의 성공률·평균 소요 ms 한 줄을
     // 진단 블록에도 붙인다.
     r.downloadStats = DownloadHistory.statsLine(dlRecords);
+    // v0.1.37 (PadCTS v1.3.18 · PadFont v1.3.16 파리티): 결과별 건수(성공·취소·실패·실패 사유별 횟수)를
+    // 진단 보고서의 download counts: 줄로 남긴다.
+    r.downloadCounts = DownloadHistory.countsLine(dlRecords);
     return DiagnosticLog.build(r);
   }
 
@@ -5467,6 +5503,27 @@ public final class MainActivity extends Activity {
     final String pendingSha = pending.isEmpty() ? "" : UpdateCenter.pendingSha(this);
     final boolean hasPendingApk = !pending.isEmpty();
     final long pendingSize = hasPendingApk ? UpdateCenter.pendingSizeBytes(this, pending) : 0L;
+    // v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 대기 APK 서명 지문·일치 상태를 렌더마다 한 번만 읽어
+    // 카드·성공 상세·롱프레스 복사에 함께 쓴다(아카이브 PackageManager 조회를 두 번 하지 않는다).
+    final String pendingFp = hasPendingApk ? UpdateCenter.pendingSignerFingerprint(this, pending) : "";
+    final int pendingSigner = hasPendingApk ? UpdateCenter.signerState(this, pending) : UpdateCenter.SIGNER_UNKNOWN;
+    // v0.1.37: 기록 영역 압축 판단에 쓰도록 확인 블록보다 먼저 받기 이력을 읽는다.
+    final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
+    // v0.1.37 (PadGuard v0.3.9 · PadCTS v1.3.18 · PayCal v0.6.3 파리티): 확인·다운로드 기록이 둘 다 3건 이상이면
+    // 카드의 기록 영역을 한 줄 요약으로 접는다(펼침 상태는 ui prefs open.update_records — AccordionPrefs 허용).
+    final boolean recordsCompressible = UpdateHistory.recordsCompressible(UpdateCenter.checkHistory(this), dlHistory);
+    if (!recordsCompressible) {
+      try {
+        if (uiPrefs().containsKey(KEY_RECORDS_OPEN)) {
+          getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+              .edit().remove(KEY_RECORDS_OPEN).apply();
+        }
+      } catch (RuntimeException ignored) {
+      }
+    }
+    final boolean recordsExpanded =
+        recordsCompressible && AccordionPrefs.bool(uiPrefs(), KEY_RECORDS_OPEN, false);
+    final boolean recordsCompressed = recordsCompressible && !recordsExpanded;
     // v0.1.26 (PayCal v0.5.0 / PadGuard v0.2.10 / SmoothOS v0.4.5 교차 패치): update_notes_open /
     // update_sha_open 위생 — 새 버전·대기 APK가 바뀌거나 없어지면 지난 펼침 상태를 지운다.
     UpdateCenter.hygieneUpdatePrefs(this, hasNewer, latest,
@@ -5484,8 +5541,23 @@ public final class MainActivity extends Activity {
       Views.caption(card, "마지막 확인: " + formatCheckTime(last));
       // v0.1.26: 최근 확인 결과 3줄 — 성공/실패·시각·(실패 시) 분류한 사유(오프라인·HTTP 403 등).
       List<UpdateHistory.Record> history = UpdateCenter.checkHistory(this);
+      if (recordsCompressed) {
+        String recordsSummary = UpdateHistory.recordsSummary(history, dlHistory);
+        if (!recordsSummary.isEmpty()) Views.caption(card, recordsSummary);
+        LinearLayout recordsRow = Views.actions(card);
+        Button recordsToggle = Views.button(recordsRow, UpdateHistory.recordsToggleLabel(false), () -> {
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_RECORDS_OPEN, true).apply();
+          } catch (RuntimeException ignored) {
+          }
+          render();
+        });
+        recordsToggle.setContentDescription(UpdateHistory.recordsToggleA11y(history, dlHistory, false));
+      }
       // v0.1.27: 마지막 확인이 실패면 그 사유(오프라인·HTTP 403·시간 초과)에 맞는 한 줄 다음 행동을 제안한다.
       String historyAction = "";
+      if (!recordsCompressed) {
       if (!history.isEmpty()) {
         Views.caption(card, "확인 기록 (최근 " + history.size() + "건)");
         // v0.1.29: 최근 3건 성공률 한 줄 — 기록이 0건이면 summaryLine이 빈 문자열이라 그리지 않는다.
@@ -5566,6 +5638,9 @@ public final class MainActivity extends Activity {
       } else if (last > 0L && !UpdateCenter.lastCheckOk(this)) {
         historyAction = UpdateHistory.nextAction(err);
       }
+      }
+      // v0.1.37: 기록이 압축돼도 마지막 확인 실패의 다음 행동 안내는 그대로 보여 준다.
+      if (recordsCompressed) historyAction = UpdateHistory.nextAction(err);
       if (!historyAction.isEmpty()) {
         Views.callout(card, Views.Tone.WARNING, "다음 행동", historyAction);
       }
@@ -5615,12 +5690,23 @@ public final class MainActivity extends Activity {
     // v0.1.33: 받기 이력 (최근 3건) — 다운로드 결과(성공·취소·실패 · 시도 횟수 · 경과 ms · 실패 분류).
     // 필터는 update prefs(download_filter)에 저장하고, 기록이 0건인 렌더에서는 저장된 필터를 덮어쓰지
     // 않는다(비우기만 전체로 초기화). 기록이 있을 때만 칩·줄·[받기 이력 비우기]를 그린다.
-    final List<DownloadHistory.Record> dlHistory = UpdateCenter.downloadHistory(this);
-    if (!dlHistory.isEmpty()) {
+    // v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 확인·다운로드 기록을 한 화면에 모은 [기록 요약] —
+    // 기록이 압축돼 있어도 열 수 있다(기존 공용 다이얼로그 — 새 다이얼로그 0개).
+    if (!UpdateCenter.checkHistory(this).isEmpty() || !dlHistory.isEmpty()) {
+      LinearLayout summaryRow = Views.actions(card);
+      Button summaryBtn = Views.button(summaryRow, "기록 요약", this::showUpdateSummaryDialog);
+      summaryBtn.setContentDescription("확인·다운로드 기록 요약을 보고 복사하거나 공유");
+    }
+
+    if (!recordsCompressed && !dlHistory.isEmpty()) {
       Views.caption(card, "받기 이력 (최근 " + dlHistory.size() + "건)");
       // v0.1.35 (PadCTS v1.3.16 · SmoothOS v0.5.5 패리티): 성공률 + 평균 소요 ms 한 줄.
       String dlStats = DownloadHistory.statsLine(dlHistory);
       if (!dlStats.isEmpty()) Views.caption(card, dlStats);
+      // v0.1.37 (PadCTS v1.3.18 · PadFont v1.3.16 · PayCal v0.6.3 파리티): 결과별 건수 한 줄 —
+      // 성공·취소·실패와 실패 사유별 횟수(체크섬 파일 손상 ×1 등).
+      String dlCounts = DownloadHistory.countsLine(dlHistory);
+      if (!dlCounts.isEmpty()) Views.caption(card, dlCounts);
       final String currentDlFilter = DownloadHistory.normalizeFilter(downloadFilter);
       LinearLayout dlFilterRow = chipRow();
       String[] dlFilters = {DownloadHistory.FILTER_ALL, DownloadHistory.FILTER_SUCCESS, DownloadHistory.FILTER_FAILURE};
@@ -5657,7 +5743,9 @@ public final class MainActivity extends Activity {
           Views.tapCaption(card, dlLine, DownloadHistory.rowA11y(rec, dlTime, hasPendingApk),
               () -> showDownloadHistoryDetail(dlRec, dlTime),
               () -> copyDownloadDetail(
-                  DownloadHistory.detailMessage(dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha), rec.ok()));
+                  DownloadHistory.detailMessage(dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha,
+                      hasPendingApk ? pendingFp : "", hasPendingApk ? pendingSigner : UpdateCenter.SIGNER_UNKNOWN),
+                  rec.ok()));
         } else {
           Views.caption(card, dlLine);
         }
@@ -5665,6 +5753,20 @@ public final class MainActivity extends Activity {
       LinearLayout dlRow = Views.actions(card);
       Button clearDownloads = Views.button(dlRow, "받기 이력 비우기", this::confirmClearDownloadHistory);
       clearDownloads.setContentDescription("업데이트 받기 이력 " + dlHistory.size() + "건 비우기");
+      // v0.1.37: 펼친 상태에서도 맨 아래 [기록 접기]로 다시 접을 수 있다.
+      if (recordsCompressible && recordsExpanded) {
+        LinearLayout recordsRow = Views.actions(card);
+        Button recordsToggleBottom = Views.button(recordsRow, UpdateHistory.recordsToggleLabel(true), () -> {
+          try {
+            getSharedPreferences(GlassOpacity.PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_RECORDS_OPEN, false).apply();
+          } catch (RuntimeException ignored) {
+          }
+          render();
+        });
+        recordsToggleBottom.setContentDescription(
+            UpdateHistory.recordsToggleA11y(UpdateCenter.checkHistory(this), dlHistory, true));
+      }
     }
 
     if (!pending.isEmpty()) {
@@ -5699,9 +5801,8 @@ public final class MainActivity extends Activity {
         shaToggle.setContentDescription(shaOpen ? "대기 APK SHA-256 전문 접기" : "대기 APK SHA-256 전문 보기");
       }
       // v0.1.24: 받아 둔 APK의 서명 키 지문 요약 — 설치된 앱 지문과 비교할 수 있게 보여 준다.
-      String pendingFp = UpdateCenter.pendingSignerFingerprint(this, pending);
       if (!pendingFp.isEmpty()) Views.caption(card, "대기 APK 서명 키 지문: " + pendingFp);
-      int signer = UpdateCenter.signerState(this, pending);
+      int signer = pendingSigner;
       if (signer == UpdateCenter.SIGNER_MISMATCH) {
         Views.callout(card, Views.Tone.WARNING, "서명 키가 다릅니다",
             "이전 버전과 서명 키가 다른 APK라서 덮어쓰기 설치가 안 됩니다. 앱 정보에서 제거한 뒤 새로 설치하세요.");
@@ -5817,8 +5918,10 @@ public final class MainActivity extends Activity {
     final String report = buildDiagnosticLog();
     final String curVersion = UpdateCenter.currentVersion(this);
     final List<UpdateHistory.Record> shareHist = UpdateCenter.checkHistory(this);
+    // v0.1.37 (v0.1.37 후보 3): 다운로드 기록 통계(최근 성공률·평균 소요 ms)도 머리말에 포함한다.
+    final List<DownloadHistory.Record> shareDl = UpdateCenter.downloadHistory(this);
     final String body = UpdateHistory.diagShareBody(curVersion, report,
-        UpdateHistory.normalizeFilter(historyFilter), shareHist);
+        UpdateHistory.normalizeFilter(historyFilter), shareHist, shareDl);
     if (body.isEmpty()) {
       toast("공유할 진단 정보가 없습니다");
       return;
@@ -5830,6 +5933,42 @@ public final class MainActivity extends Activity {
       send.putExtra(Intent.EXTRA_SUBJECT, subject);
       send.putExtra(Intent.EXTRA_TEXT, body);
       startActivity(Intent.createChooser(send, "진단 로그 공유"));
+    } catch (RuntimeException e) {
+      boolean copied = copyToClipboard(body);
+      toast(UpdateHistory.shareFallbackMessage(copied));
+    }
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): [기록 요약] — 확인 기록과 다운로드 기록의
+   * 최근 성공률·평균 소요 ms·최신 실패 분류를 한 화면에 모아 보여 주고, [복사] · [공유] · [확인]을
+   * 둔다(기존 공용 showGlassDialog — 새 다이얼로그 0개). 공유 창을 열지 못하면 복사 폴백한다.
+   */
+  private void showUpdateSummaryDialog() {
+    if (!alive()) return;
+    final String body = UpdateHistory.summaryDialogBody(
+        UpdateCenter.checkHistory(this), UpdateCenter.downloadHistory(this));
+    if (body.isEmpty()) return;
+    final String subject = UpdateHistory.SUMMARY_SHARE_SUBJECT;
+    showGlassDialog(UpdateHistory.SUMMARY_DIALOG_TITLE, body, "확인", "공유",
+        null, () -> shareSummaryText(subject, body), true, "복사", () -> {
+          if (copyToClipboard(body)) toast("기록 요약을 복사했습니다");
+          else toast("기록 요약을 복사하지 못했습니다");
+        });
+  }
+
+  /** v0.1.37: 기록 요약 공유 — 공유 창을 열지 못하면 같은 본문을 클립보드에 복사하고 토스트로 알린다. */
+  private void shareSummaryText(final String subject, final String body) {
+    if (body == null || body.trim().isEmpty()) {
+      toast("공유할 기록 요약이 없습니다");
+      return;
+    }
+    try {
+      Intent send = new Intent(Intent.ACTION_SEND);
+      send.setType("text/plain");
+      send.putExtra(Intent.EXTRA_SUBJECT, subject);
+      send.putExtra(Intent.EXTRA_TEXT, body);
+      startActivity(Intent.createChooser(send, "기록 요약 공유"));
     } catch (RuntimeException e) {
       boolean copied = copyToClipboard(body);
       toast(UpdateHistory.shareFallbackMessage(copied));
@@ -6011,9 +6150,13 @@ public final class MainActivity extends Activity {
     if (!DownloadHistory.detailOpenable(rec, hasPending)) return;
     final String pendingShaNow = hasPending ? UpdateCenter.pendingSha(this) : "";
     final long pendingSizeNow = hasPending ? UpdateCenter.pendingSizeBytes(this, pendingName) : 0L;
+    // v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 대기 APK 서명 키 요약 줄을 성공 상세·복사 본문에 붙인다.
+    final String pendingFpNow = hasPending ? UpdateCenter.pendingSignerFingerprint(this, pendingName) : "";
+    final int pendingSignerNow = hasPending ? UpdateCenter.signerState(this, pendingName) : UpdateCenter.SIGNER_UNKNOWN;
     final String title = DownloadHistory.detailTitle(rec);
     final String message =
-        DownloadHistory.detailMessage(rec, timeText, pendingName, pendingSizeNow, pendingShaNow);
+        DownloadHistory.detailMessage(rec, timeText, pendingName, pendingSizeNow, pendingShaNow,
+            pendingFpNow, pendingSignerNow);
     if (message.isEmpty()) return;
     final boolean okRecord = rec.ok();
     final Runnable copyDetail = () -> copyDownloadDetail(message, okRecord);
@@ -6041,13 +6184,36 @@ public final class MainActivity extends Activity {
    * 상세 창의 [복사] 나 실패 줄 롱프레스로 클립보드에 넣는다. 빈 값은 아무것도 복사하지 않고
    * 복사할 내용이 없다고 정직하게 알리며, 클립보드가 거절하면 실패 토스트를 보여 준다.
    */
-  /** v0.1.36: 대기 APK 카드의 [파일 지우기] / 성공 상세의 [파일 지우기] — 같은 도우미를 쓴다. */
+  /** v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.18 파리티): [파일 지우기] 확인 창 — 파일명·십진 크기·
+   * SHA-256 앞 12자를 보여 주고 한 번 더 묻는다(오조작 방지 · 기존 공용 다이얼로그, 새 다이얼로그 0개). */
+  private void confirmDeletePendingApk() {
+    if (!alive()) return;
+    if (UpdateCenter.isDownloadInFlight()) {
+      toast("다운로드 중에는 받아 둔 파일을 지울 수 없습니다");
+      return;
+    }
+    final String pendingName = UpdateCenter.pendingApk(this);
+    if (pendingName.isEmpty()) {
+      deletePendingApkNow();
+      return;
+    }
+    final String body = DownloadHistory.deleteConfirmBody(pendingName,
+        UpdateCenter.pendingSizeBytes(this, pendingName), UpdateCenter.verifiedPendingSha(this));
+    if (body.isEmpty()) {
+      deletePendingApkNow();
+      return;
+    }
+    showGlassDialog(DownloadHistory.DELETE_CONFIRM_TITLE, body, "지우기", "취소",
+        this::deletePendingApkNow, null, false);
+  }
+
+  /** v0.1.36: 대기 APK 카드의 [파일 지우기] / 성공 상세의 [파일 지우기] — 같은 확인 창을 먼저 연다. */
   private void deletePendingApkFromCard() {
-    deletePendingApkNow();
+    confirmDeletePendingApk();
   }
 
   private void deletePendingApkFromDetail() {
-    deletePendingApkNow();
+    confirmDeletePendingApk();
   }
 
   /**

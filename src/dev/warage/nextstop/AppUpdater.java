@@ -46,7 +46,7 @@ public final class AppUpdater {
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
   /** v0.0.2: single source of the app version for the updater User-Agent and the trigger server /ping. */
-  public static final String VERSION = "0.1.36";
+  public static final String VERSION = "0.1.37";
   /** User-Agent sent with every update request. */
   public static final String USER_AGENT = "NextStop/" + VERSION;
   /**
@@ -574,6 +574,80 @@ public final class AppUpdater {
       return java.nio.file.Files.isRegularFile(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
     } catch (RuntimeException e) {
       return false;
+    }
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 받아 둔 APK의 SHA-256이 기록된 기대값과 같은지
+   * 확인한다. 사라진 파일 · 빈 파일 · {@link #MAX_APK_BYTES}를 넘는 파일 · 심볼릭 링크 · 디렉터리 ·
+   * 특수 파일 · 64-hex가 아닌 기대값은 해시하지 않고 거짓이다. 해시는 NOFOLLOW 스트림
+   * ({@link #sha256Hex(File)})으로 읽는다.
+   */
+  public static boolean fileMatchesSha256(File file, String expectedHex) {
+    if (file == null || isSymlink(file) || !isRegularNoFollow(file) || !isSha256Hex(expectedHex)) return false;
+    long len = regularFileSizeNoFollow(file);
+    if (len <= 0L || len > MAX_APK_BYTES) return false;
+    try {
+      return sha256Hex(file).equalsIgnoreCase(expectedHex.trim());
+    } catch (IOException | RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 받아 둔 APK의 SHA-256 일치 여부를 기억하는
+   * 작은 캐시 — 경로·크기·수정 시각·기대 해시가 그대로면 679 KB APK를 카드 그리기마다 다시 해시하지
+   * 않는다. 파일이 바뀌거나(다른 크기·수정 시각) 기대 해시가 바뀌면 다시 해시한다. 심볼릭 링크 ·
+   * 디렉터리 · 특수 파일 · 잘못된 해시는 캐시하지 않고 거짓이며, 해시하지 못한 시도는 misses로 센다.
+   */
+  public static final class ShaMatchCache {
+    private String key = "";
+    private boolean matched;
+    /** v0.1.37: 캐시가 그대로 맞은 횟수(해시 재실행 없음). */
+    public int hits;
+    /** v0.1.37: 실제로 파일을 해시한 횟수. */
+    public int misses;
+
+    public synchronized boolean matches(File file, String expectedHex) {
+      String k = cacheKey(file, expectedHex);
+      if (k.isEmpty()) {
+        key = "";
+        matched = false;
+        // 링크·잘못된 해시·읽기 불가: 해시하지 않고 거짓.
+        if (file == null || !isSha256Hex(expectedHex) || isSymlink(file) || !isRegularNoFollow(file)) return false;
+        key = "";
+        misses++;
+        return fileMatchesSha256(file, expectedHex);
+      }
+      if (k.equals(key)) {
+        hits++;
+        return matched;
+      }
+      boolean ok = fileMatchesSha256(file, expectedHex);
+      key = k;
+      matched = ok;
+      misses++;
+      return ok;
+    }
+
+    /** v0.1.37: 기억한 결과를 버린다(다운로드 완료·[파일 지우기]·불일치 뒤 호출). */
+    public synchronized void clear() {
+      key = "";
+      matched = false;
+    }
+
+    /** v0.1.37: 캐시 키 — 경로·크기·수정 시각·기대 해시. 링크·비정상 파일·시각 0이면 빈 문자열(캐시 안 함). */
+    static String cacheKey(File file, String expectedHex) {
+      if (file == null || !isSha256Hex(expectedHex)) return "";
+      try {
+        if (isSymlink(file) || !isRegularNoFollow(file)) return "";
+        long len = regularFileSizeNoFollow(file);
+        long mtime = file.lastModified();
+        if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
+        return file.getAbsolutePath() + "|" + len + "|" + mtime + "|" + expectedHex.trim().toLowerCase(Locale.ROOT);
+      } catch (RuntimeException e) {
+        return "";
+      }
     }
   }
 
@@ -1424,6 +1498,17 @@ public final class AppUpdater {
     if (!isSha256Hex(sha256)) return "";
     String s = sha256.toLowerCase(Locale.ROOT);
     return s.substring(0, 8) + "\u2026" + s.substring(s.length() - 6);
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 파리티): 대기 APK 설치 요약·성공 상세에 쓰는 서명 상태 문구 —
+   * {@code 서명 일치} · {@code 서명 불일치} · {@code 서명 확인 불가}. 값은
+   * {@link UpdateCenter#SIGNER_MATCH}(1)·{@link UpdateCenter#SIGNER_MISMATCH}(2)와 같다.
+   */
+  public static String signerSummaryText(int signerState) {
+    if (signerState == 1) return "서명 일치";
+    if (signerState == 2) return "서명 불일치";
+    return "서명 확인 불가";
   }
 
   /** Lowercase hex SHA-256 of the given bytes. */

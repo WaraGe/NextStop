@@ -1,5 +1,53 @@
 # NextStop — Changelog
 
+## v0.1.37 — 2026-12-30
+
+`versionCode 47` · `versionName 0.1.37` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (47번째 릴리스: 평균 속도 기반 남은 시간(`UpdateProgress.etaSeconds`/`etaText` · `UpdateCenter.downloadProgressText` — `내려받는 중 44% · 621.00 KB / 1.41 MB · 남은 시간 약 3초`, 1초 미만·완료·chunked·1시간 초과·재시도 생략 · `dlStartedNanos`) + `[파일 지우기]` 확인 창(`DownloadHistory.deleteConfirmBody` · `DELETE_CONFIRM_TITLE`) + 성공 상세 서명 키 줄(`DownloadHistory.signerLine` · `AppUpdater.signerSummaryText` · 7인자 `detailMessage`) + 대기 APK SHA-256 캐시·재검증(`AppUpdater.ShaMatchCache` · `fileMatchesSha256` · `UpdateCenter.pendingShaCache` · NOFOLLOW) + 받기 결과별 건수 줄(`DownloadHistory.countsLine` · `newestFailureLabel` · `DiagnosticLog.Report.downloadCounts`) + 기록 3건 이상 압축(`UpdateHistory.recordsCompressible`/`recordsSummary`/`recordsToggleLabel`/`recordsToggleA11y` · `open.update_records`) + 통합 `[기록 요약]` 다이얼로그(`UpdateHistory.summaryDialogBody` · `[복사]`·`[공유]`·`[확인]`) + 진단 공유 확장(5인자 `diagShareBody` 다운로드 통계 머리말) + 교차 패치(PadCTS v1.3.18 · PayCal v0.6.3 · PadFont v1.3.16 · SmoothOS v0.5.8) + 심층 감사(대기 APK SHA-256 미대조 · routes/rides prefs 무가드 · NextStopService/ThemePreference/setBoolSetting edit() 무가드 · 렌더마다 PackageManager 두 번 조회) · 회귀 테스트 5444 체크 PASS · 문서 6개 언어 갱신)
+
+### 필수 구현 1 — 평균 속도 기반 남은 시간 (`UpdateProgress` · `UpdateCenter`)
+
+1. **`UpdateProgress.etaSeconds(done, total, elapsedMs)` · `etaText`** — 받은 양·전체 크기·단조 시계 경과 ms로 평균 속도를 내 남은 초를 올림 계산합니다. 전체 크기를 모르거나(chunked) · 받은 양이 0 · 이미 완료 · 경과 1초 미만(`ETA_MIN_ELAPSED_MS = 1000`) · 남은 시간 1시간 초과(`ETA_MAX_SECONDS = 3600`)면 -1(생략)이며 NaN·무한대·오버플로를 거부합니다. `etaText`는 `남은 시간 약 N초` 또는 빈 문자열입니다.
+2. **`UpdateCenter.downloadProgressText`** — 크기를 아는 내려받기는 `내려받는 중 44% · 621.00 KB / 1.41 MB · 남은 시간 약 3초`처럼 남은 시간을 붙이고, 재시도 중(`retry > 0`)에는 생략합니다. `DownloadProgress.elapsedMs`는 스냅샷이 `DL_LOCK` 안에서 단조 시계(`dlStartedNanos`)로 계산하며, 전송 시작과 모든 재시도(`onRetry`)마다 기준 시각을 다시 잡습니다.
+
+### 필수 구현 2 — `[파일 지우기]` 확인 창 · 성공 상세 서명 키 줄 · 대기 APK SHA-256 캐시 (`DownloadHistory` · `AppUpdater` · `UpdateCenter` · `MainActivity`)
+
+1. **`DownloadHistory.deleteConfirmBody(name, sizeBytes, sha256)` · `DELETE_CONFIRM_TITLE`(`대기 파일 지우기`)** — 파일명 · 십진 크기 · SHA-256 앞 12자와 `지우면 [업데이트 설치]가 사라지고 다시 내려받아야 합니다.` 경고를 보여 주고 `[지우기]`/`[취소]`로 한 번 더 묻습니다. 카드와 상세의 `[파일 지우기]`가 같은 `confirmDeletePendingApk`를 쓰며 다운로드 중에는 거부합니다.
+2. **`DownloadHistory.signerLine(fingerprint, signerState)` · `AppUpdater.signerSummaryText`** — `대기 APK 서명 키 · 1388fdf8…b38219 · 서명 일치`(8…6 hex 모양만 허용 · 불일치 · 확인 불가). 7인자 `detailMessage`가 대기 파일 요약 뒤에 이 줄을 붙이며 성공 상세 · 실패 상세 · 롱프레스 복사가 같은 본문을 씁니다.
+3. **`AppUpdater.ShaMatchCache` · `fileMatchesSha256(File, String)` · `UpdateCenter.pendingShaCache`** — 받아 둔 APK를 `pending_sha`와 다시 대조해 다르거나 기록이 64-hex가 아니면 지우도록(NOFOLLOW `deletePendingFile`) 하고, 같은 파일(경로·크기·수정 시각·기대 해시)은 다시 해시하지 않습니다(`hits`/`misses`). 다운로드 성공 · `PENDING_CLEAR` · `[파일 지우기]` · 불일치 때 캐시를 비우고, 카드 · 상세는 대기 APK 서명 지문·일치 상태를 렌더마다 한 번만 읽습니다.
+
+### 필수 구현 3 — 받기 건수 줄 · 필터 칩 · 기록 3건 이상 압축 · 통합 `[기록 요약]` · 진단 확장 (`DownloadHistory` · `UpdateHistory` · `DiagnosticLog` · `MainActivity` · `AccordionPrefs`)
+
+1. **`DownloadHistory.countsLine(List<Record>)`** — `성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1`처럼 결과별 건수와 실패 사유별 횟수(첫 등장 순서 · `countReasonLabel` · HTTP 403 괄호 설명 제거)를 한 줄로 보여 주고, 카드의 받기 이력에 붙입니다. `newestFailureLabel`은 최신 실패·취소의 짧은 분류 이름을 돌려줍니다. 받기 이력 필터 칩(`전체 N · 성공 N · 실패 N`)은 그대로 유지합니다.
+2. **`UpdateHistory.recordsCompressible(checks, downloads)` · `recordsSummary` · `recordsToggleLabel` · `recordsToggleA11y`** — 확인 기록과 다운로드 기록이 둘 다 3건 이상이면 `확인 5건(성공률 60%) · 다운로드 3건(성공률 33%)` 한 줄과 `[기록 펼치기]`/`[기록 접기]`(`ui` prefs `open.update_records` — `AccordionPrefs` 허용 목록)로 기록 영역을 접습니다. `[기록 비우기]` · `[진단 복사]` · `[진단 공유]` · `[기록 요약]`은 압축 밖에 두고, 압축 중에도 마지막 확인 실패의 다음 행동 안내는 보여 줍니다.
+3. **`UpdateHistory.summaryDialogBody(checks, downloads)` · `SUMMARY_DIALOG_TITLE` · `SUMMARY_SHARE_SUBJECT`** — 확인 기록 · 최신 확인 실패 · 다운로드 기록(성공률·평균 ms) · 최신 다운로드 실패를 한 화면에 모아 기존 공용 다이얼로그로 `[복사]` · `[공유]` · `[확인]`을 제공합니다(새 다이얼로그 0개 · 공유 실패 시 클립보드 폴백 · `shareSummaryText`).
+4. **진단 확장(v0.1.37 후보 3)** — `DiagnosticLog.Report.downloadCounts`가 `download counts:` 줄을 남기고, 5인자 `UpdateHistory.diagShareBody` 머리말에 다운로드 최근 성공률·평균 ms(`다운로드 최근 3건 중 성공 1건 (33%) · 평균 399 ms`)를 덧붙입니다.
+
+### 교차 패치 (`PadCTS v1.3.18` · `PayCal v0.6.3` · `PadFont v1.3.16` · `SmoothOS v0.5.8`)
+
+- 평균 속도 남은 시간 · `[파일 지우기]` 확인 창 · 성공 상세 서명 키 줄 · 대기 APK SHA-256 캐시 · 건수 줄 · 기록 3건 이상 압축 · 통합 `[기록 요약]` 다이얼로그 · 진단 `download counts:` 줄.
+- 기존 UI 규칙 유지: 아코디언 헤더 전체 48dp 터치(원래 `?` 토글 없음), 순수 `#FFFFFF`/`#000000` 단색(그라데이션 0%), 날짜·시간·숫자 직접 편집·범위 밖 차단, 십진 `KB`/`MB`만 사용, 실제 GitHub 302 `Location`(~949자) 통과 라이브 검증 유지.
+
+### 심층 감사에서 재현 · 수정한 결함
+
+1. **받아 둔 APK의 SHA-256을 다시 대조하지 않던 것** (`UpdateCenter.pendingApk`): 검증 뒤 캐시 파일이 바뀌거나 손상돼도 그대로 설치 안내에 쓰였습니다 → `pending_sha`와 `ShaMatchCache`로 대조하고 다르면 NOFOLLOW로 지우고 prefs를 정리합니다. 테스트: 실제 파일로 일치·불일치·변경·심볼릭 링크 거부.
+2. **routes/rides prefs의 `getAll()`·`edit()` 무가드** (`MainActivity.routeStore()` · `rideBook()`): 손상된 prefs 파일이 `getAll()`에서 던지면 화면 렌더가 죽었습니다 → try/catch로 읽기 null · 쓰기 무시.
+3. **NextStopService의 `edit()` 무가드** (`regenerateToken` · `startServer` · `restartServer` · `stopServer` · `rideBookForHistory().put`): 손상된 prefs에서 edit()가 던지면 토큰 재생성·서버 시작/중지가 실패했습니다 → try/catch.
+4. **설정·테마·독 쓰기 무가드** (`ThemePreference.setMode` · `MainActivity.setBoolSetting` · `saveDockAutoHide` · `saveDockSpeed`): 손상된 prefs의 edit() 예외로 토글 탭이 죽지 않게 감쌌습니다.
+5. **카드 렌더마다 대기 APK 서명 상태·지문을 두 번 조회하던 것** (`MainActivity.buildUpdateCard`): `pendingSignerFingerprint` · `signerState` 아카이브 PackageManager 조회를 렌더당 한 번으로 줄였습니다.
+6. **삭제·불일치 뒤 SHA 캐시가 남던 것** (`UpdateCenter`): `PENDING_CLEAR` · 불일치 삭제 · `[파일 지우기]` · 새 다운로드 성공 때 `pendingShaCache.clear()`.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5444 체크** 통과 (v0.1.36 5373 + v0.1.37 71체크: `v0137Features` · `v0137Audit` · `v0137Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 47` · `versionName 0.1.37` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-0.1.37.apk` 바이트 · SHA-256 · 라이브 `AppUpdater` 실측은 `docs/releases/v0.1.37.md` 검증 절에 기록.
+
+### v0.1.38 후보 (다음 버전)
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다.
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 남은 시간 표시 · `[파일 지우기]` 확인 창 · 성공 상세 서명 키 줄 · 기록 3건 압축(`[기록 펼치기]`/`[기록 접기]`) · `[기록 요약]` 다이얼로그를 실기기에서 확인합니다.
+3. **다운로드 기록 3건 초과 보관 · 실패 분류 필터 칩 확장**: 최근 3건 제한을 최근 5건으로 늘리고, 받기 이력 필터 칩을 실패 분류별(체크섬 · HTTP 403 · 시간 초과 · 저장 공간 부족)로 나눕니다.
+
 ## v0.1.36 — 2026-12-30
 
 `versionCode 46` · `versionName 0.1.36` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (46번째 릴리스: 체크섬 실패 라벨 세분화 — `parseSha256Asset` 원인 `len65`/`name`/`two`/`empty`/`format` · `digest-disagree` → `update_digest_failed`/`API 다이제스트 불일치` · `sha-asset:<원인>` → `체크섬 파일 손상` · `SHA-256 mismatch` → `체크섬 불일치` · `shaApiSummaryLine`/`shaAssetSummaryLine` + chunked 십진 수신 크기(`0 B 수신 · 전체 크기 확인 중` · 크기 알면 `내려받는 중 N% · X KB / Y MB`) + 대기 APK 요약 `DownloadHistory.pendingSummary`와 `[파일 지우기]`(성공 기록 상세 `다운로드 성공 상세` · `UpdateCenter.deletePendingApk` 다운로드 중 거부 · NOFOLLOW 심볼릭 링크 안전 · `pendingSizeBytes` · `AppUpdater.deletePendingFile`/`regularFileSizeNoFollow`) + `DownloadHistory.wholeElapsed` 정수 리터럴 검증(`1e3`/`1.9` 거부) · 빈 시각 줄 차단 + 교차 패치(PayCal v0.6.2 · PadCTS v1.3.17 · PadFont v1.3.15 · SmoothOS v0.5.7) + 5종 심층 감사(대기 APK NOFOLLOW 읽기 · `[파일 지우기]`와 `DOWNLOAD.begin` DL_LOCK 경합 · TriggerServer HEAD 기한 초과 408 본문 제거 `isPartialHeadLine` · 핸들러 스레드 시작 실패 슬롯 롤백 · NextStopService `safeAll` pref getAll 가드 · 확인 소요 ms `UpdateProgress.elapsedMs` 통일) · 회귀 테스트 5373체크 PASS · 문서 6개 언어 갱신)

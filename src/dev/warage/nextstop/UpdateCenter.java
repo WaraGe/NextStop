@@ -157,6 +157,11 @@ final class UpdateCenter {
   private static volatile int dlRetry;
   private static volatile int dlRetryMax;
   private static volatile int dlAttempts;
+  /**
+   * v0.1.37 (PayCal v0.6.2 · PadCTS v1.3.18 파리티): 전송·재시도가 시작된 단조 시계 시각(nanoTime) —
+   * 평균 속도로 남은 시간을 계산하는 데 쓴다. 0이면 아직 시작 전.
+   */
+  private static volatile long dlStartedNanos;
   /** v0.1.31: the worker thread of the in-flight download, so [다운로드 취소] can interrupt it. */
   private static volatile Thread downloadWorker;
   /**
@@ -176,6 +181,12 @@ final class UpdateCenter {
    * retry number with the new one) and paint a torn 100% / 0% bar.
    */
   private static final Object DL_LOCK = new Object();
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 받아 둔 APK의 SHA-256 일치 여부 캐시 —
+   * 경로·크기·수정 시각·기대 해시가 그대로면 카드 그리기마다 다시 해시하지 않는다.
+   * 다운로드 성공·PENDING_CLEAR·[파일 지우기]·불일치 뒤에 비운다.
+   */
+  private static final AppUpdater.ShaMatchCache pendingShaCache = new AppUpdater.ShaMatchCache();
 
   /**
    * v0.1.33: immutable snapshot of the in-flight download for one UI read (PadGuard v0.3.6 ·
@@ -190,10 +201,18 @@ final class UpdateCenter {
     final int retry;
     final int retryMax;
     final int attempts;
+    /** v0.1.37: 전송·재시도가 시작된 뒤 흘러간 단조 시계 ms(활성일 때만, 아니면 0) — 남은 시간 추정용. */
+    final long elapsedMs;
 
     DownloadProgress(
         boolean active, boolean canceling, boolean verifying, long done, long total,
         int retry, int retryMax, int attempts) {
+      this(active, canceling, verifying, done, total, retry, retryMax, attempts, 0L);
+    }
+
+    DownloadProgress(
+        boolean active, boolean canceling, boolean verifying, long done, long total,
+        int retry, int retryMax, int attempts, long elapsedMs) {
       this.active = active;
       this.canceling = canceling;
       this.verifying = verifying;
@@ -202,6 +221,7 @@ final class UpdateCenter {
       this.retry = retry;
       this.retryMax = retryMax;
       this.attempts = attempts;
+      this.elapsedMs = elapsedMs;
     }
 
     /** 가로 진행 막대 상태 — {@link UpdateProgress#barState}. */
@@ -213,9 +233,12 @@ final class UpdateCenter {
   /** v0.1.33: 지금 내려받기 진행 상황을 한 번에 읽은 불변 스냅샷. */
   static DownloadProgress downloadProgressSnapshot() {
     synchronized (DL_LOCK) {
+      boolean active = DOWNLOAD.isBusy();
+      long started = dlStartedNanos;
+      long elapsedMs = active && started > 0L ? UpdateProgress.elapsedMs(started, System.nanoTime()) : 0L;
       return new DownloadProgress(
-          DOWNLOAD.isBusy(), downloadCancelRequested, dlVerifying, dlDone, dlTotal,
-          dlRetry, dlRetryMax, dlAttempts);
+          active, downloadCancelRequested, dlVerifying, dlDone, dlTotal,
+          dlRetry, dlRetryMax, dlAttempts, elapsedMs);
     }
   }
 
@@ -291,7 +314,14 @@ final class UpdateCenter {
     if (p.canceling) return "다운로드를 취소하는 중…";
     if (p.verifying) return "SHA-256 · APK 검증 중…";
     if (UpdateProgress.isDeterminate(p.total)) {
-      return UpdateProgress.withRetry(p.retry, p.retryMax, "내려받는 중 " + UpdateProgress.format(p.done, p.total));
+      String body = "내려받는 중 " + UpdateProgress.format(p.done, p.total);
+      // v0.1.37 (PadCTS v1.3.18 · PayCal v0.6.2 · PadFont v1.3.16 · SmoothOS v0.5.8 파리티): 평균 속도
+      // 기반 남은 시간을 붙인다 — 1초 미만·완료·chunked·1시간 초과·재시도 중에는 생략한다.
+      if (p.retry <= 0) {
+        String eta = UpdateProgress.etaText(p.done, p.total, p.elapsedMs);
+        if (!eta.isEmpty()) return body + " · " + eta;
+      }
+      return UpdateProgress.withRetry(p.retry, p.retryMax, body);
     }
     // v0.1.36 (PadCTS v1.3.17 · PadFont v1.3.15 · PayCal v0.6.2 파리티): 크기를 모르는(chunked)
     // 내려받기는 퍼센트를 지어내지 않고 0 B 부터 십진 수신 크기를 보여 준다 — 예전에는 첫 청크 전에
@@ -571,11 +601,28 @@ final class UpdateCenter {
         prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
       } catch (RuntimeException ignored) {
       }
+      // v0.1.37: 남아 있던 대기 기록을 지운 뒤에는 SHA 캐시도 비운다.
+      pendingShaCache.clear();
       // v0.0.8: 손상되었거나 이미 설치된 버전의 APK · 지난 다운로드 찌꺼기를 함께 정리한다.
       AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
       return "";
     }
     if (state == AppUpdater.PENDING_USE) {
+      // v0.1.37 감사 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 받아 둔 APK가 검증 직후에 바뀌었거나
+      // 손상됐을 수 있다 — 다운로드 때 기록한 SHA-256과 대조해 다르거나 기록이 64-hex가 아니면
+      // 설치 안내에 쓰지 않고 지운다(심볼릭 링크는 링크만 지운다). 같은 파일·같은 기대 해시는
+      // ShaMatchCache로 다시 해시하지 않는다.
+      String pendingShaRaw = safe(c).getString(KEY_PENDING_SHA, "");
+      if (!AppUpdater.isSha256Hex(pendingShaRaw) || !pendingShaCache.matches(file, pendingShaRaw)) {
+        AppUpdater.deletePendingFile(file);
+        pendingShaCache.clear();
+        try {
+          prefs(c).edit().remove(KEY_PENDING_APK).remove(KEY_PENDING_SHA).apply();
+        } catch (RuntimeException ignored) {
+        }
+        AppUpdater.cleanupStaleApks(dir, "", currentVersion(c));
+        return "";
+      }
       // v0.0.8: 남겨 둔 APK는 그대로 두고, 그 밖의 오래된 APK만 치운다.
       AppUpdater.cleanupStaleApks(dir, name, currentVersion(c));
       return name;
@@ -585,6 +632,15 @@ final class UpdateCenter {
 
   static String pendingSha(Context c) {
     if (pendingApk(c).isEmpty()) return "";
+    return verifiedPendingSha(c);
+  }
+
+  /**
+   * v0.1.37: 이미 {@link #pendingApk(Context)}로 검증된 대기 APK의 SHA-256만 읽는다(파일 재해시 없음) —
+   * 저장된 값이 64-hex가 아니면 빈 문자열. 카드가 pendingApk와 pendingSha를 이어 읽을 때
+   * {@code pendingApk}를 두 번 부르지 않고 이 값을 쓴다.
+   */
+  static String verifiedPendingSha(Context c) {
     String sha = safe(c).getString(KEY_PENDING_SHA, "");
     // v0.1.25 (PadCTS v1.3.4 / PayCal v0.4.9 cross-patch): only a real 64-hex digest is reported as
     // "SHA-256 검증 통과" — a stale or corrupted value is not shown as a passed check.
@@ -643,6 +699,8 @@ final class UpdateCenter {
       }
     }
     if (!removed) return DELETE_FAILED;
+    // v0.1.37: 지운 뒤에는 SHA 캐시도 비운다(다음 파일의 오래된 해시 결과를 재사용하지 않는다).
+    pendingShaCache.clear();
     try {
       prefs(c)
           .edit()
@@ -1041,6 +1099,8 @@ final class UpdateCenter {
       }
       downloadCancelRequested = false;
       downloadCancelTooLate = false;
+      // v0.1.37: 남은 시간 추정의 기준 시각(단조 시계)을 전송 시작에 맞춘다.
+      dlStartedNanos = System.nanoTime();
     }
     try {
     NET.execute(
@@ -1168,10 +1228,12 @@ final class UpdateCenter {
                           // v0.1.31: "다시 시도 1/2" — 진행 줄이 "다시 시도 1/2 · 내려받는 중…"로 바뀐다.
                           // max를 먼저 써서 화면이 중간 상태(1/0)를 읽지 않게 한다.
                           // v0.1.33: 시도 횟수 = 이번 재시도 번호 + 1(받기 이력 기록용).
+                          // v0.1.37: 재시도가 시작되면 남은 시간 기준 시각도 다시 잡는다(재시도 중에는 표시 생략).
                           synchronized (DL_LOCK) {
                             dlRetryMax = maxRetries;
                             dlRetry = retryNumber;
                             dlAttempts = retryNumber + 1;
+                            dlStartedNanos = System.nanoTime();
                           }
                           attempts[0] = retryNumber + 1;
                         }
@@ -1187,6 +1249,8 @@ final class UpdateCenter {
                         .apply();
                   } catch (RuntimeException ignored) {
                   }
+                  // v0.1.37: 새로 받은 APK는 방금 검증한 해시와 함께 다시 대조해야 하므로 캐시를 비운다.
+                  pendingShaCache.clear();
                   ok = true;
                   outFile = fileName;
                   sha = expected;

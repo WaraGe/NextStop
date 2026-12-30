@@ -23,9 +23,14 @@ public final class AccordionPrefs {
 
   /** 확인 기록 접이식의 섹션 이름(ui prefs 키 {@code open.update_history}). */
   public static final String UPDATE_HISTORY = "update_history";
+  /**
+   * v0.1.37: 기록 영역 3건 이상 압축의 펼침 상태 섹션 이름 — ui prefs 키 {@code open.update_records}
+   * ({@link UpdateHistory#RECORDS_PREF_KEY}).
+   */
+  public static final String UPDATE_RECORDS = "update_records";
 
-  /** 지금 화면이 그리는 아코디언 섹션 — Views.disclosure 두 곳 + update_history. */
-  public static final String[] KEYS = {"trip_details", "trip_estimate", UPDATE_HISTORY};
+  /** 지금 화면이 그리는 아코디언 섹션 — Views.disclosure 두 곳 + update_history + update_records. */
+  public static final String[] KEYS = {"trip_details", "trip_estimate", UPDATE_HISTORY, UPDATE_RECORDS};
 
   private static final List<String> KEY_LIST =
       Collections.unmodifiableList(java.util.Arrays.asList(KEYS));

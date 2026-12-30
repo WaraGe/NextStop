@@ -109,6 +109,13 @@ public final class DownloadHistory {
   public static final String DETAIL_TITLE_OK = "다운로드 성공 상세";
   /** v0.1.36: 실패 상세 다이얼로그의 기본 제목. */
   public static final String DETAIL_TITLE_PLAIN = "받기 실패 상세";
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.18 파리티): 기록 영역을 한 줄 요약으로 접을 수 있는
+   * 최소 건수 — 확인 기록과 받기 기록이 둘 다 이 값 이상일 때.
+   */
+  public static final int MIN_COMPRESS_RECORDS = 3;
+  /** v0.1.37 (PayCal v0.6.3 파리티): [파일 지우기] 확인 창 제목. */
+  public static final String DELETE_CONFIRM_TITLE = "대기 파일 지우기";
 
   /** 받기 이력 필터 칩 — 전체(알 수 없는 값도 전체로 본다). */
   public static final String FILTER_ALL = "all";
@@ -294,6 +301,114 @@ public final class DownloadHistory {
   }
 
   /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.18 · PadFont v1.3.16 파리티): 받기 기록의 결과별 건수 한 줄 —
+   * {@code 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1, API 다이제스트 불일치 ×1}. 성공은
+   * {@code ok}, 취소는 {@code canceled}, 그 밖의 결과(space · sha · failed)는 실패로 세고 실패 사유는
+   * 처음 나온 순서로 엮는다. 기록이 없으면 "".
+   */
+  public static String countsLine(List<Record> records) {
+    if (records == null) return "";
+    int total = 0;
+    int ok = 0;
+    int canceled = 0;
+    int failed = 0;
+    Map<String, Integer> reasons = new java.util.LinkedHashMap<>();
+    for (Record r : records) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      total++;
+      if (RESULT_OK.equals(res)) {
+        ok++;
+      } else if (RESULT_CANCELED.equals(res)) {
+        canceled++;
+      } else {
+        failed++;
+        String why = countReasonLabel(r);
+        if (!why.isEmpty()) {
+          Integer prev = reasons.get(why);
+          reasons.put(why, prev == null ? 1 : prev + 1);
+        }
+      }
+    }
+    if (total == 0) return "";
+    StringBuilder sb = new StringBuilder("성공 ").append(ok).append(" · 취소 ").append(canceled)
+        .append(" · 실패 ").append(failed);
+    if (!reasons.isEmpty()) {
+      sb.append(" · ");
+      boolean first = true;
+      for (Map.Entry<String, Integer> e : reasons.entrySet()) {
+        if (!first) sb.append(", ");
+        first = false;
+        sb.append(e.getKey()).append(" ×").append(e.getValue());
+      }
+    }
+    return sb.toString();
+  }
+
+  /** v0.1.37: 건수 줄에 쓰는 짧은 실패 사유 — 분류 라벨(HTTP 403의 괄호 설명은 뗌) 또는 "알 수 없는 오류". */
+  public static String countReasonLabel(Record rec) {
+    if (rec == null) return "";
+    if (RESULT_SPACE.equals(rec.result)) return "저장 공간 부족";
+    if (isShaAssetDamaged(rec)) return "체크섬 파일 손상";
+    if (isDigestDisagree(rec)) return "API 다이제스트 불일치";
+    if (isChecksumMismatch(rec)) return "체크섬 불일치";
+    if (RESULT_SHA.equals(rec.result)) return "SHA-256 검증 실패";
+    String why = UpdateHistory.failureReason(rec.detail);
+    if (why.startsWith("HTTP 403")) return "HTTP 403";
+    if (!why.isEmpty()) return why;
+    return "알 수 없는 오류";
+  }
+
+  /** v0.1.37: 정상 기록 수(널 아님, 최대 {@link #MAX_RECORDS}건) — 압축 표시 판단에 쓴다. */
+  public static int validCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (++n >= MAX_RECORDS) break;
+    }
+    return n;
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 가장 최근 실패(성공이 아닌 기록)의 짧은 분류
+   * 이름 — 취소는 "취소", 실패는 사유 라벨({@link #countReasonLabel}). 최신이 성공뿐이거나 기록이
+   * 없으면 "".
+   */
+  public static String newestFailureLabel(List<Record> records) {
+    if (records == null) return "";
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (++n > MAX_RECORDS) break;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty() || RESULT_OK.equals(res)) continue;
+      if (RESULT_CANCELED.equals(res)) return "취소";
+      String label = countReasonLabel(r);
+      return label.isEmpty() ? "실패" : label;
+    }
+    return "";
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.19 파리티): 대기 APK 요약 뒤에 서명 키 줄({@link #signerLine})을
+   * 덧붙이는 7인자 상세 본문 — 성공·실패 상세와 롱프레스 복사가 같은 본문을 쓴다. 지문이 없으면
+   * 5인자 본문 그대로다.
+   */
+  public static String detailMessage(
+      Record rec, String timeText, String pendingName, long pendingSizeBytes, String pendingSha256,
+      String pendingFingerprint, int signerState) {
+    String base = detailMessage(rec, timeText, pendingName, pendingSizeBytes, pendingSha256);
+    if (base.isEmpty()) return "";
+    String pending = pendingSummary(pendingName, pendingSizeBytes, pendingSha256);
+    if (pending.isEmpty()) return base;
+    String signer = signerLine(pendingFingerprint, signerState);
+    return signer.isEmpty() ? base : base + "\n" + signer;
+  }
+
+  /**
    * v0.1.36 (PayCal v0.6.1 · PadCTS v1.3.17 파리티): 받아 둔 업데이트 파일 한 줄 —
    * {@code 받아 둔 업데이트 파일 · NextStop-0.1.36.apk · 674.97 KB · SHA-256 6b9dcba340e3…}.
    * 십진 크기(KB/MB/GB/TB)와 SHA-256 앞 12자(hex 검증 통과 값만)는 모르면 생략하고, 파일 이름이
@@ -316,7 +431,46 @@ public final class DownloadHistory {
     return sb.toString();
   }
 
-  /** v0.1.33: 안전한 한 줄 파일 이름 — 정리·토큰 마스킹 후 80자 상한. */
+  /**
+   * v0.1.37 (SmoothOS v0.5.7 · PadCTS v1.3.18 · PayCal v0.6.3 파리티): 대기 APK 서명 키 요약 한 줄 —
+   * {@code 대기 APK 서명 키 · 1388fdf8…38219 · 서명 일치}. 지문이 8자…6자 hex 모양이 아니면 빈 문자열.
+   * 상태 문구는 {@link AppUpdater#signerSummaryText(int)}.
+   */
+  public static String signerLine(String fingerprint, int signerState) {
+    if (fingerprint == null) return "";
+    String fp = fingerprint.trim().toLowerCase(Locale.ROOT);
+    if (fp.length() != 15 || fp.charAt(8) != '\u2026') return "";
+    for (int i = 0; i < fp.length(); i++) {
+      if (i == 8) continue;
+      char c = fp.charAt(i);
+      if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+    }
+    return "대기 APK 서명 키 · " + fp + " · " + AppUpdater.signerSummaryText(signerState);
+  }
+
+  /**
+   * v0.1.37 (PayCal v0.6.3 · PadCTS v1.3.18 파리티): [파일 지우기] 확인 창 본문 — 파일 이름 ·
+   * 십진 크기 · SHA-256 앞 12자와 경고를 보여 주고 한 번 더 누르게 한다(오조작 방지). 이름이 비면 "".
+   */
+  public static String deleteConfirmBody(String name, long sizeBytes, String sha256) {
+    String file = cleanFile(name);
+    if (file.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder("받아 둔 업데이트 파일을 지울까요?");
+    sb.append("\n\n파일 · ").append(file);
+    if (sizeBytes > 0L) {
+      String size = AppUpdater.formatBytes(sizeBytes);
+      if (!size.isEmpty()) sb.append("\n크기 · ").append(size);
+    }
+    String sha =
+        AppUpdater.isSha256Hex(sha256)
+            ? AppUpdater.shortSha(sha256.trim().toLowerCase(Locale.ROOT))
+            : "";
+    if (!sha.isEmpty()) sb.append("\nSHA-256 · ").append(sha);
+    sb.append("\n\n지우면 [업데이트 설치]가 사라지고 다시 내려받아야 합니다.");
+    return sb.toString();
+  }
+
+  /** v0.1.37: 안전한 한 줄 파일 이름 — 정리·토큰 마스킹 후 80자 상한. */
   public static String cleanFile(String raw) {
     if (raw == null) return "";
     return clip(UpdateHistory.sanitizeError(raw), MAX_FILE_CHARS);

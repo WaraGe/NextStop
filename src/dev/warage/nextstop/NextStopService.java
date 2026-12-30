@@ -381,7 +381,11 @@ public final class NextStopService extends Service {
 
       @Override
       public void put(String key, String value) {
-        getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+        // v0.1.37 감사: 하차 기록 쓰기가 손상된 rides prefs의 edit() 예외로 알림 경로를 죽이지 않게 흡수한다.
+        try {
+          getSharedPreferences(PREFS_RIDES, Context.MODE_PRIVATE).edit().putString(key, value).apply();
+        } catch (RuntimeException ignored) {
+        }
       }
     });
   }
@@ -427,7 +431,11 @@ public final class NextStopService extends Service {
   }
 
   public static void regenerateToken(Context c) {
-    prefs(c).edit().remove(AlightSettings.KEY_TOKEN).apply();
+    // v0.1.37 감사: 손상된 설정 prefs에서 edit()가 예외를 던져도 토큰 재생성이 죽지 않는다(ensureToken이 새 토큰을 만든다).
+    try {
+      prefs(c).edit().remove(AlightSettings.KEY_TOKEN).apply();
+    } catch (RuntimeException ignored) {
+    }
     ensureToken(c);
   }
 
@@ -451,7 +459,11 @@ public final class NextStopService extends Service {
   }
 
   public static void startServer(Context c) {
-    prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
+    // v0.1.37 감사: 설정 prefs 쓰기 실패(손상 파일·디스크 오류)로 서버 시작 요청이 던져지지 않게 한다.
+    try {
+      prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
+    } catch (RuntimeException ignored) {
+    }
     launch(c, new Intent(ACTION_SERVER_ON));
   }
 
@@ -461,12 +473,18 @@ public final class NextStopService extends Service {
    * stopSelf()로 서비스가 파괴되는 사이에 새 시작 요청이 겹치면 서버가 꺼진 채로 남을 수 있었다.
    */
   public static void restartServer(Context c) {
-    prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
+    try {
+      prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(true)).apply();
+    } catch (RuntimeException ignored) {
+    }
     launch(c, new Intent(ACTION_SERVER_ON));
   }
 
   public static void stopServer(Context c) {
-    prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(false)).apply();
+    try {
+      prefs(c).edit().putString(AlightSettings.KEY_SERVER_WANTED, AlightSettings.storeBool(false)).apply();
+    } catch (RuntimeException ignored) {
+    }
     if (!running) return;
     try {
       launch(c, new Intent(ACTION_SERVER_OFF));
