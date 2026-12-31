@@ -1,5 +1,47 @@
 # NextStop — Changelog
 
+## v1.0.0 — 2026-12-31
+
+`versionCode 54` · `versionName 1.0.0` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (54번째 릴리스 — **최종 안정화 정식 릴리스**: 새 기능 없이 전체 코드·UI·로직을 마지막으로 감사한 **v1.0.0 최종 감사 3건** — ① **저장 공간 정리 스캔의 512건 상한을 정직하게**(`UpdateStorage.ScanResult` · `scanResult` · `entryMtimeNoFollow` · `truncatedNote` · `withTruncatedNote` · 5인자 `spaceLine` · 3인자 `cleanButtonA11y` · `UpdateCenter.staleUpdateScan` — 후보만 세고 상한을 넘으면 **오래된 것 우선** 512건, 잘렸으면 `· 512건까지만 검사(오래된 것 우선)`) ② **진단 보고서에 대기 APK 설치 차단 사유 줄**(`InstallCheck.shortLabel` · `blockReportLine` · `DiagnosticLog.Report.pendingBlock` — `pending block: 설치 차단: 서명 불일치 — [파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.`, minSdk·같은 versionCode는 사전 안내 줄이 담당해 중복 없음) ③ **백업 상한 표기를 십진·글자 수로 정직하게**(`BackupFiles.limitLabel` → `4.19 MB` · `BackupCodec.limitLabel` → `2,097,152자`) + 문서 6개 언어·`docs/releases/v1.0.0.md` · 회귀 테스트 5970 체크 PASS)
+
+### 최종 감사 1 — 저장 공간 정리 512건 상한 정직 표시·오래된 것 우선 정리 (`UpdateStorage` · `UpdateCenter` · `MainActivity` · `DiagnosticLog`)
+
+1. **`UpdateStorage.ScanResult` · `scanResult(File, String, long)`** — 잔존 목록과 상한 잘림(`truncated`)을 함께 돌려줍니다. `scan()`은 `scanResult().leftovers`로 위임하고, `clean()`도 `scanResult()`가 찾은 것만 지웁니다.
+2. **후보만 세는 상한 · 오래된 것 우선** — 예전 `scan()`은 `listFiles()` 순서 그대로 모든 디렉터리 항목을 세다 `++seen > MAX_SCAN_FILES`에서 멈춰, 무관한 파일이 많으면 잔존을 놓치고 512건을 넘으면 임의의 일부만 세었습니다. 이제 `NextStop-*.apk.idsig|.part` 이름만 먼저 모으고(파일시스템 조회 없음), 후보가 512를 넘으면 NOFOLLOW 수정 시각(`entryMtimeNoFollow`, 읽지 못하면 `Long.MAX_VALUE`로 맨 뒤)이 오래된 순으로 512건만 검사합니다.
+3. **정직한 안내** — `truncatedNote()` = `512건까지만 검사(오래된 것 우선)` · `withTruncatedNote(line)` · 5인자 `spaceLine(..., boolean truncated)` · 3인자 `cleanButtonA11y(..., boolean truncated)`. 기존 4인자 `spaceLine`·2인자 `cleanButtonA11y`는 `truncated=false`로 위임합니다.
+4. **배선** — `UpdateCenter.staleUpdateScan(Context, String)`(잔존 스캔 결과), `staleUpdateLeftovers`는 그 목록으로 위임. `MainActivity` 카드의 `저장 공간 정리` 한 줄·`[오래된 파일 정리]` TalkBack·진단 보고서 `update storage:` 줄이 모두 `truncated`를 반영합니다.
+
+### 최종 감사 2 — 진단 보고서에 대기 APK 설치 차단 사유 한 줄 (`InstallCheck` · `DiagnosticLog` · `MainActivity`)
+
+1. **`InstallCheck.shortLabel(String)`** — `서명 불일치` · `다운그레이드` · `패키지 불일치` · `minSdk 초과` · `같은 versionCode`, 차단이 아니거나 모르는 값은 `""`.
+2. **`InstallCheck.blockReportLine(String)`** — `설치 차단: 서명 불일치 — [파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.`(다운그레이드·패키지 불일치도 같은 형식). minSdk 초과·같은 versionCode는 v0.1.43의 사전 안내 줄(`pendingCompatNotice`)이 이미 이름을 대므로 빈 문자열(한 원인에 두 줄을 쓰지 않음). OK·빈 값·모르는 값도 `""`.
+3. **`DiagnosticLog.Report.pendingBlock`** — `pending block:` 줄로 `update storage:` 뒤에 들어가고, `text()`로 한 줄 접기·민감 정보 가림·80자 상한을 거칩니다. 빈 값이면 줄을 넣지 않습니다.
+4. **`MainActivity.buildDiagnosticLog`** — 대기 APK가 있을 때 `pendingInstallBlockState`의 결과를 `blockReportLine`으로 넘겨 `r.pendingBlock`을 채웁니다. `[진단 복사]`·`[진단 로그 내보내기]`·`[진단 공유]` 어디서나 같은 줄이 남습니다.
+
+### 최종 감사 3 — 백업 상한 표기 정직화 (`BackupFiles` · `BackupCodec`)
+
+1. **`BackupFiles.limitLabel()`** — `AppUpdater.formatBytes(MAX_FILE_BYTES)` → `4.19 MB`. 예전에는 4,194,304 B를 `4MB`로 적어 실제 한도와 앱의 십진 표기가 어긋났습니다. 파일 불러오기 `too_large` 안내도 같은 값을 씁니다.
+2. **`BackupCodec.limitLabel()`** — `2,097,152자`. 글자 수 상한을 바이트 크기처럼 `2MB`로 적지 않고, `too_large` 안내(`현재 …자 · 최대 2,097,152자`)와 같은 표기를 씁니다.
+
+### 버전·문서
+
+- `AndroidManifest.xml` `versionCode 54` · `versionName 1.0.0`, `AppUpdater.VERSION = "1.0.0"` · `USER_AGENT = "NextStop/1.0.0"` · `/ping` 응답.
+- `docs/releases/v1.0.0.md` 신규 · README 6개 언어(`한국어 | English | 简体中文 | 繁體中文 | 日本語 | ไทย`) 헤더·최종 안정화 단락·추가 링크에 v1.0.0 · `docs/SOURCES.md` §59 · `docs/BENCHMARK.md` §55.
+
+### 검증
+
+- `sh tests/run-tests.sh`: **5970 체크** 통과 (v0.1.43 5894 + v1.0.0 76체크: `v100Features` · `v100Audit` · `v100Release`).
+- `zipalign -c 4` 통과, `apksigner verify --verbose --print-certs`: v3-only · 기존 서명키 `1388fdf8…b38219`.
+- `aapt dump badging`: `versionCode 54` · `versionName 1.0.0` · 권한 8개(추가 없음) · 리시버 0개.
+- APK `NextStop-1.0.0.apk`: 바이트·SHA-256은 `docs/releases/v1.0.0.md`에 기록 · `/workspace/downloads/NextStop-1.0.0.apk`·`.apk.sha256` 복사 · `sha256sum -c` OK.
+- 라이브 실측(2026-12-31): 상세는 `docs/releases/v1.0.0.md`.
+
+### v1.0.x 이후 후보
+
+1. **실시간 열차 도착 · 환승 경로 안내**: 공공데이터포털 인증키가 입력된 경우에만 열차 도착 API로 남은 정거장을 실제 위치 기준으로 보여 주고, 환승 노선의 다음 열차를 한 줄로 덧붙입니다(키 없으면 현 시간 비례 추정 유지).
+2. **실기기 검증 1차(OPD2515 · iPhone · 360dp 폰)**: 512건 상한 안내, 진단 `pending block:` 줄, 백업 상한 표기, 0.1.43 → 1.0.0 덮어쓰기 설치를 실기기에서 확인합니다.
+3. **업데이트 확인 기록 내보내기(.txt/JSON)**: 확인·받기 기록을 한 파일로 보관해 지원 문의에 함께 보내게 합니다(새 권한 0개 · 저장 위치는 앱 캐시/공유 시트).
+
 ## v0.1.43 — 2026-12-30
 
 `versionCode 53` · `versionName 0.1.43` · 같은 서명키(v3-only)와 같은 8개 권한(추가 0 · 새 리시버 0). README 6개 언어(한국어 우선). (53번째 릴리스: **차단된 대기 APK 카드·업데이트 팝업 `[설치할 수 없어요]` 비활성 + `[파일 지우기]` 바로가기**(`InstallCheck.pendingBlock` · `MIN_SDK` · `SAME_VERSION` · `BLOCKED_CTA` · `DELETE_HINT`) + **설치 상태 캐시 수명주기**(`InstallCheck.installedStamp` · `installedStateStale` · `UpdateCenter.noteInstalledState`/`refreshInstalledState` · `onResume`) + **[되돌리기] 스태시 홀더 `UndoStash`**(1회 소비 · 새 기록 차단 단위 테스트) + **분류 칩·바로가기 포커스 복귀·TalkBack 보강**(`focusChipView` · `pendingChipFocusTag` · `a11y_filter_shortcut` · `extraDescs`) + **진단 보고서 대기 APK·설치 전 안내·저장 공간 정리 한 줄**(`DiagnosticLog.pendingApkInfo`/`pendingCompat`/`updateStorage` · `pendingMetaInfoLine`) + 교차 패치(SmoothOS v0.6.5 · PadCTS v1.3.26 · PadFont v1.3.23 · PadGuard v0.3.15 · PadRemote v0.1.41) + 심층 감사(빈 액션 행 · 검사한 파일 기준 안내 · 중복 콜아웃 · 옛 스태시 · 서명 안내 버튼) · 회귀 테스트 5894 체크 PASS · 문서 6개 언어 갱신)

@@ -234,6 +234,40 @@ public final class InstallCheck {
   }
 
   /**
+   * v1.0.0 최종 감사: 차단 사유의 짧은 이름 — 진단 보고서 한 줄과 요약에 쓴다.
+   * {@code 서명 불일치} · {@code 다운그레이드} · {@code 패키지 불일치} · {@code minSdk 초과} · {@code 같은 versionCode}.
+   * 차단이 아니거나 모르는 값이면 빈 문자열.
+   */
+  public static String shortLabel(String block) {
+    if (block == null) return "";
+    String b = block.trim();
+    if (SIGNER_MISMATCH.equals(b)) return "서명 불일치";
+    if (DOWNGRADE.equals(b)) return "다운그레이드";
+    if (PACKAGE_MISMATCH.equals(b)) return "패키지 불일치";
+    if (MIN_SDK.equals(b)) return "minSdk 초과";
+    if (SAME_VERSION.equals(b)) return "같은 versionCode";
+    return "";
+  }
+
+  /**
+   * v1.0.0 최종 감사: 진단 보고서에 남기는 설치 차단 한 줄 —
+   * {@code 설치 차단: 서명 불일치 — [파일 지우기]로 지우고 공식 릴리스를 다시 확인해 주세요.}.
+   *
+   * <p>예전에는 진단 보고서가 대기 APK의 정보·사전 안내는 적었지만, 서명 불일치·다운그레이드·패키지 불일치로
+   * 설치가 막힌 파일이라는 사실은 어디에도 없어서 사용자가 [진단 공유]를 보내도 "설치할 수 없어요"의
+   * 이유를 알 수 없었다. minSdk 초과·같은 versionCode는 이미 사전 안내 줄(pendingCompatNotice)이
+   * 이름을 대므로 여기서는 빈 문자열을 돌려 중복 줄을 만들지 않는다. 차단이 아니어도 빈 문자열.
+   */
+  public static String blockReportLine(String block) {
+    if (!isBlocked(block)) return "";
+    String b = block.trim();
+    if (MIN_SDK.equals(b) || SAME_VERSION.equals(b)) return "";
+    String label = shortLabel(b);
+    if (label.isEmpty()) return "";
+    return "설치 차단: " + label + " — " + DELETE_HINT;
+  }
+
+  /**
    * v0.1.43(SmoothOS v0.6.5 패리티): 설치 상태 캐시 스탬프 — {@code versionCode|lastUpdateTime}. 둘 다 0 이하이면
    * 빈 문자열(모름)이고, 음수는 0으로 다듬는다.
    */

@@ -50,9 +50,13 @@ public final class BackupFiles {
 
   private static final String STAMP_PATTERN = "yyyyMMdd-HHmm";
 
-  /** 화면·안내 문구용 상한 표기("4MB"). */
+  /**
+   * 화면·안내 문구용 상한 표기 — v1.0.0 최종 감사: {@link AppUpdater#formatBytes(long)}로 십진 단위
+   * ({@code 4.19 MB})를 쓴다. 예전에는 4,194,304바이트를 "4MB"로 적어 실제 한도(4.19 MB)와
+   * 앱의 다른 십진 표기(진행률·받기 기록·저장 공간 정리)와 어긋났다.
+   */
   public static String limitLabel() {
-    return (MAX_FILE_BYTES / (1024 * 1024)) + "MB";
+    return AppUpdater.formatBytes(MAX_FILE_BYTES);
   }
 
   /**

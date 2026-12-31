@@ -822,8 +822,16 @@ final class UpdateCenter {
    * 보고(NOFOLLOW), 디렉터리·특수 파일은 세지 않는다({@link UpdateStorage#scan}).
    */
   static List<UpdateStorage.Leftover> staleUpdateLeftovers(Context c, String pendingFileName) {
+    return staleUpdateScan(c, pendingFileName).leftovers;
+  }
+
+  /**
+   * v1.0.0 최종 감사: 잔존 스캔을 상한 잘림 여부({@link UpdateStorage.ScanResult#truncated})까지 돌려준다 —
+   * 카드·진단 보고서가 512건 상한에 잘린 결과를 전체 잔존처럼 적지 않게 한다.
+   */
+  static UpdateStorage.ScanResult staleUpdateScan(Context c, String pendingFileName) {
     File dir = UpdateProvider.updatesDir(c);
-    return UpdateStorage.scan(dir, pendingFileName, System.currentTimeMillis());
+    return UpdateStorage.scanResult(dir, pendingFileName, System.currentTimeMillis());
   }
 
   /**

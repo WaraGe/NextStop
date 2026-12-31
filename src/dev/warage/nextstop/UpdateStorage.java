@@ -4,6 +4,10 @@
 package dev.warage.nextstop;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -31,7 +35,10 @@ import java.util.List;
 public final class UpdateStorage {
   private UpdateStorage() {}
 
-  /** 한 번의 스캔에서 볼 최대 항목 수 — 비정상적으로 큰 디렉터리에서 렌더가 멈추지 않게. */
+  /**
+   * 한 번의 스캔에서 볼 최대 <b>후보</b> 항목 수 — 비정상적으로 큰 디렉터리에서 렌더가 멈추지 않게.
+   * v1.0.0: 상한을 넘으면 가장 오래된 것부터 이 수만큼만 검사한다({@link #scanResult}).
+   */
   public static final int MAX_SCAN_FILES = 512;
 
   /** 잔존 파일 한 건. {@code symlink}는 링크 자체(크기 0), {@code part}는 {@code .part} 여부. */
@@ -48,6 +55,24 @@ public final class UpdateStorage {
       this.part = part;
     }
   }
+
+  /**
+   * v1.0.0 최종 감사: 한 번의 스캔 결과 — 잔존 목록과 {@link #MAX_SCAN_FILES} 상한에 잘렸는지.
+   * 상한이 잘렸을 때 카드·진단 보고서는 512건을 전체 잔존처럼 적지 않고 마지막에
+   * {@code · 512건까지만 검사(오래된 것 우선)}를 붙인다.
+   */
+  public static final class ScanResult {
+    public final List<Leftover> leftovers;
+    public final boolean truncated;
+
+    ScanResult(List<Leftover> leftovers, boolean truncated) {
+      this.leftovers = leftovers == null ? Collections.<Leftover>emptyList() : leftovers;
+      this.truncated = truncated;
+    }
+  }
+
+  /** 디렉터리가 없거나 링크·비디렉터리일 때 돌려주는 빈 결과(잘림 없음). */
+  private static final ScanResult EMPTY_SCAN = new ScanResult(Collections.<Leftover>emptyList(), false);
 
   /** 원탭 정리 결과 — 지운 건수 · 확보한 바이트 · 지우지 못한 건수. */
   public static final class CleanResult {
@@ -67,23 +92,55 @@ public final class UpdateStorage {
    * {@code pendingFileName}이 안전한 APK 이름일 때만 그 동반 파일을 지킨다.
    */
   public static List<Leftover> scan(File dir, String pendingFileName, long nowMs) {
-    List<Leftover> out = new ArrayList<>();
+    return scanResult(dir, pendingFileName, nowMs).leftovers;
+  }
+
+  /**
+   * v1.0.0 최종 감사: 상한을 정직하게 알려 주는 스캔 — {@link #scan}과 같은 잔존 목록에
+   * {@code truncated}를 함께 돌려준다. 후보({@code NextStop-*.apk.idsig|.part} 이름)를 먼저
+   * 이름만으로 모으고(파일시스템 조회 없음), 후보가 {@link #MAX_SCAN_FILES}를 넘으면 NOFOLLOW 수정
+   * 시각이 가장 오래된 것부터 512건만 검사한다(오래된 것 우선 정리 — 예전에는 디렉터리 열거 순서대로
+   * 모든 항목을 세다 512개에서 멈춰, 잔존을 놓치고도 그 사실을 알리지 않았다). 읽을 수 없는
+   * 항목의 시각은 맨 뒤로 보내 가장 오래된 것으로 뽑히지 않게 한다.
+   */
+  public static ScanResult scanResult(File dir, String pendingFileName, long nowMs) {
     if (dir == null || AppUpdater.isSymlink(dir) || !dir.isDirectory()) {
-      return Collections.unmodifiableList(out);
+      return EMPTY_SCAN;
     }
     File[] files = dir.listFiles();
-    if (files == null) return Collections.unmodifiableList(out);
-    String keep = pendingFileName == null ? "" : pendingFileName;
-    if (!keep.isEmpty() && !AppUpdater.isSafeApkName(keep)) keep = "";
-    int seen = 0;
+    if (files == null) return EMPTY_SCAN;
+    List<File> candidates = new ArrayList<>();
     for (File f : files) {
       if (f == null) continue;
-      if (++seen > MAX_SCAN_FILES) break;
+      String n = f.getName();
+      if (!n.startsWith(AppUpdater.APK_PREFIX)) continue;
+      boolean idsig = n.endsWith(AppUpdater.APK_SUFFIX + ".idsig");
+      boolean part = n.endsWith(AppUpdater.APK_SUFFIX + ".part");
+      if (!idsig && !part) continue;
+      candidates.add(f);
+    }
+    final boolean truncated = candidates.size() > MAX_SCAN_FILES;
+    if (truncated) {
+      Collections.sort(candidates, new Comparator<File>() {
+        @Override
+        public int compare(File a, File b) {
+          long ma = entryMtimeNoFollow(a);
+          long mb = entryMtimeNoFollow(b);
+          if (ma != mb) return ma < mb ? -1 : 1;
+          return a.getName().compareTo(b.getName());
+        }
+      });
+      candidates = new ArrayList<>(candidates.subList(0, MAX_SCAN_FILES));
+    }
+    List<Leftover> out = new ArrayList<>();
+    String keep = pendingFileName == null ? "" : pendingFileName;
+    if (!keep.isEmpty() && !AppUpdater.isSafeApkName(keep)) keep = "";
+    for (File f : candidates) {
+      if (f == null) continue;
       boolean link = AppUpdater.isSymlink(f);
       // 디렉터리·특수 파일(FIFO 등)은 세지도 지우지도 않는다. 링크는 링크 자체만 본다(NOFOLLOW).
       if (!link && !AppUpdater.isRegularNoFollow(f)) continue;
       String n = f.getName();
-      if (!n.startsWith(AppUpdater.APK_PREFIX)) continue;
       boolean idsig = n.endsWith(AppUpdater.APK_SUFFIX + ".idsig");
       boolean part = n.endsWith(AppUpdater.APK_SUFFIX + ".part");
       if (!idsig && !part) continue;
@@ -103,7 +160,22 @@ public final class UpdateStorage {
         return a.name.compareTo(b.name);
       }
     });
-    return Collections.unmodifiableList(out);
+    return new ScanResult(Collections.unmodifiableList(out), truncated);
+  }
+
+  /**
+   * v1.0.0: 링크를 따라가지 않은 수정 시각(ms). 읽지 못하면 {@link Long#MAX_VALUE}(맨 뒤 — 가장 오래된
+   * 것으로 뽑히지 않게).
+   */
+  public static long entryMtimeNoFollow(File f) {
+    if (f == null) return Long.MAX_VALUE;
+    try {
+      BasicFileAttributes a =
+          Files.readAttributes(f.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+      return Math.max(0L, a.lastModifiedTime().toMillis());
+    } catch (IOException | RuntimeException e) {
+      return Long.MAX_VALUE;
+    }
   }
 
   /** 잔존 목록의 합계 바이트(십진 표기용). null이면 0. */
@@ -126,7 +198,7 @@ public final class UpdateStorage {
     if (dir == null || AppUpdater.isSymlink(dir) || !dir.isDirectory()) {
       return new CleanResult(0, 0L, 0);
     }
-    List<Leftover> found = scan(dir, pendingFileName, nowMs);
+    List<Leftover> found = scanResult(dir, pendingFileName, nowMs).leftovers;
     int removed = 0;
     int failed = 0;
     long freed = 0L;
@@ -154,6 +226,15 @@ public final class UpdateStorage {
    * 있으면 {@code · 오래된 .idsig/.part 없음}, 잔존만 있으면 받아 둔 파일 조각을 뺀다.
    */
   public static String spaceLine(boolean hasPending, long pendingBytes, int leftoverCount, long leftoverBytes) {
+    return spaceLine(hasPending, pendingBytes, leftoverCount, leftoverBytes, false);
+  }
+
+  /**
+   * v1.0.0 최종 감사: 상한에 잘린 스캔이면 한 줄 끝에 {@link #truncatedNote()}를 붙인다 — 남은 잔존이
+   * 512건보다 많은데 512건을 전체처럼 적지 않게.
+   */
+  public static String spaceLine(
+      boolean hasPending, long pendingBytes, int leftoverCount, long leftoverBytes, boolean truncated) {
     if (!hasPending && leftoverCount <= 0) return "";
     StringBuilder sb = new StringBuilder("저장 공간 정리");
     if (hasPending) {
@@ -166,14 +247,31 @@ public final class UpdateStorage {
     } else if (hasPending) {
       sb.append(" \u00b7 오래된 .idsig/.part 없음");
     }
-    return sb.toString();
+    return truncated ? withTruncatedNote(sb.toString()) : sb.toString();
+  }
+
+  /** v1.0.0: 상한 안내 문구 — {@code 512건까지만 검사(오래된 것 우선)}. */
+  public static String truncatedNote() {
+    return MAX_SCAN_FILES + "건까지만 검사(오래된 것 우선)";
+  }
+
+  /** v1.0.0: 한 줄 끝에 상한 안내를 붙인다(빈 줄은 그대로 빈 줄). */
+  public static String withTruncatedNote(String line) {
+    if (line == null || line.isEmpty()) return "";
+    return line + " \u00b7 " + truncatedNote();
   }
 
   /** 원탭 정리 버튼의 TalkBack 설명 — {@code 오래된 .idsig·.part 파일 2건 (3.15 KB) 정리}. */
   public static String cleanButtonA11y(int leftoverCount, long leftoverBytes) {
+    return cleanButtonA11y(leftoverCount, leftoverBytes, false);
+  }
+
+  /** v1.0.0: 상한에 잘린 스캔이면 {@link #truncatedNote()}를 덧붙인 TalkBack 설명. */
+  public static String cleanButtonA11y(int leftoverCount, long leftoverBytes, boolean truncated) {
     if (leftoverCount <= 0) return "";
-    return "오래된 .idsig·.part 파일 " + leftoverCount + "건 ("
+    String label = "오래된 .idsig·.part 파일 " + leftoverCount + "건 ("
         + AppUpdater.formatBytes(Math.max(0L, leftoverBytes)) + ") 정리";
+    return truncated ? withTruncatedNote(label) : label;
   }
 
   /** 원탭 정리 뒤 토스트 — 정직한 0건·전부 정리·일부 실패 문구. */

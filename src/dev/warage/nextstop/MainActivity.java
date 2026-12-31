@@ -4438,15 +4438,22 @@ public final class MainActivity extends Activity {
                 diagMeta.minSdk, diagMeta.versionCode, Build.VERSION.SDK_INT,
                 UpdateCenter.installedVersionCode(this));
       }
+      // v1.0.0 최종 감사: 서명 불일치·다운그레이드·패키지 불일치로 설치가 막힌 대기 APK라면 그 사유를
+      // 진단 보고서에 한 줄로 남긴다(예전에는 카드·팝업에만 보이고 [진단 공유] 보고서에는 없었다).
+      r.pendingBlock = InstallCheck.blockReportLine(pendingInstallBlockState(pendingForDiag));
       final long diagPendingSize = UpdateCenter.pendingSizeBytes(this, pendingForDiag);
-      final List<UpdateStorage.Leftover> diagStale =
-          UpdateCenter.staleUpdateLeftovers(this, pendingForDiag);
+      final UpdateStorage.ScanResult diagScan =
+          UpdateCenter.staleUpdateScan(this, pendingForDiag);
+      final List<UpdateStorage.Leftover> diagStale = diagScan.leftovers;
       r.updateStorage =
-          UpdateStorage.spaceLine(true, diagPendingSize, diagStale.size(), UpdateStorage.totalBytes(diagStale));
+          UpdateStorage.spaceLine(true, diagPendingSize, diagStale.size(),
+              UpdateStorage.totalBytes(diagStale), diagScan.truncated);
     } else {
-      final List<UpdateStorage.Leftover> diagStale = UpdateCenter.staleUpdateLeftovers(this, "");
+      final UpdateStorage.ScanResult diagScan = UpdateCenter.staleUpdateScan(this, "");
+      final List<UpdateStorage.Leftover> diagStale = diagScan.leftovers;
       r.updateStorage =
-          UpdateStorage.spaceLine(false, 0L, diagStale.size(), UpdateStorage.totalBytes(diagStale));
+          UpdateStorage.spaceLine(false, 0L, diagStale.size(), UpdateStorage.totalBytes(diagStale),
+              diagScan.truncated);
     }
     return DiagnosticLog.build(r);
   }
@@ -6077,18 +6084,20 @@ public final class MainActivity extends Activity {
 
     // v0.1.42(v0.1.41 후보 3 — 저장 공간 정리 안내): 받아 둔 업데이트 파일과 오래된 .idsig/.part 잔존
     // 용량을 십진 KB·MB로 보여 주고, 잔존이 있으면 원탭 정리 버튼을 붙인다(NOFOLLOW·디렉터리 안전).
-    final List<UpdateStorage.Leftover> staleLeftovers =
-        UpdateCenter.staleUpdateLeftovers(this, hasPendingApk ? pending : "");
+    final UpdateStorage.ScanResult staleScan =
+        UpdateCenter.staleUpdateScan(this, hasPendingApk ? pending : "");
+    final List<UpdateStorage.Leftover> staleLeftovers = staleScan.leftovers;
     final long staleBytes = UpdateStorage.totalBytes(staleLeftovers);
     final String storageLine =
-        UpdateStorage.spaceLine(hasPendingApk, pendingSize, staleLeftovers.size(), staleBytes);
+        UpdateStorage.spaceLine(hasPendingApk, pendingSize, staleLeftovers.size(), staleBytes,
+            staleScan.truncated);
     if (!storageLine.isEmpty()) {
       Views.caption(card, storageLine);
       if (!staleLeftovers.isEmpty()) {
         LinearLayout cleanRow = Views.actions(card);
         Button cleanBtn = Views.button(cleanRow, "오래된 파일 정리", this::cleanStaleUpdateFiles);
         cleanBtn.setContentDescription(
-            UpdateStorage.cleanButtonA11y(staleLeftovers.size(), staleBytes));
+            UpdateStorage.cleanButtonA11y(staleLeftovers.size(), staleBytes, staleScan.truncated));
         boolean cleanEnabled = !updateBusy && !updateChecking && !UpdateCenter.isDownloadInFlight();
         cleanBtn.setEnabled(cleanEnabled);
         cleanBtn.setAlpha(cleanEnabled ? 1f : 0.45f);

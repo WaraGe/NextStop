@@ -50,12 +50,13 @@ public final class BackupCodec {
    */
   public static final int MAX_CHARS = 2 * 1024 * 1024;
 
-  /** 화면·안내 문구용 상한 표기("2MB" / "256KB"). */
+  /**
+   * 화면·안내 문구용 상한 표기 — v1.0.0 최종 감사: 글자 수 상한은 글자 수로 적는다
+   * ({@code 2,097,152자}, too_large 안내와 같은 표기). 예전에는 2,097,152<글자>를 "2MB"로 적어
+   * 바이트 크기(십진 2.10 MB)와 섞어 읽혔다.
+   */
   public static String limitLabel() {
-    if (MAX_CHARS >= 1024 * 1024 && MAX_CHARS % (1024 * 1024) == 0) {
-      return (MAX_CHARS / (1024 * 1024)) + "MB";
-    }
-    return (MAX_CHARS / 1024) + "KB";
+    return String.format(java.util.Locale.US, "%,d", MAX_CHARS) + "자";
   }
 
   public static final int MAX_ID = 64;

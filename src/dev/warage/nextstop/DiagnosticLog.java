@@ -87,6 +87,12 @@ public final class DiagnosticLog {
      * .idsig/.part 잔존 건수·십진 크기). 빈 값이면 보고서에 넣지 않는다.
      */
     public String updateStorage = "";
+    /**
+     * v1.0.0 최종 감사: 대기 APK가 설치 차단된 사유 한 줄({@link InstallCheck#blockReportLine} —
+     * {@code 설치 차단: 서명 불일치 — [파일 지우기]로 …}). 서명 불일치·다운그레이드·패키지 불일치일 때만
+     * 채워지고(minSdk·같은 versionCode는 pendingCompat 줄이 담당해 중복하지 않는다), 빈 값이면 줄을 넣지 않는다.
+     */
+    public String pendingBlock = "";
   }
 
   public static String build(Report r) {
@@ -134,6 +140,10 @@ public final class DiagnosticLog {
     }
     if (x.updateStorage != null && !x.updateStorage.trim().isEmpty()) {
       sb.append("update storage: ").append(text(x.updateStorage)).append('\n');
+    }
+    // v1.0.0 최종 감사: 대기 APK가 서명·다운그레이드·패키지 불일치로 설치 차단된 경우 그 사유 — 80자 상한.
+    if (x.pendingBlock != null && !x.pendingBlock.trim().isEmpty()) {
+      sb.append("pending block: ").append(text(x.pendingBlock)).append('\n');
     }
     // v0.1.27: 최근 확인 기록 3건 — 각 줄은 한 줄로 접고 민감 정보를 가린 뒤(MAX_FIELD_CHARS)
     // 최대 UpdateHistory.MAX_RECORDS줄까지만 적는다.
